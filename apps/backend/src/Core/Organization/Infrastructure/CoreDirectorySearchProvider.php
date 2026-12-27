@@ -56,7 +56,7 @@ final readonly class CoreDirectorySearchProvider implements SearchProviderInterf
     {
         $items = [];
         $total = 0;
-        foreach ($this->members->visible($query->permittedOrgIds, $query) as $r) {
+        foreach ($this->members->visible($query->organizationIds(), $query) as $r) {
             ++$total;
             if (count($items) >= $query->fetchLimit()) {
                 continue;
@@ -94,7 +94,7 @@ final readonly class CoreDirectorySearchProvider implements SearchProviderInterf
         ];
 
         $where = "o.status = 'active' AND o.id = ANY(CAST(:orgs AS uuid[])) AND {$matchExpr}";
-        $params[':orgs'] = SearchSqlHelper::uuidArrayLiteral($query->permittedOrgIds);
+        $params[':orgs'] = SearchSqlHelper::uuidArrayLiteral($query->organizationIds());
 
         $countParams = $params;
         unset($countParams[':limit']);

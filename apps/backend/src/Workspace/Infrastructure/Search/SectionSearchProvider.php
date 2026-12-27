@@ -95,7 +95,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
                 'subtitle' => 'Storage',
                 'route' => '/drive',
                 'module' => 'storage',
-                'requiredModule' => null,
+                'requiredModule' => 'media',
                 'requiredPermission' => null,
             ],
             [

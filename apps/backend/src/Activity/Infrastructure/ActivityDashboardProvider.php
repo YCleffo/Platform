@@ -34,7 +34,7 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
 
     public function provide(DashboardContext $context): array
     {
-        $allowed = $this->access->availability->enabledCodes($context->organizationId);
+        $allowed = $this->access->availability->enabledCodes($context->organizationId, $context->accountId);
         $rows = $this->db->createCommand(
             "SELECT i.id::text, i.plugin_code AS \"pluginCode\", i.author_person_id::text AS \"authorPersonId\",
                     i.title, i.status, i.visibility, i.updated_at::text AS \"updatedAt\",

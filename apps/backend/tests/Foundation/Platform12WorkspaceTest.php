@@ -392,6 +392,109 @@ final class Platform12WorkspaceTest extends TestCase
         }
     }
 
+    public function testSearchAndDashboardApplyFeatureFlagsBeforeCountingEveryOrganization(): void
+    {
+        foreach (['activity', 'media', 'device_management', 'education'] as $module) {
+            $this->enableModule($module);
+        }
+        $first = $this->createOrg('search-flags-a');
+        $second = $this->createOrg('search-flags-b');
+        $teacher = $this->createMember($first, 'Scoped Teacher', 'education.teacher')['identity'];
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                'INSERT INTO core.organization_memberships (organization_id,person_id) VALUES (:org,:person)',
+                [':org' => $second, ':person' => $teacher->personId],
+            )->execute();
+            foreach ([$first, $second] as $index => $org) {
+                $params = [':org' => $org, ':account' => $teacher->accountId, ':person' => $teacher->personId];
+                $this->db->createCommand(
+                    'INSERT INTO education.teachers (organization_id,account_id,person_id) VALUES (:org,:account,:person)',
+                    $params,
+                )->execute();
+                $this->db->createCommand(
+                    "INSERT INTO device_management.devices (organization_id,owner_account_id,owner_person_id,name,number,status)
+                     VALUES (:org,:account,:person,'Scoped Device',:number,'ERROR')",
+                    [...$params, ':number' => '40' . $index],
+                )->execute();
+                $this->db->createCommand(
+                    "INSERT INTO media.assets (organization_id,owner_person_id,owner_account_id,kind,original_name,
+                        original_mime,size_bytes,sha256,storage_key,status)
+                     VALUES (:org,:person,:account,'image','Scoped File.png','image/png',1,repeat('5',64),uuidv7(),'READY')",
+                    $params,
+                )->execute();
+                $this->activity->createActivity($teacher, $org, ['pluginCode' => 'platform-typing', 'title' => 'Scoped Practice']);
+            }
+            $search = fn(string $category, string $org, string $scope = 'global') => $this->search->search(
+                $teacher,
+                $org,
+                ['q' => 'Scoped', 'scope' => $scope, 'category' => $category, 'limit' => 1],
+            );
+            $flag = function (string $code, array $config, bool $enabled = true): void {
+                $this->db->createCommand(
+                    'INSERT INTO core.feature_flags (code,enabled,rollout_percent,config) VALUES (:code,:enabled,100,CAST(:config AS jsonb))
+                     ON CONFLICT (code) DO UPDATE SET enabled=EXCLUDED.enabled, config=EXCLUDED.config',
+                    [':code' => $code, ':enabled' => $enabled, ':config' => json_encode($config, JSON_THROW_ON_ERROR)],
+                )->execute();
+            };
+            foreach (['documents' => 'module.media', 'devices' => 'module.device_management', 'activities' => 'module.activity'] as $category => $code) {
+                $both = $search($category, $first);
+                self::assertSame(2, $both['total'], $category);
+                self::assertTrue($both['hasMore']);
+                $flag($code, ['organizations' => [$second => false]]);
+                $visible = $search($category, $first);
+                self::assertSame(1, $visible['total'], $category);
+                self::assertSame(1, $visible['facets'][$category]);
+                self::assertSame([$first], array_column($visible['items'], 'organizationId'));
+                self::assertFalse($visible['hasMore']);
+                self::assertSame(0, $search($category, $second, 'organization')['total']);
+                self::assertSame(1, $search($category, $first, 'organization')['total']);
+            }
+            $drive = fn(string $org) => array_column($this->search->search(
+                $teacher,
+                $org,
+                ['q' => 'drive', 'category' => 'sections'],
+            )['items'], 'route');
+            self::assertContains('/drive', $drive($first));
+            self::assertNotContains('/drive', $drive($second));
+            $dashboard = $this->dashboard->getDashboard($teacher, $second);
+            self::assertNotContains('media', $dashboard['availableModules']);
+            self::assertArrayNotHasKey('mediaAssetsCount', $dashboard['summary']);
+            self::assertNotContains('media.asset', array_column($dashboard['recentActivity'], 'type'));
+            self::assertSame(1, $this->dashboard->getDashboard($teacher, $first)['summary']['mediaAssetsCount']);
+            $flag('module.media', ['organizations' => [$first => true], 'users' => [$teacher->accountId => false]]);
+            self::assertNotContains('media', $this->dashboard->getContext($teacher)['availableModules']);
+            self::assertSame(0, $search('documents', $first)['total']);
+            $flag('module.device_management', ['organizations' => [$second => true]]);
+            $flag('module.education', ['organizations' => [$second => false]]);
+            self::assertSame([$first], array_column($search('devices', $first)['items'], 'organizationId'));
+            self::assertSame(1, $search('devices', $first)['total']);
+            $flag('module.activity', ['users' => [$teacher->accountId => true]]);
+            $flag('activity.platform-typing', ['organizations' => [$first => true], 'users' => [$teacher->accountId => false]]);
+            self::assertSame(0, $search('activities', $first)['total']);
+            $flag('activity.platform-typing', ['users' => [$teacher->accountId => true]], false);
+            self::assertSame(0, $search('activities', $first)['total']);
+
+            // The account-only context must not hide a module granted only in one active membership.
+            $this->db->createCommand(
+                "UPDATE core.feature_flags SET rollout_percent=0, config=CAST(:config AS jsonb) WHERE code='module.media'",
+                [':config' => json_encode(['organizations' => [$second => true]], JSON_THROW_ON_ERROR)],
+            )->execute();
+            self::assertContains('media', $this->dashboard->getContext($teacher)['availableModules']);
+            self::assertNotContains('media', $this->dashboard->getDashboard($teacher, $first)['availableModules']);
+            self::assertContains('media', $this->dashboard->getDashboard($teacher, $second)['availableModules']);
+            self::assertSame([$second], array_column($search('documents', $second)['items'], 'organizationId'));
+            $this->db->createCommand(
+                "UPDATE core.organization_memberships SET status='left',left_at=now() WHERE organization_id=:org AND person_id=:person",
+                [':org' => $second, ':person' => $teacher->personId],
+            )->execute();
+            self::assertNotContains('media', $this->dashboard->getContext($teacher)['availableModules']);
+            self::assertSame(0, $search('documents', $first)['total']);
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testUniversalSearchRuEnAndZeroCrossTenantAndAclLeakage(): void
     {
         // Exercise all three providers even on a fresh installation with optional modules disabled.

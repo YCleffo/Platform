@@ -59,7 +59,7 @@ final readonly class WorkspaceDocuments
     public function search(SearchQuery $query): array
     {
         $spaces = [];
-        foreach ($query->permittedOrgIds as $org) {
+        foreach ($query->organizationIds('storage', 'education') as $org) {
             $space = $this->space($query->identity, $org);
             if ($space !== null) {
                 $spaces[] = $space;

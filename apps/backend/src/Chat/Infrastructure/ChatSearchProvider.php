@@ -34,8 +34,9 @@ final readonly class ChatSearchProvider implements SearchProviderInterface
 
     public function search(SearchQuery $query): array
     {
-        $orgsArray = SearchSqlHelper::uuidArrayLiteral($query->permittedOrgIds);
-        $visibleRooms = $this->visibility->roomList($query->accountId, $query->personId, $query->permittedOrgIds);
+        $organizations = $query->organizationIds('chat');
+        $orgsArray = SearchSqlHelper::uuidArrayLiteral($organizations);
+        $visibleRooms = $this->visibility->roomList($query->accountId, $query->personId, $organizations);
         $items = [];
         $totals = ['chats' => 0, 'messages' => 0];
 

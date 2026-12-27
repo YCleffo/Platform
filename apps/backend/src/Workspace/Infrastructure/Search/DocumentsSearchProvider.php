@@ -44,7 +44,7 @@ final readonly class DocumentsSearchProvider implements SearchProviderInterface
             $items = $files['items'];
             $total = $files['total'];
         }
-        if ($query->entityType !== 'storage.file') {
+        if ($query->entityType !== 'storage.file' && $query->isModuleEnabled('media')) {
             $assets = $this->media->search($query);
             $items = [...$items, ...$assets['items']];
             $total += $assets['total'];

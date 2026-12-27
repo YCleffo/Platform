@@ -228,6 +228,31 @@ describe('useOperationsCenter', () => {
     expect(store.availableModules).toEqual([]);
   });
 
+  it('exposes a membership-only module solely in its effective organization and clears it on departure', async () => {
+    vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('test-session');
+    const store = useOperationsCenter();
+    vi.mocked(workspaceApi.getContext)
+      .mockResolvedValueOnce({ ...context, availableModules: ['workspace', 'media'] })
+      .mockResolvedValueOnce({
+        organizations: [{ id: 'default', name: 'Default' }],
+        availableModules: ['workspace'],
+      });
+    vi.mocked(workspaceApi.getCapabilities).mockImplementation(async (org) => ({
+      modules: { workspace: true, media: org === 'school' },
+      limits: {},
+      features: {},
+    }));
+    expect(await store.ensureOrganization()).toBe('default');
+    expect(store.availableModules).toEqual(['workspace']);
+    store.setOrganizationId('school');
+    expect(store.availableModules).toEqual([]);
+    expect(await store.ensureOrganization()).toBe('school');
+    expect(store.availableModules).toEqual(['workspace', 'media']);
+    expect(await store.ensureOrganization(true)).toBe('default');
+    expect(store.availableModules).toEqual(['workspace']);
+    expect(store.organizations.map(({ id }) => id)).toEqual(['default']);
+  });
+
   it('fails closed on unavailable capabilities and allows an explicit retry', async () => {
     vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('test-session');
     vi.mocked(workspaceApi.getContext).mockResolvedValue(context);

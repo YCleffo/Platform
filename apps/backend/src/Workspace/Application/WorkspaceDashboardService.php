@@ -23,9 +23,18 @@ final readonly class WorkspaceDashboardService
     /** @return array{organizations: list<array{id: string, name: string}>, availableModules: list<string>, notificationsAvailable: bool} */
     public function getContext(AuthenticatedIdentity $identity): array
     {
+        $organizations = $this->access->organizationOptions($identity);
+        $scopes = $this->access->enabledModulesByOrganization($identity, ['', ...array_column($organizations, 'id')]);
+        // A module granted in a single membership is still a candidate. The selected
+        // organization's capabilities must permit it before the client enables it.
+        $available = [];
+        foreach ($scopes as $modules) {
+            $available += $modules;
+        }
+
         return [
-            'organizations' => $this->access->organizationOptions($identity),
-            'availableModules' => self::availableModules($this->access->enabledModulesMap()),
+            'organizations' => $organizations,
+            'availableModules' => self::availableModules($available),
             'notificationsAvailable' => $this->notifications->ready(),
         ];
     }
@@ -52,7 +61,7 @@ final readonly class WorkspaceDashboardService
             throw new HttpError(422, 'invalid_input');
         }
         $familyView = $cleanStudentId !== null;
-        $enabledModulesMap = $this->access->enabledModulesMap();
+        $enabledModulesMap = $this->access->enabledModulesByOrganization($identity, [$orgId])[$orgId];
         $educationRoles = $this->access->educationRoles($identity, $orgId, $personId);
         $permissions = $this->access->availablePermissionCodes($identity);
 

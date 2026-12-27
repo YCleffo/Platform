@@ -29,19 +29,25 @@ final readonly class StorageMediaDashboardProvider implements DashboardProviderI
 
     public function isAvailable(DashboardContext $context): bool
     {
-        // Personal Drive is part of every human workspace.
-        return $context->identity->personId !== null;
+        return $context->identity->personId !== null && ($context->isModuleEnabled('media') || $this->hasDocuments($context));
+    }
+
+    private function hasDocuments(DashboardContext $context): bool
+    {
+        return $this->documents !== null && $context->isModuleEnabled('storage')
+            && $context->isModuleEnabled('education') && $context->hasPermission('education.student.use');
     }
 
     public function provide(DashboardContext $context): array
     {
-        $documents = $this->documents !== null && $context->isModuleEnabled('storage')
-            && $context->isModuleEnabled('education') && $context->hasPermission('education.student.use')
+        $documents = $this->hasDocuments($context) && $this->documents !== null
             ? $this->documents->recent($context->identity, $context->organizationId)
             : ['items' => [], 'total' => 0];
-        $assets = $this->media->recent(new MediaScope($context->organizationId, $context->identity));
+        $assets = $context->isModuleEnabled('media')
+            ? $this->media->recent(new MediaScope($context->organizationId, $context->identity))
+            : null;
         $recentFiles = $documents['items'];
-        $recentMedia = $assets['items'];
+        $recentMedia = $assets['items'] ?? [];
 
         $recentActivity = [];
         /** @var array<string, mixed> $f */
@@ -70,7 +76,7 @@ final readonly class StorageMediaDashboardProvider implements DashboardProviderI
         return [
             'summary' => [
                 'storageFilesCount' => $documents['total'],
-                'mediaAssetsCount' => $assets['total'],
+                ...($assets === null ? [] : ['mediaAssetsCount' => $assets['total']]),
             ],
             'widgets' => [[
                 'id' => 'storage.recent_files',

@@ -9,6 +9,7 @@ Workspace combines data from multiple modules on the dashboard and in search. It
 ## Session and organization selection
 
 - All `/api/workspace` methods use the shared Core session. `GET /context` returns active memberships, `availableModules` and `notificationsAvailable` without requiring a selected organization or `workspace.use`. Module readiness and permission to perform an action are separate checks.
+- The context lists modules available to the account or any of its active memberships in `availableModules`. An account denial applies in every organization. Dashboard modules and widget data reflect only the selected organization.
 - Once it resolves the organization, the client requests [Core capabilities](CORE_INVARIANTS.en.md) through `GET /api/auth/me/capabilities`. Menus, direct Workspace tool links and commands use the intersection of permitted modules and `availableModules`. Drive requires `media`. Activity and Education catalogs respect the typing trainer flag. Calls require Chat and Realtime, with separate checks for audio and video. Features stay closed while the response is pending or invalid.
 - The `/modules` directory displays only configured installation limits, including zero. When the organization changes, the client clears previous limits and module permissions, cancels the previous request and loads capabilities for the new context. Components share the response. The server still authorizes each operation.
 
@@ -38,7 +39,7 @@ The `view=student` option requires the user’s own student link, `education.stu
 
 `GET /search` trims leading and trailing spaces, uses the first 200 characters of `q` and returns an empty result for a blank query. `scope=organization` and `current_org` restrict search to the current organization. `global` and `all` cover accessible organizations. The client navigates using the result’s `organizationId` and `route`.
 
-Providers apply access checks before counting `facets` and `total`. The combined sort order is `score DESC, updatedAt DESC, id ASC`. Clients can page through the first 200 matches across all providers using `offset` and `limit`. The `total` field counts matches before the cap, while `hasMore` respects that cap.
+Search runs providers available in the selected organization. It checks the modules required by each source in every organization being searched. Providers apply access checks before counting `facets` and `total`. The combined sort order is `score DESC, updatedAt DESC, id ASC`. Clients can page through the first 200 matches across all providers using `offset` and `limit`. The `total` field counts matches before the cap, while `hasMore` respects that cap.
 
 The `/search?category=documents` filter combines personal Media files and student documents in Storage. Search retains `category=files` for Storage alone. In trash, `category=files` includes both types and `category=documents` selects only `media.asset`.
 

@@ -48,7 +48,7 @@ final readonly class WorkspaceMediaFiles
                    AND {$visible} AND {$match}
                  ORDER BY score DESC, a.updated_at DESC, a.id ASC",
                 [
-                    ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->permittedOrgIds),
+                    ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->organizationIds('media')),
                     ':q' => $query->query,
                     ':likeQ' => $query->likePattern,
                 ],

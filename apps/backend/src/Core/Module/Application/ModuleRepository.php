@@ -14,5 +14,8 @@ interface ModuleRepository
     /** @return (\Closure(string, string): bool)|null Account and organization predicate for one batch, or null if unavailable. */
     public function accountFilter(string $code): ?\Closure;
 
+    /** @return array<string,\Closure(string, string): bool> Predicates for all enabled modules, evaluated for each membership. */
+    public function accountFilters(): array;
+
     public function setEnabled(string $code, bool $enabled): ?ModuleStateChange;
 }

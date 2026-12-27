@@ -11,9 +11,8 @@ final readonly class SearchQuery
     public const MAX_RESULTS = 200;
 
     /**
-     * @param list<string> $permittedOrgIds
      * @param list<string> $permissions
-     * @param array<string, bool> $enabledModules
+     * @param array<string,array<string,true>> $modulesByOrganization
      */
     public function __construct(
         public string $query,
@@ -24,13 +23,12 @@ final readonly class SearchQuery
         public int $offset,
         public AuthenticatedIdentity $identity,
         public string $organizationId,
-        public array $permittedOrgIds,
         public string $accountId,
         public string $personId,
         public array $permissions,
         public bool $isSuperadmin,
         public bool $isOrgAdmin,
-        public array $enabledModules,
+        private array $modulesByOrganization,
         public string $locale,
         public ?string $entityType = null,
     ) {}
@@ -42,7 +40,22 @@ final readonly class SearchQuery
 
     public function isModuleEnabled(string $code): bool
     {
-        return ($this->enabledModules[$code] ?? false) === true;
+        return isset($this->modulesByOrganization[$this->organizationId][$code]);
+    }
+
+    /** @return list<string> */
+    public function organizationIds(string ...$requiredModules): array
+    {
+        $allowed = [];
+        foreach ($this->modulesByOrganization as $organization => $enabled) {
+            foreach ($requiredModules as $code) {
+                if (!isset($enabled[$code])) {
+                    continue 2;
+                }
+            }
+            $allowed[] = $organization;
+        }
+        return $allowed;
     }
 
     public function fetchLimit(): int

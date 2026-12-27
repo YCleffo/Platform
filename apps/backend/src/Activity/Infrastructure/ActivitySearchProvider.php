@@ -57,7 +57,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
                AND {$matchExpr}
              ORDER BY score DESC, i.updated_at DESC, i.id ASC",
             [
-                ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->permittedOrgIds),
+                ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->organizationIds('activity')),
                 ':q' => $query->query,
                 ':likeQ' => $query->likePattern,
             ],
@@ -71,7 +71,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
             $organization = (string) $r['organizationId'];
-            $allowed[$organization] ??= $this->access->availability->enabledCodes($organization);
+            $allowed[$organization] ??= $this->access->availability->enabledCodes($organization, $query->accountId);
             if (!in_array($r['pluginCode'], $allowed[$organization], true)) {
                 continue;
             }

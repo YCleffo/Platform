@@ -42,6 +42,7 @@ paths:
                             name: { type: string }
                       availableModules:
                         type: array
+                        description: Модули, доступные аккаунту или хотя бы одному из его активных членств. Выбранная организация дополнительно проверяется через /api/auth/me/capabilities.
                         items: { type: string }
                       notificationsAvailable:
                         type: boolean

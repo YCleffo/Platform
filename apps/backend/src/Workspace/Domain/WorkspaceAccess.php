@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Workspace\Domain;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Core\Module\Application\ModuleService;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
@@ -21,7 +21,7 @@ final readonly class WorkspaceAccess implements TrashAccess
         private ConnectionInterface $db,
         private OrganizationRepository $organizations,
         private PermissionService $permissions,
-        private ModuleService $modules,
+        private ModuleRepository $modules,
         private ?EducationRoleProvider $education = null,
     ) {}
 
@@ -78,16 +78,28 @@ final readonly class WorkspaceAccess implements TrashAccess
 
     public function isModuleEnabled(string $moduleCode): bool
     {
-        return $this->modules->isEnabled($moduleCode);
+        return $this->modules->findByCode($moduleCode)?->enabled === true;
     }
 
-    /** @return array<string, bool> */
-    public function enabledModulesMap(): array
+    /**
+     * Evaluates installation and account rules once per module for the whole search or dashboard.
+     * The empty organization is the account-only scope.
+     *
+     * @param list<string> $organizationIds
+     * @return array<string,array<string,true>>
+     */
+    public function enabledModulesByOrganization(AuthenticatedIdentity $identity, array $organizationIds): array
     {
-        $map = [];
-        foreach ($this->modules->list() as $mod) {
-            $map[$mod->code] = $mod->enabled
-                && ($this->education !== null || !in_array($mod->code, ['education', 'device_management'], true));
+        $map = array_fill_keys($organizationIds, []);
+        foreach ($this->modules->accountFilters() as $code => $allows) {
+            if ($this->education === null && in_array($code, ['education', 'device_management'], true)) {
+                continue;
+            }
+            foreach ($organizationIds as $organization) {
+                if ($allows($identity->accountId, $organization)) {
+                    $map[$organization][$code] = true;
+                }
+            }
         }
         return $map;
     }
@@ -122,7 +134,7 @@ final readonly class WorkspaceAccess implements TrashAccess
     public function educationRoles(AuthenticatedIdentity $identity, string $organizationId, string $personId): array
     {
         $roles = ['teacher' => false, 'student' => false, 'parent' => false];
-        if ($this->education !== null && $this->isModuleEnabled('education') && $identity->personId === $personId
+        if ($this->education !== null && $this->modules->findByCode('education', $identity->accountId, $organizationId)?->enabled === true && $identity->personId === $personId
             && $this->hasPermission($identity, 'education.access')) {
             $roles = $this->education->roles($identity, $organizationId);
         }

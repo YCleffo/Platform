@@ -39,6 +39,24 @@ final readonly class PostgresModuleRepository implements ModuleRepository
         if ($this->db->createCommand('SELECT enabled FROM core.modules WHERE code=:code', [':code' => $code])->queryScalar() !== true) {
             return null;
         }
+        return $this->accountPredicate($code);
+    }
+
+    public function accountFilters(): array
+    {
+        $filters = [];
+        foreach ($this->db->createCommand('SELECT code FROM core.modules WHERE enabled')->queryColumn() as $code) {
+            $filter = $this->accountPredicate((string) $code);
+            if ($filter !== null) {
+                $filters[(string) $code] = $filter;
+            }
+        }
+        return $filters;
+    }
+
+    /** @return (Closure(string, string): bool)|null */
+    private function accountPredicate(string $code): ?Closure
+    {
         $rule = $this->rule($code);
         if (is_bool($rule)) {
             return $rule ? static fn(string $account, string $organization): bool => true : null;

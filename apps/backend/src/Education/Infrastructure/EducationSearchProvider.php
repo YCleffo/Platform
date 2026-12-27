@@ -46,7 +46,7 @@ final readonly class EducationSearchProvider implements SearchProviderInterface
         $people = $query->category !== 'education' && !$query->hasPermission('core.persons.read');
         $education = $query->category !== 'people';
         if ($people || $education) {
-            foreach ($query->permittedOrgIds as $org) {
+            foreach ($query->organizationIds('education') as $org) {
                 $roles = $this->roles->scopes($query->identity, $org);
                 foreach (array_filter([$roles['teacher'], $roles['student'], ...$roles['parents']]) as $scope) {
                     foreach ($this->matches($scope, $query, $education, $people) as $item) {

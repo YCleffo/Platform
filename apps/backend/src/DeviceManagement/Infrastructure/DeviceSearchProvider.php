@@ -49,7 +49,7 @@ final readonly class DeviceSearchProvider implements SearchProviderInterface
         $where = "d.owner_account_id = CAST(:account AS uuid) AND d.organization_id = ANY(CAST(:orgs AS uuid[])) AND {$matchExpr}";
         $params = [
             ':account' => $query->accountId,
-            ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->permittedOrgIds),
+            ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->organizationIds('device_management', 'education')),
             ':q' => $query->query,
             ':likeQ' => $query->likePattern,
         ];
