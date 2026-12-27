@@ -90,8 +90,9 @@ final class ConsentAuditRetentionTest extends TestCase
                     SQL, [':account' => $account, ':resource' => $ids[$code],
                     ':created' => $code === 'recent_event' ? $clock->now()->format(DATE_ATOM) : '2000-01-01'])->queryScalar();
             }
-            $exists = static fn (int $id): bool => (bool) $db->createCommand(
-                'SELECT 1 FROM core.audit_events WHERE id=:id', [':id' => $id],
+            $exists = static fn(int $id): bool => (bool) $db->createCommand(
+                'SELECT 1 FROM core.audit_events WHERE id=:id',
+                [':id' => $id],
             )->queryScalar();
             $general = new PrivacyCleanupService($db, $clock, new PrivacyCleanupPolicy(['auditDays' => 1]));
             $general->execute('audit', 10, false);
