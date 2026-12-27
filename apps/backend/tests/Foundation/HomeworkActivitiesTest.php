@@ -20,6 +20,65 @@ require_once __DIR__ . '/HomeworkFixture.php';
 
 final class HomeworkActivitiesTest extends HomeworkFixture
 {
+    public function testPublicationCreatesAndLinksAllRecipientAssignmentsInOneStatement(): void
+    {
+        for ($i = 2; $i < 30; ++$i) {
+            $this->student('Student ' . $i, $this->teacher, $this->group['id']);
+        }
+        $this->db->createCommand('CREATE TEMP TABLE assignment_batches (size integer) ON COMMIT DROP')->execute();
+        $this->db->createCommand(<<<'SQL'
+            CREATE FUNCTION pg_temp.count_assignment_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                INSERT INTO assignment_batches SELECT count(*) FROM inserted;
+                RETURN NULL;
+            END
+            $$
+            SQL)->execute();
+        $this->db->createCommand('CREATE TRIGGER count_assignment_batch AFTER INSERT ON activity.assignments
+            REFERENCING NEW TABLE AS inserted FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.count_assignment_batch()')->execute();
+        $assignment = $this->typing();
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT a.id, a.version_id, a.target_id, r.student_id, a.activity_id
+            FROM education.homework_recipients r
+            JOIN activity.assignments a ON a.id=r.activity_assignment_id AND a.organization_id=r.organization_id
+              AND a.target_type='student' AND a.status='ACTIVE' AND a.allow_late
+            JOIN education.homework_assignments h ON h.id=r.assignment_id AND h.due_at=a.due_at
+            WHERE r.assignment_id=:id AND a.config_override->>'language'='en'
+            SQL, [':id' => $assignment['id']])->queryAll();
+        self::assertCount(30, $rows);
+        self::assertCount(30, array_unique(array_column($rows, 'id')));
+        self::assertCount(1, array_unique(array_column($rows, 'version_id')));
+        self::assertSame(array_column($rows, 'student_id'), array_column($rows, 'target_id'));
+        self::assertSame([30], $this->db->createCommand('SELECT size FROM assignment_batches')->queryColumn());
+    }
+
+    public function testBatchRejectsAnUnreachableStudentBeforeAnyAssignmentIsCreated(): void
+    {
+        $other = $this->education->write('create_group', $this->colleague, ['name' => 'Other teacher']);
+        $student = $this->student('Not in class', $this->colleague, $other['id']);
+        $activity = $this->container->get(ActivityEngineService::class)
+            ->bootstrapTypingActivity($this->teacher->identity(), $this->teacher->organizationId);
+        $authoring = $this->container->get(ActivityAuthoringService::class);
+        try {
+            $authoring->assignHomeworkRecipients(
+                $this->teacher->identity(),
+                $this->teacher->organizationId,
+                $activity['id'],
+                [$this->learner['id'], $student['id']],
+                null,
+                [],
+                'platform-typing',
+            );
+            self::fail('An inaccessible student must reject the entire assignment batch.');
+        } catch (HttpError $error) {
+            self::assertSame([403, 'assignment_target_forbidden'], [$error->status, $error->reason]);
+        }
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM activity.assignments WHERE activity_id=:id',
+            [':id' => $activity['id']],
+        )->queryScalar());
+    }
+
     public function testFirstPolicyCanUseTheFirstAttemptThatMeetsTheAssignedTarget(): void
     {
         $assignment = $this->typing(['dueAt' => null,'attemptPolicy' => 'first',

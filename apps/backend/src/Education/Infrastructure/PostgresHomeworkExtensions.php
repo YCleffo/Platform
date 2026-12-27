@@ -166,7 +166,8 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
     {
         $id = (string) $assignment['id'];
         if (in_array($event, ['published', 'recipient_added'], true)) {
-            if (in_array($assignment['type'], ['typing', 'activity'], true)) {
+            $exercise = in_array($assignment['type'], ['typing', 'activity'], true);
+            if ($exercise) {
                 $this->availability->lockEnabled($scope->organizationId, (string) $assignment['activityCode']);
             }
             $filterStudents = $event === 'recipient_added'
@@ -181,17 +182,25 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                 $filter = ' AND r.student_id = ANY(CAST(:students AS uuid[]))';
                 $params[':students'] = '{' . implode(',', $filterStudents) . '}';
             }
-            $activity = null;
-            foreach ($this->db->createCommand(
+            $recipients = $this->db->createCommand(
                 'SELECT r.id::text,r.student_id::text,r.person_id::text,r.activity_assignment_id
                  FROM education.homework_recipients r
-                 WHERE r.assignment_id=CAST(:id AS uuid) AND r.organization_id=CAST(:org AS uuid)' . $filter,
+                 WHERE r.assignment_id=CAST(:id AS uuid) AND r.organization_id=CAST(:org AS uuid)' . $filter
+                    . ($exercise ? ' ORDER BY r.id FOR UPDATE' : ''),
                 $params,
-            )->queryAll() as $recipient) {
-                if ($recipient['activity_assignment_id'] === null && in_array($assignment['type'], ['typing', 'activity'], true)) {
-                    $activity ??= $this->resolveActivity($scope, $assignment);
-                    $this->activityAssignment($scope, $assignment, $recipient, $activity);
+            )->queryAll();
+            if ($exercise) {
+                $students = [];
+                foreach ($recipients as $row) {
+                    if ($row['activity_assignment_id'] === null) {
+                        $students[] = (string) $row['student_id'];
+                    }
                 }
+                if ($students !== []) {
+                    $this->assignRecipients($scope, $assignment, $students);
+                }
+            }
+            foreach ($recipients as $recipient) {
                 $this->notify(
                     $scope,
                     (string) $recipient['person_id'],
@@ -308,24 +317,29 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         return ['id' => $target, 'config' => $canonicalConfig];
     }
 
-    /** @param array{id:string,config:array<string,mixed>} $activity */
-    private function activityAssignment(Scope $scope, array $assignment, array $recipient, array $activity): void
+    /** @param list<string> $students */
+    private function assignRecipients(Scope $scope, array $assignment, array $students): void
     {
-        // Homework owns deadline enforcement and sends its own publication notice.
-        $org = $scope->organizationId;
-        $assigned = $this->authoring->assignActivity($scope->identity(), $org, $activity['id'], [
-            'targetType' => 'student',
-            'targetId' => $recipient['student_id'],
-            'dueAt' => $assignment['dueAt'],
-            'allowLate' => true,
-            'configOverride' => $activity['config'],
-        ], notify: false, expectedPlugin: (string) $assignment['activityCode']);
-
-        $this->db->createCommand(
-            'UPDATE education.homework_recipients SET activity_assignment_id=CAST(:activity AS uuid)
-             WHERE id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid)',
-            [':activity' => $assigned['id'], ':id' => $recipient['id'], ':org' => $org],
+        $activity = $this->resolveActivity($scope, $assignment);
+        $assigned = $this->authoring->assignHomeworkRecipients(
+            $scope->identity(),
+            $scope->organizationId,
+            $activity['id'],
+            $students,
+            is_string($assignment['dueAt']) ? $assignment['dueAt'] : null,
+            $activity['config'],
+            (string) $assignment['activityCode'],
+        );
+        $linked = $this->db->createCommand(
+            'UPDATE education.homework_recipients r SET activity_assignment_id=t.value::uuid
+             FROM jsonb_each_text(CAST(:assigned AS jsonb)) t
+             WHERE r.assignment_id=CAST(:id AS uuid) AND r.organization_id=CAST(:org AS uuid)
+               AND r.student_id=t.key::uuid AND r.activity_assignment_id IS NULL',
+            [':assigned' => json_encode($assigned, JSON_THROW_ON_ERROR), ':id' => $assignment['id'], ':org' => $scope->organizationId],
         )->execute();
+        if ($linked !== count($students)) {
+            throw new EducationError(409, 'assignment_unavailable');
+        }
     }
 
     private function files(string $where, array $params): array

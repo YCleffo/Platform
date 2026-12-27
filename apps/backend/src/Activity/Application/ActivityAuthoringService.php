@@ -537,7 +537,45 @@ final readonly class ActivityAuthoringService
         string $organizationId,
         string $activityId,
         array $input,
-        bool $notify = true,
+    ): array {
+        $result = $this->createAssignments($identity, $organizationId, $activityId, $input);
+        $target = array_key_first($result['ids']);
+        $id = $result['ids'][$target];
+        unset($result['ids']);
+        return ['id' => $id, 'targetId' => $target, ...$result];
+    }
+
+    /**
+     * Homework owns the deadline checks and publication notices for its recipients.
+     * @param list<string> $students
+     * @param array<string,mixed> $config
+     * @return array<string,string> Assignment ID by student ID.
+     */
+    public function assignHomeworkRecipients(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $activityId,
+        array $students,
+        ?string $dueAt,
+        array $config,
+        string $expectedPlugin,
+    ): array {
+        return $this->createAssignments($identity, $organizationId, $activityId, [
+            'targetType' => 'student', 'dueAt' => $dueAt, 'allowLate' => true, 'configOverride' => $config,
+        ], $students, $expectedPlugin)['ids'];
+    }
+
+    /**
+     * @param array<string,mixed> $input
+     * @param list<string>|null $students
+     * @return array{ids:non-empty-array<string,string>,activityId:string,versionId:string,targetType:string,opensAt:?string,dueAt:?string,allowLate:bool,notifiedCount:int}
+     */
+    private function createAssignments(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $activityId,
+        array $input,
+        ?array $students = null,
         ?string $expectedPlugin = null,
     ): array {
         $assignerId = $this->access->assertAccess($identity, $organizationId, 'activity.assign');
@@ -553,6 +591,13 @@ final readonly class ActivityAuthoringService
             ? RealtimeService::assertUuid($rawTarget, 'targetId')
             : $orgId;
 
+        $targetIds = $students === null ? [$targetId] : array_map(
+            static fn(string $id): string => RealtimeService::assertUuid($id, 'targetId'),
+            $students,
+        );
+        if ($targetIds === [] || count(array_unique($targetIds)) !== count($targetIds)) {
+            throw new HttpError(422, 'invalid_input');
+        }
         $policy = $this->access->policy();
 
         $rawOpensAt = $input['opensAt'] ?? null;
@@ -570,12 +615,12 @@ final readonly class ActivityAuthoringService
         }
         $allowLate = ($input['allowLate'] ?? false) === true;
 
-        [$assignmentId, $activity, $versionId] = $this->db->transaction(function () use (
+        [$ids, $activity, $versionId] = $this->db->transaction(function () use (
             $policy,
             $identity,
             $orgId,
             $targetType,
-            $targetId,
+            $targetIds,
             $aid,
             $assignerId,
             $expectedPlugin,
@@ -596,38 +641,44 @@ final readonly class ActivityAuthoringService
             if (!is_string($versionId) || $versionId === '') {
                 throw new HttpError(409, 'activity_has_no_version');
             }
-            if (!$policy->canAssignTarget($identity, $orgId, $targetType, $targetId, creating: true)) {
+            if (!$policy->canCreateAssignments($identity, $orgId, $targetType, $targetIds)) {
                 throw new HttpError(403, 'assignment_target_forbidden');
             }
             $plugin = $this->plugins->get((string) $activity['pluginCode']);
             $overrideCfg = ActivityPayload::filterAssignmentOverrideConfig($plugin, ActivityPayload::assoc($input['configOverride'] ?? null));
-            $assignmentId = (string) $this->db->createCommand(
+            /** @var list<array{id:string,target_id:string}> $rows */
+            $rows = $this->db->createCommand(
                 "INSERT INTO activity.assignments (
                 organization_id, activity_id, version_id, assigned_by_person_id,
                 target_type, target_id, opens_at, due_at, allow_late, config_override, status
-             ) VALUES (
-                CAST(:org AS uuid), CAST(:aid AS uuid), CAST(:vid AS uuid), CAST(:by AS uuid),
-                :ttype, CAST(:tid AS uuid), CAST(:opens AS timestamptz), CAST(:due AS timestamptz), :late, CAST(:cfg AS jsonb), 'ACTIVE'
-             ) RETURNING id::text",
+             ) SELECT CAST(:org AS uuid), CAST(:aid AS uuid), CAST(:vid AS uuid), CAST(:by AS uuid),
+                :ttype, t.id::uuid, CAST(:opens AS timestamptz), CAST(:due AS timestamptz), :late, CAST(:cfg AS jsonb), 'ACTIVE'
+             FROM jsonb_array_elements_text(CAST(:targets AS jsonb)) AS t(id)
+             RETURNING id::text, target_id::text",
                 [
                     ':org' => $orgId,
                     ':aid' => $aid,
                     ':vid' => $versionId,
                     ':by' => $assignerId,
                     ':ttype' => $targetType,
-                    ':tid' => $targetId,
+                    ':targets' => json_encode($targetIds, JSON_THROW_ON_ERROR),
                     ':opens' => $opensAt,
                     ':due' => $dueAt,
                     ':late' => $allowLate,
                     ':cfg' => ActivityPayload::encodeObject($overrideCfg),
                 ],
-            )->queryScalar();
-            return [$assignmentId, $activity, $versionId];
+            )->queryAll();
+            $ids = array_column($rows, 'id', 'target_id');
+            if ($ids === [] || count($ids) !== count($targetIds)) {
+                throw new HttpError(409, 'assignment_unavailable');
+            }
+            return [$ids, $activity, $versionId];
         });
 
+        $assignmentId = $ids[array_key_first($ids)];
         $rawActTitle = $activity['title'] ?? null;
         $title = is_string($rawActTitle) ? $rawActTitle : 'Activity';
-        $recipientPersonIds = $notify ? $policy->resolveAssignmentRecipients($orgId, $targetType, $targetId, $assignerId) : [];
+        $recipientPersonIds = $students === null ? $policy->resolveAssignmentRecipients($orgId, $targetType, $targetId, $assignerId) : [];
 
         foreach (array_chunk(array_diff($recipientPersonIds, [$assignerId]), 250) as $recipients) {
             $this->notifications->notifyBatch(
@@ -666,11 +717,10 @@ final readonly class ActivityAuthoringService
         }
 
         return [
-            'id' => $assignmentId,
+            'ids' => $ids,
             'activityId' => $aid,
             'versionId' => $versionId,
             'targetType' => $targetType,
-            'targetId' => $targetId,
             'opensAt' => $opensAt,
             'dueAt' => $dueAt,
             'allowLate' => $allowLate,

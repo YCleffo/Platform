@@ -35,6 +35,28 @@ final readonly class EducationActivityDomainPolicy extends DefaultActivityDomain
         return ($this->education)()->enabled() ? [...$base, 'group', 'lesson', 'student', 'homework'] : $base;
     }
 
+    public function canCreateAssignments(AuthenticatedIdentity $identity, string $organizationId, string $targetType, array $targetIds): bool
+    {
+        if ($targetType !== 'student') {
+            return parent::canCreateAssignments($identity, $organizationId, $targetType, $targetIds);
+        }
+        if ($targetIds === [] || $identity->personId === null || $identity->personId === '' || !($this->education)()->enabled()) {
+            return false;
+        }
+        if ($this->isOrgAdmin($identity->accountId)) {
+            return count($targetIds) === (int) $this->db->createCommand(
+                'SELECT count(*) FROM education.students WHERE organization_id=CAST(:org AS uuid)
+                    AND id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+                [':org' => $organizationId, ':ids' => json_encode($targetIds, JSON_THROW_ON_ERROR)],
+            )->queryScalar();
+        }
+        $targets = [];
+        foreach ($targetIds as $slot => $target) {
+            $targets[] = ['slot' => $slot, 'kind' => 'student', 'target' => $target];
+        }
+        return count($targets) === count($this->teachingTargets($identity, $organizationId, $targets));
+    }
+
     public function canAssignTarget(
         AuthenticatedIdentity $identity,
         string $organizationId,

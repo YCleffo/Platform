@@ -41,6 +41,9 @@ interface ActivityDomainPolicyInterface
         bool $creating = false,
     ): bool;
 
+    /** @param list<string> $targetIds */
+    public function canCreateAssignments(AuthenticatedIdentity $identity, string $organizationId, string $targetType, array $targetIds): bool;
+
     /**
      * @return list<string>
      */

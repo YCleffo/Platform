@@ -116,6 +116,16 @@ readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicyInterf
         };
     }
 
+    public function canCreateAssignments(AuthenticatedIdentity $identity, string $organizationId, string $targetType, array $targetIds): bool
+    {
+        foreach ($targetIds as $target) {
+            if (!$this->canAssignTarget($identity, $organizationId, $targetType, $target, creating: true)) {
+                return false;
+            }
+        }
+        return $targetIds !== [];
+    }
+
     public function resolveAssignmentRecipients(
         string $organizationId,
         string $targetType,
