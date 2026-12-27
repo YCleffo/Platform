@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Activity\Application\ActivityReadProjection;
 use App\Activity\Application\ActivityResultListenerInterface;
 use App\Education\Application\AchievementService;
 use App\Education\Application\HomeworkAttemptLinker;
@@ -175,11 +176,12 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
         if ($assignmentId === null) {
             return null;
         }
+        $targets = ActivityReadProjection::assignmentTargets($organizationId);
         $row = $this->db->createCommand(
             "SELECT target_type AS \"targetType\", target_id::text AS \"targetId\"
-             FROM activity.assignments
+             FROM ({$targets->sql}) targets
              WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)",
-            [':id' => $assignmentId, ':org' => $organizationId],
+            [...$targets->params, ':id' => $assignmentId, ':org' => $organizationId],
         )->queryOne();
 
         if (is_array($row) && (string) ($row['targetType'] ?? '') === 'lesson') {
@@ -234,16 +236,17 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
 
             // Regrading or late publication of an earlier attempt must not replace
             // a newer already visible result for the same student and lesson.
+            $timeline = ActivityReadProjection::attemptTimeline($organizationId);
             $newer = $this->db->createCommand(
                 "SELECT 1 FROM education.activity_journal_sync s
-                 JOIN activity.attempts a ON a.id = s.attempt_id AND a.organization_id = s.organization_id
-                 JOIN activity.attempts delivered ON delivered.id = CAST(:att AS uuid) AND delivered.organization_id = a.organization_id
+                 JOIN ({$timeline->sql}) a ON a.id = s.attempt_id AND a.organization_id = s.organization_id
+                 JOIN ({$timeline->sql}) delivered ON delivered.id = CAST(:att AS uuid) AND delivered.organization_id = a.organization_id
                  WHERE s.organization_id = CAST(:org AS uuid) AND s.lesson_id = CAST(:les AS uuid)
                    AND s.student_id = CAST(:stu AS uuid) AND s.lesson_result_id IS NOT NULL
-                   AND a.results_published_at IS NOT NULL AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')
+                   AND a.published
                    AND (a.started_at, a.id) > (delivered.started_at, delivered.id)
                  LIMIT 1",
-                [':org' => $organizationId, ':les' => $lessonId, ':stu' => $studentId, ':att' => $attemptId],
+                [...$timeline->params, ':org' => $organizationId, ':les' => $lessonId, ':stu' => $studentId, ':att' => $attemptId],
             )->queryScalar();
             if ($newer !== false) {
                 return null;
@@ -351,16 +354,15 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
                 return;
             }
 
+            $timeline = ActivityReadProjection::attemptTimeline($organizationId);
             $visible = $this->db->createCommand(
                 "SELECT v.status, v.comment, v.source_activity_attempt_id::text AS source
                  FROM education.result_revisions v
-                 LEFT JOIN activity.attempts a ON a.id = v.source_activity_attempt_id AND a.organization_id = v.organization_id
+                 LEFT JOIN ({$timeline->sql}) a ON a.id = v.source_activity_attempt_id AND a.organization_id = v.organization_id
                  WHERE v.organization_id = CAST(:org AS uuid) AND v.result_id = CAST(:result AS uuid)
-                   AND (v.source_activity_attempt_id IS NULL OR (
-                     a.results_published_at IS NOT NULL AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')
-                   ))
+                   AND (v.source_activity_attempt_id IS NULL OR a.published)
                  ORDER BY v.revised_at DESC, v.id DESC LIMIT 1",
-                $params,
+                [...$timeline->params, ...$params],
             )->queryOne();
             $values = [
                 ':status' => is_array($visible) ? (string) $visible['status'] : 'pending',

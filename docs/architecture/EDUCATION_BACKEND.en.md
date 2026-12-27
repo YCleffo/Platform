@@ -56,6 +56,8 @@ Teacher interface requests `/api/education/today/header?includeUnread=0`. The co
 
 #### Attempt, result, and learning consequences
 
+Education gets results, summaries and attempt counts through [ActivityOverview](../../apps/backend/src/Activity/Application/ActivityOverview.php). For history, assignments, journal, homework and achievements that require joins to learning data, [ActivityReadProjection](../../apps/backend/src/Activity/Application/ActivityReadProjection.php) provides parameterized subqueries with a mandatory organization. Activity controls the projected fields and result visibility. Education applies student, group and teacher access checks in the same statement before sorting and limiting the page. The subqueries exclude the `answers` field.
+
 The group history endpoint `GET /groups/{id}/activity-results` accepts the `activity` code, optional `from` and `to` dates, a `studentId` filter and an `offset`. The server scopes results to an authorized group in the current organization and filters before paging, returning up to 50 attempts. A student outside the group yields an empty list. An inaccessible group returns 404. Both dates are inclusive in the teacher's time zone. Selecting a student for analytics and history leaves the recipient of a new assignment unchanged.
 
 - Activity possesses designation, launch, draft, deadline, automatic and manual evaluation, publication, and review. Completion by deadline occurs on the server and only uses already saved responses. The old Education route normalizes input and triggers the same Activity command.
