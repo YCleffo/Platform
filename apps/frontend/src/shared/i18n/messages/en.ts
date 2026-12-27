@@ -1567,6 +1567,7 @@ export default {
     refundDetails: 'Refund details',
     viewRefund: 'View refund {id}',
     noRefunds: 'No refunds yet.',
+    refundRejectionReason: 'Reason for rejection',
     refundPayment: 'Request a refund',
     refundTitle: 'Refund request',
     refundTooLarge: 'The selected amount exceeds the remaining refundable balance.',

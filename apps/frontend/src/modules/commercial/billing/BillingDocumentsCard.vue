@@ -191,6 +191,13 @@ function statusLabel(status: string): string {
         {{ formatMoney(refundDoc.amount_minor, refundDoc.currency, locale) }} ·
         {{ formatDateTime(refundDoc.completed_at ?? refundDoc.created_at, locale) }}
       </template>
+      <p
+        v-if="refundDoc.review_status === 'rejected' && refundDoc.customer_rejection_reason"
+        class="app-multiline"
+      >
+        <strong>{{ $t('billing.refundRejectionReason') }}</strong>
+        {{ refundDoc.customer_rejection_reason }}
+      </p>
       <div
         v-for="item in refundDoc.items"
         :key="item.invoice_line_id"

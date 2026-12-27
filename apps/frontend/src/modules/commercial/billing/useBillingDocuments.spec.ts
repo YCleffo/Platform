@@ -138,10 +138,28 @@ describe('refund dialog and confirmation', () => {
       refundDoc: { ...pending, status: 'canceled', review_status: 'rejected' },
     });
     expect(wrapper.text()).toContain(t('billing.status.rejected'));
+    expect(wrapper.text()).not.toContain(t('billing.refundRejectionReason'));
+    const rejected = {
+      ...pending,
+      status: 'canceled' as const,
+      review_status: 'rejected' as const,
+      customer_rejection_reason: '<b>Customer explanation</b>',
+      last_error_code: 'private-review-note',
+    };
+    expect(isRefund(rejected)).toBe(true);
+    expect(isRefund({ ...rejected, customer_rejection_reason: {} })).toBe(false);
+    expect(isRefund({ ...rejected, customer_rejection_reason: ' ' })).toBe(false);
+    expect(isRefund({ ...pending, customer_rejection_reason: 'private-review-note' })).toBe(false);
+    await wrapper.setProps({ refundDoc: rejected });
+    expect(wrapper.text()).toContain(t('billing.refundRejectionReason'));
+    expect(wrapper.text()).toContain(rejected.customer_rejection_reason);
+    expect(wrapper.text()).not.toContain(rejected.last_error_code);
+    expect(wrapper.html()).not.toContain(rejected.customer_rejection_reason);
     await wrapper.setProps({
       refundDoc: { ...pending, status: 'succeeded', review_status: 'approved' },
     });
     expect(wrapper.text()).toContain(t('billing.status.succeeded'));
+    expect(wrapper.text()).not.toContain(rejected.customer_rejection_reason);
   });
 
   it('displays and confirms each part separately and never requests the remainder automatically', async () => {

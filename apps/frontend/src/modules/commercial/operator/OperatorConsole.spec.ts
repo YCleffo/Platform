@@ -2,6 +2,7 @@ import { createPinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
+import { initialData, serialize } from '@/modules/admin/workbench/form';
 import messages from '@/shared/i18n/messages/en';
 import { formatDateTime } from '@/shared/formatting/date';
 import { operatorEn } from '@/shared/i18n/operator';
@@ -142,8 +143,20 @@ describe('Commercial registers', () => {
               ? ['providerPaymentId']
               : action === 'reconcileRefund'
                 ? ['providerRefundId']
-                : [],
+                : action === 'rejectRefund'
+                  ? ['customerReason']
+                  : [],
           );
+          if (action === 'rejectRefund') {
+            const values = initialData(op.fields, { customerReason: 'private-review-note' });
+            expect(values.customerReason).toBe('');
+            for (const customerReason of ['', ' ', 'x'.repeat(501)]) {
+              expect(() => serialize(op.fields, { customerReason })).toThrow();
+            }
+            expect(
+              serialize(op.fields, { customerReason: ' Public reason ', comment: 'private' }),
+            ).toEqual({ customerReason: 'Public reason' });
+          }
         }
       }
       expect(get.mock.calls.some(([url]) => url.startsWith('/operator/privacy/'))).toBe(false);

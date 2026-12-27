@@ -521,6 +521,7 @@ export interface RefundSummary {
   status: 'pending' | 'succeeded' | 'canceled';
   provider_refund_id: string | null;
   review_status?: 'requested' | 'approved' | 'rejected' | null;
+  customer_rejection_reason?: string | null;
   created_at: string;
   last_attempted_at: string | null;
   completed_at: string | null;

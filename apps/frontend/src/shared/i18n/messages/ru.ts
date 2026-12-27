@@ -1570,6 +1570,7 @@ export default {
     refundDetails: 'Детали возврата',
     viewRefund: 'Посмотреть возврат {id}',
     noRefunds: 'Возвратов пока нет.',
+    refundRejectionReason: 'Причина отказа',
     refundPayment: 'Запросить возврат',
     refundTitle: 'Запрос на возврат',
     refundTooLarge: 'Выбранная сумма превышает остаток для возврата.',

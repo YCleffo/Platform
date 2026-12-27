@@ -25,7 +25,7 @@ export const operatorOperations: Operation[] = [
     permission: 'finance',
     method: 'POST',
     path: '/finance/refund-requests/{id}/reject',
-    fields: [],
+    fields: [field('customerReason', { max: 500, fromRow: false })],
     danger: true,
   },
   {

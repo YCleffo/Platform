@@ -695,6 +695,12 @@ function isRefundSummary(value: unknown): value is RefundSummary {
     isString(value.currency) &&
     (value.status === 'pending' || value.status === 'succeeded' || value.status === 'canceled') &&
     isNullableString(value.provider_refund_id) &&
+    (value.customer_rejection_reason == null ||
+      (value.review_status === 'rejected' &&
+        isString(value.customer_rejection_reason) &&
+        value.customer_rejection_reason.trim().length > 0 &&
+        [...value.customer_rejection_reason].length <= 500 &&
+        !/\p{Cc}/u.test(value.customer_rejection_reason))) &&
     (value.review_status == null ||
       value.review_status === 'approved' ||
       (value.review_status === 'requested' &&
