@@ -5,6 +5,7 @@ import AttemptResultBadge from '@/modules/activity/components/AttemptResultBadge
 import { personLabel } from '@/shared/formatting/person';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { activityApi, type ActivityAttempt } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
@@ -212,27 +213,31 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
               v-for="att in attempts"
               :key="att.id"
             >
-              <button
-                type="button"
-                class="edu-attempt-item"
-                :class="{ 'edu-attempt-item--active': selectedAttempt?.id === att.id }"
+              <AppButton
+                block
+                align="start"
+                :variant="selectedAttempt?.id === att.id ? 'soft' : 'secondary'"
                 :aria-current="selectedAttempt?.id === att.id || undefined"
                 @click="void selectAttempt(att.id)"
               >
-                <div class="edu-attempt-item__top">
-                  <strong>{{ personLabel(att.participantName) }}</strong>
-                  <AttemptResultBadge
-                    :attempt="att"
-                    show-score
-                  />
-                </div>
-                <div class="edu-attempt-item__meta">
-                  <span>v{{ att.versionNumber }}</span>
-                  <span>
-                    {{ att.resultsPublishedAt ? actT('publishedBadge') : actT('unpublishedBadge') }}
+                <span class="edu-attempt-item">
+                  <span class="edu-attempt-item__top">
+                    <strong>{{ personLabel(att.participantName) }}</strong>
+                    <AttemptResultBadge
+                      :attempt="att"
+                      show-score
+                    />
                   </span>
-                </div>
-              </button>
+                  <span class="edu-attempt-item__meta">
+                    <span>v{{ att.versionNumber }}</span>
+                    <span>
+                      {{
+                        att.resultsPublishedAt ? actT('publishedBadge') : actT('unpublishedBadge')
+                      }}
+                    </span>
+                  </span>
+                </span>
+              </AppButton>
             </li>
           </ul>
         </AppContentState>
@@ -306,26 +311,16 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
 }
 
 .edu-attempt-item {
-  width: 100%;
-  text-align: left;
-  padding: var(--space-12);
-  border-radius: var(--radius-control-s);
-  border: var(--control-stroke) solid var(--border);
-  background: var(--surface);
-  color: var(--text-1);
-  cursor: pointer;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
   gap: var(--space-6);
-}
-
-.edu-attempt-item--active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 var(--control-stroke) var(--accent);
 }
 
 .edu-attempt-item__top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-8);
@@ -333,6 +328,7 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
 
 .edu-attempt-item__meta {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);

@@ -80,6 +80,11 @@ async function render() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: AssessmentResultsWorkspaceView },
+      {
+        path: '/assessments/:id/attempts/:attemptId',
+        name: 'education-assessment-attempt-result',
+        component: AssessmentResultsWorkspaceView,
+      },
       { path: '/assessments', name: 'education-assessments', component: { template: '<div />' } },
     ],
   });
@@ -167,8 +172,15 @@ it('keeps status badges consistent and discards the previous selection even when
       actT('manualReviewBadge'),
     );
     expect(wrapper.get('.edu-attempt-list .app-badge--success').text()).toContain('100');
+    const entries = wrapper.findAll('.edu-attempt-list button');
+    expect(entries).toHaveLength(2);
+    await entries[1]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.vm.$route.params).toEqual({ id: 'activity', attemptId: 'second' });
     await wrapper.setProps({ attemptId: 'second' });
     await flushPromises();
+    expect(entries[0]!.attributes('aria-current')).toBeUndefined();
+    expect(entries[1]!.attributes('aria-current')).toBe('true');
     expect(get.mock.calls[0]?.[2]?.aborted).toBe(true);
     expect(get).toHaveBeenCalledTimes(2);
     resolveFirst({ ...attempt, id: 'first', activityTitle: 'Old assessment' });
