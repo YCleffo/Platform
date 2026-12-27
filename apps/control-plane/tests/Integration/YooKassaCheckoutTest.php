@@ -221,6 +221,48 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payment_attempts WHERE payment_id=?', [$payment['id']]));
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith(['succeeded', 'succeeded', 'succeeded'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['canceled', 'cancelled', 'pending'])]
+    public function testResumeCannotReopenTheProviderPageWhenAVerifiedWebhookSettledDuringDispatch(string $providerStatus, string $attemptStatus, string $paymentStatus): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-resume-webhook');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-resume-webhook-create', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        $checkout = $this->yooKassaCheckout($gateway);
+        try {
+            $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'resume-race-key', $this->uuid());
+            self::fail('Expected a lost checkout response.');
+        } catch (PaymentProviderException $exception) {
+            self::assertTrue($exception->retryable);
+        }
+        $original = $gateway->createCalls[0][1];
+        $gateway->onCreate = function () use ($original, $gateway, $providerStatus): void {
+            $providerId = 'yk-' . str_replace('-', '', $original->attemptId);
+            $gateway->payments[$providerId] = new ProviderPayment(
+                $providerId, $providerStatus, $providerStatus === 'succeeded', $original->amountMinor, $original->currency,
+                ['payment_id' => $original->paymentId, 'attempt_id' => $original->attemptId, 'invoice_id' => $original->invoiceId],
+                null, $providerStatus === 'succeeded' ? new \DateTimeImmutable('now') : null,
+            );
+            $this->yooKassaWebhook($gateway)->receive(
+                json_encode(['type' => 'notification', 'event' => 'payment.' . $providerStatus, 'object' => ['id' => $providerId]], JSON_THROW_ON_ERROR),
+                'application/json', $this->uuid(),
+            );
+        };
+
+        $result = $checkout->resume($owner, $account, $payment['id'], $original->attemptId, $this->uuid());
+        $stored = $this->paymentReader()->get($owner, $account, $payment['id']);
+        self::assertSame($paymentStatus, $stored['status']);
+        self::assertCount(1, $stored['attempts']);
+        self::assertSame($attemptStatus, $stored['attempts'][0]['status']);
+        self::assertSame($original->attemptId, $result['attempt_id']);
+        self::assertEquals($gateway->createCalls[0], $gateway->createCalls[1]);
+        self::assertSame($providerStatus === 'succeeded' ? 1 : 0, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events WHERE action='payment.succeeded' AND resource_id=?", [$payment['id']]));
+        self::assertSame($attemptStatus, $result['status']);
+        self::assertNull($result['confirmation']);
+    }
+
     public function testResumeIsScopedAndUnavailableOnceReconciliationHasEvidence(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-stale');

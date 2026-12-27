@@ -133,13 +133,28 @@ final readonly class StartPayment
 
         $this->processor->process($account, $providerPayment, $correlationId);
 
+        $status = $providerPayment->status === 'canceled' ? 'cancelled' : $providerPayment->status;
+        if ($status === 'pending' || $status === 'waiting_for_capture') {
+            // A verified webhook may have settled the same attempt while CREATE or GET was in flight.
+            // Read after binding, since a competing settlement can also win the bind lock.
+            $current = $this->connection->fetchOne(
+                'SELECT status FROM commercial.payment_attempts WHERE id=? AND payment_id=? AND provider_payment_id=?',
+                [$attempt['id'], $paymentId, $providerPayment->id],
+            );
+            if ($current === 'succeeded' || $current === 'cancelled') {
+                $status = $current;
+            } elseif ($current !== 'pending') {
+                throw new \DomainException('Checkout attempt is no longer available.');
+            }
+        }
+
         return [
             'payment_id' => $paymentId,
             'attempt_id' => $attempt['id'],
             'provider' => $account->providerCode,
             'method' => $method,
-            'status' => $providerPayment->status === 'canceled' ? 'cancelled' : $providerPayment->status,
-            'confirmation' => $providerPayment->confirmationUrl === null ? null : [
+            'status' => $status,
+            'confirmation' => $status !== 'pending' || $providerPayment->confirmationUrl === null ? null : [
                 'type' => 'redirect',
                 'url' => $providerPayment->confirmationUrl,
             ],
