@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Account\Authorization\AccountAuthorization;
+use ControlPlane\Account\Invitation\Application\InvitationService;
+use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
+use ControlPlane\Infrastructure\Outbox\InvitationEmailProcessor;
 use ControlPlane\Infrastructure\Outbox\VerificationEmailProcessor;
 
 final class OutboxEmailTest extends DatabaseTestCase
@@ -17,6 +21,37 @@ final class OutboxEmailTest extends DatabaseTestCase
         // checks. Defer their mail inside this test transaction only.
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at = now() + interval '1 day' WHERE event_type = 'control_user.email_verification_requested' AND status IN ('pending','failed')");
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at = now() WHERE event_type = 'control_user.email_verification_requested' AND status = 'processing'");
+    }
+
+    public function testInvitationHasItsOwnPurposeAndStableMessageIdAcrossRetries(): void
+    {
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at = now() + interval '1 day' WHERE event_type='commercial_account.invitation_requested' AND status IN ('pending','failed')");
+        $account = $this->account('invitation-outbox');
+        $owner = $this->connection->fetchOne('SELECT control_user_id FROM commercial.commercial_account_memberships WHERE commercial_account_id=?', [$account]);
+        self::assertIsString($owner);
+        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
+        $service = new InvitationService($this->connection, new AccountAuthorization($this->connection), $tokens, new DatabaseRateLimiter($this->connection, $tokens), 604800);
+        $invitation = $service->create($owner, $account, 'invitee@example.test', 'technical', 'invite-outbox', $this->uuid());
+        $event = $this->connection->fetchOne("SELECT event_id FROM commercial.outbox_events WHERE event_type='commercial_account.invitation_requested' AND aggregate_id=?", [$invitation['id']]);
+        self::assertIsString($event);
+        $transport = new RecordingEmailTransport();
+        $processor = new InvitationEmailProcessor($this->connection, $tokens, $transport, 'https://platform.test/invite', 'platform.test');
+        $transport->fail = true;
+        self::assertTrue($processor->processOne());
+        self::assertSame('transport_failure', $this->connection->fetchOne('SELECT last_error FROM commercial.outbox_events WHERE event_id=?', [$event]));
+        self::assertFalse($processor->processOne());
+        $this->connection->executeStatement('UPDATE commercial.outbox_events SET available_at=now() WHERE event_id=?', [$event]);
+        $transport->fail = false;
+        self::assertTrue($processor->processOne());
+        self::assertFalse($processor->processOne());
+        self::assertCount(1, $transport->messages);
+        $message = $transport->messages[0];
+        self::assertSame($event . '@platform.test', $message['message_id']);
+        self::assertSame('invitee@example.test', $message['recipient']);
+        self::assertSame('control_account_invitation', $message['purpose']);
+        self::assertSame(['contact_email', 'invitation_link', 'organization_name'], $message['categories']);
+        self::assertStringContainsString($tokens->invitationToken($invitation['id'], 1), $message['text']);
+        self::assertSame('{}', $this->connection->fetchOne('SELECT payload::text FROM commercial.outbox_events WHERE event_id=?', [$event]));
     }
 
     public function testVerificationEmailPublishesWithStableMessageId(): void
