@@ -21,6 +21,13 @@ export function workspaceFixture(availableModules, organizations = [], notificat
   };
 }
 
+// Chromium rejects a numeric WebAuthn RP ID even on a secure loopback origin.
+export function passkeyOrigin() {
+  const origin = new URL(process.env.BASE_URL ?? 'http://localhost:5173');
+  if (origin.hostname === '127.0.0.1' || origin.hostname === '[::1]') origin.hostname = 'localhost';
+  return origin.origin;
+}
+
 export async function mockDefaultBranding(context) {
   await context.route('**/api/branding', (route) =>
     route.fulfill({ json: { data: { name: 'Platform', favicon: null } } }),

@@ -3,12 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { virtualPasskey, shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
-// WebAuthn RP IDs are DNS names, including the trustworthy localhost origin.
-// Chromium rejects a numeric RP ID even when the loopback origin is secure.
-const origin = new URL(process.env.BASE_URL ?? 'http://localhost:5173');
-if (origin.hostname === '127.0.0.1') origin.hostname = 'localhost';
-const base = origin.origin;
+import { virtualPasskey, shellAction, launchBrowser, navigateClientSide, stableScreenshot, passkeyOrigin } from './e2e-support.mjs';
+const base = passkeyOrigin();
 const browser = await launchBrowser(); const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
 await context.addInitScript(origin => { if (location.origin !== origin) return; localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'dark'); }, new URL(base).origin);
 const page = await context.newPage(); const errors = []; const states = []; const mutations = [];

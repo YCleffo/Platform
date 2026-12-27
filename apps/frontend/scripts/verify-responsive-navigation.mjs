@@ -1,6 +1,6 @@
 // Responsive shell navigation: overflow, active state, menu lifecycle, resize and scroll restoration.
 import assert from 'node:assert/strict';
-import { launchBrowser, mockDefaultBranding, verifyBottomNavigationSettings } from './e2e-support.mjs';
+import { launchBrowser, mockDefaultBranding, passkeyOrigin, verifyBottomNavigationSettings } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -320,6 +320,7 @@ async function verifyBottomPages() {
 }
 
 async function verifySignInPresentation() {
+  const origin = passkeyOrigin();
   const signInContext = await browser.newContext({ viewport: { width: 920, height: 960 } });
   await mockDefaultBranding(signInContext);
   await signInContext.addInitScript(() => {
@@ -344,13 +345,13 @@ async function verifySignInPresentation() {
     ['/operator', 'operator-password'],
   ];
   try {
-    await signIn.goto(`${base}/login`);
+    await signIn.goto(`${origin}/login`);
     await signIn.locator('#login-email').waitFor();
     const hasEducation = await signIn.evaluate(() =>
       document.querySelector('#app').__vue_app__.config.globalProperties.$router.hasRoute('education-login'));
     if (hasEducation) routes.push(['/education/login', 'education-password']);
     for (const [path, id] of routes) {
-      await signIn.goto(`${base}${path}`);
+      await signIn.goto(`${origin}${path}`);
       const form = signIn.locator('.app-sign-in form');
       const password = form.locator(`#${id}`);
       await password.waitFor();
