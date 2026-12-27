@@ -71,7 +71,7 @@ The HTML file includes the same items and details as the receipt dialog, embedde
 
 ## Extension and cancellation
 
-The extension account fixes the next period. An early payment funds it, preserving current limits until transition. Upon transition, the old usage period closes, and a new one starts with zero counters.
+The renewal invoice sets the next service period. Early payment funds it while preserving the current period until the transition. At the boundary the old usage period closes and the new counters start at zero. `PaymentCreator` settles a zero-total renewal locally without a saved payment method or a provider call. Such an invoice does not make the subscription past due.
 
 Collection uses an active saved method belonging to the account. Dunning handles bounded retries, missing payment methods, the grace period, and the exhaustion of attempts. Closing a failed attempt and updating collection commit in one transaction. The counter and event for an attempt are recorded when it leaves `pending`. An unexpected failure of one invoice does not stop the others: the invoice is deferred with a growing delay of up to one hour, and its unfinished attempt is later reconciled with the provider instead of being replaced by a new one. A method the shop does not support is handled like a missing one. The payment completion window and the billing grace period are separate policies.
 

@@ -23,7 +23,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
 
-/** Starts (but never locally settles) one saved-card collection for a renewal invoice. */
+/** Settles free renewals locally and starts provider collection for paid ones. */
 final readonly class CollectRenewalInvoice
 {
     private IsolatedBatch $batch;
@@ -122,7 +122,7 @@ SELECT i.id
 FROM commercial.invoices i
 JOIN commercial.subscriptions s ON s.id = i.subscription_id AND s.commercial_account_id = i.commercial_account_id
 LEFT JOIN commercial.renewal_collection_states r ON r.invoice_id = i.id
-WHERE i.billing_reason = 'subscription_renewal' AND i.status = 'issued' AND i.total_minor > 0
+WHERE i.billing_reason = 'subscription_renewal' AND i.status = 'issued'
   AND i.service_period_start <= ?::timestamptz AND s.status = 'active' AND s.auto_renew_enabled
   AND (r.id IS NULL OR (r.state IN ('ready','collecting') AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= ?::timestamptz)))
 ORDER BY COALESCE(r.next_attempt_at, i.service_period_start), i.id
@@ -149,8 +149,16 @@ SQL, [$until, $until, $limit], [ParameterType::STRING, ParameterType::STRING, Pa
             if ($invoice['status'] !== 'issued' || $invoice['subscription_status'] !== 'active' || !in_array($subscription['auto_renew_enabled'], [true, 't', '1', 1], true)) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             if (in_array($invoice['collection_state'], ['succeeded','exhausted'], true)) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $amount = Money::nonNegativeBigInt($invoice['total_minor']);
-            if ($amount <= 0 || !is_string($invoice['commercial_account_id']) || !is_string($invoice['subscription_id'])) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
+            if (!is_string($invoice['commercial_account_id']) || !is_string($invoice['subscription_id'])) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $this->lifecycle->claimInTransaction($db, $invoice, $instant);
+            if ($amount === 0) {
+                $this->markCollecting($db, $invoiceId);
+                $payment = $this->paymentCreator->createInTransaction($db, $invoice, $correlationId, 'system');
+                if (($payment['status'] ?? null) !== 'succeeded' || !is_string($payment['id'] ?? null)) {
+                    throw new \LogicException('Free renewal was not settled.');
+                }
+                return ['state' => 'succeeded', 'invoice_id' => $invoiceId, 'payment_id' => $payment['id']];
+            }
             $method = $db->fetchAssociative(<<<'SQL'
 SELECT m.id, m.provider_method_reference, m.method_type, pa.id AS provider_account_id, pa.provider_code, pa.external_account_id, pa.secret_ref, pa.receipt_mode, pa.receipt_vat_code, pa.receipt_payment_subject, pa.receipt_payment_mode, pa.enabled_methods, pa.tax_system_code, pa.test_mode
 FROM commercial.saved_payment_methods m JOIN commercial.payment_provider_accounts pa ON pa.id=m.provider_account_id
@@ -176,13 +184,17 @@ SQL, [$invoice['commercial_account_id']]);
             }
             $payment = $this->paymentCreator->createInTransaction($db, $invoice, $correlationId, 'system');
             if (!is_string($payment['id'] ?? null) || ($payment['status'] ?? null) !== 'pending') return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
-            $started = $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', updated_at=now() WHERE invoice_id=? AND state IN ('ready','retry_wait')", [$invoiceId]);
-            if ($started > 0) {
+            if ($this->markCollecting($db, $invoiceId)) {
                 $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.collection.started', 'payment', ?, ?, 'success')", [$invoice['commercial_account_id'], $payment['id'], $correlationId]);
                 $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.renewal_collection_started', 'subscription', ?, jsonb_build_object('subscription_id', ?::text, 'invoice_id', ?::text, 'payment_id', ?::text, 'commercial_account_id', ?::text))", [$invoice['subscription_id'], $invoice['subscription_id'], $invoiceId, $payment['id'], $invoice['commercial_account_id']]);
             }
             return ['state' => 'ready', 'invoice_id' => $invoiceId, 'payment_id' => $payment['id'], 'subscription_id' => $invoice['subscription_id'], 'amount_minor' => $amount, 'currency' => $invoice['currency'], 'provider_method_reference' => $method['provider_method_reference'], 'saved_method_id' => $method['id'], 'method_type' => $method['method_type'], 'account' => $account];
         });
+    }
+
+    private function markCollecting(Connection $db, string $invoiceId): bool
+    {
+        return $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', updated_at=now() WHERE invoice_id=? AND state IN ('ready','retry_wait')", [$invoiceId]) > 0;
     }
 
     /** @return array<string,mixed>|false */

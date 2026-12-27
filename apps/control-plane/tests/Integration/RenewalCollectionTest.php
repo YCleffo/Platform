@@ -42,6 +42,29 @@ final class RenewalCollectionTest extends RenewalTestCase
         ));
     }
 
+    public function testFreeRenewalSettlesOnceWithoutAStoredMethodOrPastDueTransition(): void
+    {
+        [, $account, $profile] = $this->readyAccount('renewal-free');
+        [$plan, $price] = $this->planPrice('renewal-free-plan', status: 'draft');
+        $this->connection->executeStatement('UPDATE commercial.plan_prices SET amount_minor=0 WHERE id=?', [$price]);
+        $this->connection->executeStatement("UPDATE commercial.plans SET status='published', published_at=now() WHERE id=?", [$plan]);
+        $subscription = $this->draftSubscription($account, $profile, [$price]);
+        $this->activatePaid($account, $subscription, new \DateTimeImmutable('2000-01-15T10:00:00Z'), $this->uuid());
+        $renewal = $this->renewalIssuer()->issue($account, $subscription, $this->uuid());
+        $gateway = new FakePaymentProviderGateway();
+        $collector = $this->collector($gateway);
+        $boundary = new \DateTimeImmutable($renewal['service_period_start']);
+        self::assertSame(0, $collector->collectDue($boundary->modify('-1 second'), 10, $this->uuid()));
+        self::assertSame(0, $this->dunning($collector)->process($boundary, 10, $this->uuid())['past_due']);
+        self::assertSame(1, $collector->collectDue($boundary, 10, $this->uuid()));
+        self::assertSame(0, $collector->collectDue($boundary, 10, $this->uuid()));
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame(['succeeded'], $this->connection->fetchFirstColumn('SELECT status FROM commercial.payments WHERE invoice_id=? AND amount_minor=0', [$renewal['id']]));
+        self::assertSame('paid', $this->connection->fetchOne('SELECT status FROM commercial.invoices WHERE id=?', [$renewal['id']]));
+        self::assertSame('succeeded', $this->connection->fetchOne('SELECT state FROM commercial.renewal_collection_states WHERE invoice_id=?', [$renewal['id']]));
+        self::assertSame($renewal['service_period_end'], $this->connection->fetchOne('SELECT current_period_end FROM commercial.subscriptions WHERE id=?', [$subscription]));
+    }
+
     public function testNoMethodTransitionIsDurableAndDoesNotSpam(): void
     {
         [, $account, $subscription] = $this->activeRenewable('renewal-no-method', 'RUB');

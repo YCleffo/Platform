@@ -71,7 +71,7 @@ SQL, [$this->policy->maximumAttempts(), $this->timestamp($now), $this->timestamp
 SELECT s.id, s.commercial_account_id, s.current_period_end, i.id AS invoice_id
 FROM commercial.subscriptions s
 JOIN commercial.invoices i ON i.subscription_id=s.id AND i.commercial_account_id=s.commercial_account_id
- AND i.billing_reason='subscription_renewal' AND i.service_period_start=s.current_period_end AND i.status='issued'
+ AND i.billing_reason='subscription_renewal' AND i.service_period_start=s.current_period_end AND i.status='issued' AND i.total_minor > 0
 WHERE s.status='active' AND s.auto_renew_enabled AND s.billing_status='current' AND s.current_period_end <= ?::timestamptz
 SQL;
         $ids = array_column($this->connection->fetchAllAssociative($selection . ' ORDER BY s.current_period_end, s.id LIMIT ?',
@@ -101,7 +101,7 @@ SELECT r.invoice_id
 FROM commercial.renewal_collection_states r
 JOIN commercial.invoices i ON i.id=r.invoice_id
 JOIN commercial.subscriptions s ON s.id=r.subscription_id
-WHERE i.status='issued' AND s.status='active' AND s.auto_renew_enabled AND r.state NOT IN ('succeeded','exhausted')
+WHERE i.status='issued' AND i.total_minor > 0 AND s.status='active' AND s.auto_renew_enabled AND r.state NOT IN ('succeeded','exhausted')
  AND s.billing_status='past_due' AND s.grace_until <= ?::timestamptz
 ORDER BY s.grace_until, r.invoice_id LIMIT ?
 SQL, [$this->timestamp($now), $limit], [ParameterType::STRING, ParameterType::INTEGER]);
