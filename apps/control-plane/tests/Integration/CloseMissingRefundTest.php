@@ -8,6 +8,7 @@ use ControlPlane\Payment\Application\ReceiveYooKassaWebhook;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Refund\Application\ReconcileRefunds;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -167,6 +168,8 @@ final class CloseMissingRefundTest extends RefundTestCase
         } catch (\DomainException) {
             self::assertSame([], $gateway->createCalls);
             self::assertSame(2, $gateway->listCalls);
+            self::assertSame(['last_attempted_at' => null, 'last_error_code' => 'refund_manual_review'],
+                $this->connection->fetchAssociative('SELECT last_attempted_at, last_error_code FROM commercial.refunds WHERE id=?', [$next]));
         }
     }
 
@@ -216,5 +219,75 @@ final class CloseMissingRefundTest extends RefundTestCase
         self::assertCount(1, $gateway->createCalls);
         self::assertSame('canceled', $this->refundReader()->one($owner, $account, $new)['status']);
         self::assertSame(2000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+    }
+
+    public function testInterruptedCheckYieldsTheNextSingleItemBatchEvenWithinOneTransaction(): void
+    {
+        // Defer independent committed fixtures left by concurrency tests inside this transaction.
+        $this->connection->executeStatement("UPDATE commercial.refunds SET updated_at=now()+interval '1 day' WHERE status='pending'");
+        $gateway = new FakeRefundProviderGateway();
+        [$blocked] = $this->replacement($gateway);
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('queue-next');
+        $next = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'queue-next', $this->uuid())['id'];
+        $this->approveRefund($next);
+        $gateway->lookupFailure = PaymentProviderException::uncertain('history_unavailable');
+        $queue = new ReconcileRefunds($this->connection, $this->refundSubmission($gateway));
+        self::assertSame(1, $queue->reconcile(1, $this->uuid())['failed']);
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame(['last_attempted_at' => null, 'last_error_code' => 'history_unavailable'],
+            $this->connection->fetchAssociative('SELECT last_attempted_at, last_error_code FROM commercial.refunds WHERE id=?', [$blocked]));
+        self::assertSame(0, $queue->reconcile(1, $this->uuid())['failed']);
+        self::assertSame([$next], array_column(array_column($gateway->createCalls, 1), 'refundId'));
+        $gateway->lookupFailure = null;
+        self::assertSame(0, $queue->reconcile(1, $this->uuid())['failed']);
+        self::assertSame([$next, $blocked], array_column(array_column($gateway->createCalls, 1), 'refundId'));
+    }
+
+    public function testInterruptedCheckDoesNotEraseAnUncertainPostOrReleaseItsReservation(): void
+    {
+        $gateway = new FakeRefundProviderGateway();
+        [$id, $owner, $account, $payment] = $this->replacement($gateway);
+        $gateway->createFailure = PaymentProviderException::uncertain('create_timeout');
+        $attempt = null;
+        foreach (['create_timeout', 'history_unavailable', 'replay_rejected'] as $code) {
+            $gateway->lookupFailure = $code === 'history_unavailable' ? PaymentProviderException::uncertain($code) : null;
+            if ($code === 'replay_rejected') {
+                $gateway->createFailure = PaymentProviderException::definitive($code);
+            }
+            try {
+                $this->refundSubmission($gateway)->submit($id, $this->uuid());
+                self::fail('The scheduler must observe the provider failure.');
+            } catch (PaymentProviderException $error) {
+                self::assertSame($code, $error->errorCode);
+            }
+            $row = $this->refundReader()->one($owner, $account, $id);
+            self::assertSame('pending', $row['status']);
+            self::assertNotNull($row['last_attempted_at']);
+            self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+            if ($code === 'history_unavailable') {
+                self::assertSame($attempt, $row['last_attempted_at']);
+                self::assertCount(1, $gateway->createCalls);
+            }
+            $attempt = $row['last_attempted_at'];
+        }
+        self::assertSame('refund_manual_review', $this->connection->fetchOne('SELECT last_error_code FROM commercial.refunds WHERE id=?', [$id]));
+        self::assertFalse($this->refundSubmission($gateway)->submit($id, $this->uuid()));
+        self::assertCount(2, $gateway->createCalls);
+        self::assertEquals($gateway->createCalls[0][1], $gateway->createCalls[1][1]);
+        self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id=? AND event_type='refund.canceled'", [$id]));
+    }
+
+    /** @return array{string,string,string,string} */
+    private function replacement(FakeRefundProviderGateway $gateway): array
+    {
+        [$id, $actor, , $owner, $account, $payment, $line] = $this->request();
+        $this->refundSubmission($gateway)->closeMissing($actor, $id, $this->uuid());
+        $new = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'replacement-request', $this->uuid())['id'];
+        $this->approveRefund($new);
+        return [$new, $owner, $account, $payment];
     }
 }

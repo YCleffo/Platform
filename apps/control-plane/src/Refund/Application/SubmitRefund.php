@@ -37,7 +37,7 @@ final readonly class SubmitRefund
         // can be submitted immediately. The last error timestamp must never extend this window.
         $create = $reference === null && !ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']));
         $first = false;
-        $dispatched = false;
+        $dispatchPending = $create;
         try {
             if ($create) {
                 if ($this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE payment_id=? AND last_error_code=? LIMIT 1',
@@ -62,7 +62,7 @@ SQL, [$refundId]);
                 if ($dispatch === false) {
                     return false;
                 }
-                $dispatched = true;
+                $dispatchPending = false;
                 $first = (bool) $dispatch['first_dispatch'];
                 $provider = $this->gateway->createRefund($account, $request);
             } else {
@@ -83,11 +83,11 @@ SQL, [$refundId]);
                 $this->cancelDefinitive($refundId, $exception->errorCode, $correlationId);
             } else {
                 // A rejection on GET or a replay cannot prove that the original refund failed.
-                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review', $originalReference, dispatchPending: $create && !$dispatched);
+                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review', $originalReference, dispatchPending: $dispatchPending);
             }
             throw $exception;
         } catch (\DomainException|\InvalidArgumentException $exception) {
-            $this->recordError($refundId, 'refund_manual_review', $originalReference);
+            $this->recordError($refundId, 'refund_manual_review', $originalReference, dispatchPending: $dispatchPending);
             throw $exception;
         }
     }
@@ -218,10 +218,11 @@ SQL, [$refundId]);
         // The provider may have answered a webhook or a review while the list was being read.
         // Attach evidence only to the exact transition that still owns the original reference.
         // A failed check before the POST must not be mistaken for a dispatched refund.
+        // Queue progress uses wall time even when multiple batches share a transaction.
         $this->connection->executeStatement(<<<'SQL'
 WITH held AS (
     UPDATE commercial.refunds SET last_attempted_at = CASE WHEN ? THEN last_attempted_at ELSE clock_timestamp() END,
-        last_error_code = ?, updated_at = now()
+        last_error_code = ?, updated_at = clock_timestamp()
     WHERE id = ? AND status = 'pending' AND provider_refund_id IS NOT DISTINCT FROM ?
       AND last_error_code IS DISTINCT FROM 'refund_manual_review'
     RETURNING id, commercial_account_id, last_attempted_at, ?::uuid AS lookup_id
