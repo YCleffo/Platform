@@ -119,7 +119,7 @@ final readonly class MediaProcessor
                 $meta = is_array($artifact['meta'] ?? null) ? $artifact['meta'] : [];
                 $meta['sourceSha256'] = strtolower((string) $asset['sha256']);
                 $artifact['meta'] = $meta;
-                $artifact['storageKey'] = $this->newKey();
+                $artifact['storageKey'] = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
                 $this->uploadVariant($artifact, $temp);
                 $uploadedKeys[] = (string) $artifact['storageKey'];
                 $artifacts[] = $artifact;
@@ -460,14 +460,6 @@ final readonly class MediaProcessor
             return [$probe->width, $probe->height];
         }
         return [$size[0], $size[1]];
-    }
-
-    private function newKey(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
     private function discardKey(string $storageKey): void
