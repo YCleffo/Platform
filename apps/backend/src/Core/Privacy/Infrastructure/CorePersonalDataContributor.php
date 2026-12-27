@@ -131,17 +131,12 @@ final readonly class CorePersonalDataContributor implements PersonalDataContribu
         /** @var list<array<string, mixed>> $rows */
         $records = [];
         foreach ($rows as $row) {
-            if (array_key_exists('settingsJson', $row)) {
-                $row['settings'] = json_decode((string) $row['settingsJson'], true, 5, JSON_THROW_ON_ERROR);
-                unset($row['settingsJson']);
-            }
-            if (array_key_exists('deadlinesJson', $row)) {
-                $row['deadlines'] = json_decode((string) $row['deadlinesJson'], true, 5, JSON_THROW_ON_ERROR);
-                unset($row['deadlinesJson']);
-            }
-            if (array_key_exists('categoriesJson', $row)) {
-                $row['categories'] = json_decode((string) $row['categoriesJson'], true, 5, JSON_THROW_ON_ERROR);
-                unset($row['categoriesJson']);
+            foreach (['settings', 'deadlines', 'categories'] as $field) {
+                $column = $field . 'Json';
+                if (array_key_exists($column, $row)) {
+                    $row[$field] = json_decode((string) $row[$column], true, 5, JSON_THROW_ON_ERROR);
+                    unset($row[$column]);
+                }
             }
             if (array_key_exists('scopes', $row)) {
                 $row['scopes'] = self::parsePgArray((string) $row['scopes']);

@@ -91,10 +91,16 @@ final readonly class PersonalDataContributorsCest
                     null,
                     new DateTimeImmutable('2026-09-29T10:00:00Z'),
                 ));
-            $notices = array_filter($export->sections, static fn($section): bool => $section->contributorCode === 'core.collection_notices');
-            assertSame(1, count($notices));
-            assertSame(9, count($export->sections) - count($notices));
-            $records = array_values($notices)[0]->records;
+            $sections = array_column($export->sections, 'records', 'contributorCode');
+            ksort($sections);
+            assertSame(10, count($export->sections));
+            assertSame([
+                'core.account', 'core.account_settings', 'core.auth', 'core.collection_notices', 'core.consent',
+                'core.person', 'core.person_contacts', 'core.processing_blocks', 'core.representation', 'core.requests',
+            ], array_keys($sections));
+            assertSame(['privacy' => ['show_online_status' => false]], $sections['core.account_settings'][0]['settings']);
+            assertSame([], $sections['core.requests'][0]['deadlines']);
+            $records = $sections['core.collection_notices'];
             assertSame(1, count($records));
             assertSame('teacher', $records[0]['source']);
             assertSame('test.purpose', $records[0]['purpose']);
