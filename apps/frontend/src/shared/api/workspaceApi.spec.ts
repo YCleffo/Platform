@@ -168,6 +168,13 @@ describe('workspaceApi', () => {
       body: {},
       headers: { 'X-Platform-Organization': 'org-1' },
     });
+
+    await workspaceApi.emptyOrganizationTrash('org-1');
+    expect(coreAdminHttp.request).toHaveBeenCalledWith('/workspace/trash/empty-organization', {
+      method: 'POST',
+      body: { confirmed: true },
+      headers: { 'X-Platform-Organization': 'org-1' },
+    });
   });
 
   it('rejects missing, stale or mismatched action receipts', async () => {

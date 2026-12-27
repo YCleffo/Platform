@@ -208,6 +208,7 @@ export interface TrashItem {
 export interface TrashListResponse {
   items: TrashItem[];
   total: number;
+  canEmptyOrganizationTrash?: boolean;
   hasMore?: boolean;
   offset?: number;
 }
@@ -722,6 +723,7 @@ export const workspaceApi = {
     const items = Array.isArray(obj.items) ? obj.items.map(normalizeTrashItem) : [];
     return {
       items,
+      canEmptyOrganizationTrash: obj.canEmptyOrganizationTrash === true,
       total: typeof obj.total === 'number' ? obj.total : items.length,
       ...(typeof obj.hasMore === 'boolean' ? { hasMore: obj.hasMore } : {}),
       ...(typeof obj.offset === 'number' ? { offset: obj.offset } : {}),
@@ -792,6 +794,14 @@ export const workspaceApi = {
     return coreAdminHttp.request<{ purgedCount: number }>('/workspace/trash/empty', {
       method: 'POST',
       body: {},
+      headers: organizationHeaders(organizationId),
+    });
+  },
+
+  async emptyOrganizationTrash(organizationId: string): Promise<{ purgedCount: number }> {
+    return coreAdminHttp.request<{ purgedCount: number }>('/workspace/trash/empty-organization', {
+      method: 'POST',
+      body: { confirmed: true },
       headers: organizationHeaders(organizationId),
     });
   },

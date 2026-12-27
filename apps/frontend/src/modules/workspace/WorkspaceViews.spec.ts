@@ -46,6 +46,7 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
       restoreTrashItem: vi.fn(),
       purgeTrashItem: vi.fn(),
       emptyTrash: vi.fn(),
+      emptyOrganizationTrash: vi.fn(),
     },
   };
 });
@@ -262,6 +263,60 @@ describe('Workspace views and components', () => {
         i18n.global.t('workspace.trashConflictWithoutSuggestion'),
       );
       expect(document.body.textContent).not.toContain('diagnostics');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('separates organization emptying from personal trash and refreshes the remaining items', async () => {
+    startWorkspaceSession();
+    vi.mocked(workspaceApi.getContext).mockResolvedValue({
+      organizations: [{ id: 'org-1', name: 'First organization' }],
+      availableModules: [],
+    });
+    vi.mocked(workspaceApi.listOperations).mockResolvedValue({
+      items: [],
+      activeCount: 0,
+      total: 0,
+    });
+    const item = {
+      id: 'mine',
+      entityType: 'file',
+      entityId: 'personal',
+      category: 'files',
+      title: 'Personal folder',
+      deletedAt: '2026-11-25T10:00:00Z',
+    };
+    vi.mocked(workspaceApi.listTrash)
+      .mockResolvedValueOnce({
+        items: [item, { ...item, id: 'shared', title: 'Shared folder' }],
+        total: 2,
+        canEmptyOrganizationTrash: true,
+      })
+      .mockResolvedValue({ items: [item], total: 1, canEmptyOrganizationTrash: false });
+    vi.mocked(workspaceApi.emptyOrganizationTrash).mockResolvedValue({ purgedCount: 1 });
+    const wrapper = mount(TrashView, {
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="trash-empty-organization-btn"]').trigger('click');
+      expect(workspaceApi.emptyOrganizationTrash).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain(
+        i18n.global.t('workspace.trashOrganizationConfirmDesc'),
+      );
+      const confirm = document.body.querySelector<HTMLButtonElement>(
+        '.app-dialog:not([inert]) .confirm__actions > button:last-child',
+      );
+      expect(confirm).not.toBeNull();
+      confirm?.click();
+      confirm?.click();
+      await flushPromises();
+      expect(workspaceApi.emptyOrganizationTrash).toHaveBeenCalledExactlyOnceWith('org-1');
+      expect(workspaceApi.emptyTrash).not.toHaveBeenCalled();
+      expect(wrapper.text()).toContain('Personal folder');
+      expect(wrapper.text()).not.toContain('Shared folder');
+      expect(wrapper.find('[data-testid="trash-empty-organization-btn"]').exists()).toBe(false);
     } finally {
       wrapper.unmount();
     }
@@ -605,17 +660,17 @@ describe('Workspace views and components', () => {
 
     const emptyTrashOption = Array.from(
       document.body.querySelectorAll('[data-testid="command-palette-item"]'),
-    ).find((el) => el.textContent?.includes('Empty Trash Permanently')) as
-      HTMLButtonElement | undefined;
+    ).find((el) => el.textContent?.includes('Empty my trash')) as HTMLButtonElement | undefined;
     expect(emptyTrashOption).toBeTruthy();
+    expect(emptyTrashOption?.textContent).toContain('personal trash in this organization');
     emptyTrashOption?.click();
     await flushPromises();
 
     expect(workspaceApi.executeAction).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain('Empty trash permanently?');
+    expect(document.body.textContent).toContain('Empty my trash?');
     operations.setOrganizationId('org-2');
     await flushPromises();
-    expect(document.body.textContent).not.toContain('Empty trash permanently?');
+    expect(document.body.textContent).not.toContain('Empty my trash?');
     expect(workspaceApi.executeAction).not.toHaveBeenCalled();
     wrapper.unmount();
   });

@@ -103,8 +103,8 @@ export function buildStaticCommands(ctx: CommandRegistryContext): CommandEntry[]
           },
           {
             id: 'action-empty-trash',
-            title: ctx.t('workspace.cmdEmptyTrash'),
-            subtitle: ctx.t('workspace.cmdEmptyTrashDesc'),
+            title: ctx.t('workspace.trashEmptyAction'),
+            subtitle: ctx.t('workspace.trashEmptyConfirmDesc'),
             category: 'action' as const,
             actionCode: 'trash.empty',
             dangerous: true,

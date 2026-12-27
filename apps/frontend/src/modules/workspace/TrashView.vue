@@ -62,7 +62,9 @@ const purgeOpen = ref(false);
 const purgeTarget = ref<TrashItem | null>(null);
 
 // Empty trash modal state
-const emptyOpen = ref(false);
+const canEmptyOrganizationTrash = ref(false);
+const emptyScope = ref<'personal' | 'organization' | null>(null);
+const emptyOrganization = computed(() => emptyScope.value === 'organization');
 interface TrashMutation {
   action: 'restore' | 'rename' | 'purge' | 'empty';
   organizationId: string;
@@ -139,6 +141,7 @@ async function loadTrash(refresh = false, nextOffset = offset.value): Promise<vo
     );
     if (request.signal.aborted || orgId !== operations.organizationId) return;
     items.value = res.items ?? [];
+    canEmptyOrganizationTrash.value = res.canEmptyOrganizationTrash === true;
     total.value = res.total ?? items.value.length;
     offset.value = res.offset ?? nextOffset;
     hasMore.value =
@@ -252,20 +255,17 @@ async function confirmPurge(): Promise<void> {
 }
 
 async function confirmEmptyTrash(): Promise<void> {
-  if (!emptyOpen.value) return;
+  if (!emptyScope.value || (emptyOrganization.value && !canEmptyOrganizationTrash.value)) return;
   const mutation = startMutation('empty');
   if (!mutation) return;
   try {
-    const res = await workspaceApi.emptyTrash(mutation.organizationId);
+    const res = emptyOrganization.value
+      ? await workspaceApi.emptyOrganizationTrash(mutation.organizationId)
+      : await workspaceApi.emptyTrash(mutation.organizationId);
     if (activeMutation.value !== mutation) return;
-    loadRequest?.abort();
-    loading.value = false;
-    items.value = [];
-    total.value = 0;
-    offset.value = 0;
-    hasMore.value = false;
-    emptyOpen.value = false;
+    emptyScope.value = null;
     toast.success(t('workspace.trashEmptied', { count: res.purgedCount }));
+    await loadTrash(false, 0);
   } catch (caught) {
     if (activeMutation.value === mutation) toast.error(resolveErrorMessage(caught));
   } finally {
@@ -289,7 +289,9 @@ watch(
         ? savedPagination.value.offset
         : 0;
     hasMore.value = false;
-    conflictOpen.value = purgeOpen.value = emptyOpen.value = false;
+    conflictOpen.value = purgeOpen.value = false;
+    emptyScope.value = null;
+    canEmptyOrganizationTrash.value = false;
     conflictItem.value = purgeTarget.value = null;
     conflictDetails.value = null;
     loadRequest?.abort();
@@ -367,9 +369,20 @@ onBeforeUnmount(() => {
           variant="danger"
           :disabled="!!activeMutation"
           data-testid="trash-empty-btn"
-          @click="emptyOpen = true"
+          @click="emptyScope = 'personal'"
         >
           {{ t('workspace.trashEmptyAction') }}
+        </AppButton>
+        <AppButton
+          v-if="canEmptyOrganizationTrash && items.length > 0"
+          leading-icon="trash"
+          size="m"
+          variant="danger"
+          :disabled="!!activeMutation"
+          data-testid="trash-empty-organization-btn"
+          @click="emptyScope = 'organization'"
+        >
+          {{ t('workspace.trashOrganizationAction') }}
         </AppButton>
       </template>
       <template #cell-title="{ row }">
@@ -458,10 +471,23 @@ onBeforeUnmount(() => {
 
       <!-- Empty Trash Confirmation -->
       <AppConfirmDialog
-        v-model="emptyOpen"
-        :title="$t('workspace.trashEmptyConfirmTitle')"
-        :description="$t('workspace.trashEmptyConfirmDesc')"
-        :confirm-label="$t('workspace.trashEmptyAction')"
+        :model-value="emptyScope !== null"
+        :title="
+          emptyOrganization
+            ? t('workspace.trashOrganizationConfirmTitle')
+            : t('workspace.trashEmptyConfirmTitle')
+        "
+        :description="
+          emptyOrganization
+            ? t('workspace.trashOrganizationConfirmDesc')
+            : t('workspace.trashEmptyConfirmDesc')
+        "
+        :confirm-label="
+          emptyOrganization
+            ? t('workspace.trashOrganizationAction')
+            : t('workspace.trashEmptyAction')
+        "
+        @update:model-value="emptyScope = null"
         :busy="activeMutation?.action === 'empty'"
         danger
         @confirm="confirmEmptyTrash"
