@@ -97,7 +97,7 @@ final readonly class RealtimeAction
                                 return array_values(array_map(static fn(mixed $v): string => is_scalar($v) ? (string) $v : '', $bPids));
                             }
                             return [$personId];
-                        })(), RealtimeService::isUuid(...))), 0, 100),
+                        })(), \App\Api\Shared\Uuid::isAny(...))), 0, 100),
                         $personId,
                     ),
                 ],

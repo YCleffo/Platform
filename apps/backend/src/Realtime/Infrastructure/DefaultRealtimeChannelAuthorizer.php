@@ -60,7 +60,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
             return false;
         }
         [$prefix, $targetId] = $parts;
-        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $targetId) !== 1) {
+        if (!Uuid::isAny($targetId)) {
             return false;
         }
         $targetId = strtolower($targetId);

@@ -59,14 +59,9 @@ final readonly class RealtimeService
         private string $ticketSecret = '',
     ) {}
 
-    public static function isUuid(string $value): bool
-    {
-        return preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $value) === 1;
-    }
-
     public static function assertUuid(string $value, string $field = 'id'): string
     {
-        if (!self::isUuid($value)) {
+        if (!\App\Api\Shared\Uuid::isAny($value)) {
             throw new HttpError(422, 'invalid_uuid', "Invalid {$field}");
         }
         return strtolower($value);
@@ -846,7 +841,7 @@ final readonly class RealtimeService
         $orgId = self::assertUuid($organizationId, 'organizationId');
         $people = array_values(array_unique(array_map(
             strtolower(...),
-            array_filter(array_map(trim(...), $personIds), self::isUuid(...)),
+            array_filter(array_map(trim(...), $personIds), \App\Api\Shared\Uuid::isAny(...)),
         )));
 
         $result = [];

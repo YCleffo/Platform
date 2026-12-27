@@ -22,7 +22,14 @@ final class UuidTest extends TestCase
         ] as $value => $valid) {
             self::assertSame($valid, Uuid::isAny($value));
             self::assertSame($valid, PrivacyRequestInput::uuid($value));
-            self::assertSame($valid, RealtimeService::isUuid($value));
+            try {
+                self::assertSame(strtolower($value), RealtimeService::assertUuid($value));
+                self::assertTrue($valid);
+            } catch (\App\Shared\Application\HttpError $error) {
+                self::assertFalse($valid);
+                self::assertSame(422, $error->status);
+                self::assertSame('invalid_uuid', $error->reason);
+            }
             self::assertFalse(Uuid::isValid($value));
         }
         self::assertTrue(Uuid::isCanonicalV4('abcdef01-1111-4444-8888-1234567890ab'));
