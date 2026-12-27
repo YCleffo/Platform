@@ -12,12 +12,12 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 566 | 86 | 199 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 688 | 113 | 302 | 202 | 60 |
+| `commercial` | 70 | 689 | 113 | 302 | 205 | 60 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 14 | 170 | 16 | 58 | 44 | 0 |
+| `activity` | 14 | 170 | 16 | 59 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 21 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -2217,6 +2217,7 @@
 | `completed_at` | `timestamp with time zone` | да | — | — |
 | `save_payment_method` | `boolean` | да | — | — |
 | `renewal_method_id` | `uuid` | да | — | — |
+| `last_attempted_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2226,7 +2227,7 @@
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 6, индексы: 6, пользовательские триггеры: 3.
+Проверки CHECK: 6, индексы: 7, пользовательские триггеры: 3.
 
 ## commercial.payment_provider_accounts
 
@@ -2651,7 +2652,7 @@
 - `receipts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `receipts_refund_id_fkey`: `FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 11, индексы: 6, пользовательские триггеры: 2.
+Проверки CHECK: 11, индексы: 7, пользовательские триггеры: 2.
 
 ## commercial.refund_items
 
@@ -2708,7 +2709,7 @@
 - `refunds_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 9, индексы: 6, пользовательские триггеры: 2.
+Проверки CHECK: 9, индексы: 7, пользовательские триггеры: 2.
 
 ## commercial.release_entitlements
 
@@ -5027,7 +5028,7 @@
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-Проверки CHECK: 7, индексы: 6, пользовательские триггеры: 0.
+Проверки CHECK: 7, индексы: 7, пользовательские триггеры: 0.
 
 ## activity.items
 
@@ -5036,7 +5037,7 @@
 | `id` | `uuid` | нет | uuidv7() | — |
 | `organization_id` | `uuid` | нет | — | — |
 | `plugin_code` | `character varying(80)` | нет | — | — |
-| `author_person_id` | `uuid` | нет | — | — |
+| `author_person_id` | `uuid` | да | — | Person who authored the activity; NULL for a built-in catalogue entry. |
 | `author_account_id` | `uuid` | да | — | — |
 | `title` | `character varying(200)` | нет | — | — |
 | `description` | `text` | нет | ''::text | — |
@@ -5057,7 +5058,7 @@
 - `activity_items_active_version_fkey`: `FOREIGN KEY (active_version_id) REFERENCES activity.versions(id) ON DELETE SET NULL`.
 - `items_plugin_code_fkey`: `FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)`.
 
-Проверки CHECK: 4, индексы: 6, пользовательские триггеры: 0.
+Проверки CHECK: 5, индексы: 6, пользовательские триггеры: 0.
 
 ## activity.mafia_commands
 

@@ -12,12 +12,12 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 50 | 566 | 86 | 199 | 164 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 688 | 113 | 302 | 202 | 60 |
+| `commercial` | 70 | 689 | 113 | 302 | 205 | 60 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 14 | 170 | 16 | 58 | 44 | 0 |
+| `activity` | 14 | 170 | 16 | 59 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 21 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -2217,6 +2217,7 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 | `completed_at` | `timestamp with time zone` | yes | — | — |
 | `save_payment_method` | `boolean` | yes | — | — |
 | `renewal_method_id` | `uuid` | yes | — | — |
+| `last_attempted_at` | `timestamp with time zone` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2226,7 +2227,7 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 6, indexes: 6, user-defined triggers: 3.
+CHECK constraints: 6, indexes: 7, user-defined triggers: 3.
 
 ## commercial.payment_provider_accounts
 
@@ -2651,7 +2652,7 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 - `receipts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `receipts_refund_id_fkey`: `FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 11, indexes: 6, user-defined triggers: 2.
+CHECK constraints: 11, indexes: 7, user-defined triggers: 2.
 
 ## commercial.refund_items
 
@@ -2708,7 +2709,7 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 - `refunds_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 9, indexes: 6, user-defined triggers: 2.
+CHECK constraints: 9, indexes: 7, user-defined triggers: 2.
 
 ## commercial.release_entitlements
 
@@ -5027,7 +5028,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-CHECK constraints: 7, indexes: 6, user-defined triggers: 0.
+CHECK constraints: 7, indexes: 7, user-defined triggers: 0.
 
 ## activity.items
 
@@ -5036,7 +5037,7 @@ CHECK constraints: 7, indexes: 6, user-defined triggers: 0.
 | `id` | `uuid` | no | uuidv7() | — |
 | `organization_id` | `uuid` | no | — | — |
 | `plugin_code` | `character varying(80)` | no | — | — |
-| `author_person_id` | `uuid` | no | — | — |
+| `author_person_id` | `uuid` | yes | — | Person who authored the activity; NULL for a built-in catalogue entry. |
 | `author_account_id` | `uuid` | yes | — | — |
 | `title` | `character varying(200)` | no | — | — |
 | `description` | `text` | no | ''::text | — |
@@ -5057,7 +5058,7 @@ CHECK constraints: 7, indexes: 6, user-defined triggers: 0.
 - `activity_items_active_version_fkey`: `FOREIGN KEY (active_version_id) REFERENCES activity.versions(id) ON DELETE SET NULL`.
 - `items_plugin_code_fkey`: `FOREIGN KEY (plugin_code) REFERENCES activity.plugins(code)`.
 
-CHECK constraints: 4, indexes: 6, user-defined triggers: 0.
+CHECK constraints: 5, indexes: 6, user-defined triggers: 0.
 
 ## activity.mafia_commands
 
