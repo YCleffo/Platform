@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Privacy\Application\ProcessorDefinition;
+use App\Core\Privacy\Infrastructure\PrivacyDeploymentConfigLoader;
 
 $params = [
     'traceLink' => 'phpstorm://open?url=file://{file}&line={line}',
@@ -25,6 +26,17 @@ if (getenv('LOCAL_MAIL_ENABLED') === 'true') {
         localizationCompatible: true,
         activeFrom: new DateTimeImmutable('@0'),
     )];
+}
+
+// A local installation runs without a policy until its operator mounts one; the mounted file is the same as in production.
+$policy = (string) getenv('PRIVACY_CONFIG_FILE');
+if (is_file($policy)) {
+    $loaded = (new PrivacyDeploymentConfigLoader())->load($policy);
+    $loaded['privacyProcessorDefinitions'] = [
+        ...$loaded['privacyProcessorDefinitions'],
+        ...($params['privacyProcessorDefinitions'] ?? []),
+    ];
+    $params = [...$params, ...$loaded];
 }
 
 return $params;

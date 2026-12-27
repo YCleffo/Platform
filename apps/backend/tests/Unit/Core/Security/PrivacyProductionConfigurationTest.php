@@ -80,22 +80,63 @@ final class PrivacyProductionConfigurationTest extends TestCase
 
     public function testProductionConsoleReadinessPassesWithSyntheticDeploymentPolicy(): void
     {
-        $fixture = dirname(__DIR__, 3) . '/Fixtures/privacy/synthetic-production-policy.json';
-        $env = getenv();
-        $env['APP_ENV'] = 'prod';
-        $env['PRIVACY_CONFIG_FILE'] = $fixture;
-        $env['S3_PUBLIC_ENDPOINT'] = 'https://s3.platform.test';
-        $env['S3_ACCESS_KEY_ID'] = 'synthetic-s3-access';
-        $env['S3_SECRET_ACCESS_KEY'] = 'synthetic-s3-secret';
-        $env['REALTIME_ALLOWED_ORIGINS'] = 'https://platform.test';
-        $env['REDIS_PASSWORD'] = 'synthetic-redis-password';
-        $env['TRUSTED_PROXIES'] = '127.0.0.1/32';
-        $env['AUTH_PUBLIC_BASE_URL'] = 'https://platform.test';
-        $process = new Process(['php', 'yii', 'privacy/compliance/check'], dirname(__DIR__, 4), $env);
-        $process->run();
+        $process = $this->readiness('prod', dirname(__DIR__, 3) . '/Fixtures/privacy/synthetic-production-policy.json');
 
-        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        self::assertSame(0, $process->getExitCode(), $process->getErrorOutput() . $process->getOutput());
         self::assertStringContainsString('technical readiness PASS', $process->getOutput());
+    }
+
+    /** @dataProvider installationEnvironments */
+    public function testReadinessNamesEveryCollectionSourceWithoutAnApprovedNotice(string $environment): void
+    {
+        $configuration = $this->configuration();
+        $path = tempnam(sys_get_temp_dir(), 'privacy-notices-');
+        try {
+            file_put_contents($path, json_encode($configuration, JSON_THROW_ON_ERROR));
+            $output = $this->readiness($environment, $path, ['EDUCATION_ENABLED' => '1'])->getOutput();
+            foreach (['administrator', 'administrator_contact', 'administrator_update', 'teacher'] as $source) {
+                self::assertStringContainsString('missing: collection_notices.' . $source . PHP_EOL, $output);
+            }
+
+            $configuration['privacyProcessingInformationDefinitions'][0]['sourceCodes'] = ['subject', 'administrator'];
+            $configuration['privacyProcessingInformationDefinitions'][0]['collectionNotices'] = [
+                'administrator' => ['categories' => ['contact'], 'version' => 'v1', 'text' => 'Synthetic notice.'],
+            ];
+            file_put_contents($path, json_encode($configuration, JSON_THROW_ON_ERROR));
+            $output = $this->readiness($environment, $path, ['EDUCATION_ENABLED' => '0'])->getOutput();
+            self::assertStringNotContainsString('collection_notices.administrator' . PHP_EOL, $output);
+            self::assertStringContainsString('missing: collection_notices.administrator_contact' . PHP_EOL, $output);
+            self::assertStringNotContainsString('collection_notices.teacher', $output);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function installationEnvironments(): iterable
+    {
+        yield 'production' => ['prod'];
+        yield 'local installation with a mounted policy' => ['dev'];
+    }
+
+    /** @param array<string, string> $overrides */
+    private function readiness(string $environment, string $policy, array $overrides = []): Process
+    {
+        $process = new Process(['php', 'yii', 'privacy/compliance/check'], dirname(__DIR__, 4), [
+            ...getenv(),
+            'APP_ENV' => $environment,
+            'PRIVACY_CONFIG_FILE' => $policy,
+            'S3_PUBLIC_ENDPOINT' => 'https://s3.platform.test',
+            'S3_ACCESS_KEY_ID' => 'synthetic-s3-access',
+            'S3_SECRET_ACCESS_KEY' => 'synthetic-s3-secret',
+            'REALTIME_ALLOWED_ORIGINS' => 'https://platform.test',
+            'REDIS_PASSWORD' => 'synthetic-redis-password',
+            'TRUSTED_PROXIES' => '127.0.0.1/32',
+            'AUTH_PUBLIC_BASE_URL' => 'https://platform.test',
+            ...$overrides,
+        ]);
+        $process->run();
+        return $process;
     }
 
     /** @return array<string, mixed> */

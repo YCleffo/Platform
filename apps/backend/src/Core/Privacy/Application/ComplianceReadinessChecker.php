@@ -9,7 +9,11 @@ use App\Core\Privacy\Infrastructure\ConfiguredBusinessCalendar;
 /** Read-only technical readiness, never a legal compliance certification. */
 final readonly class ComplianceReadinessChecker
 {
-    /** @param array<string, mixed> $securityReferences @param array<string, mixed> $incidentDeadlines */
+    /**
+     * @param array<string, mixed> $securityReferences
+     * @param array<string, mixed> $incidentDeadlines
+     * @param list<string> $collectionSources
+     */
     public function __construct(
         private ProcessingPurposeRegistry $purposes,
         private RetentionPolicyRegistry $retention,
@@ -28,6 +32,7 @@ final readonly class ComplianceReadinessChecker
         private ?DistributionConsentDefinitionRegistry $distributionDefinitions = null,
         private ?LegalDestructionPackageService $legalPackages = null,
         private ?CorePrivacyContributorCoverage $coverage = null,
+        private array $collectionSources = PrivacyCollectionNoticeService::SOURCES,
     ) {}
 
     /** @return array{result:string,missingRequirements:list<string>,missingContributor:list<string>} */
@@ -51,6 +56,11 @@ final readonly class ComplianceReadinessChecker
             }
             if ($this->processingInformation->get($code) === null) {
                 $missing[] = 'processing_information';
+            }
+        }
+        foreach ($this->collectionSources as $source) {
+            if ($this->processingInformation->collectionNotices($this->purposes->codes(), $source) === []) {
+                $missing[] = 'collection_notices.' . $source;
             }
         }
         if ($this->retention->all() === []) {

@@ -61,6 +61,7 @@ return [
     'http.too_many_requests' => 'Too many requests. Please try again later.',
     'http.internal_error' => 'An internal server error occurred.',
     'http.service_unavailable' => 'The service is temporarily unavailable.',
+    'privacy.collection_notice_missing' => 'Personal data was not saved: this installation has no approved collection notice for this source. Contact the administrator.',
     'auth.required' => 'Authentication is required.',
     'auth.permission_denied' => 'You do not have permission to perform this action.',
     'auth.invalid_credentials' => 'The username or password is invalid.',

@@ -6,6 +6,7 @@ namespace App\Education\Infrastructure;
 
 use App\Core\Audit\Application\AuditEventDefinition;
 use App\Core\Privacy\Domain\DataCategoryDefinition;
+use App\Education\Application\CurriculumService;
 use Yiisoft\Definitions\Reference;
 
 /** Called only by the application composition root, never by Core domain code. */
@@ -32,6 +33,7 @@ final class Configuration
             $audit[] = new AuditEventDefinition('education.' . $operation, metadataFields: ['organizationId' => 'uuid']);
         }
         return ['auditEventDefinitions' => $audit,
+            'privacyCollectionSources' => [CurriculumService::COLLECTION_SOURCE],
             'additionalDataCategoryDefinitions' => [new DataCategoryDefinition('education')],
             'personalDataContributors' => [Reference::to(PersonalDataContributor::class)],
             'personalDataCorrectionContributors' => [Reference::to(ProfileCorrection::class)],

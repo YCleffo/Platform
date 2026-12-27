@@ -42,7 +42,11 @@ final readonly class ExceptionResponderFactory
     private function throwable(Throwable $exception): ResponseInterface
     {
         if ($exception instanceof \App\Core\Privacy\Application\CollectionPolicyMissing) {
-            return $this->apiResponseFactory->forStatus(503);
+            return $this->apiResponseFactory->error(
+                ApiMessage::PRIVACY_COLLECTION_NOTICE_MISSING,
+                httpCode: 503,
+                meta: ['source' => $exception->source],
+            );
         }
         if ($exception instanceof \App\PlatformRuntime\PlanLimitExceeded) {
             return $this->apiResponseFactory->forStatus(409);

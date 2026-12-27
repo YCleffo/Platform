@@ -37,6 +37,7 @@ use App\Core\Privacy\Application\DataResidencyEvidence;
 use App\Core\Privacy\Application\ComplianceReadinessChecker;
 use App\Core\Privacy\Application\ProcessingInformationRegistry;
 use App\Core\Privacy\Application\PrivacyCleanupPolicy;
+use App\Core\Privacy\Application\PrivacyCollectionNoticeService;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Privacy\Infrastructure\CoreErasureHandlerProvider;
 use App\Core\Privacy\Application\RepresentativeAuthorityPolicy;
@@ -234,7 +235,7 @@ return [
     ProcessingInformationRegistry::class => [
         '__construct()' => ['definitions' => $params['privacyProcessingInformationDefinitions'] ?? []],
     ],
-    \App\Core\Privacy\Application\PrivacyCollectionNoticeService::class => [
+    PrivacyCollectionNoticeService::class => [
         '__construct()' => ['information' => Reference::to(ProcessingInformationRegistry::class)],
     ],
     ProcessingInformationService::class => [
@@ -259,6 +260,8 @@ return [
             'distributionDefinitions' => Reference::to(DistributionConsentDefinitionRegistry::class),
             'legalPackages' => Reference::to(LegalDestructionPackageService::class),
             'coverage' => Reference::to(CorePrivacyContributorCoverage::class),
+            'collectionSources' => [...PrivacyCollectionNoticeService::SOURCES,
+                ...($params['privacyCollectionSources'] ?? [])],
         ],
     ],
     CoreErasureHandlerProvider::class => [

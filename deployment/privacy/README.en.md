@@ -8,7 +8,7 @@ Place the verified production JSON in `deployment/privacy/deployment.json`. Dock
 
 The working days calendar must cover today and at least the next 31 days, contain a verified reference to the source and verification time; it must be updated until the end of coverage.
 
-The JSON definition string keys match the PHP constructor parameter names of the corresponding `*Definition` classes. The `activeFrom`, `activeUntil`, `notificationSubmittedAt`, `regulatorReviewUntil` dates contain time zone offset. Unknown fields and unresolved references to targets are rejected. Versions of the consent document and SHA-256 are specified here and are not accepted from API clients. The detailed file includes all sections of the template.
+The JSON definition string keys match the PHP constructor parameter names of the corresponding `*Definition` classes. The `activeFrom`, `activeUntil`, `notificationSubmittedAt`, `regulatorReviewUntil` dates contain time zone offset. Unknown fields and unresolved references to targets are rejected. Versions of the consent document and SHA-256 are specified here and are not accepted from API clients. The detailed file includes all sections of the template. Data collection by staff requires approved `collectionNotices`: see [PRIVACY_COMPLIANCE_CORE.en.md](../../docs/architecture/PRIVACY_COMPLIANCE_CORE.en.md#collection-by-another-person).
 
 `privacyDestructionEvidence.hmacKey` is transmitted as a secret; the storage period of the evidence must be verified to be at least three years. `privacyLegalEvidence` records the system name/code and destruction method, and if necessary, the handler name and address.
 

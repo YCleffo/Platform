@@ -15,6 +15,9 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class PrivacyCollectionNoticeService
 {
+    /** Sources Core itself collects from; a module names its own in `privacyCollectionSources`. */
+    public const array SOURCES = ['administrator', 'administrator_contact', 'administrator_update'];
+
     public function __construct(
         private ConnectionInterface $db,
         private ClockInterface $clock,
@@ -29,14 +32,11 @@ final readonly class PrivacyCollectionNoticeService
         if ($operator->personId === $subject) {
             return;
         }
-        $recorded = false;
-        foreach ($this->purposes->codes() as $purpose) {
-            $definition = $this->information->get($purpose);
-            $policy = $definition?->collectionNotices[$source] ?? null;
-            if ($policy === null) {
-                continue;
-            }
-            /** @var array{categories:list<string>,version?:string,text?:string,exemption?:string} $policy */
+        $policies = $this->information->collectionNotices($this->purposes->codes(), $source);
+        if ($policies === []) {
+            throw new CollectionPolicyMissing($source);
+        }
+        foreach ($policies as $purpose => $policy) {
             $this->record(
                 $operator,
                 $subject,
@@ -49,10 +49,6 @@ final readonly class PrivacyCollectionNoticeService
                 $policy['version'] ?? null,
                 $policy['text'] ?? null,
             );
-            $recorded = true;
-        }
-        if (!$recorded) {
-            throw new CollectionPolicyMissing('No approved collection policy for this source.');
         }
     }
 

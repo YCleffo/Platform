@@ -29,6 +29,23 @@ final readonly class ProcessingInformationRegistry
         return $this->definitions[$purposeCode] ?? null;
     }
 
+    /**
+     * @param list<string> $purposeCodes
+     * @return array<string, array{categories:list<string>,version?:string,text?:string,exemption?:string}>
+     */
+    public function collectionNotices(array $purposeCodes, string $source): array
+    {
+        $notices = [];
+        foreach ($purposeCodes as $code) {
+            $notice = $this->get($code)?->collectionNotices[$source] ?? null;
+            if ($notice !== null) {
+                /** @var array{categories:list<string>,version?:string,text?:string,exemption?:string} $notice */
+                $notices[$code] = $notice;
+            }
+        }
+        return $notices;
+    }
+
     /** @param list<string> $purposeCodes */
     public function coversAll(array $purposeCodes): bool
     {

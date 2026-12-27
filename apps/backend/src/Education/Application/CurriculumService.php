@@ -13,6 +13,9 @@ use App\Core\Time\Application\ClockInterface;
 
 final readonly class CurriculumService
 {
+    /** Source code of the collection notice for a learner entered by a teacher. */
+    public const string COLLECTION_SOURCE = 'teacher';
+
     public function __construct(
         private CurriculumStore $store,
         private EducationStore $education,
@@ -152,7 +155,7 @@ final readonly class CurriculumService
         if ($birth !== null && ($birth < '1900-01-01' || $birth > $this->clock->now()->format('Y-m-d'))) {
             throw new EducationError(422, 'invalid_birth_date');
         }
-        $person = $this->persons->execute(new CreatePersonCommand($given, $family, $middle, $display, $birth), $scope->identity(), 'teacher');
+        $person = $this->persons->execute(new CreatePersonCommand($given, $family, $middle, $display, $birth), $scope->identity(), self::COLLECTION_SOURCE);
         if ($this->organizations->addMember($scope->organizationId, $person->id) === null) {
             throw new EducationError(409, 'membership_not_created');
         }

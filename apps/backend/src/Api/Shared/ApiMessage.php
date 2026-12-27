@@ -19,6 +19,8 @@ final class ApiMessage
     public const string HTTP_INTERNAL_ERROR = 'http.internal_error';
     public const string HTTP_SERVICE_UNAVAILABLE = 'http.service_unavailable';
 
+    public const string PRIVACY_COLLECTION_NOTICE_MISSING = 'privacy.collection_notice_missing';
+
     public const string AUTH_REQUIRED = 'auth.required';
     public const string AUTH_PERMISSION_DENIED = 'auth.permission_denied';
     public const string AUTH_INVALID_CREDENTIALS = 'auth.invalid_credentials';

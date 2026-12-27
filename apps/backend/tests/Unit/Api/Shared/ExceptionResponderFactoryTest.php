@@ -10,6 +10,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Core\Internationalization\Application\LocaleNormalizer;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Internationalization\Application\TranslationService;
+use App\Core\Privacy\Application\CollectionPolicyMissing;
 use Codeception\Test\Unit;
 use HttpSoft\Message\ResponseFactory as PsrResponseFactory;
 use HttpSoft\Message\ServerRequest;
@@ -87,6 +88,33 @@ final class ExceptionResponderFactoryTest extends Unit
                 'error' => [
                     'code' => 'http.bad_request',
                     'message' => 'The request is invalid.',
+                ],
+            ],
+            $body->getData(),
+        );
+    }
+
+    public function testMissingCollectionNoticeNamesTheReasonAndTheSource(): void
+    {
+        $handler = new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                throw new CollectionPolicyMissing('administrator_contact');
+            }
+        };
+
+        $response = $this->createExceptionResponder()->process(new ServerRequest(), $handler);
+        $body = $response->getBody();
+
+        $this->assertSame(503, $response->getStatusCode());
+        $this->assertInstanceOf(DataStream::class, $body);
+        $this->assertSame(
+            [
+                'error' => [
+                    'code' => 'privacy.collection_notice_missing',
+                    'message' => 'Personal data was not saved: this installation has no approved collection notice'
+                        . ' for this source. Contact the administrator.',
+                    'meta' => ['source' => 'administrator_contact'],
                 ],
             ],
             $body->getData(),
