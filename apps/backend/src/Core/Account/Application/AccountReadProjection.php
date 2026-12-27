@@ -21,4 +21,19 @@ final readonly class AccountReadProjection
             [':activeAccountId' => $accountId],
         );
     }
+
+    /**
+     * Status-only mapping for already authorized people. A null account includes all of their active accounts.
+     * @param list<string> $personIds
+     */
+    public static function activeForPeople(array $personIds, ?string $accountId): self
+    {
+        return new self(
+            "SELECT a.id, a.person_id FROM core.accounts a
+             WHERE a.status = 'active'
+               AND a.person_id IN (SELECT jsonb_array_elements_text(CAST(:recipientPeople AS jsonb))::uuid)
+               AND (CAST(:recipientAccount AS uuid) IS NULL OR a.id = CAST(:recipientAccount AS uuid))",
+            [':recipientPeople' => json_encode($personIds, JSON_THROW_ON_ERROR), ':recipientAccount' => $accountId],
+        );
+    }
 }

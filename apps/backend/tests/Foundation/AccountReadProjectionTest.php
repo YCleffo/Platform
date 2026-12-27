@@ -10,6 +10,24 @@ require_once __DIR__ . '/ManagedInstallationFixture.php';
 
 final class AccountReadProjectionTest extends ManagedInstallationFixture
 {
+    public function testActiveMappingLimitsThePeopleAndOptionalAccountByStatusOnly(): void
+    {
+        [, $person, $account] = $this->admin();
+        [, $other, $neighbor] = $this->admin();
+        $ids = function (array $people, ?string $id = null): array {
+            $accounts = AccountReadProjection::activeForPeople($people, $id);
+            return $this->db->createCommand($accounts->sql, $accounts->params)->queryColumn();
+        };
+        self::assertSame([], $ids([]));
+        self::assertSame([], $ids([$person], $neighbor));
+        self::assertSame([$account], $ids([$person, $other], $account));
+        self::assertEqualsCanonicalizing([$account, $neighbor], $ids([$person, $other]));
+        $this->db->createCommand('UPDATE core.accounts SET disabled_at=now() WHERE id=:id', [':id' => $account])->execute();
+        self::assertSame([$account], $ids([$person]));
+        $this->db->createCommand("UPDATE core.accounts SET status='disabled' WHERE id=:id", [':id' => $account])->execute();
+        self::assertSame([$neighbor], $ids([$person, $other]));
+    }
+
     public function testActiveAccountOnlyMatchesTheRequestedIdAndRequiresCurrentStatus(): void
     {
         [, $person, $account] = $this->admin();

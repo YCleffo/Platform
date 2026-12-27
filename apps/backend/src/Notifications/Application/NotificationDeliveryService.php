@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications\Application;
 
 use App\Chat\Application\ChatRoomVisibility;
+use App\Core\Account\Application\AccountReadProjection;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -267,26 +268,24 @@ final readonly class NotificationDeliveryService
             return [];
         }
 
+        $accounts = AccountReadProjection::activeForPeople($personIds, $accountId);
         $rows = $this->db->createCommand(
             'SELECT DISTINCT ON (a.person_id)
                     a.person_id::text AS "personId",
                     COALESCE(p.in_app, true) AS "inApp",
                     COALESCE(p.realtime, true) AS "realtime",
                     COALESCE(p.email, false) AS "email"
-             FROM core.accounts a
+             FROM (' . $accounts->sql . ') a
              LEFT JOIN notifications.preferences p
                ON p.account_id = a.id
               AND p.category = :cat
               AND p.organization_id IN (CAST(:org AS uuid), CAST(:zero AS uuid))
-             WHERE a.person_id = ANY(CAST(:persons AS uuid[]))
-               AND a.status = \'active\' AND (CAST(:account AS uuid) IS NULL OR a.id = CAST(:account AS uuid))
              ORDER BY a.person_id, (p.organization_id = CAST(:org AS uuid)) DESC NULLS LAST',
             [
                 ':cat' => $category,
                 ':org' => $organizationId,
                 ':zero' => NotificationAccess::ZERO_ORG,
-                ':persons' => '{' . implode(',', $personIds) . '}',
-                ':account' => $accountId,
+                ...$accounts->params,
             ],
         )->queryAll();
 
