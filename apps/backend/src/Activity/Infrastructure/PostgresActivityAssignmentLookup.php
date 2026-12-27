@@ -51,12 +51,15 @@ final readonly class PostgresActivityAssignmentLookup implements ActivityAssignm
         if ($ids === []) {
             return [];
         }
-        /** @var list<array{id:string,participant:string,author:?string,published:?string,pluginCode:string,assignmentId:?string,state:string}> $rows */
+        /** @var list<array{id:string,participant:string,recipient:?string,published:?string,pluginCode:string,assignmentId:?string,state:string}> $rows */
         $rows = $this->db->createCommand(
             'SELECT a.id::text, a.participant_person_id::text AS participant, a.assignment_id::text AS "assignmentId", a.state,
-                    i.author_person_id::text AS author, a.results_published_at::text AS published, i.plugin_code AS "pluginCode"
+                    CASE WHEN a.assignment_id IS NULL THEN i.author_person_id ELSE s.assigned_by_person_id END::text AS recipient,
+                    a.results_published_at::text AS published, i.plugin_code AS "pluginCode"
              FROM activity.attempts a
              JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id AND i.deleted_at IS NULL
+             LEFT JOIN activity.assignments s ON s.id=a.assignment_id AND s.organization_id=a.organization_id
+                AND s.activity_id=a.activity_id AND s.revoked_at IS NULL
              WHERE a.organization_id=CAST(:org AS uuid)
                AND a.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
             [':org' => $organization, ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],

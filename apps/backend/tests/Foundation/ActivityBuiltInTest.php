@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\DefaultActivityDomainPolicy;
@@ -17,6 +18,32 @@ require_once __DIR__ . '/ActivityEngineFixture.php';
 /** Built-in catalogue entries belong to the organization, not to the person who opened them first. */
 final class ActivityBuiltInTest extends ActivityEngineFixture
 {
+    public function testSubmissionNotifiesTheAssignerInsteadOfTheActivityAuthor(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $activity = $engine->createActivity($this->teacherIdentity($this->colleague), $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'Shared practice', 'publish' => true,
+        ]);
+        $assigned = $engine->assignActivity($this->teacherIdentity(), $org, $activity['id'], [
+            'targetType' => 'student', 'targetId' => $this->learner['id'],
+        ]);
+        $identity = $this->learner['identity'];
+        $start = $engine->startAttempt($identity, $org, $activity['id'], ['assignmentId' => $assigned['id']]);
+        $engine->submitAttempt($identity, $org, $start['id'], [
+            'revision' => $start['revision'],
+            'submission' => ['typedText' => mb_substr($start['exercise']['promptText'], 0, 20), 'elapsedSeconds' => 15],
+        ]);
+        self::assertSame([$this->teacher->personId], $this->db->createCommand(
+            'SELECT person_id::text FROM notifications.items WHERE event_key = :key',
+            [':key' => 'activity:submitted:' . $start['id']],
+        )->queryColumn());
+        $access = $this->container->get(ActivityAccess::class);
+        $ids = [$start['id']];
+        self::assertSame($ids, $access->visibleAttemptNotices($this->teacherIdentity(), $org, [], $ids)['activity_submitted']);
+        self::assertSame([], $access->visibleAttemptNotices($this->teacherIdentity($this->colleague), $org, [], $ids)['activity_submitted']);
+    }
+
     public function testOpeningABuiltInActivityFirstGivesNoAccessToAttemptsOfTheOrganization(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

@@ -17,7 +17,7 @@ interface ActivityAssignmentLookup
 
     /**
      * @param list<string> $ids
-     * @return list<array{id:string,participant:string,author:?string,published:?string,pluginCode:string,assignmentId:?string,state:string}>
+     * @return list<array{id:string,participant:string,recipient:?string,published:?string,pluginCode:string,assignmentId:?string,state:string}>
      */
     public function attemptsByIds(string $organization, array $ids): array;
 

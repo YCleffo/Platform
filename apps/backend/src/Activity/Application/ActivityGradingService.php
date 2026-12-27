@@ -59,7 +59,7 @@ final readonly class ActivityGradingService
                         a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson",
-                        i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId", i.title,
+                        i.plugin_code AS "pluginCode", i.title,
                         v.passing_score_percent AS "passingScorePercent",
                         v.auto_publish_results AS "autoPublishResults"
                  FROM activity.attempts a
@@ -185,13 +185,13 @@ final readonly class ActivityGradingService
                 aggregateId: $attId,
             );
 
-            $authorId = (string) ($row['authorPersonId'] ?? '');
-            // A standalone typing practice is private progress, not an assignment submission.
-            if ($authorId !== '' && $authorId !== $personId
-                && (!in_array($row['pluginCode'], ['platform-typing', 'platform-cps'], true) || $row['assignmentId'] !== null)) {
+            // Standalone typing and CPS practice are private progress.
+            $private = $row['assignmentId'] === null && in_array($row['pluginCode'], ['platform-typing', 'platform-cps'], true);
+            $recipient = $private ? null : $this->access->submissionRecipient($orgId, $attId);
+            if ($recipient !== null && $recipient !== $personId) {
                 $this->notifications->notify(
                     organizationId: $orgId,
-                    personId: $authorId,
+                    personId: $recipient,
                     category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
                     kind: 'activity_submitted',
                     title: (string) $row['title'],

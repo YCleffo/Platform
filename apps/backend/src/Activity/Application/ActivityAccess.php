@@ -228,8 +228,13 @@ final readonly class ActivityAccess
         return array_column(array_intersect_key($rows, $allowed), 'id');
     }
 
+    public function submissionRecipient(string $organization, string $attempt): ?string
+    {
+        return $this->assignments->attemptsByIds($organization, [$attempt])[0]['recipient'] ?? null;
+    }
+
     /**
-     * Submitted attempts target the author. Released results target the participant or their authorized parent.
+     * Submissions target the assigner or, for unassigned activities, the author. Released results target the participant or their authorized parent.
      * @param list<string> $results
      * @param list<string> $submissions
      * @return array{activity_attempt:list<string>,activity_submitted:list<string>}
@@ -268,7 +273,7 @@ final readonly class ActivityAccess
             if (isset($released[$row['id']]) && $row['participant'] === ($child ?? $viewer) && $row['published'] !== null) {
                 $visible['activity_attempt'][] = $row['id'];
             }
-            if (isset($submitted[$row['id']]) && $row['author'] === $viewer) {
+            if (isset($submitted[$row['id']]) && $row['recipient'] === $viewer && $row['participant'] !== $viewer) {
                 $visible['activity_submitted'][] = $row['id'];
             }
         }
