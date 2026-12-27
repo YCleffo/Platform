@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\PlatformRuntime\InstallationRepository;
 use App\PlatformRuntime\RuntimeSecretResolver;
@@ -14,6 +15,7 @@ final readonly class BillingNotificationRecipientPolicy
 {
     public function __construct(
         private ConnectionInterface $db,
+        private OrganizationRepository $organizations,
         private PermissionService $permissions,
         private InstallationRepository $installations,
         private RuntimeSecretResolver $secrets,
@@ -136,15 +138,8 @@ SQL, $params)->queryScalar();
         if (!BillingNotificationBinding::isUuid($organization) || !BillingNotificationBinding::isUuid($account)) {
             return null;
         }
-        $person = $this->db->createCommand(<<<'SQL'
-SELECT a.person_id::text FROM core.accounts a
-JOIN core.persons p ON p.id = a.person_id AND p.status = 'active'
-JOIN core.organization_memberships m ON m.person_id = p.id AND m.status = 'active' AND m.left_at IS NULL
-JOIN core.organizations o ON o.id = m.organization_id AND o.status = 'active'
-WHERE a.id = CAST(:account AS uuid) AND o.id = CAST(:organization AS uuid) AND a.account_type = 'human'
-  AND a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
-SQL, [':account' => $account, ':organization' => $organization])->queryScalar();
-        return is_string($person) && $this->permissions->hasPermission($account, 'notifications.use') ? $person : null;
+        $person = $this->organizations->activeHumanMemberPersonId($organization, $account);
+        return $person !== null && $this->permissions->hasPermission($account, 'notifications.use') ? $person : null;
     }
 
     public function noticeAllowed(mixed $bindingId, string $organization, string $account, ?string $personId = null): bool

@@ -16,6 +16,7 @@ use App\Core\Communication\Domain\EmailMessage;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Messaging\Application\OutboxPublisher;
 use App\Core\Module\Application\ModuleRepository;
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Notifications\Application\BillingNotificationBinding;
 use App\Notifications\Application\BillingNotificationEvent;
@@ -388,6 +389,7 @@ SQL, [':id' => $noticeId])->queryColumn();
         putenv('TEST_BILLING_NOTIFICATION_CREDENTIAL=' . '018f2892-aaaa-7aaa-8aaa-111111111111.' . str_repeat('A', 43));
         return new BillingNotificationRecipientPolicy(
             $this->db,
+            $this->container->get(OrganizationRepository::class),
             $this->permissions,
             $this->installations,
             new RuntimeSecretResolver(),

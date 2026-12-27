@@ -13,6 +13,8 @@ interface OrganizationRepository
     public function activeOrganizationExists(string $id): bool;
     public function activePerson(string $personId): bool;
     public function activeMember(string $personId, string $organizationId): bool;
+    /** Active person on this active human account and current membership, independent of temporary login locks. */
+    public function activeHumanMemberPersonId(string $organizationId, string $accountId): ?string;
     /**
      * @param list<string> $personIds
      * @return array<string,string> Active person ID => public name

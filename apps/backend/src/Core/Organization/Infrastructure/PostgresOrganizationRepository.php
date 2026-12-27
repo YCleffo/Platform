@@ -131,6 +131,19 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
         return $this->activeMemberNames([$personId], $organizationId) !== [];
     }
 
+    public function activeHumanMemberPersonId(string $organizationId, string $accountId): ?string
+    {
+        $person = $this->db->createCommand(<<<'SQL'
+            SELECT a.person_id::text FROM core.accounts a
+            JOIN core.persons p ON p.id = a.person_id AND p.status = 'active'
+            JOIN core.organization_memberships m ON m.person_id = p.id AND m.status = 'active' AND m.left_at IS NULL
+            JOIN core.organizations o ON o.id = m.organization_id AND o.status = 'active'
+            WHERE a.id = CAST(:account AS uuid) AND o.id = CAST(:organization AS uuid) AND a.account_type = 'human'
+              AND a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
+            SQL, [':account' => $accountId, ':organization' => $organizationId])->queryScalar();
+        return is_string($person) ? $person : null;
+    }
+
     public function activeMemberNames(array $personIds, string $organizationId): array
     {
         if ($personIds === []) {
