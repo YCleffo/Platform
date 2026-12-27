@@ -8,9 +8,11 @@ use ControlPlane\Identity\Domain\EmailPolicy;
 use ControlPlane\Identity\Domain\PasswordPolicy;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Identity\Security\DatabaseRateLimiter;
+use ControlPlane\Identity\Security\RateLimitExceeded;
 use ControlPlane\Identity\Security\TokenCodec;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -24,6 +26,7 @@ final readonly class AuthService
         private int $verificationTtlSeconds,
         private int $accessTokenTtlSeconds,
         private int $sessionTtlSeconds,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -34,18 +37,22 @@ final readonly class AuthService
         $email = EmailPolicy::normalize($emailInput);
         PasswordPolicy::validate($password);
         $userId = Uuid::v7()->toRfc4122();
-        $verificationId = Uuid::v7()->toRfc4122();
         $principal = new ControlUserPrincipal($userId, $email['normalized'], '');
         $passwordHash = $this->passwordHasher->hashPassword($principal, $password);
-        $verificationToken = $this->tokens->verificationToken($verificationId);
 
-        try {
-            $this->connection->transactional(function (Connection $connection) use ($userId, $verificationId, $email, $passwordHash, $verificationToken, $correlationId, $locale): void {
-                $connection->executeStatement(<<<'SQL'
+        $verificationToken = $this->connection->transactional(
+            function (Connection $connection) use ($userId, $email, $passwordHash, $correlationId, $locale): ?string {
+                $created = $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.control_users
  (id, email, email_normalized, password_hash, status, password_changed_at)
 VALUES (?, ?, ?, ?, 'pending_verification', now())
+ON CONFLICT (email_normalized) DO NOTHING
 SQL, [$userId, $email['email'], $email['normalized'], $passwordHash]);
+                if ($created === 0) {
+                    return null;
+                }
+                $verificationId = Uuid::v7()->toRfc4122();
+                $verificationToken = $this->tokens->verificationToken($verificationId);
                 $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.control_user_email_verifications (id, control_user_id, token_hash, expires_at)
 VALUES (?, ?, decode(?, 'hex'), now() + (? * interval '1 second'))
@@ -63,12 +70,50 @@ SQL, [$userId, $userId, $correlationId]);
 INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload)
 VALUES ('control_user.email_verification_requested', 'control_user', ?, ?::jsonb)
 SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
-            });
-        } catch (UniqueConstraintViolationException) {
+                return $verificationToken;
+            },
+        );
+        if ($verificationToken === null) {
+            $this->notifyExistingOwner($email['normalized'], $correlationId, $locale);
             throw new AuthFailure('email_unavailable', 'The email cannot be registered.');
         }
 
         return ['user_id' => $userId, 'verification_token' => $verificationToken];
+    }
+
+    /** Neither notification failures nor the private mailbox limit may change the public response. */
+    private function notifyExistingOwner(string $email, string $correlationId, ?string $locale): void
+    {
+        try {
+            $this->connection->transactional(function (Connection $db) use ($email, $locale): void {
+                $owner = $db->fetchOne(
+                    "SELECT id FROM commercial.control_users WHERE email_normalized = ?
+                     AND status = 'active' AND email_verified_at IS NOT NULL AND archived_at IS NULL FOR SHARE",
+                    [$email],
+                );
+                if (!is_string($owner)) {
+                    return;
+                }
+                $this->rateLimiter->consume('auth.register.notice', $email, 3, 3600);
+                $payload = ['user_id' => $owner, 'locale' => str_starts_with(strtolower((string) $locale), 'ru') ? 'ru' : 'en'];
+                $db->executeStatement(
+                    "INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload)
+                     VALUES ('control_user.registration_attempted', 'control_user', ?, ?::jsonb)",
+                    [$owner, json_encode($payload, JSON_THROW_ON_ERROR)],
+                );
+            });
+        } catch (RateLimitExceeded) {
+            return;
+        } catch (\Throwable $failure) {
+            try {
+                $this->logger->error('Could not queue a registration security notice.', [
+                    'correlation_id' => $correlationId,
+                    'exception_class' => $failure::class,
+                ]);
+            } catch (\Throwable) {
+                // A logging outage must not turn a duplicate registration into an account oracle.
+            }
+        }
     }
 
     public function resendVerification(string $emailInput, string $ip, string $correlationId, ?string $locale = null): ?string

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Identity\Security\RateLimitExceeded;
+use ControlPlane\Infrastructure\Http\AuthController;
+use ControlPlane\Infrastructure\Http\CorrelationIdSubscriber;
 use ControlPlane\Kernel;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Yaml\Yaml;
 
 final class RegistrationHttpTest extends DatabaseTestCase
@@ -54,8 +58,103 @@ final class RegistrationHttpTest extends DatabaseTestCase
             self::assertSame(1, (int) $this->connection->fetchOne(
                 'SELECT count(*) FROM commercial.control_users WHERE email_normalized=?', [$email],
             ));
+            self::assertSame(0, $this->notices($userId));
         } finally {
             $kernel->shutdown();
         }
+    }
+
+    public function testRegistrationNoticeIsRateLimitedByNormalizedAddressWithoutChangingTheResponseOrCredentials(): void
+    {
+        $email = 'Existing@example.test';
+        $user = $this->user($email);
+        $snapshot = fn () => $this->connection->fetchOne(
+            'SELECT to_jsonb(u)::text FROM commercial.control_users u WHERE id=?', [$user],
+        );
+        $before = $snapshot();
+        $refs = [];
+        foreach (['ru-RU', 'en', 'other', 'ru', 'en'] as $index => $locale) {
+            $refs[] = $this->repeat($user, $index % 2 ? strtolower($email) : ' ' . strtoupper($email) . ' ', '192.0.2.' . ($index + 100), $locale);
+            self::assertSame(min(3, $index + 1), $this->notices($user));
+        }
+        self::assertCount(5, array_unique($refs));
+        $events = $this->connection->fetchFirstColumn(
+            "SELECT payload::text FROM commercial.outbox_events WHERE aggregate_id = ? AND event_type = 'control_user.registration_attempted' ORDER BY id",
+            [$user],
+        );
+        foreach (['ru', 'en', 'en'] as $index => $language) {
+            $payload = json_decode($events[$index], true, flags: JSON_THROW_ON_ERROR);
+            self::assertCount(2, $payload);
+            self::assertSame($user, $payload['user_id']);
+            self::assertSame($language, $payload['locale']);
+        }
+        self::assertSame($before, $snapshot());
+        foreach (['control_sessions', 'control_user_email_verifications', 'control_user_password_resets'] as $table) {
+            self::assertSame(0, (int) $this->connection->fetchOne(
+                "SELECT count(*) FROM commercial.{$table} WHERE control_user_id = ?", [$user],
+            ));
+        }
+    }
+
+    public function testRegistrationNoticeOutboxFailureDoesNotRevealAnAccount(): void
+    {
+        $email = 'unavailable@example.test';
+        $user = $this->user($email);
+        // A transaction-local constraint forces a real PostgreSQL write failure for this event alone.
+        $this->connection->executeStatement(
+            "ALTER TABLE commercial.outbox_events ADD CONSTRAINT synthetic_notice_failure
+             CHECK (event_type <> 'control_user.registration_attempted') NOT VALID",
+        );
+        $this->repeat($user, $email, '192.0.2.108');
+        self::assertSame(0, $this->notices($user));
+        $this->connection->executeStatement('ALTER TABLE commercial.outbox_events DROP CONSTRAINT synthetic_notice_failure');
+        $this->repeat($user, $email, '192.0.2.108');
+        self::assertSame(1, $this->notices($user));
+    }
+
+    public function testRegistrationKeepsTheIpLimitAndExcludesInactiveRecipients(): void
+    {
+        foreach (['suspended', 'disabled', 'archived'] as $state) {
+            $email = $state . '@example.test';
+            $user = $this->user($email);
+            if ($state === 'archived') {
+                $this->connection->executeStatement('UPDATE commercial.control_users SET archived_at = now() WHERE id=?', [$user]);
+            } else {
+                $this->connection->executeStatement('UPDATE commercial.control_users SET status = ? WHERE id=?', [$state, $user]);
+            }
+            $this->repeat($user, $email, '192.0.2.111');
+            self::assertSame(0, $this->notices($user));
+        }
+        $user = $this->user('ip-limit@example.test');
+        $this->repeat($user, 'ip-limit@example.test', '192.0.2.111');
+        $this->repeat($user, 'ip-limit@example.test', '192.0.2.111');
+        self::assertSame(2, $this->notices($user));
+        $this->expectException(RateLimitExceeded::class);
+        $this->repeat($user, 'ip-limit@example.test', '192.0.2.111');
+    }
+
+    private function repeat(string $user, string $email, string $ip, string $locale = 'en'): string
+    {
+        $controller = new AuthController($this->authService(), $this->authSecurityService());
+        $request = Request::create('/api/control/auth/register', 'POST', server: [
+            'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => $ip,
+        ], content: json_encode(['email' => $email, 'password' => 'Synthetic-Registration-9!', 'locale' => $locale], JSON_THROW_ON_ERROR));
+        $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+        $response = $controller->register($request);
+        self::assertSame(202, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['status', 'user_id'], array_keys($body));
+        self::assertSame('verification_required', $body['status']);
+        self::assertTrue(Uuid::isValid($body['user_id']));
+        self::assertNotSame($user, $body['user_id']);
+        return $body['user_id'];
+    }
+
+    private function notices(string $user): int
+    {
+        return (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id=? AND event_type='control_user.registration_attempted'",
+            [$user],
+        );
     }
 }

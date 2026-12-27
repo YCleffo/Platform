@@ -84,6 +84,26 @@ final class ConcurrencyTest extends TestCase
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.control_users WHERE email_normalized = ?', [$email]));
     }
 
+    public function testConcurrentRegistrationNoticesShareTheLastEmailAllowance(): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $email = 'existing-' . $suffix . '@example.test';
+        $user = $this->user($email);
+        $ip = '2001:db8:' . substr($suffix, 0, 4) . ':' . substr($suffix, 4, 4) . '::';
+        $first = Uuid::v7()->toRfc4122() . '|' . $ip . '1';
+        $second = Uuid::v7()->toRfc4122() . '|' . $ip . '2';
+        foreach ([2, 3] as $expected) {
+            self::assertSame([2, 2], $this->race('register', $email, $first, strtoupper($email), $second));
+            self::assertSame($expected, (int) $this->connection->fetchOne(
+                "SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id=? AND event_type='control_user.registration_attempted'",
+                [$user],
+            ));
+        }
+        self::assertSame(0, (int) $this->connection->fetchOne(
+            'SELECT count(*) FROM commercial.control_user_email_verifications WHERE control_user_id=?', [$user],
+        ));
+    }
+
     public function testConcurrentMembershipCreationIsIdempotent(): void
     {
         $account = $this->account('membership-' . bin2hex(random_bytes(5)));
