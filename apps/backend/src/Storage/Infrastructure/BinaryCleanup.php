@@ -54,6 +54,19 @@ final readonly class BinaryCleanup implements StorageCleanup
         )->execute();
     }
 
+    public function claimPendingWrite(string $key): bool
+    {
+        if ($this->db->getTransaction() === null) {
+            throw new DomainException('Storage publication requires a metadata transaction.');
+        }
+        return $this->db->createCommand(
+            'DELETE FROM storage.object_cleanup WHERE object_key = :key AND completed_at IS NULL
+                AND transfer_id IS NULL AND multipart_upload_id IS NULL AND attempts = 0
+                AND not_before > clock_timestamp()',
+            [':key' => S3Objects::objectKey($key)],
+        )->execute() === 1;
+    }
+
     public function deleteQueued(array $keys): array
     {
         // A nested transaction may still roll back. Only the worker can drain after its commit.

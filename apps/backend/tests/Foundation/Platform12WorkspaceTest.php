@@ -92,6 +92,7 @@ final class Platform12WorkspaceTest extends TestCase
     private StorageStore $storageStore;
     private StorageFileAdapter $storageAdapter;
     private StorageCleanup $storageCleanup;
+    private \App\Storage\Infrastructure\S3ClientFactory $storageClients;
     /** @var list<string> */
     private array $cleanupPaths = [];
     private ChatService $chat;
@@ -139,6 +140,7 @@ final class Platform12WorkspaceTest extends TestCase
         $this->storageStore = $container->get(StorageStore::class);
         $this->storageAdapter = $container->get(StorageFileAdapter::class);
         $this->storageCleanup = $container->get(StorageCleanup::class);
+        $this->storageClients = $container->get(\App\Storage\Infrastructure\S3ClientFactory::class);
         $this->chat = $container->get(ChatService::class);
         $this->activity = $container->get(ActivityEngineService::class);
         $this->exporter = $container->get(PersonalDataExporter::class);
@@ -2665,6 +2667,65 @@ final class Platform12WorkspaceTest extends TestCase
              AND metadata->>'status'='completed'",
             [':actor' => $owner->accountId, ':op' => $tracked['id'], ':asset' => $asset['assetId']],
         )->queryScalar());
+    }
+
+    public function testDriveCopyMovesBytesOutsideQuotaTransactionAndProtectsUnpublishedObjects(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('drive-copy');
+        $owner = $this->createMember($org, 'Drive owner', 'education.teacher');
+        $scope = new MediaScope($org, $owner['identity']);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
+        $asset = $this->media->reserveUpload($scope, 'image', 'source.png', 'image/png', strlen($bytes), hash('sha256', $bytes));
+        $id = $asset['id'];
+        $key = (string) $this->db->createCommand('SELECT storage_key::text FROM media.assets WHERE id = :id', [':id' => $id])->queryScalar();
+        $this->createdStorageKeys[] = $key;
+        $body = (new ServerRequest())->getBody();
+        $body->write($bytes);
+        $this->media->upload($scope, $id, $body);
+        $queued = fn(string $path) => (bool) $this->db->createCommand(
+            'SELECT 1 FROM storage.object_cleanup WHERE object_key = :path AND completed_at IS NULL',
+            [':path' => $path],
+        )->queryScalar();
+        $observed = [];
+        $handlers = $this->storageClients->internal()->getHandlerList();
+        $handlers->appendInit(\Aws\Middleware::mapCommand(function (\Aws\CommandInterface $command) use ($id, &$observed, $queued) {
+            if ($command->getName() === 'CopyObject') {
+                $path = (string) $command['Key'];
+                $this->createdStorageKeys[] = substr($path, strlen('objects/'));
+                $this->cleanupPaths[] = $path;
+                $observed[] = [$this->db->getTransaction() === null, $queued($path)];
+                if (count($observed) === 2) {
+                    $this->db->createCommand(
+                        'UPDATE media.assets SET deleted_at = now() WHERE id = :id',
+                        [':id' => $id],
+                    )->execute();
+                }
+            }
+            return $command;
+        }), 'observe-drive-copy');
+        try {
+            $copy = $this->media->copyAsset($scope, $id, 'Folder');
+            self::assertSame([[true, true]], $observed);
+            self::assertNotSame($id, $copy['id']);
+            self::assertSame('Folder', $copy['metadata']['folderPath']);
+            self::assertFalse($queued($this->cleanupPaths[0]));
+            self::assertTrue($this->storageAdapter->exists($this->createdStorageKeys[1]));
+            try {
+                $this->media->copyAsset($scope, $id);
+                self::fail('Concurrent source deletion must prevent publishing a copy.');
+            } catch (MediaError $error) {
+                self::assertSame('not_found', $error->reason);
+            }
+            self::assertSame([[true, true], [true, true]], $observed);
+            self::assertTrue($queued($this->cleanupPaths[1]));
+            self::assertSame(2, (int) $this->db->createCommand(
+                'SELECT count(*) FROM media.assets WHERE organization_id = :org',
+                [':org' => $org],
+            )->queryScalar());
+        } finally {
+            $handlers->remove('observe-drive-copy');
+        }
     }
 
     public function testDirectAndRecoveredUploadContendOnTheSameReservationInBothOrders(): void

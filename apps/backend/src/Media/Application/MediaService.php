@@ -26,6 +26,7 @@ final readonly class MediaService
         UNION ALL SELECT folder_path, true FROM media.folders WHERE ' . self::FOLDER_OWNER;
 
     private const TICKET_TTL = 7200;
+    private const UPLOAD_TTL = 86400;
     private const TRASH_THUMBNAIL_MAX_BYTES = 1_048_576;
 
     public function __construct(
@@ -245,7 +246,7 @@ final readonly class MediaService
             $storageKey = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
             $stagingKey = sprintf('staging/%s/%s/%s', $scope->organizationId, $scope->personId, $storageKey);
             $tokenHash = hash('sha256', $stagingKey . microtime(true) . random_bytes(16));
-            $expiresAt = (new DateTimeImmutable('+24 hours'))->format('Y-m-d\TH:i:s.uP');
+            $expiresAt = (new DateTimeImmutable('+' . self::UPLOAD_TTL . ' seconds'))->format('Y-m-d\TH:i:s.uP');
 
             $asset = $this->db->createCommand(
                 'INSERT INTO media.assets(
@@ -1224,11 +1225,37 @@ final readonly class MediaService
      */
     public function copyAsset(MediaScope $scope, string $assetId, ?string $targetFolderPath = null): array
     {
-        return $this->db->transaction(fn(): array => $this->copyInTransaction($scope, $assetId, $targetFolderPath));
+        $source = $this->copySource($scope, $assetId, false);
+        $normalized = $targetFolderPath === null ? null : self::normalizeFolderPath($targetFolderPath);
+        $cleanup = $this->cleanup ?? throw new MediaError(503, 'storage_unavailable');
+        $newStorageKey = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
+        $nested = $this->db->getTransaction() !== null;
+        // Commit the fallback cleanup before S3. An interrupted copy never becomes a visible asset.
+        $this->db->transaction(function () use ($source, $newStorageKey, $cleanup, $nested): void {
+            $this->capacity->assertGrowth((int) $source['sizeBytes']);
+            if ($nested) {
+                throw new \LogicException('Drive copy requires an independent transaction.');
+            }
+            $cleanup->queue([$newStorageKey], self::UPLOAD_TTL);
+        });
+        $this->copyBinary((string) $source['storageKey'], $newStorageKey);
+        return $this->db->transaction(function () use ($scope, $assetId, $source, $normalized, $cleanup, $newStorageKey): array {
+            // Quota and ownership may have changed while the network transfer was in flight.
+            $this->capacity->assertGrowth((int) $source['sizeBytes']);
+            $row = $this->copySource($scope, $assetId, true);
+            if ($row['storageKey'] !== $source['storageKey'] || $row['sha256'] !== $source['sha256']
+                || $row['sizeBytes'] !== $source['sizeBytes']) {
+                throw new MediaError(409, 'checksum_mismatch');
+            }
+            if (!$cleanup->claimPendingWrite($newStorageKey)) {
+                throw new MediaError(409, 'session_expired_or_invalid');
+            }
+            return $this->publishCopy($scope, $row, $normalized, $newStorageKey);
+        });
     }
 
     /** @return array<string, mixed> */
-    private function copyInTransaction(MediaScope $scope, string $assetId, ?string $targetFolderPath): array
+    private function copySource(MediaScope $scope, string $assetId, bool $lock): array
     {
         $row = $this->db->createCommand(
             "SELECT id::text, kind, original_name AS \"originalName\", original_mime AS \"originalMime\",
@@ -1240,7 +1267,7 @@ final readonly class MediaService
                AND organization_id = CAST(:org AS uuid)
                AND owner_person_id = CAST(:person AS uuid)
                AND deleted_at IS NULL
-               AND status = 'READY'",
+               AND status = 'READY'" . ($lock ? ' FOR SHARE' : ''),
             [
                 ':id' => $assetId,
                 ':org' => $scope->organizationId,
@@ -1252,11 +1279,12 @@ final readonly class MediaService
             throw new MediaError(404, 'not_found');
         }
 
-        $normalized = $targetFolderPath === null ? null : self::normalizeFolderPath($targetFolderPath);
-        $this->capacity->assertGrowth((int) $row['sizeBytes']);
-        $newId = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
-        $sourceStorageKey = (string) $row['storageKey'];
-        $newStorageKey = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
+        /** @var array<string,mixed> $row */
+        return $row;
+    }
+
+    private function copyBinary(string $sourceStorageKey, string $newStorageKey): void
+    {
         if ($this->storage instanceof \App\Storage\Application\StorageObjectAdapter) {
             $this->storage->copy($sourceStorageKey, $newStorageKey);
         } elseif ($this->storage !== null) {
@@ -1269,7 +1297,15 @@ final readonly class MediaService
         } else {
             throw new MediaError(503, 'storage_unavailable');
         }
+    }
 
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private function publishCopy(MediaScope $scope, array $row, ?string $normalized, string $newStorageKey): array
+    {
+        $newId = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
         $origName = (string) $row['originalName'];
         $info = pathinfo($origName);
         $base = $info['filename'] ?? 'file';

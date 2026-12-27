@@ -77,6 +77,25 @@ final class StorageCleanupTest extends TestCase
         self::assertSame([$other], $this->cleanup->deleteQueued([$other]));
     }
 
+    public function testPublicationCanClaimOnlyUnexpiredWritesAndRollbackPreservesCleanup(): void
+    {
+        $key = $this->writeBinary();
+        $expired = $this->writeBinary();
+        $this->cleanup->queue([$key], 3600);
+        $this->cleanup->queue([$expired]);
+        $transaction = $this->db->beginTransaction();
+        try {
+            self::assertFalse($this->cleanup->claimPendingWrite($expired));
+            self::assertTrue($this->cleanup->claimPendingWrite($key));
+            self::assertFalse($this->cleanup->claimPendingWrite($key));
+        } finally {
+            $transaction->rollBack();
+        }
+        self::assertTrue($this->db->transaction(fn() => $this->cleanup->claimPendingWrite($key)));
+        self::assertSame([$expired], $this->cleanup->deleteQueued([$key, $expired]));
+        self::assertTrue($this->files->exists($key));
+    }
+
     public function testScheduledBatchOnlyDrainsCommittedCandidatesThatAreDue(): void
     {
         $due = $this->writeBinary();
