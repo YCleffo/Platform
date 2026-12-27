@@ -114,7 +114,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
                 ]]));
             $sync = new \App\PlatformRuntime\RuntimeEntitlementSynchronizer($installations,
                 new \App\PlatformRuntime\PostgresEntitlementApplier($core, $verifier), $puller,
-                'https://control.example', 'env:CROSS_PLANE_CREDENTIAL',
+                new \App\PlatformRuntime\ControlPlaneConnection('https://control.example', 'env:CROSS_PLANE_CREDENTIAL'),
                 new \App\PlatformRuntime\RuntimeSecretResolver());
             $sequence = $sync->sync();
             self::assertSame(1, $sequence);
