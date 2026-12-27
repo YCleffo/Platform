@@ -55,6 +55,17 @@ final readonly class StartPayment
         }
         $idempotencyKey = IdentifierPolicy::opaqueKey($idempotencyKey);
         [$account, $payment, $attempt] = $this->prepare($controlUserId, $commercialAccountId, $paymentId, $idempotencyKey, $correlationId, $provider, $method, $savePaymentMethod, $offerVersion, $recurringVersion);
+        return $this->dispatch($account, $payment, $attempt, $method, $savePaymentMethod, $correlationId);
+    }
+
+    /**
+     * @param array<string, mixed> $payment
+     * @param array<string, mixed> $attempt
+     * @return array<string, mixed>
+     */
+    private function dispatch(ProviderAccount $account, array $payment, array $attempt, string $method, bool $savePaymentMethod, string $correlationId): array
+    {
+        $paymentId = $attempt['payment_id'];
         $request = new ProviderPaymentRequest(
             Money::nonNegativeBigInt($payment['amount_minor']),
             (string) $payment['currency'],
@@ -106,20 +117,28 @@ final readonly class StartPayment
         ];
     }
 
+    /** @return array<string, mixed> */
+    private function checkoutPayment(string $userId, string $accountId, string $paymentId): array
+    {
+        $this->authorization->requirePermission($userId, $accountId, 'billing.manage');
+        $payment = $this->connection->fetchAssociative('SELECT p.id, p.invoice_id, p.commercial_account_id, p.amount_minor, p.currency, p.status, i.bill_to_contact_email FROM commercial.payments p JOIN commercial.invoices i ON i.id = p.invoice_id WHERE p.id = ? AND p.commercial_account_id = ?', [$paymentId, $accountId]);
+        if ($payment === false) {
+            throw new \DomainException('Payment was not found.');
+        }
+        if (Money::nonNegativeBigInt($payment['amount_minor']) <= 0) {
+            throw new \DomainException('Checkout requires a positive payment amount.');
+        }
+
+        return $payment;
+    }
+
     /**
      * @return array{ProviderAccount, array<string, mixed>, array<string, mixed>}
      */
     private function prepare(string $userId, string $accountId, string $paymentId, string $idempotencyKey, string $correlationId, string $provider, string $method, bool $savePaymentMethod, ?string $offerVersion, ?string $recurringVersion): array
     {
         return $this->connection->transactional(function (Connection $connection) use ($userId, $accountId, $paymentId, $idempotencyKey, $correlationId, $provider, $method, $savePaymentMethod, $offerVersion, $recurringVersion): array {
-            $this->authorization->requirePermission($userId, $accountId, 'billing.manage');
-            $payment = $connection->fetchAssociative('SELECT p.id, p.invoice_id, p.commercial_account_id, p.amount_minor, p.currency, p.status, i.bill_to_contact_email FROM commercial.payments p JOIN commercial.invoices i ON i.id = p.invoice_id WHERE p.id = ? AND p.commercial_account_id = ?', [$paymentId, $accountId]);
-            if ($payment === false) {
-                throw new \DomainException('Payment was not found.');
-            }
-            if (Money::nonNegativeBigInt($payment['amount_minor']) <= 0) {
-                throw new \DomainException('Checkout requires a positive payment amount.');
-            }
+            $payment = $this->checkoutPayment($userId, $accountId, $paymentId);
             $scope = 'payment.checkout.' . str_replace('-', '', strtolower($paymentId)) . '.' . $provider . '.' . $method;
             $input = ['payment_id' => strtolower($paymentId), 'provider' => $provider, 'method' => $method, 'save_payment_method' => $savePaymentMethod];
             if ($offerVersion !== null) {
