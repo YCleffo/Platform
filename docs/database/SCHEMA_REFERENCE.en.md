@@ -12,14 +12,14 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 697 | 115 | 305 | 207 | 62 |
+| `commercial` | 70 | 698 | 115 | 306 | 207 | 62 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 36 | 0 |
 | `activity` | 14 | 175 | 16 | 61 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
-| `realtime` | 3 | 32 | 0 | 3 | 11 | 0 |
+| `realtime` | 3 | 32 | 0 | 3 | 12 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 49 | 0 | 13 | 16 | 0 |
 
@@ -2732,6 +2732,7 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 | `review_status` | `text` | yes | — | — |
 | `reviewed_by` | `uuid` | yes | — | — |
 | `reviewed_at` | `timestamp with time zone` | yes | — | — |
+| `customer_rejection_reason` | `text` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2743,7 +2744,7 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 - `refunds_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `refunds_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 10, indexes: 8, user-defined triggers: 3.
+CHECK constraints: 11, indexes: 8, user-defined triggers: 3.
 
 ## commercial.release_entitlements
 
@@ -5057,7 +5058,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 | `typing_paused_at` | `timestamp with time zone` | yes | — | — |
 | `typing_pause_duration` | `interval` | no | '00:00:00'::interval | — |
 | `expiry_retry_at` | `timestamp with time zone` | yes | — | — |
-| `typing_first_key_observed` | `boolean` | no | false | — |
+| `typing_first_key_observed` | `boolean` | yes | false | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -5633,7 +5634,7 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 2, indexes: 8, user-defined triggers: 0.
+CHECK constraints: 2, indexes: 9, user-defined triggers: 0.
 
 ## notifications.billing_feed_cursor
 

@@ -12,14 +12,14 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 697 | 115 | 305 | 207 | 62 |
+| `commercial` | 70 | 698 | 115 | 306 | 207 | 62 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 36 | 0 |
 | `activity` | 14 | 175 | 16 | 61 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
-| `realtime` | 3 | 32 | 0 | 3 | 11 | 0 |
+| `realtime` | 3 | 32 | 0 | 3 | 12 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 49 | 0 | 13 | 16 | 0 |
 
@@ -2732,6 +2732,7 @@
 | `review_status` | `text` | да | — | — |
 | `reviewed_by` | `uuid` | да | — | — |
 | `reviewed_at` | `timestamp with time zone` | да | — | — |
+| `customer_rejection_reason` | `text` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2743,7 +2744,7 @@
 - `refunds_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `refunds_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 10, индексы: 8, пользовательские триггеры: 3.
+Проверки CHECK: 11, индексы: 8, пользовательские триггеры: 3.
 
 ## commercial.release_entitlements
 
@@ -5057,7 +5058,7 @@
 | `typing_paused_at` | `timestamp with time zone` | да | — | — |
 | `typing_pause_duration` | `interval` | нет | '00:00:00'::interval | — |
 | `expiry_retry_at` | `timestamp with time zone` | да | — | — |
-| `typing_first_key_observed` | `boolean` | нет | false | — |
+| `typing_first_key_observed` | `boolean` | да | false | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -5633,7 +5634,7 @@
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 2, индексы: 8, пользовательские триггеры: 0.
+Проверки CHECK: 2, индексы: 9, пользовательские триггеры: 0.
 
 ## notifications.billing_feed_cursor
 
