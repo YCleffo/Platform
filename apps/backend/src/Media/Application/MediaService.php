@@ -636,7 +636,7 @@ final readonly class MediaService
      */
     public function cancelUpload(MediaScope $scope, string $assetId): array
     {
-        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $assetId) !== 1) {
+        if (!\App\Api\Shared\Uuid::isAny($assetId)) {
             throw new MediaError(422, 'invalid_uuid');
         }
         $cleanup = $this->cleanup ?? throw new MediaError(503, 'storage_unavailable');
@@ -1122,7 +1122,7 @@ final readonly class MediaService
      */
     public function reprocess(MediaScope $scope, string $assetId): array
     {
-        if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $assetId) !== 1) {
+        if (!\App\Api\Shared\Uuid::isAny($assetId)) {
             throw new MediaError(422, 'invalid_uuid');
         }
         $asset = $this->asset($scope, $assetId);

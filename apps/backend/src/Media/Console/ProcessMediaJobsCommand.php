@@ -85,7 +85,7 @@ final class ProcessMediaJobsCommand extends Command
             }
             $assetId = $input->getOption('asset');
             if (is_string($assetId) && $assetId !== '') {
-                if (preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $assetId) !== 1) {
+                if (!\App\Api\Shared\Uuid::isAny($assetId)) {
                     $output->writeln('Invalid asset identifier.');
                     return Command::FAILURE;
                 }
