@@ -780,12 +780,7 @@ final readonly class ChatRoomService
                     throw new HttpError(403, 'cannot_remove_member');
                 }
             } elseif (($member['role'] ?? null) === 'owner') {
-                $owners = $this->db->createCommand(
-                    "SELECT person_id::text FROM chat.active_members WHERE organization_id = CAST(:org AS uuid)
-                       AND room_id = CAST(:room AS uuid) AND person_id <> CAST(:person AS uuid) AND role = 'owner'",
-                    [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
-                )->queryColumn();
-                if ($owners === [] || !array_intersect($owners, array_keys($this->access->visibility->participants($organizationId, $roomId, ['chat.use'])))) {
+                if (!$this->access->visibility->hasOtherOwner($organizationId, $roomId, $personId)) {
                     throw new HttpError(409, 'room_owner_required');
                 }
             }

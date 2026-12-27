@@ -26,6 +26,19 @@ final readonly class ChatRoomVisibility
         return $this->modules->findByCode('chat')?->enabled === true;
     }
 
+    public function hasOtherOwner(string $organizationId, string $roomId, string $personId): bool
+    {
+        $owners = $this->db->createCommand(
+            "SELECT person_id::text FROM chat.active_members WHERE organization_id = CAST(:org AS uuid)
+               AND room_id = CAST(:room AS uuid) AND person_id <> CAST(:person AS uuid) AND role = 'owner'",
+            [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
+        )->queryColumn();
+        return $owners !== [] && array_intersect(
+            $owners,
+            array_keys($this->participants($organizationId, $roomId, ['chat.use'])),
+        ) !== [];
+    }
+
     /** @param list<string> $organizations */
     public function roomList(string $account, string $person, array $organizations): string
     {
