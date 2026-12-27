@@ -117,7 +117,8 @@ export async function browserEvidence(page) {
   if (!process.env.FRONTEND09_PROFILE) return undefined;
   const context = evidenceContext('screenshots', process.env.FRONTEND09_PROFILE);
   const url = new URL(`/${buildMarker}`, page.url());
-  const response = await page.request.get(url.href, { maxRedirects: 0 });
+  // Captures can span the preview server's idle timeout. Do not pool marker connections across them.
+  const response = await page.request.get(url.href, { maxRedirects: 0, headers: { Connection: 'close' } });
   assert.ok(response.ok(), `Evidence build marker unavailable (${response.status()})`);
   assert.deepEqual(await response.json(), context, 'Browser reached a different build or run');
   const runtimeRoutes = await page.evaluate(() => {

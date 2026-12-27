@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { groups } from './browser-verification-groups.mjs';
 import { sealEvidence } from './frontend09-artifacts.mjs';
+import { bindBuild, browserEvidence, buildMarker, startEvidence } from './frontend09-provenance.mjs';
 import { baseRoutes, educationRoutes, profiles, publicCaptures, publicNavigation } from './frontend09-scenarios.mjs';
 
 const base = Object.entries(baseRoutes).map(([name, path]) => ({ name, path }));
@@ -167,6 +168,44 @@ test('CLI rejects missing/stale artifacts, removed named routes/scenarios, and f
   failure(/Evidence does not match current worktree \(sourceDigest\)/);
   file(repo, 'apps/example.txt', 'dirty source tested by the build');
   success(cli('seal'));
+});
+
+test('browser reads the build marker on a dedicated connection and rejects a different run', async (t) => {
+  const root = workspace(t);
+  const evidence = join(root, 'screenshots');
+  const profile = 'education';
+  startEvidence(evidence, profile);
+  file(root, 'dist/index.html', '<title>Fixture</title>');
+  const context = bindBuild(evidence, profile, join(root, 'dist'));
+  const cwd = process.cwd();
+  const previous = process.env.FRONTEND09_PROFILE;
+  try {
+    process.chdir(root);
+    process.env.FRONTEND09_PROFILE = profile;
+    let marker = context;
+    let status = 200;
+    const page = {
+      url: () => 'https://e2e.platform.test/calendar',
+      request: {
+        async get(url, options) {
+          assert.equal(url, `https://e2e.platform.test/${buildMarker}`);
+          assert.equal(options.maxRedirects, 0);
+          assert.equal(options.headers?.Connection, 'close');
+          return { ok: () => status === 200, status: () => status, json: async () => marker };
+        },
+      },
+      evaluate: async () => full,
+    };
+    assert.deepEqual(await browserEvidence(page), { context, runtimeRoutes: full });
+    marker = { ...context, runId: 'another-run' };
+    await assert.rejects(browserEvidence(page), /different build or run/);
+    status = 302;
+    await assert.rejects(browserEvidence(page), /marker unavailable \(302\)/);
+  } finally {
+    process.chdir(cwd);
+    if (previous === undefined) delete process.env.FRONTEND09_PROFILE;
+    else process.env.FRONTEND09_PROFILE = previous;
+  }
 });
 
 test('isolated profiles require their named roles, screens, routes and presentation variants', (t) => {
