@@ -20,6 +20,7 @@ return [
     ] : []),
     ...(class_exists(\App\Chat\Console\MigrateCommand::class) ? [
         'chat:migrate' => \App\Chat\Console\MigrateCommand::class,
+        'chat:deleted-texts' => \App\Chat\Console\DeletedTextsCommand::class,
     ] : []),
     ...(class_exists(\App\Realtime\Console\ServeCommand::class) ? [
         'realtime:migrate' => \App\Realtime\Console\MigrateCommand::class,

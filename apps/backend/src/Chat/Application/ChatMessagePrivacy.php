@@ -16,6 +16,26 @@ final readonly class ChatMessagePrivacy
         private RealtimeService $realtime,
     ) {}
 
+    /** @param list<array{id:string,room:string}> $messages @return array{events:array<string,int>,previews:array<string,int>} */
+    public function copyCounts(string $organizationId, array $messages): array
+    {
+        return [
+            'events' => $this->realtime->chatMessageCopyCounts($organizationId, $messages),
+            'previews' => $this->notifications->messagePreviewCounts($organizationId, $messages),
+        ];
+    }
+
+    /** The caller has authorized deletion for everyone and locked the message. */
+    public function clearDeletedText(string $org, string $room, string $id): void
+    {
+        $this->db->createCommand(
+            'DELETE FROM chat.message_edits WHERE message_id = CAST(:mid AS uuid)',
+            [':mid' => $id],
+        )->execute();
+        $this->notifications->clearMessagePreview($org, $room, $id);
+        $this->realtime->redactChatMessage($org, $room, $id);
+    }
+
     public function eraseAuthor(string $subject): void
     {
         $params = [':subject' => $subject];

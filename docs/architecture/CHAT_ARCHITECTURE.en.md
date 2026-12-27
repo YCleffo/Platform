@@ -64,6 +64,8 @@ A list of rooms and search results for contacts use server-side pagination `limi
 
 Core runs `delete` for `chat.account` only after evaluating lawful processing grounds and retention policy. An ongoing call or sole owner of an active group blocks processing. Core also checks ownership before erasing the corresponding organization membership and before anonymizing the account. The owner retains access to transfer ownership or confirm closing an empty room. Ownership is never assigned automatically.
 
+To inspect messages previously deleted for everyone, run `php yii chat:deleted-texts --organization=<UUID>`. The default read-only mode reports counts of affected messages, edits, events and previews. Messages hidden by individual recipients are excluded. After owner approval, add `--execute --confirm=<same UUID> --limit=100`. Each run cleans 1–1000 messages at most. Only a known author, an eligible deletion under the configured retention policies and no active restrictions allow cleanup. Each cleanup and its audit record share a transaction. Recount after any interruption. The scheduler never runs this command.
+
 An erased message keeps its place in the thread with `senderPersonId=null`. Personal edits, drafts, metadata, previews and author references are cleared. Peer replies, original comments on forwarded messages and completed call histories are preserved. A forwarded exact copy of the source text is cleared with it. A `chat.message.deleted` event with `authorErased=true` clears the sender and quotations in an open client. Late updates cannot restore deleted messages. A separate Media policy governs source files.
 
 ## Interface state

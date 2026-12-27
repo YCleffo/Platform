@@ -13,17 +13,35 @@ use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatAfterCommit;
 use App\Chat\Application\ChatDiscoveryService;
 use App\Chat\Application\ChatMessageComposer;
+use App\Chat\Application\ChatMessagePrivacy;
 use App\Chat\Application\ChatMessageQueryService;
 use App\Chat\Application\ChatMessageService;
 use App\Chat\Application\ChatRoomService;
 use App\Chat\Application\ChatService;
+use App\Chat\Application\DeletedMessageCleanup;
+use App\Chat\Console\DeletedTextsCommand;
 use App\Chat\Infrastructure\ChatPrivacyContributor;
+use App\Chat\Infrastructure\ChatRetention;
+use App\Core\Audit\Application\AuditService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
+use App\Core\Privacy\Application\DataCategoryRegistry;
+use App\Core\Privacy\Application\LawfulProcessingBasisContributorRegistry;
+use App\Core\Privacy\Application\LawfulProcessingBasisResolver;
+use App\Core\Privacy\Application\LegalHoldService;
+use App\Core\Privacy\Application\PrivacyDeadlinePolicy;
+use App\Core\Privacy\Application\ProcessingBlockService;
+use App\Core\Privacy\Application\ProcessingPurposeRegistry;
+use App\Core\Privacy\Application\RetentionDependencyContributorRegistry;
+use App\Core\Privacy\Application\RetentionEvaluator;
+use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
+use App\Core\Privacy\Domain\RetentionPolicyDefinition;
+use App\Core\Time\Application\ClockInterface;
 use App\Core\Rbac\Application\PermissionService;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Environment;
@@ -40,6 +58,7 @@ use Predis\ClientInterface;
 use ReflectionMethod;
 use ReflectionProperty;
 use RuntimeException;
+use Symfony\Component\Console\Tester\CommandTester;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
@@ -88,7 +107,7 @@ final class Platform12ChatRealtimeTest extends TestCase
         $access = $container->get(ChatAccess::class);
         $afterCommit = new ChatAfterCommit($this->db, $this->realtime);
         $composer = new ChatMessageComposer($this->db, $access);
-        $messages = new ChatMessageService($this->db, $access, $this->realtime, $this->notifications, $afterCommit, $composer);
+        $messages = new ChatMessageService($this->db, $access, $this->realtime, $this->notifications, $afterCommit, $composer, $container->get(ChatMessagePrivacy::class));
         $messageQueries = new ChatMessageQueryService($this->db, $access);
         $rooms = new ChatRoomService(
             $this->db,
@@ -1119,6 +1138,120 @@ final class Platform12ChatRealtimeTest extends TestCase
         } finally {
             $tx->rollBack();
         }
+    }
+
+    public function testDeletedTextsCleanupRequiresConfirmationPolicyAndClearHoldsForTheRightOrganization(): void
+    {
+        $org = $this->createOrg('deleted-copies');
+        $other = $this->createOrg('deleted-other');
+        $user = $this->createMember($org, 'Author', 'core.admin');
+        $actor = $user['identity'];
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = $this->chat->createRoom($actor, $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $tx = $this->db->beginTransaction();
+        try {
+            $message = $this->chat->sendMessage($actor, $org, $room, ['body' => 'synthetic-secret'])['id'];
+            $this->chat->editMessage($actor, $org, $room, $message, 'synthetic-secret-edited');
+            $reply = $this->chat->sendMessage($peer['identity'], $org, $room, ['body' => 'retain', 'replyToId' => $message])['id'];
+            $this->chat->editMessage($peer['identity'], $org, $room, $reply, 'retain-edited');
+            $this->chat->deleteMessage($actor, $org, $room, $reply, 'for_me');
+            $this->db->createCommand(
+                'UPDATE chat.messages SET deleted_at = now(), deleted_for_all = true, body = NULL WHERE id = :id',
+                [':id' => $message],
+            )->execute();
+            $edits = fn(string $id): int => (int) $this->db->createCommand(
+                'SELECT count(*) FROM chat.message_edits WHERE message_id = :id',
+                [':id' => $id],
+            )->queryScalar();
+            $copies = fn(): int => (int) $this->db->createCommand(
+                "SELECT (SELECT count(*) FROM realtime.outbox_events WHERE organization_id = :org AND payload::text LIKE '%synthetic-secret%')
+                      + (SELECT count(*) FROM notifications.items WHERE organization_id = :org AND body LIKE '%synthetic-secret%')",
+                [':org' => $org],
+            )->queryScalar();
+            $execute = ['--organization' => $org, '--execute' => true, '--confirm' => $org, '--limit' => '1'];
+            $tester = new CommandTester($this->container->get(DeletedTextsCommand::class));
+            self::assertSame(0, $tester->execute(['--organization' => $org]));
+            self::assertStringContainsString('affected: 1', $tester->getDisplay());
+            self::assertStringContainsString('edits: 1', $tester->getDisplay());
+            foreach ([$org, $room, $message, $user['personId'], 'synthetic-secret'] as $private) {
+                self::assertStringNotContainsString($private, $tester->getDisplay());
+            }
+            self::assertSame(0, $tester->execute($execute));
+            self::assertStringContainsString('blocked: 1', $tester->getDisplay());
+            $tester = new CommandTester($this->approvedDeletedTextsCommand());
+            self::assertSame(2, $tester->execute(['--organization' => $org, '--execute' => true]));
+            self::assertSame(2, $tester->execute(['--confirm' => $other] + $execute));
+            self::assertSame(2, $tester->execute(['--limit' => '1001'] + $execute));
+            self::assertSame(0, $tester->execute(['--organization' => $other]));
+            self::assertStringContainsString('affected: 0', $tester->getDisplay());
+            self::assertSame(0, $tester->execute($execute));
+            self::assertStringContainsString('blocked: 1', $tester->getDisplay());
+            $this->db->createCommand(<<<'SQL'
+                INSERT INTO core.privacy_consents (granted_by_account_id, subject_person_id, granted_by_person_id,
+                    purpose_code, consent_code, document_version, document_sha256, locale, source, granted_at, withdrawn_at)
+                VALUES (:account, :person, :person, 'test.chat', 'test.chat', 'v1', decode(repeat('ab',32),'hex'),
+                    'ru', 'test', '2000-01-01', '2000-01-02')
+                SQL, [':account' => $user['accountId'], ':person' => $user['personId']])->execute();
+            $holds = $this->container->get(LegalHoldService::class);
+            $hold = $holds->create($actor, null, 'resource', null, 'chat.message', $message, 'test.hold');
+            self::assertSame(0, $tester->execute($execute));
+            self::assertStringContainsString('blocked: 1', $tester->getDisplay());
+            $holds->release($actor, $hold, 'test.release');
+            $blocks = $this->container->get(ProcessingBlockService::class);
+            $block = $blocks->createBlock($actor, $user['personId'], 'subject', null, null, null, 'test.block');
+            self::assertSame(0, $tester->execute($execute));
+            self::assertStringContainsString('blocked: 1', $tester->getDisplay());
+            $blocks->releaseBlock($actor, $block, 'test.release');
+            self::assertSame(1, $edits($message));
+            self::assertGreaterThan(0, $copies());
+            self::assertSame(0, $tester->execute($execute));
+            self::assertStringContainsString('cleaned: 1', $tester->getDisplay());
+            self::assertSame(0, $copies());
+            self::assertSame(0, $edits($message));
+            self::assertSame(1, $edits($reply));
+            self::assertSame('retain-edited', $this->db->createCommand(
+                'SELECT body FROM chat.messages WHERE id = :id',
+                [':id' => $reply],
+            )->queryScalar());
+            self::assertSame(0, $tester->execute($execute));
+            self::assertStringContainsString('affected: 0', $tester->getDisplay());
+            self::assertSame(1, (int) $this->db->createCommand(
+                "SELECT count(*) FROM core.audit_events WHERE resource_id = :id AND action = 'chat.deleted_text.cleaned'",
+                [':id' => $message],
+            )->queryScalar());
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
+    private function approvedDeletedTextsCommand(): DeletedTextsCommand
+    {
+        $di = $this->container;
+        $policies = new RetentionPolicyRegistry([new RetentionPolicyDefinition('test.chat', 'withdrawal', null, 'delete', durationUnit: 'event_only')]);
+        $purposes = new ProcessingPurposeRegistry([
+            new ProcessingPurposeDefinition('test.chat', 'consent', true, false, ['chat'], ['person'], 'test.chat', 'operator'),
+        ], $di->get(DataCategoryRegistry::class), $policies);
+        $holds = $di->get(LegalHoldService::class);
+        $evaluator = new RetentionEvaluator(
+            $purposes,
+            $policies,
+            $di->get(PrivacyDeadlinePolicy::class),
+            $holds,
+            new LawfulProcessingBasisResolver($purposes, $di->get(LawfulProcessingBasisContributorRegistry::class), $this->db),
+            $di->get(RetentionDependencyContributorRegistry::class),
+            $di->get(ClockInterface::class),
+        );
+        return new DeletedTextsCommand(new DeletedMessageCleanup(
+            $this->db,
+            $di->get(ChatMessagePrivacy::class),
+            new ChatRetention($this->db, $purposes, $policies),
+            $evaluator,
+            $holds,
+            $di->get(ProcessingBlockService::class),
+            $di->get(AuditService::class),
+        ));
     }
 
     public function testDeletingForEveryoneClearsEditHistoryPreviewsAndCopiesInReplay(): void

@@ -361,6 +361,23 @@ final readonly class NotificationDeliveryService
         }
     }
 
+    /** @param list<array{id:string,room:string}> $messages @return array<string,int> */
+    public function messagePreviewCounts(string $organizationId, array $messages): array
+    {
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT m.id::text, count(*) AS previews
+            FROM jsonb_to_recordset(CAST(:messages AS jsonb)) AS m(id uuid, room uuid)
+            JOIN notifications.items i ON i.organization_id = :org AND i.room_id = m.room AND i.message_id = m.id
+              AND i.category = 'message' AND i.body <> ''
+            GROUP BY m.id
+            SQL, [':org' => $organizationId, ':messages' => json_encode($messages, JSON_THROW_ON_ERROR)])->queryAll();
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(string) $row['id']] = (int) $row['previews'];
+        }
+        return $counts;
+    }
+
     public function clearMessagePreview(string $organizationId, string $roomId, string $messageId): void
     {
         $this->db->createCommand(

@@ -119,6 +119,7 @@ $auditEventDefinitions = [
         'organizationId' => 'uuid', 'personId' => 'uuid',
     ]),
     new \App\Core\Audit\Application\AuditEventDefinition('chat.room.deleted', metadataFields: ['organizationId' => 'uuid']),
+    new \App\Core\Audit\Application\AuditEventDefinition('chat.deleted_text.cleaned'),
     new \App\Core\Audit\Application\AuditEventDefinition('activity.module_changed', metadataFields: [
         'organizationId' => 'uuid', 'code' => 'code', 'enabled' => 'bool',
     ]),

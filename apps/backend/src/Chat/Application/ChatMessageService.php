@@ -24,6 +24,7 @@ final readonly class ChatMessageService
         private NotificationsService $notifications,
         private ChatAfterCommit $afterCommit,
         private ChatMessageComposer $composer,
+        private ChatMessagePrivacy $privacy,
     ) {}
 
     /**
@@ -361,12 +362,7 @@ final readonly class ChatMessageService
                      WHERE id = CAST(:mid AS uuid)',
                     [':mid' => $mid],
                 )->execute();
-                $this->db->createCommand(
-                    'DELETE FROM chat.message_edits WHERE message_id = CAST(:mid AS uuid)',
-                    [':mid' => $mid],
-                )->execute();
-                $this->notifications->clearMessagePreview($orgId, $rid, $mid);
-                $this->realtime->redactChatMessage($orgId, $rid, $mid);
+                $this->privacy->clearDeletedText($orgId, $rid, $mid);
                 $publishedEvents[] = $this->realtime->publish(
                     organizationId: $orgId,
                     channel: 'room:' . $rid,

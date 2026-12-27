@@ -584,6 +584,25 @@ final readonly class RealtimeService
         )->execute();
     }
 
+    /** @param list<array{id:string,room:string}> $messages @return array<string,int> */
+    public function chatMessageCopyCounts(string $organizationId, array $messages): array
+    {
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT m.id, count(*) AS copies
+            FROM jsonb_to_recordset(CAST(:messages AS jsonb)) AS m(id text, room text)
+            JOIN realtime.outbox_events e ON e.organization_id = :org AND e.channel = 'room:' || m.room
+              AND e.event_type IN ('chat.message.created', 'chat.message.updated')
+              AND e.payload->'message' IS NOT NULL
+              AND (e.aggregate_id = m.id OR e.payload #>> '{message,replyTo,id}' = m.id)
+            GROUP BY m.id
+            SQL, [':org' => $organizationId, ':messages' => json_encode($messages, JSON_THROW_ON_ERROR)])->queryAll();
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(string) $row['id']] = (int) $row['copies'];
+        }
+        return $counts;
+    }
+
     /** Keep sequence positions while removing the message and copies quoted by replies. */
     public function redactChatMessage(string $organizationId, string $roomId, string $messageId): void
     {
