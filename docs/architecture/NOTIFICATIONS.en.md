@@ -2,7 +2,7 @@
 
 [Русский](NOTIFICATIONS.md) · English
 
-`NotificationsService` — the single Core notification engine. It creates a record in `notifications.items`, applies receiver server settings, publishes a Realtime event, and sets transport tasks. The application uses `/api/notifications` for history, counter, settings, bulk actions, and Push subscription management. In the family room `X-Platform-Student` it selects a separate audience after verifying the existing connection with the child and processing constraints. [OpenAPI](../../contracts/openapi/notifications.yaml)
+The Notifications module owns the `notifications` schema and provides `NotificationsService` to Core and other modules. It creates a record in `notifications.items`, applies receiver server settings, publishes a Realtime event, and sets transport tasks. The application uses `/api/notifications` for history, counter, settings, bulk actions, and Push subscription management. In the family room `X-Platform-Student` it selects a separate audience after verifying the existing connection with the child and processing constraints. [OpenAPI](../../contracts/openapi/notifications.yaml)
 
 Canonical types and categories are described in `NotificationTypeRegistry`: `message`, `homework`, `assessment`, `activity`, `schedule`, `family`, `security`, `system`, `storage`, `media`, `devices`, `billing`, `general`. A new type is added to the registry, without creating a separate delivery infrastructure. An unknown category is replaced by a type category, so the controller cannot invent a random category.
 

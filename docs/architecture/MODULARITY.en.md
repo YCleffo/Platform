@@ -7,7 +7,7 @@ These are mandatory project rules, not recommendations.
 1. **Core is universal.** There are no entities such as education, games, chat, files, devices, or specific products.
 2. **Dependencies are directed toward Core:** `Education -> Core`, `Games -> Core`, etc. Direction `Core -> Games` is not allowed.
 3. Module possesses its own data, business rules, and infrastructure adapters.
-4. Module should not directly modify internal tables of another module as a shortcut to implementation.
+4. Access another module’s data through its public API, an application port or an event. Direct reads and writes to another module’s internal tables are prohibited.
 5. Interaction between modules occurs through API/application ports or domain/integration events.
 6. Replaceable external technologies are hidden behind provider interfaces or application ports if replacement is practically possible.
 7. PostgreSQL is deliberately chosen as the source of truth for transactional data. Replacing the main relational DB is not considered a normal requirement.

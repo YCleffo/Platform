@@ -143,6 +143,15 @@ If the container reports `healthy` and `curl.exe --noproxy "*" -i` against its h
 
 ## Manual commands
 
+Pass these parameters to the relevant process only. The deployment `.env` does not need extra copies.
+
+| Parameter | Use and example |
+| --- | --- |
+| `CORE_ROTATED_PASSWORD` | One-time secret for `php yii core:rotate-password`. For interactive rotation leave it unset and use the hidden prompt. |
+| `POSTGRES_PASSWORD_FILE` | Provisioning mounts a password file such as `/run/provisioning-secrets/db_password`. The migrator checks `DB_PASSWORD_FILE` first. |
+| `CONTROL_DATABASE_URL` | Compose builds a role-specific DSN, e.g. `postgresql://<role>:<password>@control-postgres:5432/<database>?serverVersion=18&charset=utf8`. |
+| `PROVISIONER_SECRET_HOST_DIR` | `infra/provisioner/start.sh` derives the Docker host path from the mount source. CI uses `/tmp/provisioning-secrets`. |
+
 | Script | When to Use |
 | --- | --- |
 | `scripts/first-start.ps1` | Setup, migrations, service and Vite startup, and a check of the sign-in routes through the proxy |

@@ -143,6 +143,15 @@ CI генерирует собственные значения на каждо�
 
 ## Ручные команды
 
+Следующие параметры передаются только нужному процессу. В рабочем `.env` их дублировать не нужно.
+
+| Параметр | Назначение и пример |
+| --- | --- |
+| `CORE_ROTATED_PASSWORD` | Одноразовый секрет процесса `php yii core:rotate-password`. Для ручной смены оставьте переменную незаданной и используйте скрытый ввод. |
+| `POSTGRES_PASSWORD_FILE` | Provisioner монтирует файл пароля, например `/run/provisioning-secrets/db_password`. Мигратор сначала проверяет `DB_PASSWORD_FILE`. |
+| `CONTROL_DATABASE_URL` | Compose формирует DSN для роли конкретного процесса, например `postgresql://<role>:<password>@control-postgres:5432/<database>?serverVersion=18&charset=utf8`. |
+| `PROVISIONER_SECRET_HOST_DIR` | `infra/provisioner/start.sh` вычисляет путь на узле Docker из источника монтирования. В CI используется `/tmp/provisioning-secrets`. |
+
 | Скрипт | Когда использовать |
 | --- | --- |
 | `scripts/first-start.ps1` | Подготовка, миграции, запуск сервисов и Vite, проверка маршрутов единого входа через прокси |
