@@ -11,6 +11,7 @@ use App\Core\Privacy\Application\RetentionBatchEvaluator;
 use App\Core\Privacy\Application\RetentionCandidateContributorRegistry;
 use App\Core\Privacy\Application\RetentionDecisionService;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Core\Privacy\Domain\DataCategoryDefinition;
 use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
 use App\Core\Privacy\Domain\RetentionCursor;
@@ -116,7 +117,7 @@ final class RetentionBatchProgressTest extends TestCase
                 new ProcessingPurposeDefinition('test.a', 'consent', true, true, ['identity', 'storage'], ['person'], 'test.consent', 'operator'),
             ], new DataCategoryRegistry([], [new DataCategoryDefinition('storage')]), $policies);
             $contacts = new CoreResourceRetentionCandidateContributor($db, $purposes, $policies, 'core.person_contact');
-            $spaces = new StorageCandidates($db, $purposes, $policies);
+            $spaces = new StorageCandidates($db, $purposes, $policies, $container->get(SubjectLifecycle::class));
             $registry = new RetentionCandidateContributorRegistry([$spaces, $contacts]);
             foreach (['core.person_contacts' => $contacts, 'storage.spaces' => $spaces] as $table => $contributor) {
                 $owner = $contributor === $contacts ? 'person_id' : 'subject_person_id';

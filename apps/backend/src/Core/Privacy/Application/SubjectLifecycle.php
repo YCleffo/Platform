@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Application;
 
+use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-/** Core lifecycle evidence for resources whose non-consent basis depends on the subject's account or membership. */
+/** Core evidence for account and membership processing bases and subject-level retention triggers. */
 final readonly class SubjectLifecycle
 {
     public function __construct(private ConnectionInterface $db) {}
@@ -36,5 +37,29 @@ final readonly class SubjectLifecycle
             return 'active';
         }
         return 'inactive';
+    }
+
+    /** For resources tracking the latest archive of either the person or an account. */
+    public function triggeredAt(string $subject, string $purposeCode, string $trigger): ?DateTimeImmutable
+    {
+        $value = match ($trigger) {
+            'withdrawal' => $this->db->createCommand(<<<'SQL'
+                SELECT max(withdrawn_at)::text FROM core.privacy_consents
+                WHERE subject_person_id = CAST(:subject AS uuid) AND purpose_code = :purpose
+                    AND legacy_record = false AND withdrawn_at IS NOT NULL
+                SQL, [':subject' => $subject, ':purpose' => $purposeCode])->queryScalar(),
+            'account_archived' => $this->db->createCommand(<<<'SQL'
+                SELECT greatest(
+                    (SELECT archived_at FROM core.persons WHERE id = CAST(:subject AS uuid)),
+                    (SELECT max(archived_at) FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
+                )::text
+                SQL, [':subject' => $subject])->queryScalar(),
+            'relationship_end' => $this->db->createCommand(<<<'SQL'
+                SELECT max(left_at)::text FROM core.organization_memberships
+                WHERE person_id = CAST(:subject AS uuid)
+                SQL, [':subject' => $subject])->queryScalar(),
+            default => null,
+        };
+        return is_string($value) && $value !== '' ? new DateTimeImmutable($value) : null;
     }
 }

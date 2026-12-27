@@ -8,15 +8,20 @@ use App\Core\Privacy\Application\PagedRetentionCandidateContributor;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionResourceInventory as Contributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use App\Core\Privacy\Domain\RetentionCursor;
-use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Uses deployment-defined Core purposes and retention durations, never invents them. */
 final readonly class RetentionCandidateContributor implements Contributor, PagedRetentionCandidateContributor
 {
-    public function __construct(private ConnectionInterface $db, private ProcessingPurposeRegistry $purposes, private RetentionPolicyRegistry $policies) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private ProcessingPurposeRegistry $purposes,
+        private RetentionPolicyRegistry $policies,
+        private SubjectLifecycle $lifecycle,
+    ) {}
     public function code(): string
     {
         return 'storage.space_retention';
@@ -74,18 +79,6 @@ final readonly class RetentionCandidateContributor implements Contributor, Paged
                 if ($policy === null) {
                     continue;
                 }
-                $params = [':subject' => $row['subject']];
-                $value = match ($policy->trigger) {
-                    'withdrawal' => $this->db->createCommand(
-                        'SELECT max(withdrawn_at)::text FROM core.privacy_consents
-                        WHERE subject_person_id=CAST(:subject AS uuid) AND purpose_code=:purpose AND legacy_record=false',
-                        [...$params, ':purpose' => $purposeCode],
-                    )->queryScalar(),
-                    'account_archived' => $this->db->createCommand('SELECT greatest((SELECT archived_at FROM core.persons WHERE id=CAST(:subject AS uuid)),
-                        (SELECT max(archived_at) FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))::text', $params)->queryScalar(),
-                    'relationship_end' => $this->db->createCommand('SELECT max(left_at)::text FROM core.organization_memberships WHERE person_id=CAST(:subject AS uuid)', $params)->queryScalar(),
-                    default => null,
-                };
                 yield new RetentionCandidate(
                     (string) $row['subject'],
                     'storage.space',
@@ -93,7 +86,7 @@ final readonly class RetentionCandidateContributor implements Contributor, Paged
                     $purposeCode,
                     $policy->code,
                     $policy->trigger,
-                    is_string($value) && $value !== '' ? new DateTimeImmutable($value) : null,
+                    $this->lifecycle->triggeredAt((string) $row['subject'], $purposeCode, $policy->trigger),
                     $this->code(),
                 );
                 if (++$count >= $limit) {

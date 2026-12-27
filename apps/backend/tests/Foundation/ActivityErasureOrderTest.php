@@ -25,6 +25,7 @@ use App\Core\Privacy\Application\RetentionDecisionService;
 use App\Core\Privacy\Application\RetentionDependencyContributorRegistry;
 use App\Core\Privacy\Application\RetentionEvaluator;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
 use App\Core\Privacy\Domain\RetentionPolicyDefinition;
 use App\Core\Time\Application\ClockInterface;
@@ -59,7 +60,13 @@ final class ActivityErasureOrderTest extends ActivityEngineFixture
             new ProcessingPurposeDefinition('test.activity', 'consent', true, false, ['education', 'activity'], ['person'], 'test.activity', 'operator'),
         ], $this->container->get(DataCategoryRegistry::class), $policies);
         $activity = new ActivityRetention($this->db, $purposes, $policies);
-        $education = new RetentionCandidateContributor($this->db, $purposes, $policies, $this->container->get(NotificationPrivacy::class));
+        $education = new RetentionCandidateContributor(
+            $this->db,
+            $purposes,
+            $policies,
+            $this->container->get(NotificationPrivacy::class),
+            $this->container->get(SubjectLifecycle::class),
+        );
         $candidates = new RetentionCandidateContributorRegistry([$activity, $education]);
         $clock = $this->container->get(ClockInterface::class);
         $holds = $this->container->get(LegalHoldService::class);

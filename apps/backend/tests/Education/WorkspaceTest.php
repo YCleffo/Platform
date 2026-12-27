@@ -812,7 +812,13 @@ final class WorkspaceTest extends TestCase
                 'operator',
             ),
         ], $categories, $policies);
-        $contributor = new RetentionCandidateContributor($this->db, $purposes, $policies, new NotificationPrivacy($this->db));
+        $contributor = new RetentionCandidateContributor(
+            $this->db,
+            $purposes,
+            $policies,
+            $this->container->get(NotificationPrivacy::class),
+            $this->container->get(SubjectLifecycle::class),
+        );
         self::assertSame('education.workspace', $contributor->resourceType());
         self::assertTrue($contributor->supportsPurpose('education.consent'));
         $candidates = iterator_to_array($contributor->candidates(10, $this->scope->personId));

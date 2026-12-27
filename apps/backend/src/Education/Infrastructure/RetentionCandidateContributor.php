@@ -8,6 +8,7 @@ use App\Core\Privacy\Application\PagedRetentionCandidateContributor;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionResourceInventory as Contributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use App\Core\Privacy\Domain\RetentionCursor;
 use App\Education\Application\Input;
@@ -25,6 +26,7 @@ final readonly class RetentionCandidateContributor implements Contributor, Paged
         private ProcessingPurposeRegistry $purposes,
         private RetentionPolicyRegistry $policies,
         private NotificationPrivacy $notifications,
+        private SubjectLifecycle $lifecycle,
     ) {}
 
     public function category(): string
@@ -150,38 +152,21 @@ final readonly class RetentionCandidateContributor implements Contributor, Paged
 
     private function triggeredAt(string $subject, string $purposeCode, string $trigger): ?DateTimeImmutable
     {
-        $value = match ($trigger) {
-            'withdrawal' => $this->db->createCommand(<<<'SQL'
-                SELECT max(withdrawn_at)::text FROM core.privacy_consents
-                WHERE subject_person_id = CAST(:subject AS uuid) AND purpose_code = :purpose
-                    AND legacy_record = false AND withdrawn_at IS NOT NULL
-                SQL, [':subject' => $subject, ':purpose' => $purposeCode])->queryScalar(),
-            'account_archived' => $this->db->createCommand(<<<'SQL'
-                SELECT greatest(
-                    (SELECT archived_at FROM core.persons WHERE id = CAST(:subject AS uuid)),
-                    (SELECT max(archived_at) FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                )::text
-                SQL, [':subject' => $subject])->queryScalar(),
-            'relationship_end' => $this->db->createCommand(<<<'SQL'
-                SELECT max(left_at)::text FROM core.organization_memberships
-                WHERE person_id = CAST(:subject AS uuid)
-                SQL, [':subject' => $subject])->queryScalar(),
-            'event_only' => $this->db->createCommand(<<<'SQL'
-                SELECT greatest(
-                    (SELECT max(created_at) FROM education.groups WHERE owner_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM education.lessons WHERE owner_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM education.files WHERE owner_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(updated_at) FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM education.parent_invites WHERE guardian_person_id = CAST(:subject AS uuid)),
-                    (SELECT max(created_at) FROM education.family_history WHERE guardian_person_id = CAST(:subject AS uuid))
-                )::text
-                SQL, [':subject' => $subject])->queryScalar(),
-            default => null,
-        };
+        if ($trigger !== 'event_only') {
+            return $this->lifecycle->triggeredAt($subject, $purposeCode, $trigger);
+        }
+        $value = $this->db->createCommand(<<<'SQL'
+            SELECT greatest(
+                (SELECT max(created_at) FROM education.groups WHERE owner_person_id = CAST(:subject AS uuid)),
+                (SELECT max(created_at) FROM education.lessons WHERE owner_person_id = CAST(:subject AS uuid)),
+                (SELECT max(created_at) FROM education.files WHERE owner_person_id = CAST(:subject AS uuid)),
+                (SELECT max(updated_at) FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)),
+                (SELECT max(created_at) FROM education.parent_invites WHERE guardian_person_id = CAST(:subject AS uuid)),
+                (SELECT max(created_at) FROM education.family_history WHERE guardian_person_id = CAST(:subject AS uuid))
+            )::text
+            SQL, [':subject' => $subject])->queryScalar();
         $moment = is_string($value) && $value !== '' ? new DateTimeImmutable($value) : null;
-        $notified = $trigger === 'event_only'
-            ? $this->notifications->latestItemAt($subject, self::NOTIFICATION_CATEGORIES)
-            : null;
+        $notified = $this->notifications->latestItemAt($subject, self::NOTIFICATION_CATEGORIES);
         return $notified === null || $moment > $notified ? $moment : $notified;
     }
 }

@@ -138,8 +138,15 @@ final class PrivacySubjectLifecycleTest extends TestCase
             VALUES (:org,:account,:subject,'Fixture','2024-01-02T03:00:00Z')", [...$params, ':org' => $this->organization])->execute();
         $space = (string) $this->db->createCommand('INSERT INTO storage.spaces(subject_person_id,account_id,organization_id,student_id)
             VALUES (:subject,:account,:org,uuidv7()) RETURNING id', [...$params, ':org' => $this->organization])->queryScalar();
-        $education = new EducationRetention($this->db, $this->purposes, $this->policies, $this->container->get(NotificationPrivacy::class));
-        $storage = new StorageRetention($this->db, $this->purposes, $this->policies);
+        $subjects = $this->container->get(SubjectLifecycle::class);
+        $education = new EducationRetention(
+            $this->db,
+            $this->purposes,
+            $this->policies,
+            $this->container->get(NotificationPrivacy::class),
+            $subjects,
+        );
+        $storage = new StorageRetention($this->db, $this->purposes, $this->policies, $subjects);
         $check = function (?string $archived, ?string $left, ?string $withdrawn) use ($education, $storage, $space): void {
             foreach ([$education, $storage] as $contributor) {
                 $expected = [
