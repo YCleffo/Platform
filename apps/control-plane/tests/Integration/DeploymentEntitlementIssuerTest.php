@@ -101,6 +101,40 @@ final class DeploymentEntitlementIssuerTest extends SubscriptionTestCase
         $issuer->ensureLatest($deployment);
     }
 
+    public function testSignatureCoversAllTypedModuleFlagsAndPlanLimitsIncludingZero(): void
+    {
+        [, $account, $profile] = $this->readyAccount('signed-limits');
+        $features = [
+            'feature.calls' => false, 'limit.devices' => 0, 'limit.organizations' => 2,
+            'limit.projects' => 15, 'limit.storage_bytes' => 5_368_709_120, 'limit.users' => 35,
+            'module.education' => true,
+        ];
+        $values = [];
+        foreach ($features as $code => $value) {
+            $values[$this->feature($code, is_bool($value) ? 'boolean' : 'integer')] = $value;
+        }
+        [, $price] = $this->planPrice('signed-limits-plan', featureValues: $values);
+        $subscription = $this->draftSubscription($account, $profile, [$price]);
+        $this->activatePaid($account, $subscription, $this->activationInstant(), $this->uuid());
+        $deployment = $this->connection->fetchOne("INSERT INTO commercial.deployments
+            (commercial_account_id, installation_id, mode, status) VALUES (?, uuidv7(), 'on_prem', 'active') RETURNING id", [$account]);
+        self::assertIsString($deployment);
+        $pair = sodium_crypto_sign_keypair();
+        $public = sodium_crypto_sign_publickey($pair);
+        $this->connection->executeStatement("INSERT INTO commercial.signing_keys
+            (key_id, algorithm, purpose, public_key, private_key_secret_ref, status, valid_from)
+            VALUES ('test-entitlement-limits', 'Ed25519', 'entitlement', decode(?, 'hex'),
+                    'vault://test/entitlement', 'active', now() - interval '1 day')", [bin2hex($public)]);
+        $snapshot = $this->issuer(sodium_crypto_sign_secretkey($pair))->ensureLatest($deployment);
+        $canonical = base64_decode($snapshot['documentBase64'], true);
+        $signature = base64_decode($snapshot['signatureBase64'], true);
+        self::assertIsString($canonical);
+        self::assertIsString($signature);
+        if ($signature === '') { self::fail('Issuer produced an empty signature.'); }
+        self::assertTrue(sodium_crypto_sign_verify_detached($signature, $canonical, $public));
+        self::assertSame($features, json_decode($canonical, true, 16, JSON_THROW_ON_ERROR)['features']);
+    }
+
     private function issuer(string $secret): DeploymentEntitlementIssuer
     {
         $resolver = new class($secret) implements SigningKeyResolver {
