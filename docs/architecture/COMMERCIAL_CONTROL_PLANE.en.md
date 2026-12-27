@@ -51,6 +51,10 @@ The customer chooses whether to save a card. For `sbp` the client sends `save_pa
 
 Payment, refund and receipt reconciliation gives priority to the oldest check, using creation time until the first check. The payment attempt check is recorded before contacting the provider so a timeout does not block the queue.
 
+When the payment creation response is lost, an unbound attempt receives `reconciliation_status=pending_reconciliation`. The scheduler searches the original merchant's payments for the internal `metadata.attempt_id`, saving its progress between pages. A single match requires a separate payment lookup. Ambiguous results, unavailable reconciliation or no match after the idempotency window lead to `manual_review`. A verified webhook can resolve either state. The system never automatically creates another payment with a new key.
+
+Under Payment reconciliation, a financial operator with recent MFA enters the provider payment ID. Control Plane verifies its link to the original attempt using the scheduler's checks. The operator cannot set the payment result. The customer portal displays the review status and disables retries during reconciliation.
+
 After 24 hours an attempt without a provider reference can no longer issue a payment creation request, including automatic renewal. If the original merchant dashboard supplies the reference, an operator can run `php bin/console control:payments:reconcile-yookassa --attempt-id=<UUID> --provider-payment-id=<ID>`. The command fetches the payment from the original merchant account and checks the reference, metadata, amount and currency before binding it. The attempt remains open until authoritative confirmation.
 
 After a confirmed attempt cancellation the customer can explicitly start a new payment attempt for the unpaid invoice. If the response is lost, the client checks the current state and reuses the original `Idempotency-Key` for the same request. After a reload, the server resumes the existing attempt with its original payment method and provider key.
@@ -100,6 +104,8 @@ If the paid upgrade cannot be applied, it becomes `paid_unapplied`. When the ori
 ## Refunds and external compensation
 
 `refunds` and `refund_items` allocate a refund to the original lines. Payment locks and database constraints keep concurrent refunds within the confirmed amount. With fiscalization enabled, a successful refund creates a separate fiscal obligation.
+
+An owner can disable automatic renewal independently of a refund. A customer request requires `billing.manage` and recent MFA. It reserves funds with `pending` and `review_status=requested`. Under Refund requests, a different user with an active financial operator grant and recent MFA checks eligibility under the refund rules and applicable law. The decision is audited. The scheduler can send the customer refund to the provider only after `approved`. Declining sets `rejected` and `canceled`. A replay of the same decision by the same operator is safe. System compensations and transactions predating this review have `review_status=null`.
 
 The payment's `refundable_minor` accounts for refund amounts in `pending` and `succeeded` states. The available amount is zero before provider settlement, when fiscal configuration is incomplete or when an external compensation claim is `proposed` or `approved`. A replay with the same key and payload returns the existing record.
 
