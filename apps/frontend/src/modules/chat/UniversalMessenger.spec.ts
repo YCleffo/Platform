@@ -24,6 +24,7 @@ vi.mock('./chatApi', () => ({
     markRead: vi.fn().mockResolvedValue({ read: true }),
     acknowledgeDelivery: vi.fn().mockResolvedValue({ acknowledged: true }),
     updateMember: vi.fn(),
+    transferOwnership: vi.fn(),
     pinMessage: vi.fn(),
     saveDraft: vi.fn(),
     updatePreferences: vi.fn(),
@@ -284,6 +285,45 @@ describe('UniversalMessenger', () => {
         `${missing} (${chatT('roleMember')})`,
       );
       expect(wrapper.text()).not.toContain(unnamed.senderPersonId);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('submits only the active delegation and handles a stale ownership confirmation', async () => {
+    const room = await chatApi.getRoom('org-1', 'room-1');
+    const version = 'a'.repeat(64);
+    vi.mocked(chatApi.getRoom).mockResolvedValue({
+      ...room,
+      myRole: 'moderator',
+      ownershipRecoveryVersion: version,
+      members: room.members.map((member) =>
+        member.personId === 'person-1' ? { ...member, role: 'moderator' } : member,
+      ),
+    });
+    vi.mocked(chatApi.transferOwnership).mockRejectedValueOnce(new Error('room_ownership_changed'));
+    const wrapper = mount(UniversalMessenger, {
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      const members = wrapper.getComponent(ChatRoomMembersDialog);
+      members.vm.$emit('transfer', 'person-1', version);
+      members.vm.$emit('transfer', 'person-2');
+      members.vm.$emit('transfer', 'person-2', 'b'.repeat(64));
+      expect(chatApi.transferOwnership).not.toHaveBeenCalled();
+      vi.mocked(chatApi.getRoom).mockResolvedValueOnce(room);
+      members.vm.$emit('transfer', 'person-2', version);
+      members.vm.$emit('transfer', 'person-2', version);
+      await flushPromises();
+      expect(chatApi.transferOwnership).toHaveBeenCalledExactlyOnceWith(
+        'org-1',
+        'room-1',
+        'person-2',
+        version,
+      );
+      expect(members.props('roomDetails').ownershipRecoveryVersion).toBeUndefined();
     } finally {
       wrapper.unmount();
     }

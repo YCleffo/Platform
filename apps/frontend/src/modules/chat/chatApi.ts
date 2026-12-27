@@ -142,7 +142,11 @@ export const chatApi = {
     context?: ChatContext,
     signal?: AbortSignal,
   ): Promise<
-    ChatRoomSummary & { members: ChatMember[]; pinnedMessage: Record<string, unknown> | null }
+    ChatRoomSummary & {
+      members: ChatMember[];
+      pinnedMessage: Record<string, unknown> | null;
+      ownershipRecoveryVersion?: string;
+    }
   > {
     const query = context
       ? '?' + new URLSearchParams({ contextType: context.type, contextId: context.id })
@@ -428,10 +432,44 @@ export const chatApi = {
     );
   },
 
-  transferOwnership(organizationId: string, roomId: string, personId: string) {
+  transferOwnership(
+    organizationId: string,
+    roomId: string,
+    personId: string,
+    ownershipRecoveryVersion?: string,
+  ) {
     return coreAdminHttp.request<{ roomId: string; ownerPersonId: string }>(
       `/chat/rooms/${encodeURIComponent(roomId)}/transfer-ownership`,
-      { method: 'POST', headers: organizationHeaders(organizationId), body: { personId } },
+      {
+        method: 'POST',
+        headers: organizationHeaders(organizationId),
+        body: ownershipRecoveryVersion ? { personId, ownershipRecoveryVersion } : { personId },
+      },
+    );
+  },
+
+  recoveryVersion(organizationId: string, roomId: string, signal: AbortSignal) {
+    return coreAdminHttp.request<{ ownershipRecoveryVersion: string }>(
+      `/chat/rooms/${encodeURIComponent(roomId)}/ownership-recovery`,
+      { method: 'GET', headers: organizationHeaders(organizationId), signal },
+    );
+  },
+
+  recoverOwnership(
+    organizationId: string,
+    roomId: string,
+    personId: string,
+    ownershipRecoveryVersion: string,
+    signal: AbortSignal,
+  ) {
+    return coreAdminHttp.request<{ roomId: string; ownerPersonId: string }>(
+      `/chat/rooms/${encodeURIComponent(roomId)}/ownership-recovery`,
+      {
+        method: 'POST',
+        headers: organizationHeaders(organizationId),
+        body: { personId, ownershipRecoveryVersion },
+        signal,
+      },
     );
   },
 

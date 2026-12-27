@@ -5,16 +5,13 @@ import { mediaController } from '@/shared/media/mediaController';
 import { presenceEntry, type PresenceEntry } from '@/shared/realtime/presence';
 import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
 import { subscribeUserEvents } from '@/shared/realtime/userChannel';
-import { chatApi, type ChatMember, type ChatMessage, type ChatRoomSummary } from './chatApi';
+import { chatApi, type ChatMessage, type ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 import type { ChatContext } from './chatTypes';
 import type { useChatComposer } from './useChatComposer';
 import type { useChatTimeline } from './useChatTimeline';
 
-export type ChatRoomDetails = ChatRoomSummary & {
-  members: ChatMember[];
-  pinnedMessage: Record<string, unknown> | null;
-};
+export type ChatRoomDetails = Awaited<ReturnType<typeof chatApi.getRoom>>;
 
 export function useChatSession(options: {
   organizationId: Ref<string>;

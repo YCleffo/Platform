@@ -13,7 +13,7 @@ import { visiblePresence } from '@/shared/realtime/presence';
 import type { ChatContact, ChatMember } from './chatApi';
 import { chatContactLabel, chatRoleLabel, chatT } from './chatI18n';
 import type { ChatRoomDetails } from './useChatSession';
-import { canManageMember, canManageMembersIn } from './useChatRoomMembers';
+import { canManageMember, canManageMembersIn, canTransferTo } from './useChatRoomMembers';
 
 const open = defineModel<boolean>({ required: true });
 
@@ -28,7 +28,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   add: [personId: string];
   remove: [personId: string];
-  transfer: [personId: string];
+  transfer: [personId: string, version?: string];
   'update-role': [member: ChatMember, role: 'member' | 'moderator' | 'readonly'];
   search: [query: string];
   more: [];
@@ -66,11 +66,18 @@ function addMember(): void {
   selectedAddPersonId.value = '';
 }
 
+function manageable(member: ChatMember) {
+  return canManageMember(props.roomDetails, member, props.currentPersonId);
+}
+
+function transferable(member: ChatMember) {
+  return canTransferTo(props.roomDetails, member, props.currentPersonId);
+}
+
 function editableMember(id?: string) {
   if (!id) return;
   return props.roomDetails.members.find(
-    (member) =>
-      member.personId === id && canManageMember(props.roomDetails, member, props.currentPersonId),
+    (member) => member.personId === id && (manageable(member) || transferable(member)),
   );
 }
 
@@ -98,16 +105,19 @@ function memberActions(target: HTMLElement): ContextMenuItem[] {
       });
     }
     items.push({ id: 'divider', kind: 'separator', label: '' });
+  }
+  if (transferable(member)) {
     items.push({ id: 'transfer', label: chatT('transferOwner'), icon: ShieldStar });
   }
-  items.push({ id: 'remove', label: chatT('removeMember'), icon: UserMinus, danger: true });
+  if (manageable(member))
+    items.push({ id: 'remove', label: chatT('removeMember'), icon: UserMinus, danger: true });
   return items;
 }
 
 function chooseMemberAction({ id }: MenuItem, target: HTMLElement | null): void {
   const member = memberAt(target);
   if (!member || props.busy) return;
-  if (id === 'remove' || (id === 'transfer' && props.roomDetails.myRole === 'owner')) {
+  if ((id === 'remove' && manageable(member)) || (id === 'transfer' && transferable(member))) {
     pending.value = { personId: member.personId, action: id };
   } else if (
     props.roomDetails.myRole === 'owner' &&
@@ -118,26 +128,40 @@ function chooseMemberAction({ id }: MenuItem, target: HTMLElement | null): void 
 }
 
 const transfer = computed(() => pending.value?.action === 'transfer');
-const target = computed(() =>
-  transfer.value && props.roomDetails.myRole !== 'owner'
-    ? undefined
-    : editableMember(pending.value?.personId),
-);
+const recovery = computed(() => props.roomDetails.ownershipRecoveryVersion);
+const target = computed(() => {
+  const member = editableMember(pending.value?.personId);
+  return member && (transfer.value ? transferable(member) : manageable(member))
+    ? member
+    : undefined;
+});
 watch(target, (member) => {
   if (!member) pending.value = null;
 });
 
 function confirmMemberAction() {
   if (!target.value || props.busy) return;
-  if (transfer.value) emit('transfer', target.value.personId);
+  if (transfer.value && recovery.value) emit('transfer', target.value.personId, recovery.value);
+  else if (transfer.value) emit('transfer', target.value.personId);
   else emit('remove', target.value.personId);
   pending.value = null;
 }
 
-watch([open, canManageMembers, () => props.roomDetails.id], () => {
-  selectedAddPersonId.value = '';
-  pending.value = null;
-});
+watch(
+  [
+    open,
+    canManageMembers,
+    recovery,
+    () => props.roomDetails.id,
+    () => props.roomDetails.myRole,
+    () => props.currentPersonId,
+  ],
+  () => {
+    selectedAddPersonId.value = '';
+    pending.value = null;
+  },
+  { flush: 'sync' },
+);
 </script>
 
 <template>
@@ -146,6 +170,12 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
     :title="`${chatT('membersTitle')} (${roomDetails.members.length})`"
     size="m"
   >
+    <p
+      v-if="recovery && !roomDetails.members.some(transferable)"
+      role="status"
+    >
+      {{ chatT('recoveryNoTarget') }}
+    </p>
     <div
       v-if="canManageMembers"
       class="uchat__member-add"
@@ -196,7 +226,7 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
             {{ personLabel(member.name) }} · {{ chatRoleLabel(member.role) }}
           </span>
           <AppContextMenuTrigger
-            v-if="canManageMember(roomDetails, member, currentPersonId)"
+            v-if="manageable(member) || transferable(member)"
             v-bind="triggerAttrs(member.personId)"
             :label="`${chatT('moreActions')} · ${personLabel(member.name)}`"
             :disabled="busy"
@@ -212,7 +242,8 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
     :title="chatT(transfer ? 'confirmTransfer' : 'confirmRemove')"
     :description="
       target
-        ? personLabel(target.name) + (transfer ? ' · ' + chatT('transferEffect') : '')
+        ? personLabel(target.name) +
+          (transfer ? ' · ' + chatT(recovery ? 'recoveryEffect' : 'transferEffect') : '')
         : undefined
     "
     :confirm-label="chatT(transfer ? 'transferOwner' : 'removeMember')"

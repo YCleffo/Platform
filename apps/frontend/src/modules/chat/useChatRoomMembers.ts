@@ -22,6 +22,15 @@ export function canManageMember(
   );
 }
 
+export function canTransferTo(room: ChatRoomDetails, member: ChatMember, currentPersonId: string) {
+  return (
+    canManageMembersIn(room) &&
+    (room.myRole === 'owner' || !!room.ownershipRecoveryVersion) &&
+    member.personId !== currentPersonId &&
+    member.role !== 'owner'
+  );
+}
+
 export function useChatRoomMembers(options: {
   organizationId: Readonly<Ref<string>>;
   currentPersonId: Readonly<Ref<string>>;
@@ -60,7 +69,7 @@ export function useChatRoomMembers(options: {
   });
   async function update<T>(
     run: (org: string, room: string) => Promise<T>,
-    action: 'member' | 'leave' | ((result: T) => void),
+    action: 'member' | 'recovery' | 'leave' | ((result: T) => void),
   ) {
     const room = activeRoomId.value;
     if (!room || roomDetails.value?.id !== room || !organizationId.value || busy.value) return;
@@ -82,6 +91,11 @@ export function useChatRoomMembers(options: {
       await options.refreshRoom();
       if (revision === token) await options.loadRooms();
     } catch {
+      if (revision === token && action === 'recovery') {
+        options.onError(chatT('recoveryFailed'));
+        await options.refreshRoom();
+        return;
+      }
       if (revision === token)
         options.onError(chatT(action === 'leave' ? 'roomUpdateFailed' : 'memberUpdateFailed'));
     } finally {
@@ -120,16 +134,22 @@ export function useChatRoomMembers(options: {
     if (roomDetails.value?.roomType === 'direct') return;
     return update((org, room) => chatApi.leaveRoom(org, room), 'leave');
   }
-  function transferOwnership(personId: string) {
+  function transferOwnership(personId: string, version?: string) {
     const room = roomDetails.value;
     const member = room?.members.find((candidate) => candidate.personId === personId);
     if (
-      room?.myRole !== 'owner' ||
+      !room ||
       !member ||
-      !canManageMember(room, member, currentPersonId.value)
+      !canTransferTo(room, member, currentPersonId.value) ||
+      (room.myRole === 'owner'
+        ? version !== undefined
+        : !version || room.ownershipRecoveryVersion !== version)
     )
       return;
-    return update((org, id) => chatApi.transferOwnership(org, id, personId), 'member');
+    return update(
+      (org, id) => chatApi.transferOwnership(org, id, personId, version),
+      version ? 'recovery' : 'member',
+    );
   }
   function deleteCurrentRoom() {
     const room = roomDetails.value;

@@ -210,6 +210,55 @@ describe('Chat navigation', () => {
     }
   });
 
+  it.each(['admin', 'moderator'])(
+    'binds %s recovery to the confirmed ownership version',
+    async (role) => {
+      const member = role === 'admin' ? 'member' : 'admin';
+      const delegated = {
+        ...room,
+        myRole: role,
+        ownershipRecoveryVersion: 'a'.repeat(64),
+        members: room.members.filter((item) => item.role !== 'owner'),
+      };
+      const dialog = mount(ChatRoomMembersDialog, {
+        attachTo: document.body,
+        global,
+        props: { modelValue: true, roomDetails: delegated, currentPersonId: role, contacts: [] },
+      });
+      const choose = async () => {
+        await flush();
+        expect(
+          document.querySelector('[data-member-id="' + role + '"] [data-context-trigger]'),
+        ).toBeNull();
+        document
+          .querySelector<HTMLButtonElement>(
+            '[data-member-id="' + member + '"] [data-context-trigger]',
+          )!
+          .click();
+        await flush();
+        if (role === 'moderator') expect(menuItem('remove')).toBeNull();
+        menuItem('transfer')!.click();
+        await flush();
+      };
+      try {
+        await choose();
+        expect(document.body.textContent).toContain(chatT('recoveryEffect'));
+        expect(document.body.textContent).not.toContain(chatT('transferEffect'));
+        expect(dialog.emitted('transfer')).toBeUndefined();
+        const changed = { ...delegated, ownershipRecoveryVersion: 'b'.repeat(64) };
+        await dialog.setProps({ roomDetails: changed });
+        await flush();
+        expect(confirmButton(chatT('transferOwner'))).toBeUndefined();
+        await choose();
+        confirmButton(chatT('transferOwner'))!.click();
+        await flush();
+        expect(dialog.emitted('transfer')).toEqual([[member, changed.ownershipRecoveryVersion]]);
+      } finally {
+        dialog.unmount();
+      }
+    },
+  );
+
   it('restricts moderation by hierarchy and rechecks access while confirming removal', async () => {
     const dialog = mount(ChatRoomMembersDialog, {
       attachTo: document.body,
