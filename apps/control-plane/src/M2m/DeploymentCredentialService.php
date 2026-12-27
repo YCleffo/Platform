@@ -6,6 +6,7 @@ namespace ControlPlane\M2m;
 
 use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\RateLimitExceeded;
+use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
 use InvalidArgumentException;
 use Symfony\Component\Uid\Uuid;
@@ -192,7 +193,7 @@ final readonly class DeploymentCredentialService
         } catch (RateLimitExceeded) {
             return null;
         }
-        if (preg_match('/\AService ([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.([A-Za-z0-9_-]{43})\z/D', $authorization, $match) !== 1) {
+        if (preg_match('/\AService (' . IdentifierPolicy::UUID_SHAPE . ')\.([A-Za-z0-9_-]{43})\z/D', $authorization, $match) !== 1) {
             return null;
         }
         try {

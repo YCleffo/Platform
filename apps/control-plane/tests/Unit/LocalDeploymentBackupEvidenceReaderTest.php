@@ -5,10 +5,29 @@ declare(strict_types=1);
 namespace ControlPlane\Tests\Unit;
 
 use ControlPlane\Provisioning\LocalDeploymentBackupEvidenceReader;
+use ControlPlane\Provisioning\ProvisioningFailure;
 use PHPUnit\Framework\TestCase;
 
 final class LocalDeploymentBackupEvidenceReaderTest extends TestCase
 {
+    public function testBackupPathsOnlyAcceptLowercaseUuidShapes(): void
+    {
+        $reader = new LocalDeploymentBackupEvidenceReader(sys_get_temp_dir() . '/' . bin2hex(random_bytes(8)), 'test');
+        $id = 'abcdefab-aaaa-0000-0000-aaaaaaaaaaaa';
+        $time = new \DateTimeImmutable();
+        self::assertFalse($reader->hasFinalBackup($id, $id, $id, $time));
+        foreach ([strtoupper($id), $id . "\n", str_replace('-', '', $id), '../' . $id] as $invalid) {
+            foreach ([[$invalid, $id], [$id, $invalid]] as [$deployment, $installation]) {
+                try {
+                    $reader->hasFinalBackup($deployment, $installation, $id, $time);
+                    self::fail('Invalid backup ID accepted.');
+                } catch (ProvisioningFailure $e) {
+                    self::assertSame('infrastructure.backup_evidence_unavailable', $e->machineCode);
+                }
+            }
+        }
+    }
+
     public function testOnlyPublishedMatchingPostStartManifestCounts(): void
     {
         $root = sys_get_temp_dir() . '/decommission-evidence-' . bin2hex(random_bytes(6));

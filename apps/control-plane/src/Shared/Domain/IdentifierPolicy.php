@@ -6,6 +6,19 @@ namespace ControlPlane\Shared\Domain;
 
 final class IdentifierPolicy
 {
+    // PostgreSQL UUID shape only. Public IDs validated by Symfony Uuid also enforce the variant.
+    public const UUID_SHAPE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+
+    public static function isUuidShape(string $value): bool
+    {
+        return preg_match('/\A' . self::UUID_SHAPE . '\z/iD', $value) === 1;
+    }
+
+    public static function isLowercaseUuidShape(string $value): bool
+    {
+        return preg_match('/\A' . self::UUID_SHAPE . '\z/D', $value) === 1;
+    }
+
     public static function machineCode(string $value, int $maxLength = 120): string
     {
         if (strlen($value) < 1 || strlen($value) > $maxLength || preg_match('/\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z/D', $value) !== 1) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Privacy;
 
+use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
 
 final readonly class ControlSubjectRequestService
@@ -34,7 +35,7 @@ final readonly class ControlSubjectRequestService
             throw new \InvalidArgumentException('Subject binding is required.');
         }
         foreach ([$profileId, $invoiceId, $receiptId] as $id) {
-            if ($id !== null && !self::isUuid($id)) {
+            if ($id !== null && !IdentifierPolicy::isUuidShape($id)) {
                 throw new \InvalidArgumentException('Invalid subject binding.');
             }
         }
@@ -140,10 +141,5 @@ SQL, [$kind, $reference, $evidence, $profileId, $invoiceId, $receiptId, $type, $
     private function nullable(array $data, string $key): ?string
     {
         return isset($data[$key]) ? $this->required($data, $key) : null;
-    }
-
-    private static function isUuid(string $value): bool
-    {
-        return preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/iD', $value) === 1;
     }
 }

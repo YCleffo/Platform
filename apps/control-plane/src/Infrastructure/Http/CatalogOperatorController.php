@@ -7,6 +7,7 @@ namespace ControlPlane\Infrastructure\Http;
 use ControlPlane\Catalog\Application\CatalogManagement;
 use ControlPlane\Catalog\Authorization\CatalogOperator;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
+use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -86,7 +87,7 @@ final class CatalogOperatorController extends AbstractController
 
     private function assertUuid(string $value): void
     {
-        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value)) {
+        if (!preg_match('/^' . IdentifierPolicy::UUID_SHAPE . '$/i', $value)) {
             throw new NotFoundHttpException('Catalog plan not found.');
         }
     }

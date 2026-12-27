@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ControlPlane\Provisioning;
 
+use ControlPlane\Shared\Domain\IdentifierPolicy;
+
 final readonly class ProvisioningRequest
 {
     public function __construct(
@@ -20,7 +22,7 @@ final readonly class ProvisioningRequest
         public string $trustedEntitlementKeys,
     ) {
         foreach ([$deploymentId, $installationId, $releaseId] as $id) {
-            if (preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/iD', $id) !== 1) {
+            if (!IdentifierPolicy::isUuidShape($id)) {
                 throw new ProvisioningFailure('infrastructure.invalid_identifier');
             }
         }

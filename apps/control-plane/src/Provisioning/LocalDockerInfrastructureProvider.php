@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ControlPlane\Provisioning;
 
+use ControlPlane\Shared\Domain\IdentifierPolicy;
+
 /** Owned Docker topology for one local dedicated deployment. */
 final readonly class LocalDockerInfrastructureProvider implements DeploymentInfrastructureProvider
 {
@@ -406,7 +408,7 @@ final readonly class LocalDockerInfrastructureProvider implements DeploymentInfr
     /** @return array{string,string,string} */
     private function names(string $id): array
     {
-        if (preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D', $id) !== 1) {
+        if (!IdentifierPolicy::isLowercaseUuidShape($id)) {
             throw new ProvisioningFailure('infrastructure.invalid_identifier');
         }
         $stem = 'platform-deployment-' . str_replace('-', '', $id);

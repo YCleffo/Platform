@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ControlPlane\Provisioning;
 
+use ControlPlane\Shared\Domain\IdentifierPolicy;
+
 final readonly class LocalDeploymentBackupEvidenceReader implements DeploymentBackupEvidenceReader
 {
     public function __construct(private string $directory, private string $environment) {}
@@ -19,8 +21,8 @@ final readonly class LocalDeploymentBackupEvidenceReader implements DeploymentBa
         \DateTimeImmutable $startedAt, string $purpose, ?string $sourceReleaseId = null): bool
     {
         if (!in_array($this->environment, ['dev', 'test'], true)
-            || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D', $deploymentId) !== 1
-            || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D', $installationId) !== 1) {
+            || !IdentifierPolicy::isLowercaseUuidShape($deploymentId)
+            || !IdentifierPolicy::isLowercaseUuidShape($installationId)) {
             throw new ProvisioningFailure('infrastructure.backup_evidence_unavailable');
         }
         $base = rtrim($this->directory, '/') . '/' . $deploymentId;
@@ -29,7 +31,7 @@ final readonly class LocalDeploymentBackupEvidenceReader implements DeploymentBa
             || is_link($base . '/dumps') || !is_dir($manifests)) { return false; }
         foreach (new \DirectoryIterator($manifests) as $file) {
             if (!$file->isFile() || $file->isLink()
-                || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json\z/D', $file->getFilename()) !== 1) {
+                || preg_match('/\A' . IdentifierPolicy::UUID_SHAPE . '\.json\z/D', $file->getFilename()) !== 1) {
                 continue;
             }
             $manifest = json_decode((string) file_get_contents($file->getPathname()), true);

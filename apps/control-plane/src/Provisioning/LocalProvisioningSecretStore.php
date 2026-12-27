@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ControlPlane\Provisioning;
 
+use ControlPlane\Shared\Domain\IdentifierPolicy;
+
 final class LocalProvisioningSecretStore implements ProvisioningSecretStore
 {
     public function __construct(private readonly string $directory, private readonly string $hostDirectory,
@@ -88,7 +90,7 @@ final class LocalProvisioningSecretStore implements ProvisioningSecretStore
         if (PHP_OS_FAMILY !== 'Linux') {
             throw new ProvisioningFailure('infrastructure.provider_not_allowed');
         }
-        if (preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/iD', $deploymentId) !== 1) {
+        if (!IdentifierPolicy::isUuidShape($deploymentId)) {
             throw new ProvisioningFailure('infrastructure.invalid_identifier');
         }
         if (!str_starts_with($this->directory, '/') || $this->hostDirectory === '') {

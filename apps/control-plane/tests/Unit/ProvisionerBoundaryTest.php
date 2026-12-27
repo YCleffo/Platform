@@ -29,6 +29,22 @@ final class ProvisionerBoundaryTest extends TestCase
         self::assertSame('dedicated', $this->request()->mode);
     }
 
+    public function testProvisioningAcceptsUuidShapeWithoutVersionOrCaseRestrictions(): void
+    {
+        $id = 'abcdefab-aaaa-0000-0000-aaaaaaaaaaaa';
+        foreach ([$id, strtoupper($id)] as $value) {
+            self::assertSame($value, $this->request(deploymentId: $value)->deploymentId);
+        }
+        foreach ([$id . "\n", str_replace('-', '', $id), '../' . $id, 'g' . substr($id, 1)] as $value) {
+            try {
+                $this->request(deploymentId: $value);
+                self::fail('Invalid deployment ID accepted.');
+            } catch (ProvisioningFailure $e) {
+                self::assertSame('infrastructure.invalid_identifier', $e->machineCode);
+            }
+        }
+    }
+
     public function testAllCoreProcessesReceiveSameIsolatedDbRedisAndReleaseIdentity(): void
     {
         $builder = new DeploymentRuntimeEnvironment();
@@ -320,9 +336,9 @@ final class ProvisionerBoundaryTest extends TestCase
         self::assertSame([], $docker->calls);
     }
 
-    private function request(string $mode = 'dedicated', string $image = 'platform-runtime:local'): ProvisioningRequest
+    private function request(string $mode = 'dedicated', string $image = 'platform-runtime:local', string $deploymentId = self::ID): ProvisioningRequest
     {
-        return new ProvisioningRequest(self::ID, self::INSTALLATION, $mode, self::RELEASE,
+        return new ProvisioningRequest($deploymentId, self::INSTALLATION, $mode, self::RELEASE,
             '5.4.0', 'stable', $image, 'sha256:' . str_repeat('a', 64),
             '/tmp/test/db_password', '/tmp/test/deployment_credential',
             '{"test-key":{"publicKeyBase64":"AQ==","status":"trusted"}}');

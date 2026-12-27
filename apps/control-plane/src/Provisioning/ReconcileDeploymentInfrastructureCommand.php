@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Provisioning;
 
+use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -29,7 +30,7 @@ final class ReconcileDeploymentInfrastructureCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $id = $input->getOption('deployment-id');
-        if (!is_string($id) || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/iD', $id) !== 1
+        if (!is_string($id) || !IdentifierPolicy::isUuidShape($id)
             || !in_array($this->environment, ['dev', 'test'], true)
             || (getenv('PROVISIONER_PROVIDER') ?: 'local-docker') !== 'local-docker') {
             $output->writeln('Deployment reconciliation is unavailable.');
