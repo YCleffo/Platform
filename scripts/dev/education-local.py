@@ -89,6 +89,7 @@ def ensure_environment() -> Ports:
             "EDUCATION_LOCAL_PROOF": secrets.token_hex(32),
             "EDUCATION_LOCAL_HMAC_KEY": secrets.token_hex(32),
             "EDUCATION_LOCAL_TOTP_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
+            "EDUCATION_LOCAL_MEDIA_PLAYBACK_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
         }
         descriptor = os.open(ENV_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
@@ -99,6 +100,11 @@ def ensure_environment() -> Ports:
         for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
         if "=" in line
     )
+
+    if "EDUCATION_LOCAL_MEDIA_PLAYBACK_KEY" not in settings:
+        with ENV_FILE.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write("\nEDUCATION_LOCAL_MEDIA_PLAYBACK_KEY=" + base64.b64encode(secrets.token_bytes(32)).decode() + "\n")
+        print("Pre-v4 playback tickets require explicit EDUCATION_LOCAL_MEDIA_TRANSITION=true during upgrade (7200s).")
 
     def port(name: str, default: int) -> int:
         variable = f"EDUCATION_LOCAL_{name}_PORT"

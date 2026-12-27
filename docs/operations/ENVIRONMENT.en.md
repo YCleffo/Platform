@@ -19,6 +19,8 @@ For staging and production, use template [.env.prod.example](../../.env.prod.exa
 | `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Independent Symfony and Commercial token secrets. The first also protects integration credentials |
 | `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY` | Hashing of identifiers and fingerprints |
 | `AUTH_TOTP_ENCRYPTION_KEY`, `CONTROL_TOTP_ENCRYPTION_KEY` | Individual keys XChaCha20-Poly1305, base64 encoded from 32 random bytes |
+| `MEDIA_PLAYBACK_KEY` | Required independent Media playback ticket key. Encode 32 random bytes as Base64 and use the same value on every Media node. Never reuse the TOTP key. |
+| `MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS` | Defaults to `false`. Explicitly enable `true` during an upgrade only while previously issued tickets must still verify. |
 | OAuth, SMTP, YooKassa | The provider issues the credentials. Enter a new shop key at `/operator/payments` |
 | `CONTROL_PRIVACY_PROVIDER_DECISIONS` | Commercial transfer approvals for individual recipients |
 | `CONTROL_YOOKASSA_WEBHOOK_IPS` | An optional CIDR range for YooKassa notification sources; an empty value leaves only a frequency limit. |
@@ -35,6 +37,12 @@ Compose transmits Core address `postgres:5432`, Commercial — `control-postgres
 When `APP_ENV=prod`, the backend checks mandatory secrets before processing requests: `AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY`, `REDIS_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` and `DB_PASSWORD` or `DB_PASSWORD_FILE`. `APP_DEBUG=1` and values with markers `CHANGE_ME`, `REPLACE_ME`, `TODO`, `EXAMPLE_ONLY` are rejected; the error message mentions only the variable. For a public S3 origin set `S3_PUBLIC_ORIGIN` in Caddy environment, and `MAX_UPLOAD_SIZE` align with the actual limit Storage/Media.
 
 Local email is sent to Mailpit: SMTP `mailpit:1025`, email viewing — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` and `LOCAL_MAIL_COUNTRY=RU` register this receiver only in Core `dev` configuration; another SMTP host, port, or TLS with this flag is rejected. Commercial uses local write `smtp` from `CONTROL_PRIVACY_PROVIDER_DECISIONS` to `.env.example`. SMTP passwords for Mailpit are not required. When switching to an external SMTP, disable the local flag and set the configuration of the real provider; the production Core configuration does not load the local profile.
+
+## Switching Media playback keys
+
+Before upgrading, generate `MEDIA_PLAYBACK_KEY` in the secret store and distribute it to all nodes. Production startup requires a valid independent key. To preserve active links, explicitly set `MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS=true` before switching and keep the previous TOTP key unchanged. Otherwise clients must request new links.
+
+Coordinate the traffic switch. Old nodes cannot read `v4.` tickets. Updated nodes issue only `v4.` tickets and use the previous key solely to verify unprefixed tickets when transition mode is enabled. Turn transition mode off on every node 7200 seconds after the last old issuance. Rotating `MEDIA_PLAYBACK_KEY` immediately invalidates links issued under that key. Standalone Education uses `EDUCATION_LOCAL_MEDIA_PLAYBACK_KEY` and `EDUCATION_LOCAL_MEDIA_TRANSITION`.
 
 ## Messenger calls
 

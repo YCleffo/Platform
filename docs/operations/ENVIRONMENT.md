@@ -19,6 +19,8 @@
 | `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Независимые секреты Symfony и токенов Commercial. Первый также защищает ключи интеграций |
 | `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY` | Хеширование идентификаторов и отпечатков Core |
 | `AUTH_TOTP_ENCRYPTION_KEY`, `CONTROL_TOTP_ENCRYPTION_KEY` | Отдельные ключи XChaCha20-Poly1305, base64 от 32 случайных байтов |
+| `MEDIA_PLAYBACK_KEY` | Обязательный отдельный ключ билетов воспроизведения Media, Base64 от 32 случайных байтов. Один и тот же на всех узлах Media. Повторное использование ключа TOTP запрещено. |
+| `MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS` | По умолчанию `false`. Для перехода со старой версии явно включите `true` только на период проверки ранее выданных билетов. |
 | OAuth, SMTP, ЮKassa | Значения выдаёт соответствующий провайдер. Для нового магазина ключ вводится в `/operator/payments` |
 | `CONTROL_PRIVACY_PROVIDER_DECISIONS` | Решения о передаче данных конкретным получателям в Commercial |
 | `CONTROL_YOOKASSA_WEBHOOK_IPS` | Необязательный CIDR-список источников уведомлений YooKassa; пустое значение оставляет только ограничение частоты |
@@ -35,6 +37,12 @@ Compose передаёт Core адрес `postgres:5432`, Commercial — `contro
 При `APP_ENV=prod` backend проверяет обязательные секреты до обработки запросов: `AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY`, `REDIS_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` и `DB_PASSWORD` или `DB_PASSWORD_FILE`. `APP_DEBUG=1` и значения с маркерами `CHANGE_ME`, `REPLACE_ME`, `TODO`, `EXAMPLE_ONLY` отклоняются; ошибка называет только переменную. Для публичного S3 origin задайте `S3_PUBLIC_ORIGIN` в окружении Caddy, а `MAX_UPLOAD_SIZE` согласуйте с фактическим лимитом Storage/Media.
 
 Локальная почта поступает в Mailpit: SMTP `mailpit:1025`, просмотр писем — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` и `LOCAL_MAIL_COUNTRY=RU` регистрируют этот приёмник только в конфигурации Core `dev`; другой SMTP-хост, порт или TLS с этим флагом отклоняются. Commercial использует локальную запись `smtp` из `CONTROL_PRIVACY_PROVIDER_DECISIONS` в `.env.example`. Пароли SMTP для Mailpit не нужны. При переходе на внешний SMTP выключите локальный флаг и задайте конфигурацию реального провайдера; промышленная конфигурация Core локальный профиль не загружает.
+
+## Переход на отдельный ключ Media
+
+Перед обновлением создайте `MEDIA_PLAYBACK_KEY` в хранилище секретов и передайте всем узлам. При отсутствии корректного ключа production не запустится. Если действующие ссылки нужно сохранить, до переключения включите `MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS=true` и оставьте прежний ключ TOTP неизменным. Без этой настройки пользователям потребуется запросить новые ссылки.
+
+Переключайте трафик согласованно. Старые узлы не читают билеты `v4.`. Новые узлы выдают только `v4.`, а переходный режим разрешает проверку старым ключом только билетов без префикса. Через 7200 секунд после последней выдачи прежней версией отключите переходный режим на всех узлах. Замена `MEDIA_PLAYBACK_KEY` сразу прекращает действие выпущенных с ним ссылок. На отдельном стенде Education те же параметры называются `EDUCATION_LOCAL_MEDIA_PLAYBACK_KEY` и `EDUCATION_LOCAL_MEDIA_TRANSITION`.
 
 ## Звонки Messenger
 

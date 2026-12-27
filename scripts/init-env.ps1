@@ -25,7 +25,10 @@ foreach ($Key in @('POSTGRES_PASSWORD','CONTROL_POSTGRES_PASSWORD','CONTROL_APP_
         $Changed.Add($Key)
     }
 }
-foreach ($Key in @('AUTH_TOTP_ENCRYPTION_KEY','CONTROL_TOTP_ENCRYPTION_KEY')) {
+if ($Values['AUTH_TOTP_ENCRYPTION_KEY'] -and -not $Values.ContainsKey('MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS')) {
+    Write-Warning 'Pre-v4 Media tickets will stop working unless you explicitly enable MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS for the upgrade window (7200s).'
+}
+foreach ($Key in @('AUTH_TOTP_ENCRYPTION_KEY','CONTROL_TOTP_ENCRYPTION_KEY','MEDIA_PLAYBACK_KEY')) {
     if (-not $Values.ContainsKey($Key) -or [string]::IsNullOrWhiteSpace($Values[$Key])) {
         $Values[$Key] = New-Secret -Base64
         $Changed.Add($Key)

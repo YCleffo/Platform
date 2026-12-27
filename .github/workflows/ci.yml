@@ -192,7 +192,7 @@ jobs:
               'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -313,7 +313,7 @@ jobs:
               'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -483,7 +483,7 @@ jobs:
               'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -690,7 +690,7 @@ jobs:
               'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -916,7 +916,7 @@ jobs:
               'CONTROL_APP_SECRET', 'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD', 'E2E_ISOLATION_PROOF', 'E2E_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -1086,7 +1086,7 @@ jobs:
               'CONTROL_APP_SECRET', 'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD', 'E2E_ISOLATION_PROOF', 'E2E_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -1259,7 +1259,7 @@ jobs:
               'CONTROL_APP_SECRET', 'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD', 'E2E_ISOLATION_PROOF', 'E2E_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
                   print('::add-mask::' + value)
@@ -1387,7 +1387,7 @@ jobs:
               'E2E_ISOLATION_PROOF', 'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD',
               'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           values['E2E_PASSWORD'] = secrets.token_urlsafe(24)
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
@@ -1511,7 +1511,7 @@ jobs:
               'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY', 'E2E_ISOLATION_PROOF',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           values['E2E_PASSWORD'] = secrets.token_urlsafe(24)
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
@@ -1688,7 +1688,7 @@ jobs:
               'CONTROL_TOKEN_SECRET', 'AUTH_IDENTIFIER_HMAC_KEY', 'DEVICE_FINGERPRINT_KEY', 'E2E_ISOLATION_PROOF',
               'CORE_RUNTIME_PASSWORD', 'CONTROL_RUNTIME_PASSWORD', 'CORE_MAINTENANCE_PASSWORD', 'CONTROL_MAINTENANCE_PASSWORD')}
           values.update({k: base64.b64encode(secrets.token_bytes(32)).decode() for k in (
-              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY')})
+              'AUTH_TOTP_ENCRYPTION_KEY', 'CONTROL_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY')})
           values['E2E_PASSWORD'] = secrets.token_urlsafe(24)
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               for key, value in values.items():
