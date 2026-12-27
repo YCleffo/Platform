@@ -16,6 +16,12 @@ if (!class_exists(PostgresDeviceStore::class)) {
     return [];
 }
 return [
+    \App\DeviceManagement\Infrastructure\DevicePrivacyReferences::class => [
+        '__construct()' => [
+            'students' => class_exists(\App\Education\Application\StudentPrivacyDirectory::class)
+                ? Reference::to(\App\Education\Application\StudentPrivacyDirectory::class) : null,
+        ],
+    ],
     DeviceSyncAccess::class => ['class' => PostgresDeviceSyncAccess::class],
     DeviceStore::class => [
         'class' => PostgresDeviceStore::class,

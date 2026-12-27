@@ -79,6 +79,9 @@ if (Environment::isProd()) {
 $educationParams = (getenv('EDUCATION_ENABLED') === '1' && class_exists(\App\Education\Infrastructure\Configuration::class))
     ? \App\Education\Infrastructure\Configuration::params()
     : [];
+$deviceParams = class_exists(\App\DeviceManagement\Infrastructure\Configuration::class)
+    ? \App\DeviceManagement\Infrastructure\Configuration::params()
+    : [];
 $storageParams = class_exists(\App\Storage\Infrastructure\Configuration::class)
     ? \App\Storage\Infrastructure\Configuration::params()
     : [];
@@ -124,8 +127,7 @@ $auditEventDefinitions = [
         'organizationId' => 'uuid', 'code' => 'code', 'enabled' => 'bool',
     ]),
     ...($educationParams['auditEventDefinitions'] ?? []),
-    ...(class_exists(\App\DeviceManagement\Infrastructure\Configuration::class)
-        ? (\App\DeviceManagement\Infrastructure\Configuration::params()['auditEventDefinitions'] ?? []) : []),
+    ...($deviceParams['auditEventDefinitions'] ?? []),
     ...($storageParams['auditEventDefinitions'] ?? []),
     ...($workspaceParams['auditEventDefinitions'] ?? []),
 ];
@@ -138,6 +140,7 @@ foreach ([
 ] as $mergeKey) {
     $mergedPrivacy[$mergeKey] = [
         ...($mergedPrivacy[$mergeKey] ?? []),
+        ...($deviceParams[$mergeKey] ?? []),
         ...($storageParams[$mergeKey] ?? []),
         ...($workspaceParams[$mergeKey] ?? []),
         ...($mediaPrivacy[$mergeKey] ?? []),

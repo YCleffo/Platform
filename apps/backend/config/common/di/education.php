@@ -33,6 +33,12 @@ if (!class_exists(PostgresEducationStore::class)) {
     return [];
 }
 return [
+    \App\Education\Infrastructure\WorkspaceErasureHandler::class => [
+        '__construct()' => [
+            'devices' => class_exists(\App\DeviceManagement\Application\DeviceSessionPrivacy::class)
+                ? \Yiisoft\Definitions\Reference::to(\App\DeviceManagement\Application\DeviceSessionPrivacy::class) : null,
+        ],
+    ],
     \App\Education\Application\EducationAccess::class => ['__construct()' => [
         'familyDb' => \Yiisoft\Definitions\Reference::to(\Yiisoft\Db\Connection\ConnectionInterface::class),
     ]],

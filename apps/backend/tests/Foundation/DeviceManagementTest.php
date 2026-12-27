@@ -6,6 +6,11 @@ namespace App\Tests\Foundation;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
+use App\Core\Privacy\Application\CorePrivacyContributorCoverage;
+use App\Core\Privacy\Application\LegalHoldService;
+use App\Core\Privacy\Application\PersonalDataContributorRegistry;
+use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
+use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\ProcessingBlockService;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
@@ -86,6 +91,152 @@ final class DeviceManagementTest extends TestCase
         $this->educationStore->grantTeacher($this->organization, $account, $person);
         $this->teacher = new AuthenticatedIdentity($account, $person, $this->id(), ['education.teacher'], [], 'en-US', 'UTC');
         $this->scope = $this->access->scope($this->teacher, $this->organization);
+    }
+
+    private function approvedItem(string $person): string
+    {
+        return (string) $this->db->createCommand(<<<'SQL'
+            WITH c AS (
+                INSERT INTO core.privacy_erasure_cases (subject_person_id, reason_code, status, created_at, updated_at, created_by_account_id)
+                VALUES (:person, 'test.request', 'in_progress', now(), now(), :account) RETURNING id
+            )
+            INSERT INTO core.privacy_erasure_items
+                (case_id, resource_type, resource_id, policy_code, planned_action, status, created_at, updated_at)
+            SELECT id, 'device.account', :person, 'test.approved', 'delete', 'in_progress', now(), now() FROM c RETURNING id::text
+            SQL, [':person' => $person, ':account' => $this->teacher->accountId])->queryScalar();
+    }
+
+    public function testDeviceInventoryBlocksMissingPolicyAndErasureRequiresReleasedPersonalResources(): void
+    {
+        $person = $this->scope->personId;
+        $device = $this->service->write('create_device', $this->scope, ['name' => 'Private', 'number' => '12']);
+        $id = $device['id'];
+        $code = $this->service->write('device_enroll', $this->scope, [], $id);
+        $agent = $this->service->agentEnroll(['code' => $code['code']]);
+        $this->service->agentEvent($id, ['kind' => 'boot', 'payload' => ['version' => '1.0']]);
+        $coverage = $this->container->get(CorePrivacyContributorCoverage::class);
+        self::assertContains('device.account:retention', $coverage->missingForSubject($person, []));
+        $references = $this->container->get(\App\DeviceManagement\Infrastructure\DevicePrivacyReferences::class);
+        self::assertContains($person, $references->subjects(1000, null));
+        $contributors = array_values(array_filter(
+            $this->container->get(PersonalDataContributorRegistry::class)->all(),
+            static fn($c): bool => $c->code() === 'device_management.export',
+        ));
+        self::assertCount(1, $contributors);
+        $export = fn() => $contributors[0]->collect(new PersonalDataExportContext(
+            $person,
+            $this->id(),
+            $person,
+            $this->teacher->accountId,
+            null,
+            new DateTimeImmutable(),
+        ));
+        $before = $export();
+        self::assertSame(['device'], $before->dataCategories);
+        self::assertContains('device', array_column($before->records, 'type'));
+        self::assertContains('credential', array_column($before->records, 'type'));
+        self::assertStringNotContainsString($agent['credential'], json_encode($before->records, JSON_THROW_ON_ERROR));
+        $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('device.account', 'delete');
+        self::assertNotNull($handler);
+        $item = $this->approvedItem($person);
+        $erase = fn() => $handler->execute($person, $person, 'delete', $item);
+        try {
+            $erase();
+            self::fail('An enrolled agent must not be deleted.');
+        } catch (\DomainException) {
+            self::assertNull($handler->reconcile($item));
+            self::assertSame($before->records, $export()->records);
+        }
+        $this->service->write('revoke_device', $this->scope, [], $id);
+        $holds = $this->container->get(LegalHoldService::class);
+        $hold = $holds->create($this->teacher, $person, 'resource', null, 'device', $id, 'test.hold');
+        try {
+            $erase();
+            self::fail('A retained device must not be deleted.');
+        } catch (\DomainException) {
+            self::assertNull($handler->reconcile($item));
+            self::assertContains('credential', array_column($export()->records, 'type'));
+        }
+        $holds->release($this->teacher, $hold, 'test.release');
+        self::assertSame('deleted', $erase());
+        self::assertSame('deleted', $erase());
+        self::assertSame('deleted', $handler->reconcile($item));
+        self::assertSame([], $export()->records);
+        self::assertNotContains('device.account:retention', $coverage->missingForSubject($person, []));
+    }
+
+    public function testCompletedCommandAuthorshipIsRemovedWithoutDeletingAnotherOwnersDevice(): void
+    {
+        $device = $this->service->write('create_device', $this->scope, ['name' => 'Other', 'number' => '31']);
+        $subject = $this->person('Support');
+        $account = $this->account($subject, 'Support', 'core.admin');
+        $id = $this->db->createCommand(
+            "INSERT INTO device_management.device_commands (device_id,kind,expires_at,state,authorized_by_account_id)
+             VALUES (:device,'maintenance',now(),'queued',:actor) RETURNING id::text",
+            [':device' => $device['id'], ':actor' => $account],
+        )->queryScalar();
+        $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('device.account', 'delete');
+        self::assertNotNull($handler);
+        self::assertTrue($handler->owns($subject, $subject));
+        $item = $this->approvedItem($subject);
+        try {
+            $handler->execute($subject, $subject, 'delete', $item);
+            self::fail('A live command must retain its author.');
+        } catch (\DomainException) {
+            self::assertTrue($handler->owns($subject, $subject));
+        }
+        $this->db->createCommand("UPDATE device_management.device_commands SET state = 'expired' WHERE id = :id", [':id' => $id])->execute();
+        self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
+        self::assertSame($device['id'], $this->db->createCommand(
+            'SELECT device_id::text FROM device_management.device_commands WHERE id = :id AND authorized_by_account_id IS NULL',
+            [':id' => $id],
+        )->queryScalar());
+        $this->db->createCommand(
+            "UPDATE device_management.device_commands SET payload = jsonb_build_object('studentPersonId', CAST(:person AS text)) WHERE id = :id",
+            [':person' => $subject, ':id' => $id],
+        )->execute();
+        self::assertTrue($handler->owns($subject, $subject));
+    }
+
+    public function testSharedSessionsRemainInBothInventoriesAndBlockPartialErasure(): void
+    {
+        $person = $this->person('Learner');
+        $this->member($person);
+        $group = $this->education->write('create_group', $this->educationScope(), ['name' => 'Shared']);
+        $student = $this->education->write('enroll_student', $this->educationScope(), ['groupId' => $group['id'], 'personId' => $person]);
+        $device = $this->service->write('create_device', $this->scope, ['name' => 'Shared', 'number' => '17']);
+        $this->db->createCommand(<<<'SQL'
+            INSERT INTO device_management.device_sessions(device_id, student_id, organization_id, owner_account_id, status)
+            VALUES (:device, :student, :org, :account, 'CLOSED')
+            SQL, [':device' => $device['id'], ':student' => $student['id'], ':org' => $this->organization, ':account' => $this->teacher->accountId])->execute();
+        $this->service->write('revoke_device', $this->scope, [], $device['id']);
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code IN ('education','device_management')")->execute();
+        $coverage = $this->container->get(CorePrivacyContributorCoverage::class);
+        $handlers = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+        $handler = $handlers->forAction('device.account', 'delete');
+        self::assertNotNull($handler);
+        foreach ([$person, $this->scope->personId] as $subject) {
+            self::assertContains('device.account:retention', $coverage->missingForSubject($subject, []));
+            $item = $this->approvedItem($subject);
+            try {
+                $handler->execute($subject, $subject, 'delete', $item);
+                self::fail('A shared session requires separate retention review.');
+            } catch (\DomainException) {
+                self::assertNull($handler->reconcile($item));
+            }
+        }
+        $education = $handlers->forAction('education.workspace', 'delete');
+        self::assertNotNull($education);
+        try {
+            $education->execute($person, $person, 'delete', $this->id());
+            self::fail('Student linkage must survive a blocked device erasure.');
+        } catch (\DomainException) {
+            self::assertTrue($handler->owns($person, $person));
+        }
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM device_management.device_sessions WHERE device_id = :id',
+            [':id' => $device['id']],
+        )->queryScalar());
     }
 
     public function testUnlicensedInstallationRejectsGrowth(): void

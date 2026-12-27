@@ -26,6 +26,7 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         private RetentionCandidateContributor $retention,
         private \App\Core\Privacy\Application\RetentionEvaluator $evaluator,
         private NotificationPrivacy $notifications,
+        private ?\App\DeviceManagement\Application\DeviceSessionPrivacy $devices,
     ) {}
 
     public function code(): string
@@ -100,6 +101,15 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         $accounts = <<<'SQL'
             SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)
             SQL;
+        if ($this->devices !== null) {
+            /** @var list<string> $studentIds */
+            $studentIds = $this->db->createCommand(
+                'SELECT id::text FROM education.students WHERE person_id = :subject
+                 OR owner_account_id IN (' . $accounts . ') ORDER BY id FOR UPDATE',
+                [':subject' => $subject],
+            )->queryColumn();
+            $this->devices->assertStudentsCanBeRemoved($studentIds);
+        }
         $transfers = $this->db->createCommand('SELECT id::text,staging_key,final_key::text FROM education.file_transfers
             WHERE person_id=CAST(:subject AS uuid) OR account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))
             OR student_id IN(SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)

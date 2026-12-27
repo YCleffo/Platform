@@ -31,6 +31,8 @@ final class Configuration
         return [
             'auditEventDefinitions' => $audit,
             'personalDataContributors' => [Reference::to(PersonalDataContributor::class)],
+            'retentionCandidateContributors' => [Reference::to(DeviceRetention::class)],
+            'personalDataErasureHandlers' => [Reference::to(DeviceErasureHandler::class)],
         ];
     }
 }
