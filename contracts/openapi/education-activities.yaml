@@ -1996,7 +1996,8 @@
               "running",
               "finished",
               "expired",
-              "failed"
+              "failed",
+              "revoked"
             ]
           },
           "source": {

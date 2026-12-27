@@ -2,6 +2,19 @@ import type { Page } from './educationTypes';
 import type { AssessmentQuestion, AssessmentResult } from '@/modules/activity/assessmentTypes';
 
 export type ActivityLanguage = 'ru' | 'en';
+export const attemptStatusLabels = {
+  running: 'education.attempt_running',
+  finished: 'education.attempt_finished',
+  expired: 'education.attempt_expired',
+  failed: 'education.attempt_failed',
+  revoked: 'education.attempt_revoked',
+  pending_review: 'education.assessmentAttempt_PENDING_REVIEW',
+} as const;
+export type AttemptStatus = keyof typeof attemptStatusLabels;
+export function isAttemptStatus(status: unknown): status is AttemptStatus {
+  return typeof status === 'string' && Object.hasOwn(attemptStatusLabels, status);
+}
+
 export const homeworkActivities = [
   { code: 'platform-typing', label: 'education.platformTyping' },
   { code: 'platform-logic', label: 'education.platformLogic' },

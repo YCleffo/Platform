@@ -83,6 +83,11 @@ final class ActivityAssignmentTest extends ActivityEngineFixture
         self::assertSame('CANCELLED', $cancelled['state']);
         self::assertSame($saved['revision'] + 1, $cancelled['revision']);
         self::assertEquals($answer, $cancelled['answers']);
+        $history = $this->education->read('student_attempt_history', $this->learner['scope'], []);
+        self::assertSame([$open['id']], array_column($history['items'], 'id'));
+        self::assertSame('revoked', $history['items'][0]['status']);
+        self::assertNotNull($history['items'][0]['revokedAt']);
+        self::assertArrayNotHasKey('answers', $history['items'][0]);
         self::assertSame(1, (int) $this->db->createCommand(
             "SELECT count(*) FROM activity.attempt_events WHERE attempt_id = CAST(:id AS uuid) AND reason='assignment_revoked'",
             [':id' => $open['id']],

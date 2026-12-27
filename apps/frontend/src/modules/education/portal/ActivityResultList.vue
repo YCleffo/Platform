@@ -6,6 +6,7 @@ import { formatDateTime } from '@/shared/formatting/date';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { useEducationI18n } from '../i18n';
+import { attemptStatusLabels, isAttemptStatus } from '../activityTypes';
 import type { ActivityAttemptSummary } from '../student/api';
 import type { ParentActivityResult } from '../parent/api';
 
@@ -105,12 +106,8 @@ const { t, locale } = useEducationI18n();
         >
           {{ t('education.restoreAttempt') }}
         </RouterLink>
-        <span
-          v-else-if="
-            item.status && ['running', 'finished', 'failed', 'expired'].includes(item.status)
-          "
-        >
-          {{ t(`education.attempt_${item.status}`) }}
+        <span v-else-if="isAttemptStatus(item.status)">
+          {{ t(attemptStatusLabels[item.status]) }}
         </span>
       </div>
     </li>

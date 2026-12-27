@@ -17,6 +17,7 @@ import type { ActivityProgress } from '../activityTypes';
 import { studentPortalApi } from '../student/api';
 import { studentSession } from '../student/session';
 import PortalSectionView from './PortalSectionView.vue';
+import ActivityResultList from './ActivityResultList.vue';
 import LearningCalendar from './LearningCalendar.vue';
 
 afterEach(() => {
@@ -98,6 +99,50 @@ it('loads student activity progress and lessons for the visible calendar period 
     expect(homeworkApi.studentList).toHaveBeenCalledTimes(1);
   } finally {
     settlePrevious();
+    wrapper.unmount();
+  }
+});
+
+it('loads revoked and pending work alongside completed attempts and rejects unknown states', async () => {
+  const attempt = {
+    id: '00000000-0000-4000-8000-000000000003',
+    activityId: '00000000-0000-4000-8000-000000000005',
+    activityName: 'Practice',
+    activityCode: 'platform-logic',
+    source: 'browser',
+    startedAt: '2026-12-01T10:00:00Z',
+    finishedAt: null,
+  };
+  const response = {
+    limit: 50,
+    offset: 0,
+    nextOffset: null,
+    items: [
+      { ...attempt, status: 'revoked' },
+      {
+        ...attempt,
+        id: '00000000-0000-4000-8000-000000000004',
+        status: 'pending_review',
+        activityCode: 'platform-assessment',
+      },
+      { ...attempt, id: '00000000-0000-4000-8000-000000000006', status: 'finished' },
+    ],
+  };
+  vi.spyOn(coreAdminHttp, 'request')
+    .mockResolvedValueOnce(response)
+    .mockResolvedValueOnce({ ...response, items: [{ ...attempt, status: 'unknown' }] });
+  const page = await studentPortalApi.attempts('school-a');
+  const wrapper = mount(ActivityResultList, {
+    global: { plugins: [i18n] },
+    props: { items: page.items, timezone: 'UTC', empty: 'Empty', canResume: true },
+  });
+  try {
+    expect(wrapper.text()).toContain(i18n.global.t('education.attempt_revoked'));
+    expect(wrapper.text()).toContain(i18n.global.t('education.assessmentAttempt_PENDING_REVIEW'));
+    expect(wrapper.text()).toContain(i18n.global.t('education.attempt_finished'));
+    expect(wrapper.find('a').exists()).toBe(false);
+    await expect(studentPortalApi.attempts('school-a')).rejects.toThrow(ApiResponseError);
+  } finally {
     wrapper.unmount();
   }
 });

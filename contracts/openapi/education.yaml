@@ -10267,7 +10267,9 @@
               "running",
               "finished",
               "expired",
-              "failed"
+              "failed",
+              "revoked",
+              "pending_review"
             ]
           },
           "source": {
@@ -10281,6 +10283,11 @@
           "startedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           },
           "finishedAt": {
             "type": "string",

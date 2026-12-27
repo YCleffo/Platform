@@ -1,3 +1,4 @@
+import { isAttemptStatus, type AttemptStatus } from '../activityTypes';
 import {
   isUuid as uuid,
   isRecord as record,
@@ -79,7 +80,8 @@ export interface ActivityAttemptSummary {
   activityCode: string;
   activityName: string;
   assignmentId?: string | null;
-  status: 'running' | 'finished' | 'expired' | 'failed';
+  status: AttemptStatus;
+  revokedAt?: string | null;
   source: string;
   startedAt: string;
   finishedAt: string | null;
@@ -182,7 +184,8 @@ const attemptSummaryGuard: Guard<ActivityAttemptSummary> = (v): v is ActivityAtt
   uuid(v.activityId) &&
   text(v.activityCode) &&
   text(v.activityName) &&
-  ['running', 'finished', 'expired', 'failed'].includes(String(v.status)) &&
+  isAttemptStatus(v.status) &&
+  (v.revokedAt === undefined || nullableInstant(v.revokedAt)) &&
   text(v.source) &&
   instant(v.startedAt) &&
   nullableInstant(v.finishedAt) &&
