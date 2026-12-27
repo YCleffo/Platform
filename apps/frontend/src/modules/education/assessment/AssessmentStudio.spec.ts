@@ -245,6 +245,48 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.text()).toContain('Python Basics Test');
   });
 
+  it('finds the selected group on a later assignment page and stops at the first match', async () => {
+    vi.spyOn(educationApi, 'groups').mockResolvedValue({
+      items: [{ id: 'a', name: 'Group', archivedAt: null }],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+    });
+    const { wrapper } = await openAssessmentList();
+    const button = wrapper
+      .findAllComponents(AppButton)
+      .find((entry) => entry.text() === actT('assignAssessment'))!;
+    await button.trigger('click');
+    await flushPromises();
+    const request = vi.mocked(coreAdminHttp.request);
+    const row = {
+      id: 'found',
+      activityId: 'asm-1',
+      targetType: 'group',
+      targetId: 'a',
+      createdAt: '2026-11-22T10:00:00Z',
+    };
+    request
+      .mockResolvedValueOnce({
+        items: [{ ...row, id: 'other', targetType: 'student' }],
+        offset: 0,
+        limit: 1,
+        nextOffset: 1,
+      })
+      .mockResolvedValueOnce({ items: [row], offset: 1, limit: 1, nextOffset: 2 });
+    wrapper
+      .getComponent(EducationGroupPicker)
+      .getComponent(AppDropdown)
+      .vm.$emit('update:modelValue', 'a');
+    await flushPromises();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith(
+      '/activity/assignments?offset=1&targetId=a&activityId=asm-1',
+      expect.objectContaining({ method: 'GET', headers: { 'X-Platform-Organization': 'org-1' } }),
+    );
+    expect(document.body.textContent).toContain(actT('assignAgain'));
+  });
+
   it('checks the selected group only, discards stale reads and checks again after a lost assignment response', async () => {
     vi.spyOn(educationApi, 'groups').mockResolvedValue({
       items: ['a', 'b'].map((id) => ({ id, name: id, archivedAt: null })),

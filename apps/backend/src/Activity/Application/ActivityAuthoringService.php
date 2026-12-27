@@ -763,6 +763,7 @@ final readonly class ActivityAuthoringService
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        [$offset, $limit] = ActivityPayload::pagination($query, 100);
         $rawTarget = $query['targetId'] ?? null;
         $targetFilter = is_string($rawTarget) && $rawTarget !== '' ? RealtimeService::assertUuid($rawTarget, 'targetId') : null;
         $rawActivity = $query['activityId'] ?? null;
@@ -804,15 +805,22 @@ final readonly class ActivityAuthoringService
         )->query();
 
         $visible = [];
+        $skip = $offset;
+        $nextOffset = null;
         $allowed = $this->access->availability->enabledCodes($orgId);
         foreach ($this->access->viewableAssignments($identity, $orgId, $rows) as $row) {
             if (!in_array($row['pluginCode'], $allowed, true)) {
                 continue;
             }
-            $visible[] = $row;
-            if (count($visible) >= 100) {
+            if ($skip > 0) {
+                --$skip;
+                continue;
+            }
+            if (count($visible) === $limit) {
+                $nextOffset = $offset + $limit;
                 break;
             }
+            $visible[] = $row;
         }
 
         $canRevoke = $this->access->revocableAssignments($identity, $orgId, $visible);
@@ -820,6 +828,6 @@ final readonly class ActivityAuthoringService
             $visible[$slot]['canRevoke'] = $row['status'] === 'ACTIVE' && isset($canRevoke[$slot]);
         }
 
-        return ['items' => $visible];
+        return ['items' => $visible, 'offset' => $offset, 'limit' => $limit, 'nextOffset' => $nextOffset];
     }
 }

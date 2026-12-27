@@ -143,7 +143,9 @@ When the `activity` module is disabled, its API returns `404 module_unavailable`
 
 Assigning to `targetType=room` requires `activity.assign` and current access to the chat. `ChatRoomVisibility` selects participants with `activity.use` for their actual account, organization and room context. Leaving the room ends access through that assignment.
 
-`ActivityDomainPolicyInterface::assignmentAccess` checks assignment access. The list returns up to 100 accessible records, newest first. Authors, reviewers and parents need a separate participant grant to run an assignment. For Education targets, `EducationActivityDomainPolicy` checks the student's current account link, group enrollment and processing restrictions. Parents can view a child's data only through a confirmed family link. Attempts restricted for the family are excluded from history and aggregate calculations.
+`ActivityDomainPolicyInterface::assignmentAccess` checks assignment access. `GET /api/activity/assignments` applies `offset` and `limit` (1–100, default 100) after checking access and module availability. Assignments are ordered newest first. Pass `nextOffset` as `offset` with the same filters until it is null.
+
+Authors, reviewers and parents need a separate participant grant to run an assignment. For Education targets, `EducationActivityDomainPolicy` checks the student's current account link, group enrollment and processing restrictions. Parents can view a child's data only through a confirmed family link. Attempts restricted for the family are excluded from history and aggregate calculations.
 
 For metadata changes alone, the editor omits `content` to preserve questions and answer keys.
 

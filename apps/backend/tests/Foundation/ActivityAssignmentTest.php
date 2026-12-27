@@ -12,6 +12,36 @@ require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityAssignmentTest extends ActivityEngineFixture
 {
+    public function testAssignmentPagesSkipInvisibleRowsBeforeCountingAndReturnTheLastPage(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = $this->teacherIdentity();
+        $learner = $this->learner['identity'];
+        $activity = $engine->bootstrapTypingActivity($teacher, $org);
+        $records = $this->db->createCommand(<<<'SQL'
+            INSERT INTO activity.assignments(organization_id,activity_id,version_id,assigned_by_person_id,target_type,target_id,created_at)
+            SELECT i.organization_id,i.id,i.active_version_id,:teacher,'person',
+                   CASE WHEN n%2=1 THEN CAST(:learner AS uuid) ELSE CAST(:peer AS uuid) END,
+                   now()+n*interval '1 second'
+            FROM activity.items i CROSS JOIN generate_series(1,202) n
+            WHERE i.id=:activity ORDER BY n DESC
+            RETURNING id::text,target_id::text
+            SQL, [':teacher' => $teacher->personId, ':learner' => $learner->personId, ':peer' => $this->peer['personId'],
+            ':activity' => $activity['id']])->queryAll();
+        $expected = array_column(array_filter($records, static fn(array $row): bool => $row['target_id'] === $learner->personId), 'id');
+        $first = $engine->listAssignments($learner, $org);
+        self::assertSame(array_slice($expected, 0, 100), array_column($first['items'], 'id'));
+        self::assertSame(100, $first['nextOffset'] ?? null);
+        $last = $engine->listAssignments($learner, $org, ['offset' => '100', 'limit' => '2', 'activityId' => $activity['id']]);
+        self::assertSame([100, 2, null], [$last['offset'], $last['limit'], $last['nextOffset']]);
+        self::assertSame(array_slice($expected, 100), array_column($last['items'], 'id'));
+        self::assertFalse($last['items'][0]['canRevoke']);
+        self::assertSame([], $engine->listAssignments($learner, $org, ['targetId' => $this->peer['personId']])['items']);
+        $this->assertActivityError(422, 'invalid_pagination', fn() => $engine->listAssignments($learner, $org, ['limit' => 101]));
+        $this->assertActivityError(422, 'invalid_pagination', fn() => $engine->listAssignments($learner, $org, ['offset' => -1]));
+    }
+
     public function testRevocationCancelsOnlyOpenAttemptsAndKeepsProgressAndNoticesOnce(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

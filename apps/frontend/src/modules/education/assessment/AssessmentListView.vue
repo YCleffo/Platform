@@ -201,19 +201,31 @@ const assignReady = computed(
     (assignTargetType.value === 'student' || assignGroup.value?.id === assignTargetId.value),
 );
 const history = useEducationResource(
-  (org, signal) =>
-    activityApi.listAssignments(org, assignTargetId.value, assignAssessment.value?.id, signal),
+  async (org, signal) => {
+    const targetId = assignTargetId.value;
+    const targetType = assignTargetType.value;
+    const activityId = assignAssessment.value?.id;
+    let offset: number | undefined;
+    for (;;) {
+      const page = await activityApi.listAssignments(org, { targetId, activityId, offset }, signal);
+      signal.throwIfAborted();
+      const previous = page.items.find(
+        (item) =>
+          item.activityId === activityId &&
+          item.targetId === targetId &&
+          item.targetType === targetType,
+      );
+      if (previous || page.nextOffset == null) return { previous };
+      if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= (offset ?? 0)) {
+        throw new Error('invalid_pagination');
+      }
+      offset = page.nextOffset;
+    }
+  },
   [assignTargetId, assignTargetType, () => assignAssessment.value?.id],
   () => assignReady.value && !!assignAssessment.value,
 );
-const previousAssignment = computed(() =>
-  history.data.value?.items.find(
-    (item) =>
-      item.activityId === assignAssessment.value?.id &&
-      item.targetId === assignTargetId.value &&
-      item.targetType === assignTargetType.value,
-  ),
-);
+const previousAssignment = computed(() => history.data.value?.previous);
 const canAssign = computed(
   () =>
     assignReady.value &&

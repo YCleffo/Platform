@@ -341,7 +341,8 @@ paths:
       operationId: listActivityAssignments
       summary: List assignments visible to the caller
       description: >-
-        Returns up to 100 assignments, newest first, after applying access checks.
+        Returns a page of assignments, newest first, after applying access and module checks.
+        nextOffset is null on the last page. Use a returned offset with the same filters.
         Each active assignment includes canRevoke for this caller. It is false for assignments
         created by homework.
         Viewing an assignment as a reviewer or a parent does not grant permission to run it.
@@ -352,7 +353,10 @@ paths:
         - in: query
           name: activityId
           schema: { type: string, format: uuid }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
       responses:
+        '422': { $ref: '#/components/responses/ActivityError' }
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
           description: Authorized Activity result.

@@ -614,13 +614,12 @@ export const activityApi = {
   },
   async listAssignments(
     organizationId: string,
-    targetId?: string,
-    activityId?: string,
+    params?: { targetId?: string; activityId?: string; offset?: number; limit?: number },
     signal?: AbortSignal,
-  ): Promise<{ items: ActivityAssignment[] }> {
-    const q = new URLSearchParams();
-    if (targetId) q.set('targetId', targetId);
-    if (activityId) q.set('activityId', activityId);
+  ): Promise<ActivityPage<ActivityAssignment>> {
+    const q = pageQuery(params);
+    if (params?.targetId) q.set('targetId', params.targetId);
+    if (params?.activityId) q.set('activityId', params.activityId);
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/assignments${qs ? '?' + qs : ''}`, {
       method: 'GET',
