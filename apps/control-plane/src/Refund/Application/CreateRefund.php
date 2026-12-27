@@ -110,6 +110,12 @@ SQL, [$refundId, $line['id'], $line['description'], $quantity, $unit, $lineTotal
      */
     public static function normalize(array $row): array
     {
-        return ['id' => $row['id'], 'payment_id' => $row['payment_id'], 'amount_minor' => Money::nonNegativeBigInt($row['amount_minor']), 'currency' => $row['currency'], 'status' => $row['status'], 'review_status' => $row['review_status'], 'provider_refund_id' => $row['provider_refund_id'], 'created_at' => $row['created_at'], 'last_attempted_at' => $row['last_attempted_at'], 'completed_at' => $row['completed_at']];
+        return [
+            'id' => $row['id'], 'payment_id' => $row['payment_id'], 'amount_minor' => Money::nonNegativeBigInt($row['amount_minor']),
+            'currency' => $row['currency'], 'status' => $row['status'], 'review_status' => $row['review_status'],
+            'customer_rejection_reason' => $row['review_status'] === 'rejected' ? $row['customer_rejection_reason'] : null,
+            'provider_refund_id' => $row['provider_refund_id'], 'created_at' => $row['created_at'],
+            'last_attempted_at' => $row['last_attempted_at'], 'completed_at' => $row['completed_at'],
+        ];
     }
 }

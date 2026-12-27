@@ -9,9 +9,12 @@ use Symfony\Component\HttpFoundation\Request;
 final class ApiRequest
 {
     /** @return array<string, mixed> */
-    public static function json(Request $request): array
+    public static function json(Request $request, bool $allowEmptyObject = false): array
     {
         $data = json_decode($request->getContent(), true, 64, JSON_THROW_ON_ERROR);
+        if ($allowEmptyObject && $data === [] && str_starts_with(ltrim($request->getContent()), '{')) {
+            return [];
+        }
         if (!is_array($data) || array_is_list($data)) {
             throw new \InvalidArgumentException('A JSON object is required.');
         }

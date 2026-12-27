@@ -408,8 +408,26 @@ paths:
   /api/control/finance/refund-requests/{refundId}/reject:
     post:
       summary: Отклонить заявку на возврат
+      description: >-
+        Новые клиенты запрашивают у оператора отдельную публичную причину отказа.
+        Для совместимости со старыми клиентами допускается пустой запрос без публикации причины.
+        Изменение причины при повторе запрещено.
       parameters:
         - $ref: "#/components/parameters/RefundId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                customerReason:
+                  type: string
+                  description: Однострочное объяснение для клиента без внутренних комментариев.
+                  minLength: 1
+                  maxLength: 500
+                  pattern: '\S'
       responses:
         "200":
           description: Результат обработки
@@ -5358,6 +5376,11 @@ components:
         - completed_at
       properties:
         review_status: { type: [string, "null"], enum: [requested, approved, rejected, null] }
+        customer_rejection_reason:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 500
+          description: Only the public explanation supplied when rejecting the request. No internal notes or fallback for older records.
         id:
           type: string
           format: uuid

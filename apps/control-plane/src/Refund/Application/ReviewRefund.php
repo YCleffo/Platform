@@ -6,6 +6,7 @@ namespace ControlPlane\Refund\Application;
 
 use ControlPlane\Billing\Authorization\FinancialOperator;
 use ControlPlane\Payment\Provider\ProviderRequestWindow;
+use ControlPlane\Shared\Domain\TextPolicy;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
@@ -28,13 +29,20 @@ final readonly class ReviewRefund
     }
 
     /** @return array{id:string,review_status:string} */
-    public function decide(string $actorId, string $refundId, bool $approve, string $correlationId): array
+    public function decide(string $actorId, string $refundId, bool $approve, string $correlationId, ?string $customerReason = null): array
     {
         if (!Uuid::isValid($actorId) || !Uuid::isValid($refundId) || !Uuid::isValid($correlationId)) {
             throw new \InvalidArgumentException('Invalid refund review identifier.');
         }
 
-        return $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $approve, $correlationId): array {
+        if ($customerReason !== null) {
+            $customerReason = TextPolicy::label($customerReason, 500);
+            if ($approve || preg_match('/\S/u', $customerReason) !== 1 || preg_match('/\p{Cc}/u', $customerReason) !== 0) {
+                throw new \InvalidArgumentException('Invalid customer rejection reason.');
+            }
+        }
+
+        return $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $approve, $correlationId, $customerReason): array {
             if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
                 throw new AccessDeniedException('Active financial operator authorization required.');
             }
@@ -47,6 +55,9 @@ final readonly class ReviewRefund
             $decision = $approve ? 'approved' : 'rejected';
             $result = ['id' => (string) $row['id'], 'review_status' => $decision];
             if ($row['review_status'] === $decision && $row['reviewed_by'] === strtolower($actorId)) {
+                if ($row['customer_rejection_reason'] !== $customerReason) {
+                    throw new \DomainException('Refund request already reviewed with a different reason.');
+                }
                 return $result;
             }
             if ($row['review_status'] !== 'requested') {
@@ -61,9 +72,9 @@ final readonly class ReviewRefund
             $status = $approve ? 'pending' : 'canceled';
             $db->executeStatement(<<<'SQL'
 UPDATE commercial.refunds SET reviewed_by=?, reviewed_at=clock_timestamp(), review_status=?, status=?,
- completed_at=CASE WHEN ?='rejected' THEN clock_timestamp() END, last_error_code=?, updated_at=now()
+ completed_at=CASE WHEN ?='rejected' THEN clock_timestamp() END, last_error_code=?, customer_rejection_reason=?, updated_at=now()
 WHERE id=?
-SQL, [$actorId, $decision, $status, $decision, $approve ? null : 'review_rejected', $refundId]);
+SQL, [$actorId, $decision, $status, $decision, $approve ? null : 'review_rejected', $customerReason, $refundId]);
             $db->executeStatement("INSERT INTO commercial.audit_events (actor_type,actor_id,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
                 VALUES ('control_user',?,?,?,'refund',?,?,'success')", [$actorId, $row['commercial_account_id'], 'refund.' . $decision, $refundId, $correlationId]);
             $db->executeStatement("INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload)

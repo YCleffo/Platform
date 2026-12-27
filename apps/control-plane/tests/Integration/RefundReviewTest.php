@@ -12,6 +12,38 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class RefundReviewTest extends RefundTestCase
 {
+    public function testOnlyAnExplicitPublicRejectionReasonCanReachTheRequester(): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('review-reason');
+        $items = [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]];
+        $request = fn () => $this->refundCreator()->create($owner, $account, $payment, $items, 'review-reason', $this->uuid());
+        $id = $request()['id'];
+        $actor = $this->integrationOperator('payment')->id();
+        $review = new ReviewRefund($this->connection);
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.refunds SET customer_rejection_reason='forged' WHERE id=?", [$id]));
+        foreach ([[true, 'Reason'], [false, ' '], [false, "\u{00a0}"], [false, "A\nB"], [false, str_repeat('я', 501)]] as [$approve, $invalid]) {
+            try {
+                $review->decide($actor, $id, $approve, $this->uuid(), $invalid);
+                self::fail('Only valid public explanations on rejections are allowed.');
+            } catch (\InvalidArgumentException) {
+                self::assertSame('requested', $request()['review_status']);
+            }
+        }
+        $reason = 'Объяснение для клиента <b>тест</b>';
+        $result = $review->decide($actor, $id, false, $this->uuid(), " $reason ");
+        self::assertSame($result, $review->decide($actor, $id, false, $this->uuid(), $reason));
+        foreach ([$request(), $this->refundReader()->one($owner, $account, $id), $this->refundReader()->forPayment($owner, $account, $payment)[0]] as $row) {
+            self::assertSame($reason, $row['customer_rejection_reason']);
+            self::assertArrayNotHasKey('last_error_code', $row);
+            self::assertArrayNotHasKey('reviewed_by', $row);
+        }
+        self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events WHERE action='refund.rejected' AND resource_id=?", [$id]));
+        self::assertSame(0, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id=? AND payload::text LIKE ?", [$id, "%$reason%"]));
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement('UPDATE commercial.refunds SET customer_rejection_reason=NULL WHERE id=?', [$id]));
+        $this->expectException(\DomainException::class);
+        $review->decide($actor, $id, false, $this->uuid(), 'Another reason');
+    }
+
     public function testFullRequestCannotReachTheProviderOrSettleBeforeIndependentApproval(): void
     {
         [$owner, $account, $payment, , $line, , $reference] = $this->succeededRefundablePayment('review-approval');
@@ -74,6 +106,8 @@ final class RefundReviewTest extends RefundTestCase
         self::assertSame(['id' => $id, 'review_status' => 'rejected'], $decision);
         self::assertSame($decision, $review->decide($operator, $id, false, $this->uuid()));
         self::assertSame('canceled', $this->refundReader()->one($owner, $account, $id)['status']);
+        self::assertNull($this->refundReader()->one($owner, $account, $id)['customer_rejection_reason']);
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.refunds SET customer_rejection_reason='retroactive' WHERE id=?", [$id]));
         self::assertSame(2000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
         self::assertSame(0, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE event_type='refund.created' AND aggregate_id=?", [$id]));
     }

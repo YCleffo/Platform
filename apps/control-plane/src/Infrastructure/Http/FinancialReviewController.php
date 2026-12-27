@@ -86,10 +86,17 @@ final class FinancialReviewController extends AbstractController
     private function review(string $refundId, Request $request, bool $approve): JsonResponse
     {
         $actor = $this->actorId();
+        $reason = null;
         if ($request->getContent() !== '') {
-            ApiRequest::emptyObject($request);
+            $body = ApiRequest::json($request, allowEmptyObject: true);
+            if ($body !== []) {
+                if ($approve || array_keys($body) !== ['customerReason']) {
+                    throw new \InvalidArgumentException('Only the customer rejection reason may be supplied on rejection.');
+                }
+                $reason = ApiRequest::string($body, 'customerReason');
+            }
         }
-        $data = $this->refunds->decide($actor, $refundId, $approve, ApiRequest::correlationId($request));
+        $data = $this->refunds->decide($actor, $refundId, $approve, ApiRequest::correlationId($request), $reason);
         return new JsonResponse($data, headers: ['Cache-Control' => 'no-store']);
     }
 

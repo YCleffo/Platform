@@ -34,6 +34,40 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class OperatorWorkspaceTest extends RefundTestCase
 {
+    public function testRejectRefundAcceptsOnlyTheDedicatedCustomerReasonAndKeepsOldClientsCompatible(): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('review-reason-api');
+        $actor = $this->integrationOperator('payment');
+        $writer = new FinancialReviewController(new ReviewRefund($this->connection), $this->yooKassaReconciliation(new FakePaymentProviderGateway()),
+            $this->authSecurityService(), $this->refundSubmission(new FakeRefundProviderGateway()));
+        $tokens = new TokenStorage();
+        $tokens->setToken(new UsernamePasswordToken($actor, 'main'));
+        $container = new Container();
+        $container->set('security.token_storage', $tokens);
+        $writer->setContainer($container);
+        foreach (['', '{}', '{"customerReason":"Refund not applicable"}'] as $body) {
+            $id = $this->refundCreator()->create($owner, $account, $payment, [
+                ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+            ], $this->uuid(), $this->uuid())['id'];
+            foreach (['[]', '{"customerReason":null}', '{"customerReason":" "}', '{"customerReason":"Public","comment":"Private"}'] as $invalid) {
+                $request = Request::create('/', 'POST', content: $invalid);
+                $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+                try {
+                    $writer->reject($id, $request);
+                    self::fail('An invalid or mixed review body must not be accepted.');
+                } catch (\InvalidArgumentException) {
+                    self::assertSame('requested', $this->refundReader()->one($owner, $account, $id)['review_status']);
+                }
+            }
+            $request = Request::create('/', 'POST', content: $body);
+            $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+            self::assertSame(200, $writer->reject($id, $request)->getStatusCode());
+            $row = $this->refundReader()->one($owner, $account, $id);
+            self::assertSame(str_contains($body, 'customerReason') ? 'Refund not applicable' : null, $row['customer_rejection_reason']);
+            self::assertStringNotContainsString('review_rejected', json_encode($row, JSON_THROW_ON_ERROR));
+        }
+    }
+
     public function testFinanceQueuesAndSensitiveActionsUseLiveGrantsAndProviderEvidence(): void
     {
         [$owner, $account, $payment, , $line, $provider] = $this->succeededRefundablePayment('review-finance');

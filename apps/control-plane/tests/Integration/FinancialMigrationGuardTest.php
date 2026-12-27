@@ -6,6 +6,8 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Migrations\Version20261227000300;
 use ControlPlane\Migrations\Version20261227000400;
+use ControlPlane\Migrations\Version20261228000100;
+use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\Migrations\Configuration\Connection\ExistingConnection;
 use Doctrine\Migrations\Configuration\Migration\ConfigurationArray;
@@ -17,6 +19,17 @@ use Doctrine\Migrations\Version\Version;
 
 final class FinancialMigrationGuardTest extends RefundTestCase
 {
+    public function testDowngradePreservesAnExplicitCustomerRejectionReason(): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('guard-reason');
+        $request = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'guard-reason', $this->uuid());
+        (new ReviewRefund($this->connection))->decide($this->integrationOperator('payment')->id(), $request['id'], false, $this->uuid(), 'Customer explanation');
+        $this->assertDowngradeRefused([Version20261228000100::class], 'Cannot discard public refund rejection explanations.');
+        self::assertSame('Customer explanation', $this->refundReader()->one($owner, $account, $request['id'])['customer_rejection_reason']);
+    }
+
     public function testDowngradePreservesARefundRequestAndRollsBackTheEarlierStep(): void
     {
         [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('guard-refund');
@@ -25,7 +38,7 @@ final class FinancialMigrationGuardTest extends RefundTestCase
         ], 'guard-refund', $this->uuid());
 
         $this->assertDowngradeRefused(
-            [Version20261227000400::class, Version20261227000300::class],
+            [Version20261228000100::class, Version20261227000400::class, Version20261227000300::class],
             'Cannot discard refund requests and review decisions.',
         );
         self::assertSame('requested', $this->refundReader()->one($owner, $account, $request['id'])['review_status']);
@@ -58,6 +71,8 @@ final class FinancialMigrationGuardTest extends RefundTestCase
             new ExistingConnection($this->connection),
         );
         $versions = array_map(static fn(string $name): Version => new Version($name), $migrations);
+        // Flush deferred constraints as a committed fixture would, before the first ALTER TABLE.
+        $this->connection->executeStatement('SET CONSTRAINTS ALL IMMEDIATE');
         $plan = $factory->getMigrationPlanCalculator()->getPlanForVersions($versions, Direction::DOWN);
         $ledger = 'SELECT version FROM public.doctrine_migration_versions ORDER BY version';
         $before = $this->connection->fetchFirstColumn($ledger);
