@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
 import { activityApi as canonicalActivityApi } from '@/modules/activity/activityApi';
+import { educationApi } from './api';
 import { parentApi } from './parent/api';
 import { studentPortalApi } from './student/api';
 
@@ -15,6 +16,48 @@ const success = (data: unknown) => Response.json({ status: 'success', data });
 afterEach(() => {
   vi.unstubAllGlobals();
   coreAdminSession.clear();
+});
+
+it('reads the updated assignment page immediately after a revocation through Activity', async () => {
+  const createdAt = '2026-12-21T10:15:00Z';
+  const entry = {
+    id: assignment,
+    activityId: logicActivity,
+    activityName: 'Logic',
+    activityCode: 'platform-logic',
+    groupId: null,
+    groupName: null,
+    studentId: student,
+    studentPersonId: person,
+    studentName: 'Student',
+    config: {},
+    completion: null,
+    canRevoke: true,
+    createdAt,
+    opensAt: null,
+    dueAt: null,
+  };
+  const page = { items: [entry], limit: 50, offset: 0, nextOffset: null };
+  const request = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(success(page))
+    .mockResolvedValueOnce(success({ id: assignment, status: 'CANCELLED', revokedAt: createdAt }))
+    .mockResolvedValueOnce(success({ ...page, items: [] }));
+  vi.stubGlobal('fetch', request);
+  coreAdminSession.set({
+    accessToken: 'token',
+    refreshToken: 'refresh',
+    accessExpiresAt: '',
+    sessionExpiresAt: '',
+    sessionId: person,
+  });
+  const group = '11111111-2222-4333-8444-555555555560';
+  expect((await educationApi.activityAssignments(org, 0, undefined, group)).items).toEqual([entry]);
+  await canonicalActivityApi.revokeAssignment(org, assignment);
+  expect((await educationApi.activityAssignments(org, 0, undefined, group)).items).toEqual([]);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.calls[2]![0]).toEqual(request.mock.calls[0]![0]);
+  expect(request.mock.calls[1]![1]?.method).toBe('POST');
 });
 
 it('sends guardian and canonical activity mutations as JSON objects through the real Core transport', async () => {

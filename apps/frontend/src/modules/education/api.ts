@@ -467,6 +467,8 @@ export const educationApi = {
       org,
       pageGuard(assignmentGuard),
       signal,
+      // Activity owns revocation and can change this list without a write to Education.
+      true,
     ),
   assignActivity: (
     org: string,
