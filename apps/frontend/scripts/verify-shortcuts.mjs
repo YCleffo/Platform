@@ -29,15 +29,31 @@ try {
   const sideWidth = await side.boundingBox();
   const contentWidth = await appearance.boundingBox();
   assert.ok(sideWidth.x + sideWidth.width < contentWidth.x);
-  assert.ok(contentWidth.width > 850, 'Desktop settings should use the workspace width');
+  const workspace = desktopSettings.locator('.app-workspace-sidebar');
+  const toggle = workspace.getByRole('button', { name: 'Collapse sidebar', exact: true });
+  const expandedWidth = (await workspace.boundingBox()).width;
+  const shell = desktopSettings.locator('.app-workspace-shell');
+  const waitForSidebar = () => shell.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  await toggle.click();
+  await waitForSidebar();
+  const collapsedWidth = (await workspace.boundingBox()).width;
+  const wideContent = await appearance.boundingBox();
+  assert.ok(collapsedWidth < expandedWidth);
+  assert.ok(wideContent.width > 850, 'Desktop settings should use the workspace width');
+  assert.equal(wideContent.width - contentWidth.width, expandedWidth - collapsedWidth,
+    'Settings occupy the entire width freed by the workspace sidebar');
+  await workspace.getByRole('button', { name: 'Expand sidebar', exact: true }).click();
+  await waitForSidebar();
+  assert.deepEqual(await appearance.boundingBox(), contentWidth);
   const panelBox = await panel.boundingBox();
+  assert.equal(contentWidth.width, panelBox.width);
   const rail = desktopSettings.getByRole('scrollbar');
   await rail.waitFor();
   const railBox = await rail.boundingBox();
   assert.equal(panelBox.y, sideWidth.y, 'The viewport and the section list start on the same line');
   const headerBox = await desktopSettings.locator('.app-header').boundingBox();
   assert.equal(panelBox.y - headerBox.y - headerBox.height, 12, 'Desktop settings start close to the header');
-  assert.equal(900 - panelBox.y - panelBox.height, 24, 'A smaller top gutter leaves the bottom gutter unchanged');
+  assert.equal(900 - panelBox.y - panelBox.height, 12, 'Compact workspace gutters match above and below settings');
   const corners = await panel.evaluate((element) => {
     const root = document.documentElement;
     const viewport = element.getBoundingClientRect();
