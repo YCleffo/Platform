@@ -166,4 +166,29 @@ final readonly class ActivityReadProjection
             [':activityCode' => $pluginCode],
         );
     }
+
+    /** No answers or evaluation data. A delivered event may refer to a result that is no longer visible. */
+    public static function attemptTimeline(string $organizationId): self
+    {
+        return new self(
+            $organizationId,
+            "SELECT id, organization_id, participant_person_id, assignment_id, started_at,
+                    results_published_at IS NOT NULL AND state IN ('EVALUATED','COMPLETED','EXPIRED') AS published,
+                    results_published_at IS NOT NULL AND state IN ('EVALUATED','COMPLETED') AS eligible_for_achievement
+             FROM activity.attempts WHERE organization_id=CAST(:activityOrg AS uuid)",
+        );
+    }
+
+    public static function achievementInputs(string $organizationId): self
+    {
+        return new self(
+            $organizationId,
+            'SELECT a.id, a.organization_id, a.participant_person_id, a.state,
+                    COALESCE(a.evaluated_at, a.submitted_at, a.updated_at)::text AS finished_at,
+                    i.plugin_code, a.runtime_config
+             FROM activity.attempts a
+             JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+             WHERE a.organization_id=CAST(:activityOrg AS uuid)',
+        );
+    }
 }

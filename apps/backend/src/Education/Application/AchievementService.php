@@ -7,6 +7,7 @@ namespace App\Education\Application;
 use App\Activity\Application\ActivityOverview;
 use App\Activity\Application\ActivityPayload;
 use App\Activity\Application\ActivityPluginAvailability;
+use App\Activity\Application\ActivityReadProjection;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Confirmed source records are the only inputs. No client score or award command exists. */
@@ -23,17 +24,16 @@ final readonly class AchievementService
     {
         $this->db->transaction(function () use ($scope, $attemptId): void {
             $id = Input::uuid($attemptId);
+            $attempts = ActivityReadProjection::achievementInputs($scope->organizationId);
             $row = $this->db->createCommand(
                 'SELECT a.id::text, s.id::text AS "studentId", a.state,
-                        COALESCE(a.evaluated_at, a.submitted_at, a.updated_at)::text AS "finishedAt",
-                        i.plugin_code AS code, a.runtime_config AS config
-                 FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                        a.finished_at AS "finishedAt", a.plugin_code AS code, a.runtime_config AS config
+                 FROM (' . $attempts->sql . ') a
                  JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
                  WHERE a.id = CAST(:id AS uuid)
                    AND a.organization_id = CAST(:org AS uuid)
                    AND s.id = CAST(:student AS uuid)',
-                [':id' => $id, ':org' => $scope->organizationId, ':student' => $scope->studentId],
+                [...$attempts->params, ':id' => $id, ':org' => $scope->organizationId, ':student' => $scope->studentId],
             )->queryOne();
 
             if (!is_array($row)) {
@@ -131,14 +131,15 @@ final readonly class AchievementService
     /** Events are not deleted on correction. Current confirmed source validity controls all proofs. */
     private function reconcile(string $org, string $student): void
     {
+        $timeline = ActivityReadProjection::attemptTimeline($org);
         $params = [':org' => $org, ':student' => $student];
         $this->db->createCommand(
             'UPDATE education.achievement_events e SET revoked_at=CASE WHEN (
             (e.source_type=\'attempt\' AND (
-                EXISTS(SELECT 1 FROM activity.attempts a
+                EXISTS(SELECT 1 FROM (' . $timeline->sql . ') a
                     JOIN education.students s ON s.person_id=a.participant_person_id AND s.organization_id=a.organization_id
                     WHERE a.id=e.source_id AND a.organization_id=e.organization_id AND s.id=e.student_id
-                      AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL)
+                      AND a.eligible_for_achievement)
             )) OR
             (e.source_type=\'homework\' AND EXISTS(SELECT 1 FROM education.homework_submissions s
                 JOIN education.homework_recipients r ON r.id=s.recipient_id WHERE s.id=e.source_id
@@ -146,7 +147,7 @@ final readonly class AchievementService
                 AND (SELECT rv.decision FROM education.homework_submission_versions v LEFT JOIN education.homework_reviews rv ON rv.submission_version_id=v.id
                     WHERE v.submission_id=s.id ORDER BY v.sequence DESC LIMIT 1)=\'accepted\'))
             ) THEN NULL ELSE COALESCE(e.revoked_at,now()) END WHERE e.organization_id=CAST(:org AS uuid) AND e.student_id=CAST(:student AS uuid)',
-            $params,
+            [...$timeline->params, ...$params],
         )->execute();
         $events = $this->events($org, $student);
         $defs = $this->definitions();
@@ -190,6 +191,7 @@ final readonly class AchievementService
      */
     public function availableUnlocks(string $organizationId, string $studentId, ?array $ids = null, ?int $limit = null): array
     {
+        $timeline = ActivityReadProjection::attemptTimeline($organizationId);
         /** @var list<array{id:string,personId:string,definitionId:string,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}> $rows */
         $rows = $this->db->createCommand(
             "SELECT u.id::text, s.person_id::text AS \"personId\", d.id::text AS \"definitionId\", d.name,
@@ -207,14 +209,14 @@ final readonly class AchievementService
                    SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb))
                ))
                AND NOT EXISTS (
-                   SELECT 1 FROM activity.attempts a
+                   SELECT 1 FROM ({$timeline->sql}) a
                    WHERE e.source_type = 'attempt' AND a.id = e.source_id AND a.organization_id = e.organization_id
-                     AND (a.results_published_at IS NULL OR a.state NOT IN ('EVALUATED', 'COMPLETED'))
+                     AND NOT a.eligible_for_achievement
                )
              ORDER BY u.unlocked_at DESC, u.definition_id DESC
              LIMIT CAST(:limit AS integer)",
             [
-                ':org' => $organizationId, ':student' => $studentId,
+                ...$timeline->params, ':org' => $organizationId, ':student' => $studentId,
                 ':ids' => $ids === null ? null : json_encode($ids, JSON_THROW_ON_ERROR),
                 ':limit' => $limit,
                 ':plugins' => json_encode($this->activityPlugins->enabledCodes($organizationId), JSON_THROW_ON_ERROR),
