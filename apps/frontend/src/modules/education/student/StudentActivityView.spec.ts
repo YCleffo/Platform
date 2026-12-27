@@ -2,6 +2,8 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
+import { createActivityWorkspacePinia } from '@/test/activityWorkspace';
+import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { i18n } from '@/shared/i18n';
 import { coreAdminSession } from '@/core/admin/session';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
@@ -90,6 +92,7 @@ const flush = async () => {
   await flushPromises();
 };
 
+let pinia: ReturnType<typeof createActivityWorkspacePinia>;
 beforeEach(() => {
   studentSession.organizationId = '01950000-0000-7000-8000-000000000001';
   vi.clearAllMocks();
@@ -102,6 +105,7 @@ beforeEach(() => {
     sessionExpiresAt: '',
     sessionId: '01950000-0000-7000-8000-000000000002',
   });
+  pinia = createActivityWorkspacePinia();
 });
 
 afterEach(() => {
@@ -111,6 +115,23 @@ afterEach(() => {
 });
 
 describe('Student activities and assignments', () => {
+  it('keeps typing closed if the organization flag is off even when the catalog still lists it', async () => {
+    const { activityApi } = await import('@/modules/activity/activityApi');
+    useOperationsCenter(pinia).capabilities = {
+      modules: { activity: true },
+      features: { 'activity.platform-typing': false },
+      limits: {},
+    };
+    const wrapper = mount(StudentActivityView, {
+      props: { plugin: 'platform-typing' },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true, ActivityRunnerView: true } },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.text()).toContain(actT('activityUnavailable'));
+    expect(activityApi.bootstrapPlugin).not.toHaveBeenCalled();
+  });
+
   it('rejects direct links to disabled typing without bootstrapping a practice or a homework runner', async () => {
     const { activityApi } = await import('@/modules/activity/activityApi');
     const { homeworkApi } = await import('../homework/api');

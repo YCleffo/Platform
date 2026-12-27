@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { createPinia } from 'pinia';
+import { createActivityWorkspacePinia } from '@/test/activityWorkspace';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
@@ -178,7 +178,10 @@ async function openProgress() {
   });
   await router.push('/student/progress');
   return mount(PortalSectionView, {
-    global: { plugins: [createPinia(), router, i18n], stubs: { RouterLink: true } },
+    global: {
+      plugins: [createActivityWorkspacePinia(), router, i18n],
+      stubs: { RouterLink: true },
+    },
   });
 }
 

@@ -15,7 +15,7 @@ import { useActivityModuleChanges, useActivityWorkspace } from './activityAccess
 import { activityApi } from './activityApi';
 import { actT, activityModuleLabel } from './activityI18n';
 
-const { organizationId, organizationName, context, canUse } = useActivityWorkspace();
+const { organizationId, organizationName, context, canUse, pluginAllowed } = useActivityWorkspace();
 const organization = computed(() => (canUse.value ? organizationId.value : ''));
 const modules = useOrganizationResource(() => organization.value, activityApi.listModules);
 const mutation = useOrganizationMutation(() => organization.value, undefined, {
@@ -75,7 +75,14 @@ function toggle(code: string, enabled: boolean) {
 }
 
 async function save(code: string, enabled: boolean) {
-  if (!canManage.value || !organization.value || busy.value || uncertain.value) return;
+  if (
+    !canManage.value ||
+    !pluginAllowed(code) ||
+    !organization.value ||
+    busy.value ||
+    uncertain.value
+  )
+    return;
   confirmMafia.value = false;
   savingCode.value = code;
   saved.value = false;
@@ -129,8 +136,14 @@ async function save(code: string, enabled: boolean) {
         :key="item.code"
         :id="`module-${item.code}`"
         :label="activityModuleLabel(item.code)"
-        :description="item.available ? undefined : actT('activityNotInstalled')"
-        :disabled="!item.available || busy || uncertain"
+        :description="
+          !pluginAllowed(item.code)
+            ? actT('activityUnavailable')
+            : item.available
+              ? undefined
+              : actT('activityNotInstalled')
+        "
+        :disabled="!item.available || !pluginAllowed(item.code) || busy || uncertain"
         :saving="busy && savingCode === item.code"
         :model-value="item.enabled && !(confirmMafia && item.code === 'platform-mafia')"
         @update:model-value="toggle(item.code, $event)"

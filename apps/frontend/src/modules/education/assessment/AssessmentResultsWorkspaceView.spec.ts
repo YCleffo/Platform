@@ -1,3 +1,4 @@
+import { createActivityWorkspacePinia } from '@/test/activityWorkspace';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -37,6 +38,7 @@ beforeEach(() => {
     sessionExpiresAt: '',
     sessionId: 'qa-session',
   });
+  createActivityWorkspacePinia();
   vi.spyOn(realtimeClient, 'subscribe').mockReturnValue(() => {});
   vi.spyOn(activityApi, 'listModules').mockResolvedValue({
     items: [{ code: 'platform-assessment', enabled: true, available: true }],

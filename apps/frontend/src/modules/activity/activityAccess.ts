@@ -6,6 +6,13 @@ import { useOrganizationResource } from '@/shared/composables/useOrganizationRes
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { activityApi, type ActivityItem } from './activityApi';
 
+export function useActivityPluginAccess() {
+  const operations = useOperationsCenter();
+  return (code: string) =>
+    code !== 'platform-typing' ||
+    operations.capabilities?.features['activity.platform-typing'] === true;
+}
+
 export function useActivityAccess() {
   const auth = useAdminAuthStore();
   const personId = computed(() => auth.identity?.account.personId ?? '');
@@ -23,6 +30,7 @@ export function useActivityAccess() {
   }
   return {
     personId,
+    pluginAllowed: useActivityPluginAccess(),
     canUse,
     canCreate,
     canEdit,
@@ -80,7 +88,7 @@ export function useActivityEditorSource(
   activityId: () => string | undefined,
   requiredPlugin?: string,
 ) {
-  const { canCreate, canEdit } = useActivityAccess();
+  const { canCreate, canEdit, pluginAllowed } = useActivityAccess();
   const organization = computed(() => (canCreate.value ? currentOrganization() : ''));
   const source = useOrganizationResource(
     () => organization.value,
@@ -89,7 +97,11 @@ export function useActivityEditorSource(
       if (id) return { activity: await activityApi.getActivity(org, id, signal), plugins: [] };
       return {
         activity: undefined,
-        plugins: requiredPlugin ? [] : (await activityApi.listPlugins(org, signal)).items,
+        plugins: requiredPlugin
+          ? []
+          : (await activityApi.listPlugins(org, signal)).items.filter((plugin) =>
+              pluginAllowed(plugin.code),
+            ),
       };
     },
     [activityId],
@@ -100,6 +112,7 @@ export function useActivityEditorSource(
       !canCreate.value ||
       (!!item &&
         (item.id !== activityId() ||
+          !pluginAllowed(item.pluginCode) ||
           !canEdit(item) ||
           (!!requiredPlugin && item.pluginCode !== requiredPlugin)))
     );

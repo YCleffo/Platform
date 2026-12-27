@@ -90,6 +90,11 @@ beforeEach(() => {
     total: 0,
   });
   useOperationsCenter(pinia).setOrganizationId('org');
+  useOperationsCenter(pinia).capabilities = {
+    modules: { activity: true },
+    features: { 'activity.platform-typing': true },
+    limits: {},
+  };
   vi.spyOn(activityApi, 'listModules').mockResolvedValue({
     canManage: false,
     items: [{ code: 'platform-typing', enabled: true, available: true }],
@@ -261,6 +266,19 @@ it('shows published percentage points and follows the server offset without refe
     expect(wrapper.text()).toContain('Next page');
     expect(wrapper.text()).not.toContain('First page');
     expect(analytics).toHaveBeenCalledOnce();
+    const store = useOperationsCenter(pinia);
+    store.capabilities = { modules: { activity: true }, features: {}, limits: {} };
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Next page');
+    expect(wrapper.text()).not.toContain(actT('typingTrainer'));
+    store.capabilities = {
+      modules: { activity: true },
+      features: { 'activity.platform-typing': true },
+      limits: {},
+    };
+    await flushPromises();
+    expect(wrapper.text()).toContain('Next page');
+    expect(list).toHaveBeenCalledTimes(2);
   } finally {
     wrapper.unmount();
   }

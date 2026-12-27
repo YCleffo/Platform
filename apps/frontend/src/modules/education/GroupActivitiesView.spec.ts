@@ -1,3 +1,4 @@
+import { createActivityWorkspacePinia } from '@/test/activityWorkspace';
 import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
@@ -51,6 +52,7 @@ beforeEach(() => {
     accessExpiresAt: '',
     sessionExpiresAt: '',
   });
+  createActivityWorkspacePinia();
   vi.mocked(educationApi.group).mockResolvedValue({ id: 'group-a', name: 'Group A' });
   vi.mocked(educationApi.groupStudents).mockResolvedValue({
     ...page,

@@ -24,11 +24,17 @@ import { actT, activityModuleLabel } from './activityI18n';
 const route = useRoute();
 const router = useRouter();
 const { locale } = i18n.global;
-const { organizationId, canUse, canCreate, canEdit, context } = useActivityWorkspace();
+const { organizationId, canUse, canCreate, canEdit, context, pluginAllowed } =
+  useActivityWorkspace();
 const organization = computed(() => (canUse.value ? organizationId.value : ''));
 const modules = useOrganizationResource(() => organization.value, activityApi.listModules);
 const enabled = computed(
-  () => new Set(modules.data.value?.items.filter((item) => item.enabled).map((item) => item.code)),
+  () =>
+    new Set(
+      modules.data.value?.items
+        .filter((item) => item.enabled && item.available && pluginAllowed(item.code))
+        .map((item) => item.code),
+    ),
 );
 const quizzes = computed(() => route.query.plugin === 'platform-quiz');
 const unavailable = computed(() => quizzes.value && !enabled.value.has('platform-quiz'));
@@ -85,7 +91,9 @@ watch(collection.data, (result) => {
   mutation.uncertain.value = false;
   mutation.error.value = null;
 });
-const items = computed(() => collection.data.value?.page.items ?? []);
+const items = computed(
+  () => collection.data.value?.page.items.filter((item) => pluginAllowed(item.pluginCode)) ?? [],
+);
 const loading = computed(
   () => context.loading.value || modules.loading.value || collection.loading.value,
 );

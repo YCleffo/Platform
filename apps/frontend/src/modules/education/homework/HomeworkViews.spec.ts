@@ -1,3 +1,4 @@
+import { createActivityWorkspacePinia } from '@/test/activityWorkspace';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -176,6 +177,7 @@ beforeEach(() => {
     sessionExpiresAt: '',
     sessionId: 'qa',
   });
+  createActivityWorkspacePinia();
   studentSession.organizationId = org;
   vi.mocked(homeworkApi.studentDetail).mockResolvedValue(answer());
   vi.mocked(homeworkApi.answer).mockResolvedValue(answer('SUBMITTED'));

@@ -9,7 +9,10 @@ import {
   type WatchSource,
 } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import { useActivityModuleChanges } from '@/modules/activity/activityAccess';
+import {
+  useActivityModuleChanges,
+  useActivityPluginAccess,
+} from '@/modules/activity/activityAccess';
 import { activityApi as engine } from '@/modules/activity/activityApi';
 import { canOpenWorkspacePage } from '@/modules/workspace/workspaceAccess';
 import { useWorkspaceAccess } from '@/modules/workspace/workspaceNavigation';
@@ -41,12 +44,14 @@ function createCatalog(
     (org, signal) => read(org, signal),
     sources,
   );
-  const items = shallowRef<ActivityEntry[] | null>(null);
+  const pluginAllowed = useActivityPluginAccess();
+  const entries = shallowRef<ActivityEntry[] | null>(null);
+  const items = computed(() => entries.value?.filter((item) => pluginAllowed(item.code)) ?? null);
   const changes = shallowRef<{ code?: string; enabled?: boolean } | null>(null);
   watch(
     [organization, coreAdminSessionEpoch, ...sources],
     () => {
-      items.value = null;
+      entries.value = null;
       changes.value = null;
     },
     { flush: 'sync' },
@@ -54,17 +59,18 @@ function createCatalog(
   watch(
     resource.data,
     (page) => {
-      if (page) items.value = page.items.filter((item) => item.enabled && item.available !== false);
+      if (page)
+        entries.value = page.items.filter((item) => item.enabled && item.available !== false);
     },
     { immediate: true, flush: 'sync' },
   );
   watch(resource.error, (error) => {
-    if (error) items.value = null;
+    if (error) entries.value = null;
   });
   useActivityModuleChanges(organization, (code, enabled) => {
-    if (!code) items.value = null;
-    else if (!enabled && items.value)
-      items.value = items.value.filter((item) => item.code !== code);
+    if (!code) entries.value = null;
+    else if (!enabled && entries.value)
+      entries.value = entries.value.filter((item) => item.code !== code);
     changes.value = { code, enabled };
     void resource.refresh();
   });
