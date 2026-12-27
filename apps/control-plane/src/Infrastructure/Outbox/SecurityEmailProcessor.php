@@ -26,7 +26,7 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
     }
     /**
      * @param array<string,mixed> $row
-     * @return array{0:string,1:string,2:string,3:string,4:string}
+     * @return array{0:string,1:string,2:string,3:string,4:string,5:string,6:list<string>}
      */
     private function message(array $row): array
     {
@@ -95,6 +95,12 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
         if ($body === '') {
             $body = '<p>' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</p>';
         }
-        return [$email, $subject, $text, ControlEmailLayout::render($subject, $body, $locale), (string)$row['event_id'] . '@' . $this->messageIdDomain];
+        $reset = $type === 'control_user.password_reset_requested';
+        return [
+            $email, $subject, $text, ControlEmailLayout::render($subject, $body, $locale),
+            (string) $row['event_id'] . '@' . $this->messageIdDomain,
+            $reset ? 'control_password_reset' : 'control_security_notification',
+            ['contact_email', $reset ? 'reset_link' : 'security_notification'],
+        ];
     }
 }

@@ -52,6 +52,8 @@ final class ControlPrivacyRetentionPolicyTest extends TestCase
         yield 'mail' => ['smtp', [
             'control_email_verification' => ['contact_email', 'verification_link'],
             'control_account_invitation' => ['contact_email', 'invitation_link', 'organization_name'],
+            'control_password_reset' => ['contact_email', 'reset_link'],
+            'control_security_notification' => ['contact_email', 'security_notification'],
         ]];
         yield 'billing' => ['yookassa', [
             'payment' => ['payment_reference', 'billing_contact'],
