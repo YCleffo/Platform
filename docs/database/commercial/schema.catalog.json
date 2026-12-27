@@ -14018,6 +14018,42 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "reconciliation_status",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "lookup_cursor",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "lookup_match",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -14117,6 +14153,20 @@
           "predicate": "(((status)::text = 'pending'::text) AND (provider_payment_id IS NOT NULL))",
           "definition": "CREATE INDEX payment_attempts_reconcile_idx ON commercial.payment_attempts USING btree (COALESCE(last_attempted_at, created_at), id) WHERE (((status)::text = 'pending'::text) AND (provider_payment_id IS NOT NULL))",
           "attribute_count": 2
+        },
+        {
+          "keys": [
+            "COALESCE(last_attempted_at, created_at)",
+            "id"
+          ],
+          "name": "payment_attempts_unbound_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(((status)::text = 'pending'::text) AND (provider_payment_id IS NULL))",
+          "definition": "CREATE INDEX payment_attempts_unbound_idx ON commercial.payment_attempts USING btree (COALESCE(last_attempted_at, created_at), id) WHERE (((status)::text = 'pending'::text) AND (provider_payment_id IS NULL))",
+          "attribute_count": 2
         }
       ],
       "policies": [],
@@ -14177,6 +14227,25 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "payment_attempts_lookup_check",
+          "columns": [
+            "reconciliation_status",
+            "lookup_cursor",
+            "lookup_match",
+            "status",
+            "provider_payment_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (reconciliation_status IS NULL AND lookup_cursor IS NULL AND lookup_match IS NULL OR status::text = 'pending'::text AND provider_payment_id IS NULL AND reconciliation_status IS NOT NULL AND (reconciliation_status = ANY (ARRAY['pending_reconciliation'::text, 'manual_review'::text])) AND (lookup_cursor IS NULL OR length(lookup_cursor) >= 1 AND length(lookup_cursor) <= 4096) AND (lookup_match IS NULL OR lookup_cursor IS NOT NULL))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22035,6 +22104,54 @@
           "generated": "",
           "type_name": "varchar",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "requested_by",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "review_status",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "reviewed_by",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -22136,6 +22253,20 @@
           "predicate": "((status)::text = 'pending'::text)",
           "definition": "CREATE INDEX refunds_reconciliation_idx ON commercial.refunds USING btree (created_at, id) WHERE ((status)::text = 'pending'::text)",
           "attribute_count": 2
+        },
+        {
+          "keys": [
+            "created_at",
+            "id"
+          ],
+          "name": "refunds_requests_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(review_status = 'requested'::text)",
+          "definition": "CREATE INDEX refunds_requests_idx ON commercial.refunds USING btree (created_at, id) WHERE (review_status = 'requested'::text)",
+          "attribute_count": 2
         }
       ],
       "policies": [],
@@ -22143,6 +22274,10 @@
         {
           "name": "refund_contract_guard",
           "definition": "CREATE TRIGGER refund_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_contract()"
+        },
+        {
+          "name": "refund_review_guard",
+          "definition": "CREATE TRIGGER refund_review_guard BEFORE INSERT OR UPDATE ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_review()"
         },
         {
           "name": "refund_snapshot_check",
@@ -22515,6 +22650,61 @@
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "refunds_requested_by_fkey",
+          "columns": [
+            "requested_by"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "refunds_review_check",
+          "columns": [
+            "review_status",
+            "requested_by",
+            "reviewed_by",
+            "reviewed_at",
+            "status",
+            "provider_refund_id",
+            "last_attempted_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (review_status IS NULL AND requested_by IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL OR requested_by IS NOT NULL AND review_status IS NOT NULL AND (review_status = 'requested'::text AND status::text = 'pending'::text AND reviewed_by IS NULL AND reviewed_at IS NULL AND provider_refund_id IS NULL AND last_attempted_at IS NULL OR reviewed_by IS NOT NULL AND reviewed_by <> requested_by AND reviewed_at IS NOT NULL AND (review_status = 'approved'::text OR review_status = 'rejected'::text AND status::text = 'canceled'::text AND provider_refund_id IS NULL AND last_attempted_at IS NULL)))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "refunds_reviewed_by_fkey",
+          "columns": [
+            "reviewed_by"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
           "initially_deferred": false
         },
         {
@@ -28419,6 +28609,11 @@
       "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_refund_item_contract()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE r record; l record;\nBEGIN\n IF TG_OP IN ('UPDATE','DELETE') THEN RAISE EXCEPTION 'refund items are immutable' USING ERRCODE = 'check_violation'; END IF;\n SELECT * INTO r FROM commercial.refunds WHERE id = NEW.refund_id;\n SELECT * INTO l FROM commercial.invoice_lines WHERE id = NEW.invoice_line_id;\n IF r.status IS DISTINCT FROM 'pending' OR l.invoice_id IS DISTINCT FROM (SELECT invoice_id FROM commercial.payments WHERE id = r.payment_id)\n    OR l.description IS DISTINCT FROM NEW.description OR NEW.unit_amount_minor > l.unit_amount_minor\n    OR r.currency IS DISTINCT FROM NEW.currency OR NEW.quantity > l.quantity THEN\n   RAISE EXCEPTION 'refund item must match invoice snapshot' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
+      "name": "enforce_refund_review",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_refund_review()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP='INSERT' THEN\n   IF NEW.review_status IN ('approved','rejected') THEN\n     RAISE EXCEPTION 'refund decision requires an existing request' USING ERRCODE='check_violation';\n   END IF;\n ELSIF NEW.requested_by IS DISTINCT FROM OLD.requested_by OR\n   (OLD.review_status IS DISTINCT FROM 'requested' AND\n    (OLD.review_status,OLD.reviewed_by,OLD.reviewed_at) IS DISTINCT FROM\n    (NEW.review_status,NEW.reviewed_by,NEW.reviewed_at)) THEN\n   RAISE EXCEPTION 'refund review is immutable' USING ERRCODE='check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
       "name": "enforce_release_child",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_release_child()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE release_state text;\nBEGIN\n SELECT status INTO release_state FROM commercial.releases WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.release_id ELSE NEW.release_id END FOR UPDATE;\n IF release_state <> 'draft' THEN RAISE EXCEPTION 'published release entitlements are immutable' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'UPDATE' AND NEW.release_id <> OLD.release_id THEN\n   SELECT status INTO release_state FROM commercial.releases WHERE id = OLD.release_id FOR UPDATE;\n   IF release_state <> 'draft' THEN RAISE EXCEPTION 'published release entitlements are immutable' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\nEND $function$\n"
@@ -28618,7 +28813,9 @@
     "ControlPlane\\Migrations\\Version20261226000200",
     "ControlPlane\\Migrations\\Version20261226000300",
     "ControlPlane\\Migrations\\Version20261226000400",
-    "ControlPlane\\Migrations\\Version20261227000100"
+    "ControlPlane\\Migrations\\Version20261227000100",
+    "ControlPlane\\Migrations\\Version20261227000200",
+    "ControlPlane\\Migrations\\Version20261227000300"
   ],
   "migration_sources": [
     {
@@ -28832,6 +29029,14 @@
     {
       "path": "apps/control-plane/migrations/Version20261227000100.php",
       "sha256": "9c99915cf94bc1f65d576c71234d9af6451fd06e2e0e9eb5ba4feeacd0c6135c"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261227000200.php",
+      "sha256": "bad60950621509d396e9895f0e75881c812337b62fe244b3dd0c288879fe995f"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261227000300.php",
+      "sha256": "f065569afa018d4abfe0948b7cc3505f62ba72be8978425e8150593fd6833f0f"
     }
   ]
 }
