@@ -29,7 +29,7 @@ final readonly class EducationAccess
     public function assertActiveAccount(AuthenticatedIdentity $identity): string
     {
         $personId = $identity->personId;
-        if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
+        if (!$this->accounts->matchesActivePerson($identity->accountId, $personId)) {
             throw new EducationError(403, 'access_denied');
         }
         return $personId;

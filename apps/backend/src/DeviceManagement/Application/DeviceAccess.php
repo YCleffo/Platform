@@ -35,7 +35,7 @@ final readonly class DeviceAccess
             throw new DeviceError(404, 'module_unavailable');
         }
         $personId = $identity->personId;
-        if ($personId === null || $this->accounts->activePersonId($identity->accountId) !== $personId
+        if (!$this->accounts->matchesActivePerson($identity->accountId, $personId)
             || !$this->organizations->activePerson($personId)
             || !$this->permissions->hasPermission($identity->accountId, 'education.devices.manage')) {
             throw new DeviceError(403, 'access_denied');

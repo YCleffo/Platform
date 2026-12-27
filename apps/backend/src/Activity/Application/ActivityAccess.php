@@ -39,7 +39,7 @@ final readonly class ActivityAccess
             throw new HttpError(404, 'module_unavailable');
         }
         $personId = $identity->personId;
-        if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
+        if (!$this->accounts->matchesActivePerson($identity->accountId, $personId)) {
             throw new HttpError(403, 'access_denied');
         }
         $this->membership->assertModuleMember($personId, $organizationId);
@@ -320,7 +320,7 @@ final readonly class ActivityAccess
 
     public function canSubscribe(string $accountId, string $organizationId, string $personId, string $activityId): bool
     {
-        if (!$this->availability->activityEnabled($accountId, $organizationId) || $this->accounts->activePersonId($accountId) !== $personId
+        if (!$this->availability->activityEnabled($accountId, $organizationId) || !$this->accounts->matchesActivePerson($accountId, $personId)
             || !$this->organizations->activeMember($personId, $organizationId)) {
             return false;
         }

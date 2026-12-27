@@ -20,6 +20,12 @@ final readonly class GetAccount
         return $state !== null && $state->allowsHumanAuthentication($this->clock->now()) ? $state->personId : null;
     }
 
+    /** @psalm-assert-if-true non-empty-string $personId */
+    public function matchesActivePerson(string $accountId, ?string $personId): bool
+    {
+        return $personId !== null && $personId !== '' && $this->activePersonId($accountId) === $personId;
+    }
+
     public function execute(string $id): ?AccountView
     {
         return $this->repository->findById($id);

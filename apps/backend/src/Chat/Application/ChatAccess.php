@@ -40,7 +40,7 @@ final readonly class ChatAccess
             throw new HttpError(404, 'module_unavailable');
         }
         $personId = $identity->personId;
-        if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId
+        if (!$this->accounts->matchesActivePerson($identity->accountId, $personId)
             || !$this->permissions->hasPermission($identity->accountId, $permission)) {
             throw new HttpError(403, 'access_denied');
         }

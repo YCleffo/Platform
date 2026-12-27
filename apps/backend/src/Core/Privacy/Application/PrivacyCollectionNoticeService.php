@@ -148,7 +148,7 @@ final readonly class PrivacyCollectionNoticeService
         string $reference,
     ): bool {
         if (!Uuid::isValid($id) || !Uuid::isValid($subject) || preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1
-            || $actor->personId === null || $this->accounts->activePersonId($actor->accountId) !== $actor->personId
+            || !$this->accounts->matchesActivePerson($actor->accountId, $actor->personId)
             || !self::validDeliveryReference($reference)) {
             return false;
         }
@@ -184,7 +184,7 @@ final readonly class PrivacyCollectionNoticeService
     public function acknowledge(AuthenticatedIdentity $actor, string $id, string $version, string $sha256): bool
     {
         if ($actor->personId === null || !Uuid::isValid($id) || preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1
-            || !Uuid::isAny($actor->accountId) || $this->accounts->activePersonId($actor->accountId) !== $actor->personId) {
+            || !Uuid::isAny($actor->accountId) || !$this->accounts->matchesActivePerson($actor->accountId, $actor->personId)) {
             return false;
         }
         $evidence = 'account:' . $actor->accountId;
