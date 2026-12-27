@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction,
+import {
+  featureFlagsFixture,
+  shellAction,
   launchBrowser,
   navigateClientSide,
   selectDropdown,
@@ -110,7 +112,7 @@ await context.route('**/api/**', async (route) => {
         ? current
           ? ok(current)
           : send(404, { error: { code: 'http.not_found' } })
-        : ok(list);
+        : ok(flag ? featureFlagsFixture(req, list) : list);
     if (readonly) return send(403, { error: { code: 'http.forbidden' } });
     writes++;
     if (method === 'DELETE') {
@@ -242,7 +244,14 @@ try {
   await navigateClientSide(page, '/admin/settings');
   await page.getByRole('tab', { name: 'Feature flags', exact: true }).click();
   await click('Add feature flag');
-  await page.locator('#config-flag-code').fill('ui.feature');
+  const flagCode = page.locator('#config-flag-code');
+  const unused = page.getByRole('dialog').getByText('Core does not use this code.', { exact: false });
+  await flagCode.fill('ui.feature');
+  await unused.waitFor({ state: 'visible' });
+  await flagCode.fill('chat.calls');
+  await unused.waitFor({ state: 'hidden' });
+  await flagCode.fill('ui.feature');
+  await unused.waitFor({ state: 'visible' });
   await selectDropdown(page, 'config-flag-module', 'education');
   await page.locator('#config-flag-enabled').check();
   await page.locator('#config-flag-rollout').focus();
