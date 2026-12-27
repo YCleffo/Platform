@@ -17,15 +17,7 @@ final readonly class ReportDeploymentStatus
         if ($sequence < 1) { throw new \DomainException('Invalid entitlement sequence.'); }
         return $this->db->transactional(function (Connection $db) use ($identity, $sequence): string {
             $deploymentId = $identity->deploymentId;
-            $deployment = $db->fetchAssociative('SELECT installation_id, commercial_account_id, status,
-                provisioning_state, archived_at FROM commercial.deployments WHERE id = ? FOR UPDATE', [$deploymentId]);
-            if ($deployment === false || $deployment['archived_at'] !== null) {
-                throw new \DomainException('Deployment is unavailable.');
-            }
-            $operations = $db->fetchAllAssociative("SELECT id, status, finished_at FROM commercial.deployment_operations
-                WHERE deployment_id = ? AND operation_type = 'provision' ORDER BY created_at FOR UPDATE", [$deploymentId]);
-            if (count($operations) !== 1) { throw new \DomainException('Provision operation is unavailable.'); }
-            $operation = $operations[0];
+            [$deployment, $operation] = $this->lockProvision($db, $deploymentId);
             $credential = $db->fetchAssociative(<<<'SQL'
                 SELECT array_to_json(scopes)::text AS scopes_json
                 FROM commercial.service_credentials WHERE deployment_id = ? AND credential_id = ?
@@ -78,7 +70,16 @@ final readonly class ReportDeploymentStatus
             throw new \DomainException('Invalid machine error code.');
         }
         $this->db->transactional(function (Connection $db) use ($deploymentId, $errorCode): void {
-            [, $operation] = $this->running($db, $deploymentId);
+            [$deployment, $operation] = $this->lockProvision($db, $deploymentId);
+            if ($deployment['status'] === 'failed' && $deployment['provisioning_state'] === 'failed'
+                && $operation['status'] === 'failed' && $operation['finished_at'] !== null
+                && $operation['last_error_code'] === $errorCode) {
+                return;
+            }
+            if ($deployment['status'] !== 'provisioning' || $deployment['provisioning_state'] !== 'running'
+                || $operation['status'] !== 'running') {
+                throw new \DomainException('Deployment is not provisioning.');
+            }
             $db->executeStatement("UPDATE commercial.deployments SET status = 'failed',
                 provisioning_state = 'failed', updated_at = now() WHERE id = ?", [$deploymentId]);
             $db->executeStatement("UPDATE commercial.deployment_operations SET status = 'failed',
@@ -87,18 +88,17 @@ final readonly class ReportDeploymentStatus
     }
 
     /** @return array{array<string,mixed>,array<string,mixed>} */
-    private function running(Connection $db, string $deploymentId): array
+    private function lockProvision(Connection $db, string $deploymentId): array
     {
         $deployment = $db->fetchAssociative('SELECT installation_id, commercial_account_id, status, provisioning_state, archived_at
             FROM commercial.deployments WHERE id = ? FOR UPDATE', [$deploymentId]);
-        if ($deployment === false || $deployment['archived_at'] !== null
-            || $deployment['status'] !== 'provisioning' || $deployment['provisioning_state'] !== 'running') {
-            throw new \DomainException('Deployment is not provisioning.');
+        if ($deployment === false || $deployment['archived_at'] !== null) {
+            throw new \DomainException('Deployment is unavailable.');
         }
-        $operations = $db->fetchAllAssociative("SELECT id, status FROM commercial.deployment_operations
+        $operations = $db->fetchAllAssociative("SELECT id, status, finished_at, last_error_code FROM commercial.deployment_operations
             WHERE deployment_id = ? AND operation_type = 'provision' ORDER BY created_at FOR UPDATE", [$deploymentId]);
-        if (count($operations) !== 1 || $operations[0]['status'] !== 'running') {
-            throw new \DomainException('Provision operation is not running.');
+        if (count($operations) !== 1) {
+            throw new \DomainException('Provision operation is unavailable.');
         }
         return [$deployment, $operations[0]];
     }

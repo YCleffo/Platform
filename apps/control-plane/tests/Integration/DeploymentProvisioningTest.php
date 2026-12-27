@@ -130,6 +130,29 @@ final class DeploymentProvisioningTest extends SubscriptionTestCase
             ['status' => 'ready', 'entitlementSequence' => $issued['sequence']]))->getStatusCode());
     }
 
+    public function testLostFailureResponseCanBeReplayedButCannotChangeTheFailure(): void
+    {
+        $account = $this->account('provisioning-repeat-failed');
+        $deployment = (new ReserveDeployment($this->connection, 'platform.example'))
+            ->reserveCloud($account, 'dedicated', 'provisioning-repeat-failed', 'provisioning-repeat-failed-operation');
+        $credentials = $this->credentials();
+        $bootstrap = (new StartDeploymentProvisioning($this->connection, $credentials,
+            new \ControlPlane\M2m\DeploymentCredentialLifetime('30')))->start($deployment);
+        $controller = new M2mDeploymentStatusController($credentials, new DeploymentScopePolicy(),
+            new ReportDeploymentStatus($this->connection, $credentials));
+        $header = 'Service ' . $bootstrap['credentialId'] . '.' . $bootstrap['credentialSecret'];
+        $report = ['status' => 'failed', 'errorCode' => 'runtime.background_workers_not_ready'];
+        self::assertSame(200, $controller->report($this->request($header, $report))->getStatusCode());
+        $finishedAt = $this->operationField($deployment, 'finished_at');
+        $replay = $controller->report($this->request($header, $report));
+        self::assertSame(200, $replay->getStatusCode());
+        self::assertSame('{"status":"failed"}', $replay->getContent());
+        self::assertSame(422, $controller->report($this->request($header,
+            ['status' => 'failed', 'errorCode' => 'runtime.bootstrap_failed']))->getStatusCode());
+        self::assertSame($finishedAt, $this->operationField($deployment, 'finished_at'));
+        self::assertSame($report['errorCode'], $this->operationField($deployment, 'last_error_code'));
+    }
+
     public function testFailedReportAcceptsOnlyMachineCode(): void
     {
         $account = $this->account('provisioning-failed-account');
