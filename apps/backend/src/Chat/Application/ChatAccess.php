@@ -60,6 +60,19 @@ final readonly class ChatAccess
         return $this->organizations->listFor($personId);
     }
 
+    /** Serialize room mutations with membership changes. The caller owns the transaction. */
+    public function lockRoom(string $organizationId, string $roomId): string
+    {
+        $type = $this->db->createCommand(
+            'SELECT room_type FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
+            [':room' => $roomId, ':org' => $organizationId],
+        )->queryScalar();
+        if (!is_string($type)) {
+            throw new HttpError(404, 'room_not_found');
+        }
+        return $type;
+    }
+
     /** @return array{role: string, canWrite: bool} */
     public function assertRoomMember(AuthenticatedIdentity $identity, string $organizationId, string $roomId): array
     {

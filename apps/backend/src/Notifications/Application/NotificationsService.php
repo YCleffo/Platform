@@ -129,6 +129,11 @@ final readonly class NotificationsService
         return $this->delivery->notifyRoomMessage($organizationId, $personIds, $roomId, $messageId, $senderPersonId, $title, $preview);
     }
 
+    public function clearMessagePreview(string $organizationId, string $roomId, string $messageId): void
+    {
+        $this->delivery->clearMessagePreview($organizationId, $roomId, $messageId);
+    }
+
     public function markRoomRead(
         string $organizationId,
         string $personId,

@@ -434,6 +434,16 @@ final readonly class NotificationDeliveryService
         );
     }
 
+    public function clearMessagePreview(string $organizationId, string $roomId, string $messageId): void
+    {
+        $this->db->createCommand(
+            "UPDATE notifications.items SET body = ''
+             WHERE organization_id = CAST(:org AS uuid) AND room_id = CAST(:room AS uuid)
+               AND message_id = CAST(:id AS uuid) AND category = 'message' AND body <> ''",
+            [':org' => $organizationId, ':room' => $roomId, ':id' => $messageId],
+        )->execute();
+    }
+
     /** Marks notices only through the confirmed cursor and returns a private inbox invalidation. */
     public function markRoomRead(
         string $organizationId,

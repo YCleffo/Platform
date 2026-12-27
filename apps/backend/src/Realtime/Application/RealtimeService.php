@@ -529,6 +529,20 @@ final readonly class RealtimeService
         } while (true);
     }
 
+    /** Keep event identities and sequence positions while removing the message and copies quoted by replies. */
+    public function redactChatMessage(string $organizationId, string $roomId, string $messageId): void
+    {
+        $this->db->createCommand(
+            "UPDATE realtime.outbox_events
+             SET payload = CASE WHEN aggregate_id = :message THEN payload - 'message'
+                                ELSE payload #- '{message,replyTo}' END
+             WHERE organization_id = CAST(:org AS uuid) AND channel = :channel
+               AND event_type IN ('chat.message.created', 'chat.message.updated')
+               AND (aggregate_id = :message OR payload #>> '{message,replyTo,id}' = :message)",
+            [':org' => $organizationId, ':channel' => 'room:' . $roomId, ':message' => $messageId],
+        )->execute();
+    }
+
     /** @param array<string,mixed> $payload */
     private static function outboxPayload(string $type, array $payload): string
     {

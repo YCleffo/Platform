@@ -79,11 +79,7 @@ final readonly class ChatMessageService
             $forwardedRoomId,
             $metadata,
         ): void {
-            // Serialize sends with membership changes and concurrent retries in this room.
-            $this->db->createCommand(
-                'SELECT id FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
-                [':room' => $rid, ':org' => $orgId],
-            )->queryScalar();
+            $this->access->lockRoom($orgId, $rid);
             $membership = $this->access->assertRoomMember($identity, $orgId, $rid);
             if (!$membership['canWrite']) {
                 throw new HttpError(403, 'room_read_only');
@@ -275,6 +271,7 @@ final readonly class ChatMessageService
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
         $this->db->transaction(function () use (&$updated, &$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $trimmed): void {
+            $this->access->lockRoom($orgId, $rid);
             $existing = $this->db->createCommand(
                 'SELECT sender_person_id::text AS "senderPersonId", body, deleted_at
                  FROM chat.visible_messages message
@@ -331,12 +328,13 @@ final readonly class ChatMessageService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $mid = RealtimeService::assertUuid($messageId, 'messageId');
-        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
         $deleteMode = $mode === 'for_all' ? 'for_all' : 'for_me';
 
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
-        $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $member, $deleteMode): void {
+        $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $deleteMode): void {
+            $this->access->lockRoom($orgId, $rid);
+            $member = $this->access->assertRoomMember($identity, $orgId, $rid);
             $msg = $this->db->createCommand(
                 'SELECT sender_person_id::text AS "senderPersonId" FROM chat.visible_messages message
                  WHERE message.id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)',
@@ -356,6 +354,12 @@ final readonly class ChatMessageService
                      WHERE id = CAST(:mid AS uuid)',
                     [':mid' => $mid],
                 )->execute();
+                $this->db->createCommand(
+                    'DELETE FROM chat.message_edits WHERE message_id = CAST(:mid AS uuid)',
+                    [':mid' => $mid],
+                )->execute();
+                $this->notifications->clearMessagePreview($orgId, $rid, $mid);
+                $this->realtime->redactChatMessage($orgId, $rid, $mid);
                 $publishedEvents[] = $this->realtime->publish(
                     organizationId: $orgId,
                     channel: 'room:' . $rid,

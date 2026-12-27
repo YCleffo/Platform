@@ -791,6 +791,39 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testDeletingForEveryoneClearsEditHistoryPreviewsAndCopiesInReplay(): void
+    {
+        $org = $this->createOrg('edited');
+        $author = $this->createMember($org, 'Author', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = (string) $this->chat->createRoom($author['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $id = (string) $this->chat->sendMessage($author['identity'], $org, $room, ['body' => 'secret-original'])['id'];
+        $this->chat->editMessage($author['identity'], $org, $room, $id, 'secret-edited');
+        $this->chat->sendMessage($peer['identity'], $org, $room, ['body' => 'Keep this reply', 'replyToId' => $id]);
+        $countEdits = fn(): int => (int) $this->db->createCommand(
+            'SELECT count(*) FROM chat.message_edits WHERE message_id = CAST(:id AS uuid)',
+            [':id' => $id],
+        )->queryScalar();
+        $copies = fn(): int => (int) $this->db->createCommand(
+            "SELECT (SELECT count(*) FROM notifications.items WHERE organization_id = CAST(:org AS uuid) AND body LIKE '%secret-%')
+                  + (SELECT count(*) FROM realtime.outbox_events WHERE organization_id = CAST(:org AS uuid) AND payload::text LIKE '%secret-%')",
+            [':org' => $org],
+        )->queryScalar();
+        $this->chat->deleteMessage($peer['identity'], $org, $room, $id);
+        self::assertSame(1, $countEdits());
+        self::assertGreaterThan(0, $copies());
+        $this->expectCallFailure(403, 'cannot_delete_for_all', fn() => $this->chat->deleteMessage($peer['identity'], $org, $room, $id, 'for_all'));
+        $this->chat->deleteMessage($author['identity'], $org, $room, $id, 'for_all');
+        self::assertSame(0, $countEdits());
+        self::assertSame(0, $copies());
+        $events = $this->realtime->sinceSeq($peer['accountId'], $peer['personId'], $org, 'room:' . $room, 0);
+        self::assertContains('chat.message.deleted', array_column($events, 'eventType'));
+        self::assertStringContainsString('Keep this reply', json_encode($events, JSON_THROW_ON_ERROR));
+        $this->expectCallFailure(404, 'message_not_found', fn() => $this->chat->editMessage($author['identity'], $org, $room, $id, 'late'));
+    }
+
     public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
     {
         $org = $this->createOrg('history');
