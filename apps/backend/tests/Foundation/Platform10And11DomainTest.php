@@ -789,11 +789,17 @@ final class Platform10And11DomainTest extends TestCase
         $typed = 'an example saved from the typing exercise';
 
         $db = $this->makeRoutingDb(
-            oneHandler: static fn(string $sql): ?array => str_contains($sql, 'FROM activity.attempts')
-                ? [
+            oneHandler: static fn(string $sql): ?array => match (true) {
+                str_contains($sql, 'SELECT typing_started_at,') => [
+                    'typing_started_at' => '2019-12-31T23:59:00+00:00',
+                    'elapsed' => '60.000000',
+                ],
+                str_contains($sql, 'FROM activity.attempts') => [
                     'state' => 'IN_PROGRESS',
                     'revision' => 2,
                     'expires_at' => '2020-01-01T00:00:00+00:00',
+                    'typing_started_at' => '2019-12-31T23:59:00+00:00',
+                    'typing_paused_at' => null,
                     'activityId' => self::ACTIVITY_ID,
                     'cfgJson' => '{}',
                     'exJson' => json_encode(['promptText' => $typed, 'mode' => 'words', 'submode' => 'time']),
@@ -803,8 +809,9 @@ final class Platform10And11DomainTest extends TestCase
                     'authorPersonId' => self::TEACHER_PERSON_ID,
                     'title' => 'Typing',
                     'passingScorePercent' => 60,
-                ]
-                : null,
+                ],
+                default => null,
+            },
             executeHandler: static function (string $sql, array $params) use (&$committedSql, &$evaluations): int {
                 $committedSql[] = $sql;
                 if (str_contains($sql, "state = 'EXPIRED'") && is_string($params[':ev'] ?? null)) {
@@ -854,6 +861,7 @@ final class Platform10And11DomainTest extends TestCase
         );
         $this->assertCount(1, $evaluations);
         $this->assertSame(strlen($typed), $evaluations[0]['metrics']['correctChars']);
+        $this->assertSame(60.0, (float) $evaluations[0]['metrics']['elapsedSeconds']);
         $this->assertSame(1, $evaluations[0]['metrics']['incentiveCurrency']);
 
         // 3. Expired submitAttempt commits EXPIRED update BEFORE throwing 409 attempt_expired
@@ -883,6 +891,9 @@ final class Platform10And11DomainTest extends TestCase
 
         $db = $this->makeRoutingDb(
             oneHandler: static function (string $sql): array|null {
+                if (str_contains($sql, 'typing_started_at') && str_contains($sql, 'END AS phase')) {
+                    return ['phase' => 'running', 'elapsed' => '4500', 'expires_at' => '2099-01-01T00:00:00Z'];
+                }
                 if (str_contains($sql, 'FROM activity.items i')) {
                     return [
                         'id' => self::ACTIVITY_ID,
@@ -971,6 +982,8 @@ final class Platform10And11DomainTest extends TestCase
         $this->assertSame(0, $state->insertCount, 'resumeActive must return existing IN_PROGRESS attempt without inserting');
         $this->assertSame(self::ATTEMPT_ID, $resumed['id']);
         $this->assertSame(3, $resumed['revision']);
+        $this->assertSame(['state' => 'running', 'elapsedMs' => 4500], $resumed['typingClock']);
+        $this->assertSame('hel', $resumed['answers']['typedText']);
     }
 
     /**
