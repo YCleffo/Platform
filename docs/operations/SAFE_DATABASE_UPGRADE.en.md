@@ -20,6 +20,16 @@ The command reads codes only. `Review saved flags` lists every saved code recogn
 
 If the current release supports the check, compare both lists against the same database. Review any newly recognized codes. On the first run, review the full list in Core Settings using the [flag evaluation rules](../architecture/CORE_INVARIANTS.en.md#installation-limits-and-optional-features). Effective access depends on scope, permissions and plan entitlements. The check makes no changes.
 
+When upgrading Commercial with SMTP enabled, verify the [approved purposes and data categories](../privacy/CONTROL_PLANE_PRIVACY.en.md) before starting `control-outbox-worker`. Notifications of new refund requests require `control_refund_review_notification`. Use the approved records to add this purpose to `smtp.purposes` in `CONTROL_PRIVACY_PROVIDER_DECISIONS` and define its role in `CONTROL_PRIVACY_PROCESSING_ROLES`. Include `contact_email` and `refund_review_notification` in both `smtp.data_categories` and the role’s `data_categories`. Keep existing purposes intact. Test Mailpit settings apply only to local development.
+
+Run this read-only check on the target release image with the same configuration as the email worker.
+
+```powershell
+docker compose --profile control run --rm --no-deps -T control-plane php bin/console control:privacy:check
+```
+
+Wait for `PASS` before reopening traffic. For `processing_roles.control_refund_review_notification`, check the role and its categories. For `provider_decision.smtp`, check the transfer decision, including its purposes and categories. After five failed delivery attempts, the event moves to `dead`. Correcting the configuration does not requeue those messages. Check their status with `control:outbox:status`.
+
 If the plan includes [Realtime 004](../architecture/REALTIME_ARCHITECTURE.en.md), use a restored copy to estimate the time and disk space needed to build the index. Writes to `realtime.outbox_events` wait during the build. After [Activity 014](../architecture/TYPING_3_ARCHITECTURE.en.md), regrade a typing attempt scored before migration 013 on the restored copy. Compare its saved speed and pass status with the original values.
 
 Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
