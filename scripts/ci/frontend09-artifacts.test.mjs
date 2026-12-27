@@ -174,9 +174,18 @@ test('browser reads the build marker on a dedicated connection and rejects a dif
   const root = workspace(t);
   const evidence = join(root, 'screenshots');
   const profile = 'education';
-  startEvidence(evidence, profile);
-  file(root, 'dist/index.html', '<title>Fixture</title>');
-  const context = bindBuild(evidence, profile, join(root, 'dist'));
+  const { startedAt } = startEvidence(evidence, profile);
+  const build = join(root, 'dist');
+  const entry = file(root, 'dist/index.html', '<title>Fixture</title>');
+  // A synthetic one-write build can finish in the same filesystem clock tick
+  // as startEvidence. Exercise both sides of the production freshness check.
+  const stale = new Date(startedAt - 2);
+  utimesSync(entry, stale, stale);
+  assert.throws(() => bindBuild(evidence, profile, build), /Stale or empty frontend build/);
+  assert.equal(existsSync(join(build, buildMarker)), false);
+  const fresh = new Date(startedAt);
+  utimesSync(entry, fresh, fresh);
+  const context = bindBuild(evidence, profile, build);
   const cwd = process.cwd();
   const previous = process.env.FRONTEND09_PROFILE;
   try {
