@@ -1216,7 +1216,7 @@
           "default": "false",
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "bool",
           "type_schema": "pg_catalog"
@@ -1696,21 +1696,6 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL telemetry",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "attempts_typing_first_key_observed_not_null",
-          "columns": [
-            "typing_first_key_observed"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL typing_first_key_observed",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -6457,7 +6442,8 @@
     "010_typing_clock.sql",
     "011_backfill_typing_start.sql",
     "012_attempt_expiry_retry.sql",
-    "013_observed_typing_start.sql"
+    "013_observed_typing_start.sql",
+    "014_typing_observation_history.sql"
   ],
   "migration_sources": [
     {
@@ -6511,6 +6497,10 @@
     {
       "path": "apps/backend/migrations/activity/013_observed_typing_start.sql",
       "sha256": "0449a987648b8241620f93a065fb0204eb31a1ce627c7d6d5b8d0cc947137d75"
+    },
+    {
+      "path": "apps/backend/migrations/activity/014_typing_observation_history.sql",
+      "sha256": "0d55df57a0afd783bdb08a1cd52ed33e6da8b712b715a1ad8175a6de3ea13ef3"
     }
   ]
 }

@@ -37,13 +37,13 @@ final readonly class ActivityAttemptRows
     public function measuredExercise(string $attemptId, string $pluginCode, array $exercise): array
     {
         if (in_array($pluginCode, ['platform-typing', 'platform-math-sprint'], true)) {
-            // Only an observed start can establish a speed. A bulk first draft keeps the
-            // real deadline but uses time since issue for its non-scoring estimate.
+            // FALSE is an unobserved start under the current rules. NULL is a
+            // historical attempt whose first draft was never classified.
             $timing = $this->db->createCommand(
                 <<<'SQL'
                 SELECT typing_started_at, typing_first_key_observed,
                     extract(epoch FROM (least(expires_at, submitted_at, now()) - CASE
-                        WHEN typing_first_key_observed THEN typing_started_at ELSE coalesce(started_at, created_at) END
+                        WHEN typing_first_key_observed IS NOT FALSE THEN typing_started_at ELSE coalesce(started_at, created_at) END
                         - typing_pause_duration)) AS elapsed
                 FROM activity.attempts
                 WHERE id = CAST(:id AS uuid) AND (typing_started_at IS NOT NULL OR expires_at IS NOT NULL
@@ -52,7 +52,9 @@ final readonly class ActivityAttemptRows
                 [':id' => $attemptId, ':typing' => $pluginCode === 'platform-typing'],
             )->queryOne();
             if ($pluginCode === 'platform-typing') {
-                $exercise['_speedMeasured'] = is_array($timing) && $timing['typing_first_key_observed'] === true;
+                unset($exercise['_recordedSpeed'], $exercise['_recordedPassed']);
+                $exercise['_speedMeasured'] = is_array($timing) && $timing['typing_started_at'] !== null
+                    && in_array($timing['typing_first_key_observed'], [true, null], true);
             }
             if (is_array($timing)) {
                 if ($timing['typing_started_at'] !== null) {

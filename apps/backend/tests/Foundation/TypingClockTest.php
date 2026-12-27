@@ -8,6 +8,7 @@ use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityEngineService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
 
@@ -114,6 +115,191 @@ final class TypingClockTest extends ActivityEngineFixture
         self::assertTrue($metrics['speedMeasured']);
         self::assertEquals(30, $metrics['wpm']);
         self::assertSame(1, $metrics['incentiveCurrency']);
+    }
+
+    private function upgradeObservation(string $id, ?bool $expected): void
+    {
+        self::assertInstanceOf(PdoConnectionInterface::class, $this->db);
+        $before = $this->savedAttempt($id);
+        $file = dirname(__DIR__, 2) . '/migrations/activity/014_typing_observation_history.sql';
+        $sql = file_get_contents($file);
+        self::assertIsString($sql);
+        $this->db->getActivePdo()->exec($sql);
+        $before['typing_first_key_observed'] = $expected;
+        self::assertSame($before, $this->savedAttempt($id));
+        $this->db->getActivePdo()->exec($sql);
+        self::assertSame($before, $this->savedAttempt($id));
+    }
+
+    private function speedGoal(string $mode = 'words'): array
+    {
+        $activity = $this->engine->createActivity($this->teacherIdentity(), $this->org, [
+            'title' => 'Typing before the first-key observation', 'pluginCode' => 'platform-typing', 'publish' => true,
+            'config' => ['language' => 'en', 'submode' => $mode, 'timeLimitSeconds' => 60, 'wordCount' => 50, 'targetWpm' => 55],
+        ]);
+
+        return $this->engine->startAttempt($this->actor, $this->org, $activity['id']);
+    }
+
+    public static function priorClocks(): iterable
+    {
+        yield 'before the server clock' => [false];
+        yield 'before first-key observation' => [true];
+    }
+
+    #[DataProvider('priorClocks')]
+    public function testRegradeKeepsRecordedSpeedFromBeforeObservation(bool $clock): void
+    {
+        $attempt = $this->speedGoal();
+        $id = $attempt['id'];
+        $text = mb_substr($attempt['exercise']['promptText'], 0, 50);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET typing_started_at=now()-interval '10 seconds', typing_first_key_observed=true
+             WHERE id=CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        $graded = $this->engine->submitAttempt($this->actor, $this->org, $id, [
+            'revision' => $attempt['revision'], 'submission' => ['typedText' => $text, 'elapsedSeconds' => 1],
+        ]);
+        self::assertEquals(60, $graded['rawScore']);
+        self::assertTrue($graded['passed']);
+        // An older evaluation has a WPM value but no observation flag. The original
+        // client duration cannot be reused as a substitute for the recorded speed.
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET created_at=m.applied_at-interval '2 minutes',
+                started_at=m.applied_at-interval '50 seconds',
+                typing_started_at=CASE WHEN CAST(:clock AS boolean) THEN m.applied_at-interval '20 seconds' END,
+                submitted_at=m.applied_at-interval '10 seconds', evaluated_at=m.applied_at-interval '10 seconds',
+                typing_first_key_observed=false, evaluation=evaluation #- '{metrics,speedMeasured}' #- '{metrics,estimatedWpm}'
+             FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)",
+            [':id' => $id, ':clock' => $clock],
+        )->execute();
+        $this->upgradeObservation($id, null);
+        $before = $this->savedAttempt($id);
+        foreach ([1, 2] as $revision) {
+            $result = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+            self::assertEquals(60, $result['rawScore']);
+            self::assertTrue($result['passed']);
+            self::assertEquals(60, $result['evaluation']['metrics']['wpm']);
+            self::assertEquals(10, $result['evaluation']['metrics']['elapsedSeconds']);
+            self::assertSame(1, $result['evaluation']['metrics']['incentiveCurrency']);
+            $saved = $this->savedAttempt($id);
+            self::assertSame($before['answers'], $saved['answers']);
+            self::assertSame($before['submitted_at'], $saved['submitted_at']);
+            self::assertSame($before['results_published_at'], $saved['results_published_at']);
+            self::assertSame((int) $before['revision'] + $revision, (int) $saved['revision']);
+        }
+        $summary = $this->engine->analytics($this->actor, $this->org, ['pluginCode' => 'platform-typing'])['summary'];
+        self::assertEquals(60, $summary['typingBestWpm']);
+        self::assertEquals(60, $summary['typingAverageWpm']);
+    }
+
+    #[DataProvider('modes')]
+    public function testStartedDraftUsesItsExistingServerClockAcrossUpgrade(string $mode): void
+    {
+        $attempt = $this->speedGoal($mode);
+        $id = $attempt['id'];
+        $text = mb_substr($attempt['exercise']['promptText'], 0, 50);
+        $draft = $this->engine->saveDraft($this->actor, $this->org, $id, [
+            'revision' => $attempt['revision'], 'answers' => ['typedText' => mb_substr($text, 0, 2)],
+        ]);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET created_at=m.applied_at-interval '2 minutes',
+                started_at=m.applied_at-interval '50 seconds', typing_started_at=m.applied_at-interval '15 seconds',
+                typing_pause_duration=now()-m.applied_at+interval '5 seconds',
+                expires_at=CASE WHEN expires_at IS NOT NULL THEN now()+interval '50 seconds' END
+             FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        $this->upgradeObservation($id, null);
+        $submitted = $this->engine->submitAttempt($this->actor, $this->org, $id, [
+            'revision' => $draft['revision'], 'submission' => ['typedText' => $text, 'elapsedSeconds' => 1],
+        ]);
+        self::assertEquals(60, $submitted['rawScore']);
+        self::assertTrue($submitted['passed']);
+        self::assertEquals(10, $submitted['evaluation']['metrics']['elapsedSeconds']);
+        self::assertSame(1, $submitted['evaluation']['metrics']['incentiveCurrency']);
+        $regrade = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+        self::assertEquals(60, $regrade['rawScore']);
+        self::assertTrue($regrade['passed']);
+    }
+
+    public static function importedSummaries(): iterable
+    {
+        yield 'typing results' => [true];
+        yield 'activity metrics without timing fields' => [false];
+    }
+
+    #[DataProvider('importedSummaries')]
+    public function testImportedResultWithoutKeystrokesSurvivesRegradeAndManualReview(bool $timing): void
+    {
+        $id = $this->speedGoal()['id'];
+        // Migration 002 imports finished Education attempts with aggregate
+        // metrics and a client state, which need not contain the typed text.
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET state='EVALUATED', raw_score=60, max_score=60, percentage=96, passed=true,
+                created_at=m.applied_at-interval '2 minutes', started_at=m.applied_at-interval '50 seconds',
+                submitted_at=m.applied_at-interval '40 seconds', evaluated_at=m.applied_at-interval '40 seconds',
+                answers='{}', source_legacy_type='education_activity_attempt', source_legacy_id=id,
+                evaluation='{"metrics":{"wpm":60,"accuracy":96,"durationSeconds":10,"correctChars":50},"passed":true}'
+            FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)
+            SQL,
+            [':id' => $id],
+        )->execute();
+        if (!$timing) {
+            $this->db->createCommand(
+                "UPDATE activity.attempts SET evaluation=evaluation #- '{metrics,wpm}' #- '{metrics,accuracy}'
+                 WHERE id=CAST(:id AS uuid)",
+                [':id' => $id],
+            )->execute();
+        }
+        $this->upgradeObservation($id, null);
+        $teacher = $this->teacherIdentity();
+        $result = $this->engine->regradeAttempt($teacher, $this->org, $id);
+        self::assertEquals(60, $result['rawScore']);
+        self::assertEquals(96, $result['percentage']);
+        self::assertTrue($result['passed']);
+        self::assertEquals(50, $result['evaluation']['metrics']['correctChars']);
+        foreach (['wpm', 'accuracy'] as $metric) {
+            $value = $result['evaluation']['metrics'][$metric];
+            self::assertTrue(is_int($value) || is_float($value), $metric . ' must be a JSON number');
+        }
+        self::assertEquals(60, $result['evaluation']['metrics']['wpm']);
+        self::assertEquals(96, $result['evaluation']['metrics']['accuracy']);
+        self::assertSame(0, $result['evaluation']['metrics']['incentiveCurrency']);
+        $this->engine->reviewAttempt($teacher, $this->org, $id, ['rawScore' => 0]);
+        $kept = $this->engine->regradeAttempt($teacher, $this->org, $id);
+        self::assertEquals(0, $kept['rawScore']);
+        self::assertFalse($kept['passed']);
+        $restored = $this->engine->regradeAttempt($teacher, $this->org, $id, ['resetManual' => true]);
+        self::assertEquals(60, $restored['rawScore']);
+        self::assertEquals(96, $restored['percentage']);
+        self::assertTrue($restored['passed']);
+    }
+
+    public function testOldEmptyAttemptDoesNotMakeANewBulkStartEligible(): void
+    {
+        $attempt = $this->speedGoal();
+        $id = $attempt['id'];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET created_at=m.applied_at-interval '2 minutes', started_at=m.applied_at-interval '50 seconds'
+             FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        $this->upgradeObservation($id, false);
+        $text = mb_substr($attempt['exercise']['promptText'], 0, 50);
+        $draft = $this->engine->saveDraft($this->actor, $this->org, $id, [
+            'revision' => $attempt['revision'], 'answers' => ['typedText' => $text],
+        ]);
+        $submitted = $this->engine->submitAttempt($this->actor, $this->org, $id, [
+            'revision' => $draft['revision'], 'submission' => ['typedText' => $text, 'elapsedSeconds' => 1],
+            'telemetry' => ['speedMeasured' => true, 'wpm' => 600],
+        ]);
+        self::assertFalse($submitted['evaluation']['metrics']['speedMeasured']);
+        self::assertFalse($submitted['passed']);
+        self::assertEquals(0, $submitted['rawScore']);
+        self::assertSame(0, $submitted['evaluation']['metrics']['incentiveCurrency']);
     }
 
     public static function migratedDrafts(): iterable

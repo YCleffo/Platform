@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Infrastructure\Plugins;
 
+use App\Activity\Application\ActivityPayload;
 use App\Activity\Application\ActivityPluginInterface;
 
 final class TypingActivityPlugin implements ActivityPluginInterface
@@ -228,8 +229,10 @@ final class TypingActivityPlugin implements ActivityPluginInterface
         $isZen = $mode === 'zen' || $submode === 'zen' || $prompt === '';
 
         $rawDuration = (float) ($submission['elapsedSeconds'] ?? $telemetry['elapsedSeconds'] ?? 1.0);
-        $durationSec = isset($exercise['_activeSeconds'])
-            ? max(1.0, (float) $exercise['_activeSeconds'])
+        $recorded = ActivityPayload::assoc($exercise['_recordedSpeed'] ?? null);
+        $activeSeconds = $recorded['elapsedSeconds'] ?? $recorded['durationSeconds'] ?? $exercise['_activeSeconds'] ?? null;
+        $durationSec = $activeSeconds !== null
+            ? max(1.0, (float) $activeSeconds)
             : max(1.0, (float) ($exercise['_serverElapsedSeconds'] ?? 0), $rawDuration);
         if ($submode === 'time' && !empty($exercise['timeLimitSeconds'])) {
             $durationSec = min($durationSec, (float) $exercise['timeLimitSeconds'] + 5.0);
@@ -261,19 +264,24 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             $accuracy = $actualLen > 0 ? round(($correctChars / $actualLen) * 100.0, 2) : 0.0;
         }
 
-        $measured = $exercise['_speedMeasured'] ?? true;
+        $measured = $recorded !== [] || ($exercise['_speedMeasured'] ?? true);
+        $accuracy = (float) ($recorded['accuracy'] ?? $accuracy);
         $minutes = $durationSec / 60.0;
         // The old timed Education client displays a personal estimate for a full
         // exercise. Never derive an unobserved speed from a client-supplied duration.
         $estimateSeconds = isset($exercise['_activeSeconds']) ? $durationSec : (float) ($exercise['timeLimitSeconds'] ?? 0);
-        $netWpm = round(($correctChars / 5.0) / $minutes, 1);
+        $netWpm = (float) ($recorded['wpm'] ?? round(($correctChars / 5.0) / $minutes, 1));
         $rawWpm = round(($actualLen / 5.0) / $minutes, 1);
-        $cpm = (int) round($correctChars / $minutes);
+        $cpm = (int) ($recorded['cpm'] ?? round((int) ($recorded['correctChars'] ?? $correctChars) / $minutes));
 
         $minAcc = (float) ($config['minAccuracy'] ?? 85);
         $targetWpm = (float) ($config['targetWpm'] ?? 0);
 
-        $passed = $actualLen > 0 && $accuracy >= $minAcc && ($targetWpm <= 0 || ($measured && $netWpm >= $targetWpm));
+        $passed = $exercise['_recordedPassed'] ?? null;
+        if (!is_bool($passed)) {
+            $hasInput = $actualLen > 0 || (float) ($recorded['wpm'] ?? 0) > 0;
+            $passed = $hasInput && $accuracy >= $minAcc && ($targetWpm <= 0 || ($measured && $netWpm >= $targetWpm));
+        }
         $corrections = max(0, (int) ($telemetry['backspaceCount'] ?? $telemetry['corrections'] ?? 0));
         $inputErrors = max($errors, (int) ($telemetry['inputErrors'] ?? $errors));
         $consistency = isset($telemetry['consistency']) ? max(0.0, min(100.0, round((float) $telemetry['consistency'], 1))) : null;
@@ -287,7 +295,7 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             'passed' => $passed,
             'requiresManualReview' => false,
             'breakdown' => [],
-            'metrics' => [
+            'metrics' => $recorded !== [] ? $recorded : [
                 'speedMeasured' => $measured,
                 'estimatedWpm' => !$measured && $estimateSeconds > 0 ? round($correctChars * 12 / $estimateSeconds, 1) : null,
                 'wpm' => $measured ? $netWpm : null,

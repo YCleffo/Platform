@@ -477,6 +477,7 @@ final readonly class ActivityGradingService
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson", a.evaluation::text AS "evJson",
                         a.reviewer_person_id IS NOT NULL AS "reviewed",
+                        a.typing_first_key_observed IS NULL AS "beforeObservation",
                         a.raw_score AS "prevScore", a.percentage AS "prevPct", a.passed AS "prevPassed",
                         CASE WHEN a.results_published_at IS NOT NULL THEN 1 ELSE 0 END AS "resultsPublished",
                         i.title, i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId",
@@ -520,6 +521,25 @@ final readonly class ActivityGradingService
                 $submission = ActivityPayload::draftSubmission($plugin->code(), $submission);
             }
             $exercise = $this->rows->measuredExercise($attId, $plugin->code(), $exercise);
+            if ($plugin->code() === 'platform-typing' && $row['beforeObservation'] === true) {
+                // Older scores were rounded independently of elapsed time. Some
+                // imported results have only aggregate metrics and no typed text.
+                $recorded = ActivityPayload::assoc($prevEval['metrics'] ?? null);
+                $automatic = ($row['reviewed'] ?? null) === false;
+                $wpm = $recorded['wpm'] ?? ($automatic ? $row['prevScore'] : null);
+                if (!array_key_exists('speedMeasured', $recorded) && is_numeric($wpm)) {
+                    // Education imports can keep WPM and accuracy only in the score columns.
+                    $recorded['wpm'] = (float) $wpm;
+                    $accuracy = $recorded['accuracy'] ?? ($automatic ? $row['prevPct'] : null);
+                    if (is_numeric($accuracy)) {
+                        $recorded['accuracy'] = (float) $accuracy;
+                    }
+                    $exercise['_recordedSpeed'] = $recorded;
+                    if (!$resetManual && $row['prevPassed'] !== null) {
+                        $exercise['_recordedPassed'] = (bool) $row['prevPassed'];
+                    }
+                }
+            }
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($row['pluginCode'] === 'platform-typing') {
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::fromResult($prevEval);
