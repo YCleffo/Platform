@@ -79,7 +79,7 @@ final readonly class StorageService
             ?? throw new StorageError(404, 'not_found');
 
         $sourceKey = (string) $historical['storageKey'];
-        $newKey = $this->newKey();
+        $newKey = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
         if ($this->files instanceof StorageObjectAdapter) {
             $verified = $this->files->verify($sourceKey);
             if (!hash_equals((string) $historical['sha256'], $verified['sha256']) || $verified['sizeBytes'] !== (int) $historical['sizeBytes']) {
@@ -219,7 +219,7 @@ final readonly class StorageService
         if ($ticket['expectedSize'] !== null && (int) $ticket['expectedSize'] !== $size) {
             throw new StorageError(422, 'size_mismatch');
         }
-        $key = $this->newKey();
+        $key = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
         $this->files->write($key, $stream);
         try {
             $result = $this->store->commitUpload(
@@ -487,14 +487,6 @@ final readonly class StorageService
             // Preserve the original write error. The existing age-gated orphan scan rechecks references later.
             return;
         }
-    }
-
-    private function newKey(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
     /**
