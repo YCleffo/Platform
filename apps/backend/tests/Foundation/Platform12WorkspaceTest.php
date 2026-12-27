@@ -28,6 +28,10 @@ use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
 use App\Core\Privacy\Domain\RetentionPolicyDefinition;
+use App\DeviceManagement\Application\DeviceAccess;
+use App\DeviceManagement\Application\DeviceError;
+use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationError;
 use App\Workspace\Infrastructure\WorkspaceRetention;
 use App\Environment;
 use App\Media\Api\MediaAction;
@@ -287,6 +291,60 @@ final class Platform12WorkspaceTest extends TestCase
 
         $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [$roleCode], $perms, $locale, 'UTC');
         return ['personId' => $personId, 'accountId' => $accountId, 'sessionId' => $sessionId, 'identity' => $identity];
+    }
+
+    public function testModuleAccessRequiresTheCurrentPersonBoundToTheSessionAccount(): void
+    {
+        $this->enableModule('device_management');
+        $org = $this->createOrg('bound-person');
+        $actor = $this->createMember($org, 'Actor', 'core.superadmin')['identity'];
+        $peer = $this->createMember($org, 'Peer', 'core.superadmin');
+        $checks = [
+            'activity' => [HttpError::class, fn(AuthenticatedIdentity $id) => $this->container->get(ActivityAccess::class)->assertAccess($id, $org, 'activity.use')],
+            'chat' => [HttpError::class, fn(AuthenticatedIdentity $id) => $this->container->get(ChatAccess::class)->assertAccess($id, $org, 'chat.use')],
+            'notifications' => [HttpError::class, fn(AuthenticatedIdentity $id) => $this->container->get(NotificationAccess::class)->assertAccess($id, $org)],
+            'education' => [EducationError::class, fn(AuthenticatedIdentity $id) => $this->container->get(EducationAccess::class)->assertActiveAccount($id)],
+            'devices' => [DeviceError::class, fn(AuthenticatedIdentity $id) => $this->container->get(DeviceAccess::class)->assertAvailable($id, $org)],
+        ];
+        $allow = static function () use ($actor, $checks): void {
+            foreach ($checks as $module => [, $check]) {
+                self::assertSame($actor->personId, $check($actor), $module);
+            }
+        };
+        $reject = static function (AuthenticatedIdentity $identity) use ($checks): void {
+            foreach ($checks as $module => [$expectedError, $check]) {
+                try {
+                    $check($identity);
+                    self::fail("{$module} accepted an invalid account/person binding.");
+                } catch (HttpError | EducationError | DeviceError $error) {
+                    self::assertSame($expectedError, $error::class, $module);
+                    self::assertSame(403, $error->status, $module);
+                    self::assertSame('access_denied', $error->reason, $module);
+                }
+            }
+        };
+        $allow();
+        foreach ([null, '', $peer['personId']] as $personId) {
+            $reject(new AuthenticatedIdentity(
+                $actor->accountId,
+                $personId,
+                $actor->sessionId,
+                $actor->roles,
+                $actor->permissions,
+                $actor->locale,
+                $actor->timezone,
+            ));
+        }
+        $params = [':account' => $actor->accountId];
+        $this->db->createCommand('UPDATE core.accounts SET disabled_at=now() WHERE id=:account', $params)->execute();
+        $reject($actor);
+        $this->db->createCommand(
+            "UPDATE core.accounts SET disabled_at=NULL, locked_until=now()+interval '5 minutes' WHERE id=:account",
+            $params,
+        )->execute();
+        $reject($actor);
+        $this->db->createCommand('UPDATE core.accounts SET locked_until=NULL WHERE id=:account', $params)->execute();
+        $allow();
     }
 
     public function testModuleAccessRequiresCurrentMembershipEvenForSuperadmins(): void
