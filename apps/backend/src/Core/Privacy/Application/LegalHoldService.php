@@ -182,6 +182,15 @@ final readonly class LegalHoldService
 
     public function findForResource(string $subject, string $type, string $resource, ?string $purpose = null): ?string
     {
+        return $this->findForResources($subject, $type, [$resource], $purpose);
+    }
+
+    /** @param list<string> $resources */
+    public function findForResources(string $subject, string $type, array $resources, ?string $purpose = null): ?string
+    {
+        if ($resources === []) {
+            return null;
+        }
         $id = $this->db->createCommand(<<<'SQL'
             SELECT id::text FROM core.privacy_legal_holds
             WHERE (subject_person_id IS NULL OR subject_person_id = CAST(:subject AS uuid))
@@ -189,11 +198,11 @@ final readonly class LegalHoldService
               AND (expires_at IS NULL OR expires_at > CAST(:now AS timestamptz))
               AND (scope_type = 'subject' OR (scope_type = 'purpose' AND purpose_code = :purpose)
                 OR (scope_type = 'resource' AND resource_type = :resource_type
-                    AND resource_id = CAST(:resource_id AS uuid)
+                    AND resource_id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)
                     AND (purpose_code IS NULL OR purpose_code = :purpose)))
             ORDER BY created_at, id LIMIT 1
             SQL, [':subject' => $subject, ':purpose' => $purpose,
-            ':resource_type' => $type, ':resource_id' => $resource,
+            ':resource_type' => $type, ':ids' => json_encode($resources, JSON_THROW_ON_ERROR),
             ':now' => $this->clock->now()->format(DATE_ATOM)])->queryScalar();
         return is_string($id) ? $id : null;
     }

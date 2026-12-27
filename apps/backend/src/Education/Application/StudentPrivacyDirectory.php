@@ -21,7 +21,10 @@ final readonly class StudentPrivacyDirectory
         )->queryColumn();
     }
 
-    /** @param list<string> $ids @return list<string> */
+    /**
+     * @param list<string> $ids
+     * @return list<string>
+     */
     public function subjects(array $ids): array
     {
         /** @var list<string> */

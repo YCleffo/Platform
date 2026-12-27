@@ -35,7 +35,7 @@ final readonly class DevicePrivacyReferences
         return [
             ':subject' => $subject,
             ':accounts' => '{' . implode(',', $this->accounts->ids($subject)) . '}',
-            ':students' => '{' . implode(',', $hasLearnerData ? ($this->students?->ids($subject) ?? []) : []) . '}',
+            ':students' => '{' . implode(',', $hasLearnerData ? $this->students->ids($subject) : []) . '}',
         ];
     }
 
@@ -73,20 +73,21 @@ final readonly class DevicePrivacyReferences
         $kind = '';
         $id = null;
         do {
+            /** @var list<array{kind:'person'|'student'|'account',id:string}> $rows */
             $rows = $this->db->createCommand($sql . <<<'SQL'
                 SELECT kind, id::text FROM identifiers
                 WHERE (kind, id) > (:kind, CAST(:id AS uuid)) ORDER BY kind, identifiers.id LIMIT 500
                 SQL, [':kind' => $kind, ':id' => $id])->queryAll();
             $keys = ['person' => [], 'account' => [], 'student' => []];
             foreach ($rows as $row) {
-                $kind = (string) $row['kind'];
-                $id = (string) $row['id'];
+                $kind = $row['kind'];
+                $id = $row['id'];
                 $keys[$kind][] = $id;
             }
             if ($keys['student'] !== [] && $this->students === null) {
                 throw new DomainException('Device session inventory requires the student directory.');
             }
-            $learners = $keys['student'] === [] ? [] : ($this->students?->subjects($keys['student']) ?? []);
+            $learners = $keys['student'] === [] ? [] : $this->students->subjects($keys['student']);
             foreach ([...$keys['person'], ...$this->accounts->subjects($keys['account']), ...$learners] as $person) {
                 $people[$person] = true;
             }

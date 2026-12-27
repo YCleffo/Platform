@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Infrastructure;
 
-use App\Core\Privacy\Application\LegalHoldService;
-use App\Core\Privacy\Application\ProcessingBlockPolicy;
-use App\Core\Privacy\Application\ProcessingPurposeRegistry;
+use App\Core\Privacy\Application\ErasureResourceGuard;
 use App\Core\Privacy\Application\ReleasesErasureReferences;
 use App\Core\Privacy\Infrastructure\SubjectErasureHandler;
 use DomainException;
@@ -19,9 +17,7 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
         ConnectionInterface $db,
         DeviceRetention $inventory,
         private DevicePrivacyReferences $references,
-        private LegalHoldService $holds,
-        private ProcessingBlockPolicy $blocks,
-        private ProcessingPurposeRegistry $purposes,
+        private ErasureResourceGuard $guard,
     ) {
         parent::__construct($db, $inventory);
     }
@@ -35,7 +31,8 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
     {
         $bindings = $this->references->bindings($subject);
         $params = [':subject' => $subject, ':accounts' => $bindings[':accounts']];
-        $this->assertReleased($subject, 'device.account', $subject);
+        $this->guard->assertReleased('device', $subject, 'device.account', [$subject]);
+        /** @var list<array{id:string,released:bool}> $rooms */
         $rooms = $this->db->createCommand(<<<'SQL'
             SELECT id::text, archived_at IS NOT NULL AND owner_person_id = :subject
                  AND owner_account_id = ANY(CAST(:accounts AS uuid[])) AS released
@@ -47,8 +44,9 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
             if (!$room['released']) {
                 throw new DomainException('An assigned classroom requires ownership review.');
             }
-            $this->assertReleased($subject, 'classroom', (string) $room['id']);
         }
+        $this->guard->assertReleased('device', $subject, 'classroom', array_column($rooms, 'id'));
+        /** @var list<array{id:string,released:bool}> $devices */
         $devices = $this->db->createCommand(<<<'SQL'
             SELECT id::text, enrollment_state = 'revoked' AND workstation_id IS NULL AND owner_person_id = :subject
                  AND owner_account_id = ANY(CAST(:accounts AS uuid[])) AS released
@@ -60,8 +58,8 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
             if (!$device['released']) {
                 throw new DomainException('An assigned device requires ownership review.');
             }
-            $this->assertReleased($subject, 'device', (string) $device['id']);
         }
+        $this->guard->assertReleased('device', $subject, 'device', array_column($devices, 'id'));
         $ids = '{' . implode(',', array_column($devices, 'id')) . '}';
         $scope = [':devices' => $ids, ':accounts' => $bindings[':accounts']];
         if ($this->db->createCommand(<<<'SQL'
@@ -81,6 +79,7 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
             SQL, [...$scope, ':students' => $bindings[':students'], ':subject' => $subject])->queryScalar()) {
             throw new DomainException('Shared session, workstation or live device access remains.');
         }
+        /** @var list<array{id:string,released:bool}> $commands */
         $commands = $this->db->createCommand(<<<'SQL'
             SELECT id::text, state IN ('acknowledged', 'expired') AND
                 (authorized_by_account_id IS NULL OR authorized_by_account_id = ANY(CAST(:accounts AS uuid[]))) AS released
@@ -91,8 +90,8 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
             if (!$command['released']) {
                 throw new DomainException('Device command requires review.');
             }
-            $this->assertReleased($subject, 'device.command', (string) $command['id']);
         }
+        $this->guard->assertReleased('device', $subject, 'device.command', array_column($commands, 'id'));
         $dependentTables = ['device_events' => 'device.event', 'device_credentials' => 'device.credential',
             'device_enrollments' => 'device.enrollment'];
         foreach ($dependentTables as $table => $type) {
@@ -100,9 +99,7 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
                 "SELECT id::text FROM device_management.{$table} WHERE device_id = ANY(CAST(:devices AS uuid[])) ORDER BY id FOR UPDATE",
                 [':devices' => $ids],
             )->queryColumn();
-            foreach ($idsToCheck as $id) {
-                $this->assertReleased($subject, $type, (string) $id);
-            }
+            $this->guard->assertReleased('device', $subject, $type, array_values(array_map(strval(...), $idsToCheck)));
         }
         // All checks completed. The enclosing erasure transaction owns these locks and the receipt.
         $this->db->createCommand(
@@ -124,17 +121,5 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
             'DELETE FROM device_management.classrooms WHERE id = ANY(CAST(:ids AS uuid[]))',
             [':ids' => '{' . implode(',', array_column($rooms, 'id')) . '}'],
         )->execute();
-    }
-
-    private function assertReleased(string $person, string $type, string $id): void
-    {
-        $codes = array_filter($this->purposes->codes(), fn(string $code): bool =>
-            in_array('device', $this->purposes->get($code)?->dataCategories ?? [], true));
-        foreach ($codes ?: [null] as $purpose) {
-            if ($this->holds->findForResource($person, $type, $id, $purpose) !== null
-                || $this->blocks->isBlocked($person, $purpose, $type, $id)) {
-                throw new DomainException('A device resource is protected.');
-            }
-        }
     }
 }

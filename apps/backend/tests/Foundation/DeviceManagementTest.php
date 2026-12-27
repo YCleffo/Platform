@@ -150,6 +150,8 @@ final class DeviceManagementTest extends TestCase
         $this->service->write('revoke_device', $this->scope, [], $id);
         $holds = $this->container->get(LegalHoldService::class);
         $hold = $holds->create($this->teacher, $person, 'resource', null, 'device', $id, 'test.hold');
+        self::assertNull($holds->findForResources($person, 'device', [$person]));
+        self::assertSame($hold, $holds->findForResources($person, 'device', [$person, $id]));
         try {
             $erase();
             self::fail('A retained device must not be deleted.');
@@ -158,6 +160,7 @@ final class DeviceManagementTest extends TestCase
             self::assertContains('credential', array_column($export()->records, 'type'));
         }
         $holds->release($this->teacher, $hold, 'test.release');
+        self::assertNull($holds->findForResources($person, 'device', [$person, $id]));
         self::assertSame('deleted', $erase());
         self::assertSame('deleted', $erase());
         self::assertSame('deleted', $handler->reconcile($item));
