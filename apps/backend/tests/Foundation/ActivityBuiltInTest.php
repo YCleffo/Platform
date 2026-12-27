@@ -38,6 +38,13 @@ final class ActivityBuiltInTest extends ActivityEngineFixture
             'SELECT person_id::text FROM notifications.items WHERE event_key = :key',
             [':key' => 'activity:submitted:' . $start['id']],
         )->queryColumn());
+        $details = json_decode((string) $this->db->createCommand(
+            'SELECT payload::text FROM notifications.items WHERE event_key = :key',
+            [':key' => 'activity:submitted:' . $start['id']],
+        )->queryScalar(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($details);
+        self::assertEqualsCanonicalizing(['score', 'maxScore'], array_keys($details));
+        self::assertSame((float) $this->savedAttempt($start['id'])['raw_score'], (float) $details['score']);
         $access = $this->container->get(ActivityAccess::class);
         $ids = [$start['id']];
         self::assertSame($ids, $access->visibleAttemptNotices($this->teacherIdentity(), $org, [], $ids)['activity_submitted']);

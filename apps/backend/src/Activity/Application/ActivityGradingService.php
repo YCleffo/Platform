@@ -196,6 +196,9 @@ final readonly class ActivityGradingService
                     kind: 'activity_submitted',
                     title: (string) $row['title'],
                     body: $eval['feedback'],
+                    payload: $eval['requiresManualReview']
+                        ? ['requiresManualReview' => true]
+                        : ['score' => $eval['rawScore'], 'maxScore' => $eval['maxScore']],
                     resourceType: 'activity_attempt',
                     resourceId: $attId,
                     resourcePath: '/activities/attempts/' . $attId,
