@@ -38,6 +38,8 @@ if ($command === 'check-runtime') {
             'CORE_AUTH_BROWSER_OIDC_FIXTURE=1' => $enabled,
             'AUTH_PUBLIC_BASE_URL matches APP_URL' => is_string($base) && $base !== ''
                 && rtrim($base, '/') === ($argv[3] ?? ''),
+            'administrator invitation collection notice' => $container->get(ProcessingInformationRegistry::class)
+                ->collectionNotices($container->get(ProcessingPurposeRegistry::class)->codes(), 'administrator_invitation') !== [],
             'isolated OIDC registry' => $enabled
                 && $container->get(OidcClientRegistryInterface::class) instanceof BrowserOidcFixture,
         ];
