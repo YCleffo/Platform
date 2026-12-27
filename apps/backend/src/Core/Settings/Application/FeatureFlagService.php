@@ -36,7 +36,7 @@ final readonly class FeatureFlagService
     public function allowsWhenConfigured(string $code, ?string $accountId, ?string $organizationId): bool
     {
         $flag = $this->repository->findByCode($code);
-        return $flag === null || ($this->isEffectivelyAvailable($flag) && $flag->matches($accountId, $organizationId));
+        return $flag === null || ($this->isEffectivelyAvailable($flag, $accountId, $organizationId) && $flag->matches($accountId, $organizationId));
     }
 
     public function evaluate(string $code, string $subjectKey): FeatureEvaluation
@@ -55,13 +55,13 @@ final readonly class FeatureFlagService
         );
     }
 
-    private function isEffectivelyAvailable(FeatureFlag $flag): bool
+    private function isEffectivelyAvailable(FeatureFlag $flag, ?string $accountId = null, ?string $organizationId = null): bool
     {
         if (!$flag->enabled) {
             return false;
         }
 
         return $flag->moduleCode === null
-            || ($this->modules->findByCode($flag->moduleCode)?->enabled ?? false);
+            || ($this->modules->findByCode($flag->moduleCode, $accountId, $organizationId)?->enabled ?? false);
     }
 }

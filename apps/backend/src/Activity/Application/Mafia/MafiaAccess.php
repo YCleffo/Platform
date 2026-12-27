@@ -34,7 +34,7 @@ final readonly class MafiaAccess
         if (!$this->privacy->allowed($person, MafiaPrivacy::RESOURCE, $person, 'activity')) {
             throw new HttpError(403, 'access_denied');
         }
-        $this->activity->availability->assertEnabled($org, self::CODE);
+        $this->activity->availability->assertEnabled($org, self::CODE, $identity->accountId);
         return [
             'person' => $person,
             'account' => $identity->accountId,

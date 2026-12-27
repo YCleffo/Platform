@@ -17,15 +17,15 @@ final readonly class ActivityPluginAvailability
         private ?\App\Core\Settings\Application\OptionalFeatureAccess $features = null,
     ) {}
 
-    public function activityEnabled(): bool
+    public function activityEnabled(?string $accountId = null, ?string $organizationId = null): bool
     {
-        return $this->modules->findByCode('activity')?->enabled === true;
+        return $this->modules->findByCode('activity', $accountId, $organizationId)?->enabled === true;
     }
 
     /** @return list<array{code:string,enabled:bool,available:bool}> */
-    public function modules(string $organizationId): array
+    public function modules(string $organizationId, ?string $accountId = null): array
     {
-        if (!$this->activityEnabled()) {
+        if (!$this->activityEnabled($accountId, $organizationId)) {
             return [];
         }
         $rows = $this->db->createCommand(
@@ -39,7 +39,7 @@ final readonly class ActivityPluginAvailability
         $result = [];
         foreach ($rows as $row) {
             $code = (string) $row['code'];
-            $available = (int) $row['available'] === 1 && ($this->features?->allows('activity.' . $code, $organizationId) ?? true);
+            $available = (int) $row['available'] === 1 && ($this->features?->allows('activity.' . $code, $organizationId, $accountId) ?? true);
             $result[] = [
                 'code' => $code,
                 'enabled' => $available && (int) $row['enabled'] === 1,
@@ -50,19 +50,19 @@ final readonly class ActivityPluginAvailability
     }
 
     /** @return list<string> */
-    public function enabledCodes(string $organizationId): array
+    public function enabledCodes(string $organizationId, ?string $accountId = null): array
     {
-        return array_column(array_filter($this->modules($organizationId), static fn(array $row): bool => $row['enabled']), 'code');
+        return array_column(array_filter($this->modules($organizationId, $accountId), static fn(array $row): bool => $row['enabled']), 'code');
     }
 
-    public function isEnabled(string $organizationId, string $code): bool
+    public function isEnabled(string $organizationId, string $code, ?string $accountId = null): bool
     {
-        return in_array($code, $this->enabledCodes($organizationId), true);
+        return in_array($code, $this->enabledCodes($organizationId, $accountId), true);
     }
 
-    public function assertEnabled(string $organizationId, string $code): void
+    public function assertEnabled(string $organizationId, string $code, ?string $accountId = null): void
     {
-        if (!$this->isEnabled($organizationId, $code)) {
+        if (!$this->isEnabled($organizationId, $code, $accountId)) {
             throw new HttpError(404, 'module_unavailable');
         }
     }

@@ -27,11 +27,6 @@ final readonly class ActivityAccess
         public ActivityPluginAvailability $availability,
     ) {}
 
-    private function enabled(): bool
-    {
-        return $this->availability->activityEnabled();
-    }
-
     public function canManageModules(string $accountId): bool
     {
         return $this->permissions->hasPermission($accountId, 'core.organizations.manage');
@@ -39,7 +34,7 @@ final readonly class ActivityAccess
 
     public function assertAccess(AuthenticatedIdentity $identity, string $organizationId, string $permission): string
     {
-        if (!$this->enabled()) {
+        if (!$this->availability->activityEnabled($identity->accountId, $organizationId)) {
             throw new HttpError(404, 'module_unavailable');
         }
         $personId = $identity->personId;
@@ -143,7 +138,7 @@ final readonly class ActivityAccess
     }
 
     /** @return array<string, mixed>|null */
-    public function loadActivityRow(string $orgId, string $aid): ?array
+    public function loadActivityRow(string $orgId, string $aid, ?string $accountId = null): ?array
     {
         $row = $this->db->createCommand(
             'SELECT
@@ -165,7 +160,7 @@ final readonly class ActivityAccess
         if (!is_array($row)) {
             return null;
         }
-        $this->availability->assertEnabled($orgId, (string) $row['pluginCode']);
+        $this->availability->assertEnabled($orgId, (string) $row['pluginCode'], $accountId);
         return $row;
     }
 
@@ -213,7 +208,7 @@ final readonly class ActivityAccess
      */
     public function visibleAssignments(string $accountId, string $personId, string $organizationId, array $ids): array
     {
-        if ($ids === [] || !$this->enabled()) {
+        if ($ids === [] || !$this->availability->activityEnabled($accountId, $organizationId)) {
             return [];
         }
         $members = $this->organizations->grantedMembers($organizationId, ['activity.use'], [$personId]);
@@ -221,7 +216,7 @@ final readonly class ActivityAccess
             return [];
         }
         $rows = $this->assignments->activeByIds($organizationId, $ids);
-        $allowedCodes = $this->availability->enabledCodes($organizationId);
+        $allowedCodes = $this->availability->enabledCodes($organizationId, $accountId);
         $rows = array_values(array_filter($rows, static fn(array $row): bool => in_array($row['pluginCode'], $allowedCodes, true)));
         $identity = new AuthenticatedIdentity($accountId, $personId, '', [], [], null, null);
         $allowed = $this->domainPolicy->assignmentAccess($identity, $organizationId, $rows);
@@ -248,7 +243,7 @@ final readonly class ActivityAccess
     ): array {
         $visible = ['activity_attempt' => [], 'activity_submitted' => []];
         $viewer = $identity->personId;
-        if ($viewer === null || !$this->enabled() || ($results === [] && $submissions === [])) {
+        if ($viewer === null || !$this->availability->activityEnabled($identity->accountId, $organization) || ($results === [] && $submissions === [])) {
             return $visible;
         }
         $accounts = $this->organizations->grantedMembers($organization, ['activity.use'], [$viewer]);
@@ -264,7 +259,7 @@ final readonly class ActivityAccess
             && ($this->isOrgAdmin($identity->accountId) || $this->permissions->hasPermission($identity->accountId, 'activity.review'));
         $submitted = $review ? array_fill_keys($submissions, true) : [];
         $rows = $this->assignments->attemptsByIds($organization, array_keys($released + $submitted));
-        $allowedCodes = $this->availability->enabledCodes($organization);
+        $allowedCodes = $this->availability->enabledCodes($organization, $identity->accountId);
         $members = $this->organizations->activeMemberNames(array_values(array_unique(array_column($rows, 'participant'))), $organization);
         foreach ($rows as $row) {
             if (!isset($members[$row['participant']]) || !in_array($row['pluginCode'], $allowedCodes, true)) {
@@ -286,14 +281,14 @@ final readonly class ActivityAccess
      */
     public function visibleAttemptEvents(string $accountId, string $personId, string $organizationId, array $ids): array
     {
-        if ($ids === [] || !$this->enabled()) {
+        if ($ids === [] || !$this->availability->activityEnabled($accountId, $organizationId)) {
             return [];
         }
         $members = $this->organizations->grantedMembers($organizationId, ['activity.use'], [$personId]);
         if (!in_array($accountId, $members[$personId]['accountIds'] ?? [], true)) {
             return [];
         }
-        $codes = $this->availability->enabledCodes($organizationId);
+        $codes = $this->availability->enabledCodes($organizationId, $accountId);
         $rows = array_filter(
             $this->assignments->attemptsByIds($organizationId, $ids),
             static fn(array $row): bool =>
@@ -315,12 +310,12 @@ final readonly class ActivityAccess
 
     public function canSubscribe(string $accountId, string $organizationId, string $personId, string $activityId): bool
     {
-        if (!$this->enabled() || $this->accounts->activePersonId($accountId) !== $personId
+        if (!$this->availability->activityEnabled($accountId, $organizationId) || $this->accounts->activePersonId($accountId) !== $personId
             || !$this->organizations->activeMember($personId, $organizationId)) {
             return false;
         }
         try {
-            $activity = $this->loadActivityRow($organizationId, $activityId);
+            $activity = $this->loadActivityRow($organizationId, $activityId, $accountId);
         } catch (HttpError $error) {
             if ($error->reason !== 'module_unavailable') {
                 throw $error;
