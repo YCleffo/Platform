@@ -16,6 +16,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Uid\Uuid;
 
 #[Route('/api/control/auth', name: 'control_auth_')]
 final class AuthController extends AbstractController
@@ -64,9 +65,18 @@ final class AuthController extends AbstractController
     {
         $data = ApiRequest::json($request);
         $locale = ApiRequest::nullableString($data, 'locale') ?? $request->getPreferredLanguage(['en', 'ru']) ?? 'en';
-        $result = $this->auth->register(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), ApiRequest::correlationId($request), $locale);
+        try {
+            $result = $this->auth->register(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), ApiRequest::correlationId($request), $locale);
+            $reference = $result['user_id'];
+        } catch (AuthFailure $failure) {
+            if ($failure->errorCode !== 'email_unavailable') {
+                throw $failure;
+            }
+            // Keep the public response shape without exposing an existing account identifier.
+            $reference = Uuid::v7()->toRfc4122();
+        }
 
-        return new JsonResponse(['status' => 'verification_required', 'user_id' => $result['user_id']], Response::HTTP_ACCEPTED);
+        return new JsonResponse(['status' => 'verification_required', 'user_id' => $reference], Response::HTTP_ACCEPTED);
     }
 
     #[Route('/verification/resend', name: 'verification_resend', methods: ['POST'])]

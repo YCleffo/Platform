@@ -40,6 +40,20 @@ final class RegistrationHttpTest extends DatabaseTestCase
             $contract = Yaml::parseFile($path);
             self::assertIsArray($contract);
             self::assertArrayHasKey($response->getStatusCode(), $contract['paths']['/api/control/auth/register']['post']['responses']);
+            $duplicate = $kernel->handle(clone $request);
+            self::assertSame($response->getStatusCode(), $duplicate->getStatusCode());
+            $repeat = json_decode((string) $duplicate->getContent(), true, 8, JSON_THROW_ON_ERROR);
+            self::assertSame(array_keys($body), array_keys($repeat));
+            self::assertSame($body['status'], $repeat['status']);
+            self::assertTrue(\Symfony\Component\Uid\Uuid::isValid($repeat['user_id']));
+            self::assertNotSame($userId, $repeat['user_id']);
+            self::assertSame(1, (int) $this->connection->fetchOne(
+                "SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id=? AND event_type='control_user.email_verification_requested'",
+                [$userId],
+            ));
+            self::assertSame(1, (int) $this->connection->fetchOne(
+                'SELECT count(*) FROM commercial.control_users WHERE email_normalized=?', [$email],
+            ));
         } finally {
             $kernel->shutdown();
         }

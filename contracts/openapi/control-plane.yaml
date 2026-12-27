@@ -786,6 +786,9 @@ paths:
     post:
       security: []
       operationId: register
+      description: |
+        A valid registration request returns the same acceptance status for new and existing addresses.
+        The user_id is an opaque request reference until verification and never identifies an existing user.
       requestBody:
         $ref: "#/components/requestBodies/EmailPassword"
       responses:
