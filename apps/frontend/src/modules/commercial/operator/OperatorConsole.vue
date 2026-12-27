@@ -224,6 +224,13 @@ function rowMenu(row: OperatorRow): ContextMenuItem[] {
     ['pending_reconciliation', 'manual_review'].includes(String(row.status))
   ) {
     items.push({ id: 'reconcilePayment', label: t('operator.reconcilePayment'), icon: 'restart' });
+    if (row.status === 'manual_review')
+      items.push({
+        id: 'closeMissingPayment',
+        label: t('operator.closeMissingPayment'),
+        icon: 'close',
+        danger: true,
+      });
   }
   if (tab.value === 'compensations') {
     if (!row.attestation_id && row.compensation_status === 'recovery_required') {

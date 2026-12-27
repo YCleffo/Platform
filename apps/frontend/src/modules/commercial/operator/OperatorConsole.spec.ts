@@ -69,7 +69,7 @@ describe('Commercial registers', () => {
           'paymentReconciliations',
           'payment-reconciliations',
           'manual_review',
-          ['reconcilePayment'],
+          ['reconcilePayment', 'closeMissingPayment'],
         ],
       ] as const) {
         await wrapper.get('[data-tab-value="' + tab + '"]').trigger('click');

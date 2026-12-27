@@ -231,15 +231,15 @@ try {
             $gateway->payments[$providerPayment->id] = $providerPayment;
             $lifecycle = new RenewalCollectionLifecycle($connection, new RenewalDunningPolicy(3, '60,300', 3600, 30));
             $settlement = new SettlePayment(new ActivateSubscription($connection, new SubscriptionPeriodCalculator()), new AdvanceSubscriptionPeriod($connection), $lifecycle, new ApplySubscriptionPlanChange(new SubscriptionPeriodCalculator(), $gateway));
-            $processor = new ProcessAuthoritativeProviderPayment($connection, new BindPaymentAttemptProviderReference($connection),
-                new CompletePaymentAttempt($connection, $settlement, new CreatePaymentReceiptObligation(), $lifecycle),
+            $completer = new CompletePaymentAttempt($connection, $settlement, new CreatePaymentReceiptObligation(), $lifecycle);
+            $processor = new ProcessAuthoritativeProviderPayment($connection, new BindPaymentAttemptProviderReference($connection), $completer,
                 new SubmitReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection)),
                 new RecordSavedPaymentMethod($connection));
             if ($mode === 'webhook_renewal') {
                 $body = json_encode(['type' => 'notification', 'event' => 'payment.succeeded', 'object' => ['id' => $providerPayment->id]], JSON_THROW_ON_ERROR);
                 (new ReceiveYooKassaWebhook($connection, new ProviderAccountLocator($connection), $gateway, $processor))->receive($body, 'application/json', $correlationId);
             } else {
-                (new ReconcilePayments($connection, $gateway, $processor))->reconcile(100, $correlationId);
+                (new ReconcilePayments($connection, $gateway, $processor, $completer))->reconcile(100, $correlationId);
             }
             break;
         case 'webhook_refund':

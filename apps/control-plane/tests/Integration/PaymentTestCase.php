@@ -126,7 +126,7 @@ abstract class PaymentTestCase extends InvoiceTestCase
 
     protected function yooKassaReconciliation(PaymentProviderGateway $gateway): ReconcilePayments
     {
-        return new ReconcilePayments($this->connection, $gateway, $this->authoritativeProcessor());
+        return new ReconcilePayments($this->connection, $gateway, $this->authoritativeProcessor(), $this->attemptCompleter());
     }
 
     protected function settlement(): SettlePayment

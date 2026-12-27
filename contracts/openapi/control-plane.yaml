@@ -458,6 +458,31 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/control/finance/payment-reconciliations/{attemptId}/close-missing:
+    post:
+      summary: Закрыть попытку, которой нет у провайдера
+      description: >-
+        Сервер выполняет полный поиск у провайдера. Попытка закрывается с кодом provider_payment_not_found,
+        только если окно повтора запроса истекло и поиск ничего не нашёл. Найденный платёж проходит обычную сверку.
+      parameters:
+        - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Результат обработки
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentReconciliationResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/control/operator/compensations:
     get:
       summary: Справочник финансовых компенсаций по полномочиям

@@ -7,6 +7,8 @@ namespace ControlPlane\Payment\Application;
 use ControlPlane\Billing\Authorization\FinancialOperator;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
+use ControlPlane\Payment\Provider\ProviderPaymentFailure;
+use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use ControlPlane\Shared\Application\IsolatedBatch;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
@@ -15,12 +17,16 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class ReconcilePayments
 {
+    private const MISSING_SEARCH_PAGES = 100;
+    private const MISSING_CODE = 'provider_payment_not_found';
+
     private IsolatedBatch $batch;
 
     public function __construct(
         private Connection $connection,
         private PaymentProviderGateway $gateway,
         private ProcessAuthoritativeProviderPayment $processor,
+        private CompletePaymentAttempt $completer,
         ?IsolatedBatch $batch = null,
     ) {
         $this->batch = $batch ?? new IsolatedBatch($connection);
@@ -33,8 +39,56 @@ final readonly class ReconcilePayments
             throw new \InvalidArgumentException('Invalid payment review identifier.');
         }
         $reference = IdentifierPolicy::opaqueKey($reference);
-        // Record authorization before the provider read. Never hold the grant lock during HTTP.
-        $this->connection->transactional(static function (Connection $db) use ($actorId, $attemptId, $correlationId): void {
+        $this->authorize($actorId, $attemptId, 'payment.review_requested', $correlationId);
+        $result = $this->reconcile(1, $correlationId, $attemptId, $reference);
+        if ($result['selected'] !== 1 || $result['failed'] !== 0) {
+            throw new \DomainException('Payment reference could not be verified.');
+        }
+        return $result;
+    }
+
+    /**
+     * Closes an attempt the provider has never received, so that the invoice can be paid again.
+     * The operator only asks for the check: a complete search of the original merchant decides.
+     *
+     * @return array{selected: int, completed: int, pending: int, failed: int}
+     */
+    public function closeMissing(string $actorId, string $attemptId, string $correlationId): array
+    {
+        if (!Uuid::isValid($attemptId) || !Uuid::isValid($correlationId)) {
+            throw new \InvalidArgumentException('Invalid payment review identifier.');
+        }
+        $this->authorize($actorId, $attemptId, 'payment.absence_check_requested', $correlationId);
+        $attempt = $this->connection->fetchAssociative(<<<'SQL'
+SELECT pa.created_at, ppa.id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.test_mode
+FROM commercial.payment_attempts pa
+JOIN commercial.payment_provider_accounts ppa ON ppa.id = pa.provider_account_id
+WHERE pa.id = ? AND pa.status = 'pending' AND pa.provider_payment_id IS NULL
+SQL, [$attemptId]);
+        if ($attempt === false) {
+            throw new \DomainException('Payment attempt is not awaiting reconciliation.');
+        }
+        // While the request may still be repeated with its key, an empty search is not final.
+        if (!ProviderRequestWindow::expired((string) $attempt['created_at'])) {
+            throw new \DomainException('The payment request can still be repeated.');
+        }
+        $found = PaymentReconciliation::search(
+            $this->gateway, ProviderAccountLocator::fromRow($attempt), $attemptId, (string) $attempt['created_at'], self::MISSING_SEARCH_PAGES,
+        );
+        if ($found !== null) {
+            return $this->reconcile(1, $correlationId, $attemptId, $found);
+        }
+        $this->completer->complete(
+            $attemptId, 'failed', self::MISSING_CODE, new \DateTimeImmutable('now'), $correlationId,
+            new ProviderPaymentFailure(ProviderPaymentFailure::RETRYABLE, self::MISSING_CODE), onlyUnbound: true,
+        );
+        return ['selected' => 1, 'completed' => 1, 'pending' => 0, 'failed' => 0];
+    }
+
+    /** Records the authorization before the provider read. Never hold the grant lock during HTTP. */
+    private function authorize(string $actorId, string $attemptId, string $action, string $correlationId): void
+    {
+        $this->connection->transactional(static function (Connection $db) use ($actorId, $attemptId, $action, $correlationId): void {
             if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
                 throw new AccessDeniedException('Active financial operator authorization required.');
             }
@@ -44,13 +98,8 @@ final readonly class ReconcilePayments
                 throw new \DomainException('Payment attempt is not awaiting reconciliation.');
             }
             $db->executeStatement("INSERT INTO commercial.audit_events (actor_type,actor_id,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
-                VALUES ('control_user',?,?,'payment.review_requested','payment_attempt',?,?,'success')", [$actorId, $account, $attemptId, $correlationId]);
+                VALUES ('control_user',?,?,?,'payment_attempt',?,?,'success')", [$actorId, $account, $action, $attemptId, $correlationId]);
         });
-        $result = $this->reconcile(1, $correlationId, $attemptId, $reference);
-        if ($result['selected'] !== 1 || $result['failed'] !== 0) {
-            throw new \DomainException('Payment reference could not be verified.');
-        }
-        return $result;
     }
 
     /** @return array{selected: int, completed: int, pending: int, failed: int} */

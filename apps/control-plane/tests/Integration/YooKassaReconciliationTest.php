@@ -9,6 +9,7 @@ use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class YooKassaReconciliationTest extends PaymentTestCase
 {
@@ -55,6 +56,58 @@ final class YooKassaReconciliationTest extends PaymentTestCase
         self::assertSame('succeeded', $result['status']);
         self::assertNull($result['attempts'][0]['reconciliation_status']);
         self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testOperatorReopensPaymentOnlyWhenTheProviderHasNeverReceivedTheAttempt(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-missing');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-missing-pay', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, provider_request_key, status, created_at) VALUES (?, ?, 'sbp', ?, 'pending', now()-interval '25 hours') RETURNING id", [$payment['id'], $provider, 'yk-missing']);
+        self::assertIsString($attempt);
+        $gateway = new FakePaymentProviderGateway();
+        $service = $this->yooKassaReconciliation($gateway);
+        $service->reconcile(10, $this->uuid());
+        $state = fn(): mixed => $this->connection->fetchOne('SELECT reconciliation_status FROM commercial.payment_attempts WHERE id=?', [$attempt]);
+        self::assertSame('manual_review', $state());
+        $actor = $this->integrationOperator('payment')->id();
+
+        try {
+            $service->closeMissing($owner, $attempt, $this->uuid());
+            self::fail('A customer must not close an attempt.');
+        } catch (AccessDeniedException) {
+        }
+        $gateway->lookupFailure = PaymentProviderException::uncertain();
+        $this->assertRefused(fn() => $service->closeMissing($actor, $attempt, $this->uuid()));
+        $gateway->lookupFailure = null;
+        $gateway->lookupPages = ['' => ['ids' => ['one'], 'cursor' => 'next'], 'next' => ['ids' => ['two'], 'cursor' => null]];
+        $this->assertRefused(fn() => $service->closeMissing($actor, $attempt, $this->uuid()));
+        $gateway->lookupPages = [];
+        self::assertSame('manual_review', $state());
+        self::assertSame(1, $service->closeMissing($actor, $attempt, $this->uuid())['completed']);
+        $result = $this->paymentReader()->get($owner, $account, $payment['id']);
+        self::assertSame('pending', $result['status']);
+        self::assertSame(['failed', 'provider_payment_not_found', null], [
+            $result['attempts'][0]['status'], $result['attempts'][0]['failure_code'], $result['attempts'][0]['reconciliation_status'],
+        ]);
+        self::assertSame([], $gateway->createCalls);
+        self::assertContains('payment.absence_check_requested', $this->connection->fetchFirstColumn('SELECT action FROM commercial.audit_events WHERE resource_id=?', [$attempt]));
+        // The invoice is payable again with a new attempt.
+        $fresh = $this->attemptBeginner()->begin($payment['id'], $provider, 'sbp', $this->uuid())['attempt_id'];
+        self::assertNotSame($attempt, $fresh);
+        // This request may still be repeated with its key, so an empty search proves nothing.
+        $this->connection->executeStatement("UPDATE commercial.payment_attempts SET reconciliation_status='pending_reconciliation' WHERE id=?", [$fresh]);
+        $this->assertRefused(fn() => $service->closeMissing($actor, $fresh, $this->uuid()));
+    }
+
+    private function assertRefused(callable $operation): void
+    {
+        try {
+            $operation();
+            self::fail('The attempt must stay open.');
+        } catch (PaymentProviderException|\DomainException) {
+            self::addToAssertionCount(1);
+        }
     }
 
     public function testTemporaryProviderFailureKeepsAnOldAttemptInAutomaticReconciliation(): void

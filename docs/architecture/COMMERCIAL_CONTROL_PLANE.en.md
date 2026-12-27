@@ -55,7 +55,7 @@ When the payment creation response is lost, an unbound attempt receives `reconci
 
 A definitive rejection of a repeat with the same key does not prove that the first request created no payment. The attempt closes with the rejection code only when a complete provider search finds nothing. Otherwise it stays in reconciliation.
 
-Under Payment reconciliation, a financial operator with recent MFA enters the provider payment ID. Control Plane verifies its link to the original attempt using the scheduler's checks. The operator cannot set the payment result. The customer portal displays the review status and disables retries during reconciliation.
+Under Payment reconciliation, a financial operator with recent MFA enters the provider payment ID. Control Plane verifies its link to the original attempt using the scheduler's checks. The operator cannot set the payment result. If the request never reached the provider, the operator selects “Close: provider has no payment”: after the retry window Control Plane searches all pages again, closes the attempt with `provider_payment_not_found`, and the invoice can be paid again. A failed search or several matches leave the attempt open. The `platform_financial_backlog_items` metric reports refund requests (`refund_review`) and attempts in manual review (`payment_review`). The customer portal displays the review status and disables retries during reconciliation.
 
 After 24 hours an attempt without a provider reference can no longer issue a payment creation request, including automatic renewal. If the original merchant dashboard supplies the reference, an operator can run `php bin/console control:payments:reconcile-yookassa --attempt-id=<UUID> --provider-payment-id=<ID>`. The command fetches the payment from the original merchant account and checks the reference, metadata, amount and currency before binding it. The attempt remains open until authoritative confirmation.
 
@@ -97,7 +97,7 @@ An upgrade that requires an additional charge takes effect after authoritative p
 
 Renewal dates use the UTC day of the first usage period. Short months clamp the date to the last day, and the original day returns when the next month permits it. An upgrade preserves the billing cycle and a downgrade starts a new one. Existing invoices retain their recorded dates.
 
-At the period boundary an unpaid upgrade can no longer take effect. If no external attempt is pending, the scheduler cancels it and invoices the current plan in one transaction. Preparing renewals in advance preserves the entire upgrade payment window. Pending external payments require reconciliation.
+At the period boundary an unpaid upgrade can no longer take effect. If no external attempt is pending, the scheduler cancels it and invoices the current plan in one transaction. Preparing renewals in advance preserves the entire upgrade payment window. Pending external payments require reconciliation. Until it finishes, or until an unapplied payment is refunded, the current subscription does not end: once the attempt is cancelled, the scheduler issues the renewal invoice.
 
 The unpaid replacement can be canceled without an external attempt. An open replacement blocks incompatible cancellation of the original subscription. A similar repeat returns the saved result; the same key with a different request or financial operation is rejected.
 
