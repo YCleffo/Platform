@@ -6,6 +6,7 @@ namespace App\Activity\Application;
 
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
 use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
@@ -35,7 +36,7 @@ final readonly class ActivityAuthoringService
     public function listActivities(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         [$offset, $limit] = ActivityPayload::pagination($query, 100);
 
@@ -127,8 +128,8 @@ final readonly class ActivityAuthoringService
     public function getActivity(AuthenticatedIdentity $identity, string $organizationId, string $activityId): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $aid = Uuid::assertAny($activityId, 'activityId');
 
         $row = $this->access->loadActivityRow($orgId, $aid);
         if (!is_array($row)) {
@@ -166,7 +167,7 @@ final readonly class ActivityAuthoringService
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
         $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $rawPlugin = $input['pluginCode'] ?? 'platform-assessment';
         $pluginCode = is_string($rawPlugin) ? $rawPlugin : 'platform-assessment';
@@ -294,8 +295,8 @@ final readonly class ActivityAuthoringService
     public function updateActivity(AuthenticatedIdentity $identity, string $organizationId, string $activityId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $aid = Uuid::assertAny($activityId, 'activityId');
         return $this->db->transaction(function () use ($identity, $personId, $orgId, $aid, $input): array {
             $this->access->lockLiveActivity($orgId, $aid);
             $this->updateLockedActivity($identity, $personId, $orgId, $aid, $input);
@@ -492,8 +493,8 @@ final readonly class ActivityAuthoringService
     public function listVersions(AuthenticatedIdentity $identity, string $organizationId, string $activityId): array
     {
         $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $aid = Uuid::assertAny($activityId, 'activityId');
         $this->getActivity($identity, $orgId, $aid);
 
         $rows = $this->db->createCommand(
@@ -579,8 +580,8 @@ final readonly class ActivityAuthoringService
         ?string $expectedPlugin = null,
     ): array {
         $assignerId = $this->access->assertAccess($identity, $organizationId, 'activity.assign');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $aid = Uuid::assertAny($activityId, 'activityId');
         $rawType = $input['targetType'] ?? 'person';
         $targetType = is_string($rawType) ? $rawType : 'person';
         if (!in_array($targetType, ['group', 'person', 'student', 'lesson', 'homework', 'room', 'organization'], true)) {
@@ -588,11 +589,11 @@ final readonly class ActivityAuthoringService
         }
         $rawTarget = $input['targetId'] ?? null;
         $targetId = is_string($rawTarget) && $rawTarget !== ''
-            ? RealtimeService::assertUuid($rawTarget, 'targetId')
+            ? Uuid::assertAny($rawTarget, 'targetId')
             : $orgId;
 
         $targetIds = $students === null ? [$targetId] : array_map(
-            static fn(string $id): string => RealtimeService::assertUuid($id, 'targetId'),
+            static fn(string $id): string => Uuid::assertAny($id, 'targetId'),
             $students,
         );
         if ($targetIds === [] || count(array_unique($targetIds)) !== count($targetIds)) {
@@ -762,12 +763,12 @@ final readonly class ActivityAuthoringService
     public function listAssignments(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         [$offset, $limit] = ActivityPayload::pagination($query, 100);
         $rawTarget = $query['targetId'] ?? null;
-        $targetFilter = is_string($rawTarget) && $rawTarget !== '' ? RealtimeService::assertUuid($rawTarget, 'targetId') : null;
+        $targetFilter = is_string($rawTarget) && $rawTarget !== '' ? Uuid::assertAny($rawTarget, 'targetId') : null;
         $rawActivity = $query['activityId'] ?? null;
-        $activityFilter = is_string($rawActivity) && $rawActivity !== '' ? RealtimeService::assertUuid($rawActivity, 'activityId') : null;
+        $activityFilter = is_string($rawActivity) && $rawActivity !== '' ? Uuid::assertAny($rawActivity, 'activityId') : null;
 
         $where = 'a.organization_id = CAST(:org AS uuid) AND a.revoked_at IS NULL AND i.deleted_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId];

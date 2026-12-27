@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -33,14 +34,14 @@ final readonly class ActivityAttemptService
     public function startAttempt(AuthenticatedIdentity $identity, string $organizationId, string $activityId, array $input = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $aid = Uuid::assertAny($activityId, 'activityId');
 
         $activity = $this->loadStartableActivity($identity, $orgId, $aid);
 
         $rawAssignmentId = $input['assignmentId'] ?? null;
         $assignmentId = is_string($rawAssignmentId) && $rawAssignmentId !== ''
-            ? RealtimeService::assertUuid($rawAssignmentId, 'assignmentId') : null;
+            ? Uuid::assertAny($rawAssignmentId, 'assignmentId') : null;
 
         $rawIdempotency = $input['idempotencyKey'] ?? null;
         $idempotencyKey = is_string($rawIdempotency) && trim($rawIdempotency) !== ''
@@ -68,7 +69,7 @@ final readonly class ActivityAttemptService
             throw new HttpError(422, 'invalid_input');
         }
         $repeatAttemptId = $rawRepeatAttemptId !== null
-            ? RealtimeService::assertUuid($rawRepeatAttemptId, 'repeatAttemptId') : null;
+            ? Uuid::assertAny($rawRepeatAttemptId, 'repeatAttemptId') : null;
         if ($repeatAttemptId !== null && (!in_array($pluginCode, ['platform-typing', 'platform-cps'], true)
             || $assignmentId !== null || $resumeActive || isset($input['config']))) {
             throw new HttpError(422, 'invalid_input');
@@ -322,8 +323,8 @@ final readonly class ActivityAttemptService
     public function saveDraft(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
 
         $rawRev = $input['revision'] ?? null;
         if (!is_numeric($rawRev) || (int) $rawRev < 1) {
@@ -435,8 +436,8 @@ final readonly class ActivityAttemptService
     public function listActivityAttempts(AuthenticatedIdentity $identity, string $organizationId, string $activityId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.review');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $aid = RealtimeService::assertUuid($activityId, 'activityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $aid = Uuid::assertAny($activityId, 'activityId');
 
         $activity = $this->access->loadActivityRow($orgId, $aid);
         if (!is_array($activity)) {
@@ -507,8 +508,8 @@ final readonly class ActivityAttemptService
     public function getAttempt(AuthenticatedIdentity $identity, string $organizationId, string $attemptId): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
 
         $row = $this->db->createCommand(
             'SELECT

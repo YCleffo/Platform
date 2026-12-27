@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure;
 
+use App\Api\Shared\Uuid;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use App\Media\Application\DriveFolderPrivacy;
 use App\Notifications\Application\NotificationPrivacy;
-use App\Realtime\Application\RealtimeService;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -57,8 +57,8 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
 
     public function execute(string $subjectPersonId, string $resourceId, string $action, string $itemId): string
     {
-        $subject = RealtimeService::assertUuid($subjectPersonId, 'subjectPersonId');
-        $item = RealtimeService::assertUuid($itemId, 'itemId');
+        $subject = Uuid::assertAny($subjectPersonId, 'subjectPersonId');
+        $item = Uuid::assertAny($itemId, 'itemId');
         if ($action !== 'delete' || strcasecmp($resourceId, $subject) !== 0) {
             throw new DomainException('Unsupported workspace erasure item.');
         }

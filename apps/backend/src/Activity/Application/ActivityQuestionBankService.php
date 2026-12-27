@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\SearchSqlHelper;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -36,7 +36,7 @@ final readonly class ActivityQuestionBankService
     public function listQuestionBank(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $this->assertAvailable($orgId);
         [$offset, $limit] = ActivityPayload::pagination($query);
         $includeArchived = ($query['archived'] ?? '') === '1';
@@ -94,7 +94,7 @@ final readonly class ActivityQuestionBankService
     public function createQuestionBankItem(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         return $this->insertQuestions($orgId, $personId, [$this->normalizeQuestion($input)], false)[0];
     }
@@ -191,8 +191,8 @@ SQL, [':org' => $org, ':person' => $person, ':items' => $payload, ':import' => $
     public function archiveQuestionBankItem(AuthenticatedIdentity $identity, string $organizationId, string $id, bool $restore = false): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $qid = RealtimeService::assertUuid($id, 'id');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $qid = Uuid::assertAny($id, 'id');
         $isAdmin = $this->access->isOrgAdmin($identity->accountId);
 
         $where = 'id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)';
@@ -220,7 +220,7 @@ SQL, [':org' => $org, ':person' => $person, ':items' => $payload, ':import' => $
     public function importQuestionBank(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $items = $input['items'] ?? null;
         if (!is_array($items) || !array_is_list($items) || $items === [] || count($items) > 200) {
             throw new HttpError(422, 'invalid_question_batch');

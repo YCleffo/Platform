@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Audit\Application\AuditWriter;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -60,7 +61,7 @@ final readonly class ActivityPluginCatalogService
      */
     public function setModule(AuthenticatedIdentity $identity, string $organizationId, string $code, array $input): array
     {
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $personId = $this->access->assertAccess($identity, $orgId, 'activity.use');
         if (!$this->access->canManageModules($identity->accountId)) {
             throw new HttpError(403, 'access_denied');
@@ -116,7 +117,7 @@ final readonly class ActivityPluginCatalogService
     public function bootstrapPluginActivity(AuthenticatedIdentity $identity, string $organizationId, string $pluginCode): array
     {
         $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         return $this->authoring->getActivity($identity, $orgId, $this->builtInActivity($orgId, $pluginCode)['activityId']);
     }

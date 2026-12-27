@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -41,7 +41,7 @@ final readonly class ActivityAccess
         if ($personId === null || $personId === '' || $this->accounts->activePersonId($identity->accountId) !== $personId) {
             throw new HttpError(403, 'access_denied');
         }
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         if (!$this->organizations->activeMember($personId, $orgId)) {
             throw new HttpError(403, 'organization_access_denied');
         }

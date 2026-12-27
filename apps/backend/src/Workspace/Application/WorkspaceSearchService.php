@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Realtime\Application\RealtimeService;
 use App\Workspace\Domain\WorkspaceAccess;
 
 final readonly class WorkspaceSearchService
@@ -32,7 +32,7 @@ final readonly class WorkspaceSearchService
     public function search(AuthenticatedIdentity $identity, string $organizationId, array $queryParams): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $rawQParam = $queryParams['q'] ?? null;
         $rawQ = is_string($rawQParam) ? trim($rawQParam) : '';

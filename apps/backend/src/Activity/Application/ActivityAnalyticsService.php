@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -23,10 +23,10 @@ final readonly class ActivityAnalyticsService
     public function analytics(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $rawPersonId = $query['personId'] ?? null;
         $targetPerson = is_string($rawPersonId) && $rawPersonId !== ''
-            ? RealtimeService::assertUuid($rawPersonId, 'personId') : $personId;
+            ? Uuid::assertAny($rawPersonId, 'personId') : $personId;
 
         $excluded = $this->access->policy()->analyticsExclusions($identity, $orgId, $targetPerson);
         if ($excluded === null || ($targetPerson !== $personId && !$this->access->participantActive($orgId, $targetPerson))) {

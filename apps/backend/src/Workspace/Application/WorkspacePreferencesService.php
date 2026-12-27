@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -165,6 +165,6 @@ final readonly class WorkspacePreferencesService
             return null;
         }
         $this->access->assertAccess($identity, $organizationId);
-        return RealtimeService::assertUuid($organizationId, 'organizationId');
+        return Uuid::assertAny($organizationId, 'organizationId');
     }
 }

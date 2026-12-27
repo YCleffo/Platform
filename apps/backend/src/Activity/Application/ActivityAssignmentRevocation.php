@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
@@ -57,8 +58,8 @@ final readonly class ActivityAssignmentRevocation
     /** @return array{id:string,status:string,revokedAt:string} */
     public function revoke(AuthenticatedIdentity $identity, string $organizationId, string $assignmentId): array
     {
-        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $id = RealtimeService::assertUuid($assignmentId, 'assignmentId');
+        $org = Uuid::assertAny($organizationId, 'organizationId');
+        $id = Uuid::assertAny($assignmentId, 'assignmentId');
         $result = $this->db->transaction(function () use ($identity, $org, $id): array {
             $actor = $this->access->assertAccess($identity, $org, 'activity.use');
             $params = [':org' => $org, ':id' => $id];

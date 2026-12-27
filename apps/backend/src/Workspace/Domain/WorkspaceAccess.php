@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Workspace\Domain;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\Organization;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Rbac\Application\PermissionService;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\EducationRoleProvider;
 use App\Workspace\Application\TrashAccess;
@@ -34,7 +34,7 @@ final readonly class WorkspaceAccess implements TrashAccess
         if ($personId === null || $personId === '') {
             throw new HttpError(403, 'access_denied');
         }
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         if (!$this->organizations->activeMember($personId, $orgId)) {
             throw new HttpError(403, 'organization_access_denied');
         }

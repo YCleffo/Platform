@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Settings\Application\SettingsService;
 use App\Notifications\Application\NotificationRequest;
@@ -37,8 +38,8 @@ final readonly class ActivityGradingService
     public function submitAttempt(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
 
         $rawRev = $input['revision'] ?? null;
         if (!is_numeric($rawRev) || (int) $rawRev < 1) {
@@ -231,8 +232,8 @@ final readonly class ActivityGradingService
     public function reviewAttempt(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
         $reviewerId = $this->access->assertAccess($identity, $organizationId, 'activity.review');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
 
         $hasRawScore = array_key_exists('rawScore', $input) && is_numeric($input['rawScore']);
         $rawQuestionReviews = is_array($input['questionReviews'] ?? null) ? $input['questionReviews'] : [];
@@ -465,8 +466,8 @@ final readonly class ActivityGradingService
     public function regradeAttempt(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input = []): array
     {
         $reviewerId = $this->access->assertAccess($identity, $organizationId, 'activity.review');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
         $resetManual = ($input['resetManual'] ?? false) === true;
 
         $policy = $this->access->policy();
@@ -643,8 +644,8 @@ final readonly class ActivityGradingService
     public function publishAttemptResults(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, bool $publish = true): array
     {
         $actorId = $this->access->assertAccess($identity, $organizationId, 'activity.review');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
         $policy = $this->access->policy();
 
         $attempt = $this->db->transaction(function () use ($identity, $orgId, $attId, $actorId, $publish, $policy): array {
@@ -728,8 +729,8 @@ final readonly class ActivityGradingService
     public function invalidateAttempt(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, string $reason = ''): array
     {
         $actorPersonId = $this->access->assertAccess($identity, $organizationId, 'activity.review');
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $attId = RealtimeService::assertUuid($attemptId, 'attemptId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $attId = Uuid::assertAny($attemptId, 'attemptId');
         $policy = $this->access->policy();
 
         $this->db->transaction(function () use ($identity, $orgId, $attId, $actorPersonId, $reason, $policy): void {

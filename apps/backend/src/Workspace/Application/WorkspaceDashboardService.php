@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsAvailability;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
 use Psr\Log\LoggerInterface;
@@ -54,8 +54,8 @@ final readonly class WorkspaceDashboardService
     public function getDashboard(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null, bool $studentView = false): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $cleanStudentId = $studentId !== null && $studentId !== '' ? RealtimeService::assertUuid($studentId, 'studentId') : null;
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $cleanStudentId = $studentId !== null && $studentId !== '' ? Uuid::assertAny($studentId, 'studentId') : null;
 
         if ($studentView && $cleanStudentId !== null) {
             throw new HttpError(422, 'invalid_input');

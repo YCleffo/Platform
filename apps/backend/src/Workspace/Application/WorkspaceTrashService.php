@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Internationalization\Application\TranslationService;
 use App\Media\Application\MediaService;
@@ -111,7 +112,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     public function listTrash(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
         $offset = max(0, isset($query['offset']) && is_numeric($query['offset']) ? (int) $query['offset'] : 0);
         [$where, $params] = $this->visibleTrash($identity, $orgId, $personId);
@@ -201,8 +202,8 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     public function openThumbnail(AuthenticatedIdentity $identity, string $organizationId, string $trashId): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $tid = RealtimeService::assertUuid($trashId, 'trashId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $tid = Uuid::assertAny($trashId, 'trashId');
         $item = $this->loadAuthorizedTrashItem($identity, $orgId, $personId, $tid, false);
         if ($item['restoreStatus'] !== 'trashed'
             || $item['entityType'] !== 'media.asset'
@@ -225,8 +226,8 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         string $entityId,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $eid = RealtimeService::assertUuid($entityId, 'entityId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $eid = Uuid::assertAny($entityId, 'entityId');
 
         [$row, $event] = $this->db->transaction(function () use ($identity, $orgId, $personId, $entityType, $eid): array {
             $row = $this->moveToTrashInTransaction($identity, $orgId, $personId, $entityType, $eid);
@@ -327,8 +328,8 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         bool $renameOnConflict = false,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $tid = RealtimeService::assertUuid($trashId, 'trashId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $tid = Uuid::assertAny($trashId, 'trashId');
 
         [$result, $event] = $this->db->transaction(function () use ($identity, $orgId, $personId, $tid, $renameOnConflict): array {
             $result = $this->restoreInTransaction($identity, $orgId, $personId, $tid, $renameOnConflict);
@@ -405,8 +406,8 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         string $trashId,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $tid = RealtimeService::assertUuid($trashId, 'trashId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $tid = Uuid::assertAny($trashId, 'trashId');
 
         /** @var array{entityType: string, entityId: string, keys: list<string>} $purged */
         $purged = $this->db->transaction(function () use ($identity, $orgId, $personId, $tid): array {
@@ -472,7 +473,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     /** @return array{purgedCount: int, purgedStorageKeys: list<string>} */
     private function purgeTrashScope(AuthenticatedIdentity $identity, string $organizationId, bool $shared): array
     {
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         /** @var array{count: int, keys: list<string>, personId: string} $result */
         $result = $this->db->transaction(function () use ($identity, $orgId, $shared): array {

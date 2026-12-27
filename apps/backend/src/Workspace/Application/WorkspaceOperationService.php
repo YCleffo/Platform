@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Api\Shared\Uuid;
 use App\Chat\Application\ChatService;
 use App\Core\Account\Application\AccountRepository;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -12,7 +13,6 @@ use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Notifications\Application\NotificationsService;
-use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -45,7 +45,7 @@ final readonly class WorkspaceOperationService
     public function execute(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $rawActionKey = $input['actionKey'] ?? $input['actionCode'] ?? null;
         $actionKey = is_string($rawActionKey) ? trim($rawActionKey) : '';
@@ -63,7 +63,7 @@ final readonly class WorkspaceOperationService
         $entityType = is_string($rawEntityType) ? trim($rawEntityType) : '';
         $rawEntityId = $input['entityId'] ?? $input['targetId'] ?? null;
         $entityId = is_string($rawEntityId) && $rawEntityId !== ''
-            ? RealtimeService::assertUuid($rawEntityId, 'entityId')
+            ? Uuid::assertAny($rawEntityId, 'entityId')
             : null;
 
         $fields = is_array($input['payload'] ?? null)
@@ -175,7 +175,7 @@ final readonly class WorkspaceOperationService
     public function trackOperation(AuthenticatedIdentity $identity, string $organizationId, array $input): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         $rawId = $input['operationId'] ?? $input['id'] ?? null;
         $asset = $input['entityId'] ?? null;
@@ -187,7 +187,7 @@ final readonly class WorkspaceOperationService
             || ($status !== null && !in_array($status, ['pending', 'running', 'completed', 'failed', 'cancelled'], true))) {
             throw new HttpError(422, 'invalid_operation');
         }
-        $entityId = $asset !== null ? RealtimeService::assertUuid($asset, 'entityId') : null;
+        $entityId = $asset !== null ? Uuid::assertAny($asset, 'entityId') : null;
         if ($entityType === 'workspace.upload') {
             if ($rawId !== null || $entityId === null || $status !== 'completed') {
                 throw new HttpError(422, 'invalid_operation');
@@ -195,7 +195,7 @@ final readonly class WorkspaceOperationService
             return $this->saveUploadHistory($orgId, $identity->accountId, $personId, $entityId);
         }
 
-        $opId = $rawId !== null ? RealtimeService::assertUuid($rawId, 'operationId') : null;
+        $opId = $rawId !== null ? Uuid::assertAny($rawId, 'operationId') : null;
         if ($opId !== null) {
             $linked = $this->db->createCommand(
                 "SELECT entity_id::text FROM workspace.operations
@@ -311,8 +311,8 @@ final readonly class WorkspaceOperationService
     public function undo(AuthenticatedIdentity $identity, string $organizationId, string $operationId): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $opId = RealtimeService::assertUuid($operationId, 'operationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $opId = Uuid::assertAny($operationId, 'operationId');
 
         return $this->log->change('workspace.operation.undone', function () use ($identity, $orgId, $personId, $opId): array {
             $row = $this->db->createCommand(
@@ -388,8 +388,8 @@ final readonly class WorkspaceOperationService
     public function cancel(AuthenticatedIdentity $identity, string $organizationId, string $operationId): array
     {
         $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $opId = RealtimeService::assertUuid($operationId, 'operationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $opId = Uuid::assertAny($operationId, 'operationId');
         $operation = $this->ownOperation($identity, $orgId, $opId);
         if (!$operation['canCancel']) {
             throw new HttpError(409, 'operation_cannot_cancel');
@@ -433,8 +433,8 @@ final readonly class WorkspaceOperationService
     public function retry(AuthenticatedIdentity $identity, string $organizationId, string $operationId): array
     {
         $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
-        $opId = RealtimeService::assertUuid($operationId, 'operationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
+        $opId = Uuid::assertAny($operationId, 'operationId');
 
         return $this->log->change('workspace.operation.retried', function () use ($identity, $orgId, $opId): array {
             $op = $this->ownOperation($identity, $orgId, $opId, true);
@@ -452,7 +452,7 @@ final readonly class WorkspaceOperationService
     public function listOperations(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
-        $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         // Lazily commit overdue undoable operations so status stays fresh on read
         $this->commitOverdueUndoable(50);
@@ -788,7 +788,7 @@ final readonly class WorkspaceOperationService
                     break;
                 }
                 if (is_string($raw) && $raw !== '') {
-                    $uuid = RealtimeService::assertUuid($raw, 'ids');
+                    $uuid = Uuid::assertAny($raw, 'ids');
                     if (!isset($seen[$uuid])) {
                         $seen[$uuid] = true;
                         $ids[] = $uuid;
