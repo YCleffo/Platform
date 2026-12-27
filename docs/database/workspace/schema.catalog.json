@@ -1121,7 +1121,7 @@
           "default": null,
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
@@ -1362,6 +1362,26 @@
       "force_rls": false,
       "constraints": [
         {
+          "kind": "c",
+          "name": "trash_erased_actor",
+          "columns": [
+            "deleted_by_account_id",
+            "deleted_by_person_id",
+            "payload",
+            "title",
+            "subtitle",
+            "metadata"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (deleted_by_account_id IS NOT NULL OR deleted_by_person_id IS NULL AND (NOT (payload ->> 'trashScope'::text) IS DISTINCT FROM 'organization'::text OR title::text = ''::text AND subtitle::text = ''::text AND metadata = '{}'::jsonb AND payload = '{}'::jsonb))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "n",
           "name": "trash_items_deleted_at_not_null",
           "columns": [
@@ -1371,21 +1391,6 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL deleted_at",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "trash_items_deleted_by_account_id_not_null",
-          "columns": [
-            "deleted_by_account_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL deleted_by_account_id",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -1656,7 +1661,9 @@
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_universal_workspace.sql",
-    "002_personal_workspace.sql"
+    "002_personal_workspace.sql",
+    "003_organization_trash_permission.sql",
+    "004_trash_erasure.sql"
   ],
   "migration_sources": [
     {
@@ -1666,6 +1673,14 @@
     {
       "path": "apps/backend/migrations/workspace/002_personal_workspace.sql",
       "sha256": "14fbcec331eb1e2778790b112788580da3ec7975b60f152415cda0a65161d6fc"
+    },
+    {
+      "path": "apps/backend/migrations/workspace/003_organization_trash_permission.sql",
+      "sha256": "ef3dd74555d5c1f4e14dee25d82a129c58bb6c86b0cc114303f00ce1e41ef50a"
+    },
+    {
+      "path": "apps/backend/migrations/workspace/004_trash_erasure.sql",
+      "sha256": "407f7a5e7e79c0c3e4c12bacfc01e8fb8a35a19836e63cdcdf1c86eb2ff86962"
     }
   ]
 }

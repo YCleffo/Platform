@@ -10,18 +10,18 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 566 | 86 | 199 | 164 | 19 |
+| `core` | 50 | 571 | 86 | 202 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 689 | 113 | 302 | 205 | 60 |
+| `commercial` | 70 | 696 | 115 | 304 | 207 | 61 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 14 | 170 | 16 | 59 | 45 | 0 |
-| `chat` | 11 | 109 | 11 | 21 | 44 | 1 |
+| `activity` | 14 | 173 | 16 | 60 | 45 | 0 |
+| `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
-| `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
+| `workspace` | 5 | 47 | 0 | 12 | 16 | 0 |
 
 The internal `public.platform_migrations` and `public.doctrine_migration_versions` tables are not business tables and are omitted from this inventory.
 A cross-system identifier in a signed document does not create a foreign key between databases.
@@ -837,6 +837,10 @@ CHECK constraints: 2, indexes: 1, user-defined triggers: 0.
 | `notice_evidence_reference` | `character varying(500)` | yes | — | — |
 | `created_by_account_id` | `uuid` | no | — | — |
 | `created_at` | `timestamp with time zone` | no | now() | — |
+| `legal_basis_code` | `character varying(120)` | yes | — | — |
+| `document_version` | `character varying(120)` | yes | — | — |
+| `document_sha256` | `bytea` | yes | — | — |
+| `document_text` | `text` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -845,7 +849,7 @@ CHECK constraints: 2, indexes: 1, user-defined triggers: 0.
 - `privacy_collection_notices_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_collection_notices_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 4, indexes: 2, user-defined triggers: 0.
+CHECK constraints: 6, indexes: 3, user-defined triggers: 0.
 
 ## core.privacy_consents
 
@@ -1002,6 +1006,7 @@ CHECK constraints: 1, indexes: 1, user-defined triggers: 0.
 | `failure_code` | `character varying(120)` | yes | — | — |
 | `created_at` | `timestamp with time zone` | no | — | — |
 | `updated_at` | `timestamp with time zone` | no | — | — |
+| `subject_deleted_at` | `timestamp with time zone` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -1009,7 +1014,7 @@ CHECK constraints: 1, indexes: 1, user-defined triggers: 0.
 
 - `privacy_erasure_items_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 8, indexes: 3, user-defined triggers: 0.
+CHECK constraints: 9, indexes: 3, user-defined triggers: 0.
 
 ## core.privacy_incident_categories
 
@@ -2218,6 +2223,9 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 | `save_payment_method` | `boolean` | yes | — | — |
 | `renewal_method_id` | `uuid` | yes | — | — |
 | `last_attempted_at` | `timestamp with time zone` | yes | — | — |
+| `reconciliation_status` | `text` | yes | — | — |
+| `lookup_cursor` | `text` | yes | — | — |
+| `lookup_match` | `text` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2227,7 +2235,7 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 6, indexes: 7, user-defined triggers: 3.
+CHECK constraints: 7, indexes: 8, user-defined triggers: 3.
 
 ## commercial.payment_provider_accounts
 
@@ -2700,6 +2708,10 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 | `completed_at` | `timestamp with time zone` | yes | — | — |
 | `updated_at` | `timestamp with time zone` | no | now() | — |
 | `last_error_code` | `character varying(120)` | yes | — | — |
+| `requested_by` | `uuid` | yes | — | — |
+| `review_status` | `text` | yes | — | — |
+| `reviewed_by` | `uuid` | yes | — | — |
+| `reviewed_at` | `timestamp with time zone` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2708,8 +2720,10 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 - `refunds_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `refunds_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
+- `refunds_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `refunds_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 9, indexes: 7, user-defined triggers: 2.
+CHECK constraints: 10, indexes: 8, user-defined triggers: 3.
 
 ## commercial.release_entitlements
 
@@ -5019,6 +5033,9 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 | `source_legacy_id` | `uuid` | yes | — | — |
 | `results_published_at` | `timestamp with time zone` | yes | — | — |
 | `results_published_by_person_id` | `uuid` | yes | — | — |
+| `typing_started_at` | `timestamp with time zone` | yes | — | — |
+| `typing_paused_at` | `timestamp with time zone` | yes | — | — |
+| `typing_pause_duration` | `interval` | no | '00:00:00'::interval | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -5028,7 +5045,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-CHECK constraints: 7, indexes: 7, user-defined triggers: 0.
+CHECK constraints: 8, indexes: 7, user-defined triggers: 0.
 
 ## activity.items
 
@@ -5328,8 +5345,8 @@ CHECK constraints: 5, indexes: 5, user-defined triggers: 0.
 | `id` | `uuid` | no | uuidv7() | — |
 | `organization_id` | `uuid` | no | — | — |
 | `room_id` | `uuid` | no | — | — |
-| `initiator_id` | `uuid` | no | — | — |
-| `client_key` | `uuid` | no | — | — |
+| `initiator_id` | `uuid` | yes | — | — |
+| `client_key` | `uuid` | yes | — | — |
 | `kind` | `character varying(8)` | no | — | — |
 | `group_call` | `boolean` | no | — | — |
 | `state` | `character varying(12)` | no | 'opening'::character varying | — |
@@ -5349,7 +5366,7 @@ CHECK constraints: 5, indexes: 5, user-defined triggers: 0.
 - `calls_room_id_initiator_id_fkey`: `FOREIGN KEY (room_id, initiator_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE`.
 - `calls_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-CHECK constraints: 9, indexes: 5, user-defined triggers: 1.
+CHECK constraints: 10, indexes: 5, user-defined triggers: 1.
 
 ## chat.delivery_receipts
 
@@ -5442,7 +5459,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 | `id` | `uuid` | no | uuidv7() | — |
 | `room_id` | `uuid` | no | — | — |
 | `organization_id` | `uuid` | no | — | — |
-| `sender_person_id` | `uuid` | no | — | — |
+| `sender_person_id` | `uuid` | yes | — | — |
 | `sender_account_id` | `uuid` | yes | — | — |
 | `seq` | `bigint` | no | nextval('chat.messages_seq_seq'::regclass) | — |
 | `kind` | `character varying(32)` | no | 'text'::character varying | — |
@@ -5468,7 +5485,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 - `messages_reply_to_id_fkey`: `FOREIGN KEY (reply_to_id) REFERENCES chat.messages(id) ON DELETE SET NULL`.
 - `messages_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-CHECK constraints: 2, indexes: 10, user-defined triggers: 0.
+CHECK constraints: 3, indexes: 10, user-defined triggers: 0.
 
 ## chat.module_migrations
 
@@ -5851,7 +5868,7 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | no | uuidv7() | — |
 | `organization_id` | `uuid` | no | — | — |
-| `deleted_by_account_id` | `uuid` | no | — | — |
+| `deleted_by_account_id` | `uuid` | yes | — | — |
 | `deleted_by_person_id` | `uuid` | yes | — | — |
 | `entity_type` | `character varying(80)` | no | — | — |
 | `entity_id` | `uuid` | no | — | — |
@@ -5870,4 +5887,4 @@ CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 5, indexes: 5, user-defined triggers: 0.
+CHECK constraints: 6, indexes: 5, user-defined triggers: 0.

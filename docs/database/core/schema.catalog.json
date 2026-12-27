@@ -12747,10 +12747,73 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "legal_basis_code",
+          "type": "character varying(120)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "document_version",
+          "type": "character varying(120)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "document_sha256",
+          "type": "bytea",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bytea",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "document_text",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
       "indexes": [
+        {
+          "keys": [
+            "subject_person_id",
+            "collected_at",
+            "id"
+          ],
+          "name": "privacy_collection_notices_pending_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 3,
+          "predicate": "(notice_required AND (notice_issued_at IS NULL) AND (document_sha256 IS NOT NULL))",
+          "definition": "CREATE INDEX privacy_collection_notices_pending_idx ON core.privacy_collection_notices USING btree (subject_person_id, collected_at, id) WHERE (notice_required AND (notice_issued_at IS NULL) AND (document_sha256 IS NOT NULL))",
+          "attribute_count": 3
+        },
         {
           "keys": [
             "id"
@@ -12785,6 +12848,21 @@
       "constraints": [
         {
           "kind": "c",
+          "name": "collection_notice_basis",
+          "columns": [
+            "legal_basis_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (legal_basis_code IS NULL OR legal_basis_code::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
           "name": "collection_notice_codes",
           "columns": [
             "purpose_code",
@@ -12795,6 +12873,25 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (purpose_code::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text AND source_code::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text AND (exemption_code IS NULL OR exemption_code::text ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'::text))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "collection_notice_document",
+          "columns": [
+            "document_version",
+            "document_sha256",
+            "document_text",
+            "notice_required",
+            "legal_basis_code"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (document_version IS NULL AND document_sha256 IS NULL AND document_text IS NULL OR notice_required AND legal_basis_code IS NOT NULL AND document_version IS NOT NULL AND length(btrim(document_version::text)) > 0 AND document_sha256 IS NOT NULL AND octet_length(document_sha256) = 32 AND document_text IS NOT NULL AND length(btrim(document_text)) > 0 AND document_sha256 = sha256(convert_to(document_text, 'UTF8'::name)))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -15693,6 +15790,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "subject_deleted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -15772,6 +15881,22 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "CHECK (started_at IS NULL OR started_at >= created_at)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_erasure_subject_deleted",
+          "columns": [
+            "subject_deleted_at",
+            "planned_action"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (subject_deleted_at IS NULL OR NOT planned_action::text IS DISTINCT FROM 'delete'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22298,7 +22423,9 @@
     "036_remove_duplicate_external_identity_index.sql",
     "037_workspace_identity.sql",
     "038_external_session.sql",
-    "039_personal_registration_name.sql"
+    "039_personal_registration_name.sql",
+    "040_collection_notice_documents.sql",
+    "041_subject_erasure_receipt.sql"
   ],
   "migration_sources": [
     {
@@ -22456,6 +22583,14 @@
     {
       "path": "apps/backend/migrations/sql/039_personal_registration_name.sql",
       "sha256": "96cb842fe203748f8f32861e9b7e591d68d5016cf35120ca2e6cd8a6b838df82"
+    },
+    {
+      "path": "apps/backend/migrations/sql/040_collection_notice_documents.sql",
+      "sha256": "21a54d3c5866c0e2ce255518c6a0e845f576b33f969cdd6409cdc12049dd1f3f"
+    },
+    {
+      "path": "apps/backend/migrations/sql/041_subject_erasure_receipt.sql",
+      "sha256": "9b46894e97cb4efff85e1014e758c2e4fb0172004e0823ef61d949ba10c9fbd1"
     }
   ]
 }

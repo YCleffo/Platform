@@ -20369,7 +20369,7 @@
       "definition": "CREATE OR REPLACE FUNCTION education.parent_account_identity()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NOT EXISTS(SELECT 1 FROM core.accounts a WHERE a.id=NEW.account_id AND a.person_id=NEW.guardian_person_id AND a.account_type='human')\n THEN RAISE EXCEPTION 'Parent account person mismatch' USING ERRCODE='23514'; END IF;\n RETURN NEW;\nEND $function$\n"
     }
   ],
-  "server_version": "18.3",
+  "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "external_tables": [
     {
       "rls": false,
@@ -21269,6 +21269,42 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_started_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_paused_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_pause_duration",
+          "type": "interval",
+          "comment": null,
+          "default": "'00:00:00'::interval",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "interval",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -21288,6 +21324,20 @@
           "predicate": null,
           "definition": "CREATE INDEX activity_attempts_activity_state_idx ON activity.attempts USING btree (organization_id, activity_id, state, submitted_at DESC)",
           "attribute_count": 4
+        },
+        {
+          "keys": [
+            "expires_at",
+            "id"
+          ],
+          "name": "activity_attempts_due_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(((state)::text = 'IN_PROGRESS'::text) AND (expires_at IS NOT NULL))",
+          "definition": "CREATE INDEX activity_attempts_due_idx ON activity.attempts USING btree (expires_at, id) WHERE (((state)::text = 'IN_PROGRESS'::text) AND (expires_at IS NOT NULL))",
+          "attribute_count": 2
         },
         {
           "keys": [
@@ -21369,6 +21419,24 @@
       "triggers": [],
       "force_rls": false,
       "constraints": [
+        {
+          "kind": "c",
+          "name": "activity_typing_clock_consistent",
+          "columns": [
+            "typing_pause_duration",
+            "typing_started_at",
+            "typing_paused_at",
+            "expires_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (typing_pause_duration >= '00:00:00'::interval AND (typing_started_at IS NOT NULL OR typing_paused_at IS NULL AND typing_pause_duration = '00:00:00'::interval) AND (typing_paused_at IS NULL OR typing_paused_at >= typing_started_at AND expires_at IS NULL))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
         {
           "kind": "f",
           "name": "attempts_activity_id_fkey",
@@ -21713,6 +21781,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL telemetry",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_typing_pause_duration_not_null",
+          "columns": [
+            "typing_pause_duration"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL typing_pause_duration",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -23140,9 +23223,9 @@
     "023_activity_journal_adapter.sql",
     "023a_question_bank_archive.sql",
     "024_homework_activity_consolidation.sql",
+    "025a_reconcile_chat_history.sql",
     "025_workspace_and_homework_integrity.sql",
     "025_zz_preserve_legacy_chat_room_creation.sql",
-    "025a_reconcile_chat_history.sql",
     "026_archive_imported_deleted_organization_notices.sql",
     "026_reconcile_notifications.sql",
     "027_activity_result_revision_source.sql",

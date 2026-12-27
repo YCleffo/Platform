@@ -10,18 +10,18 @@
 
 | Схема | Таблицы | Столбцы | Внешние ключи | Проверки CHECK | Индексы | Пользовательские триггеры |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `core` | 50 | 566 | 86 | 199 | 164 | 19 |
+| `core` | 50 | 571 | 86 | 202 | 165 | 19 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 689 | 113 | 302 | 205 | 60 |
+| `commercial` | 70 | 696 | 115 | 304 | 207 | 61 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 14 | 170 | 16 | 59 | 45 | 0 |
-| `chat` | 11 | 109 | 11 | 21 | 44 | 1 |
+| `activity` | 14 | 173 | 16 | 60 | 45 | 0 |
+| `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
-| `workspace` | 5 | 47 | 0 | 11 | 16 | 0 |
+| `workspace` | 5 | 47 | 0 | 12 | 16 | 0 |
 
 Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
 Межсистемный идентификатор в подписанном документе не создаёт внешний ключ между базами.
@@ -837,6 +837,10 @@
 | `notice_evidence_reference` | `character varying(500)` | да | — | — |
 | `created_by_account_id` | `uuid` | нет | — | — |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
+| `legal_basis_code` | `character varying(120)` | да | — | — |
+| `document_version` | `character varying(120)` | да | — | — |
+| `document_sha256` | `bytea` | да | — | — |
+| `document_text` | `text` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -845,7 +849,7 @@
 - `privacy_collection_notices_created_by_account_id_fkey`: `FOREIGN KEY (created_by_account_id) REFERENCES core.accounts(id) ON DELETE RESTRICT`.
 - `privacy_collection_notices_subject_person_id_fkey`: `FOREIGN KEY (subject_person_id) REFERENCES core.persons(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
+Проверки CHECK: 6, индексы: 3, пользовательские триггеры: 0.
 
 ## core.privacy_consents
 
@@ -1002,6 +1006,7 @@
 | `failure_code` | `character varying(120)` | да | — | — |
 | `created_at` | `timestamp with time zone` | нет | — | — |
 | `updated_at` | `timestamp with time zone` | нет | — | — |
+| `subject_deleted_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -1009,7 +1014,7 @@
 
 - `privacy_erasure_items_case_id_fkey`: `FOREIGN KEY (case_id) REFERENCES core.privacy_erasure_cases(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 8, индексы: 3, пользовательские триггеры: 0.
+Проверки CHECK: 9, индексы: 3, пользовательские триггеры: 0.
 
 ## core.privacy_incident_categories
 
@@ -2218,6 +2223,9 @@
 | `save_payment_method` | `boolean` | да | — | — |
 | `renewal_method_id` | `uuid` | да | — | — |
 | `last_attempted_at` | `timestamp with time zone` | да | — | — |
+| `reconciliation_status` | `text` | да | — | — |
+| `lookup_cursor` | `text` | да | — | — |
+| `lookup_match` | `text` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2227,7 +2235,7 @@
 - `payment_attempts_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `payment_attempts_renewal_method_id_fkey`: `FOREIGN KEY (renewal_method_id) REFERENCES commercial.saved_payment_methods(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 6, индексы: 7, пользовательские триггеры: 3.
+Проверки CHECK: 7, индексы: 8, пользовательские триггеры: 3.
 
 ## commercial.payment_provider_accounts
 
@@ -2700,6 +2708,10 @@
 | `completed_at` | `timestamp with time zone` | да | — | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
 | `last_error_code` | `character varying(120)` | да | — | — |
+| `requested_by` | `uuid` | да | — | — |
+| `review_status` | `text` | да | — | — |
+| `reviewed_by` | `uuid` | да | — | — |
+| `reviewed_at` | `timestamp with time zone` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2708,8 +2720,10 @@
 - `refunds_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 - `refunds_payment_id_fkey`: `FOREIGN KEY (payment_id) REFERENCES commercial.payments(id) ON DELETE RESTRICT`.
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
+- `refunds_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `refunds_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 9, индексы: 7, пользовательские триггеры: 2.
+Проверки CHECK: 10, индексы: 8, пользовательские триггеры: 3.
 
 ## commercial.release_entitlements
 
@@ -5019,6 +5033,9 @@
 | `source_legacy_id` | `uuid` | да | — | — |
 | `results_published_at` | `timestamp with time zone` | да | — | — |
 | `results_published_by_person_id` | `uuid` | да | — | — |
+| `typing_started_at` | `timestamp with time zone` | да | — | — |
+| `typing_paused_at` | `timestamp with time zone` | да | — | — |
+| `typing_pause_duration` | `interval` | нет | '00:00:00'::interval | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -5028,7 +5045,7 @@
 - `attempts_assignment_id_fkey`: `FOREIGN KEY (assignment_id) REFERENCES activity.assignments(id) ON DELETE SET NULL`.
 - `attempts_version_id_fkey`: `FOREIGN KEY (version_id) REFERENCES activity.versions(id)`.
 
-Проверки CHECK: 7, индексы: 7, пользовательские триггеры: 0.
+Проверки CHECK: 8, индексы: 7, пользовательские триггеры: 0.
 
 ## activity.items
 
@@ -5328,8 +5345,8 @@
 | `id` | `uuid` | нет | uuidv7() | — |
 | `organization_id` | `uuid` | нет | — | — |
 | `room_id` | `uuid` | нет | — | — |
-| `initiator_id` | `uuid` | нет | — | — |
-| `client_key` | `uuid` | нет | — | — |
+| `initiator_id` | `uuid` | да | — | — |
+| `client_key` | `uuid` | да | — | — |
 | `kind` | `character varying(8)` | нет | — | — |
 | `group_call` | `boolean` | нет | — | — |
 | `state` | `character varying(12)` | нет | 'opening'::character varying | — |
@@ -5349,7 +5366,7 @@
 - `calls_room_id_initiator_id_fkey`: `FOREIGN KEY (room_id, initiator_id) REFERENCES chat.members(room_id, person_id) ON DELETE CASCADE`.
 - `calls_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-Проверки CHECK: 9, индексы: 5, пользовательские триггеры: 1.
+Проверки CHECK: 10, индексы: 5, пользовательские триггеры: 1.
 
 ## chat.delivery_receipts
 
@@ -5442,7 +5459,7 @@
 | `id` | `uuid` | нет | uuidv7() | — |
 | `room_id` | `uuid` | нет | — | — |
 | `organization_id` | `uuid` | нет | — | — |
-| `sender_person_id` | `uuid` | нет | — | — |
+| `sender_person_id` | `uuid` | да | — | — |
 | `sender_account_id` | `uuid` | да | — | — |
 | `seq` | `bigint` | нет | nextval('chat.messages_seq_seq'::regclass) | — |
 | `kind` | `character varying(32)` | нет | 'text'::character varying | — |
@@ -5468,7 +5485,7 @@
 - `messages_reply_to_id_fkey`: `FOREIGN KEY (reply_to_id) REFERENCES chat.messages(id) ON DELETE SET NULL`.
 - `messages_room_id_organization_id_fkey`: `FOREIGN KEY (room_id, organization_id) REFERENCES chat.rooms(id, organization_id) ON DELETE CASCADE`.
 
-Проверки CHECK: 2, индексы: 10, пользовательские триггеры: 0.
+Проверки CHECK: 3, индексы: 10, пользовательские триггеры: 0.
 
 ## chat.module_migrations
 
@@ -5851,7 +5868,7 @@
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | нет | uuidv7() | — |
 | `organization_id` | `uuid` | нет | — | — |
-| `deleted_by_account_id` | `uuid` | нет | — | — |
+| `deleted_by_account_id` | `uuid` | да | — | — |
 | `deleted_by_person_id` | `uuid` | да | — | — |
 | `entity_type` | `character varying(80)` | нет | — | — |
 | `entity_id` | `uuid` | нет | — | — |
@@ -5870,4 +5887,4 @@
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 5, индексы: 5, пользовательские триггеры: 0.
+Проверки CHECK: 6, индексы: 5, пользовательские триггеры: 0.

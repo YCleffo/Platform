@@ -611,7 +611,7 @@
           "default": null,
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
@@ -623,7 +623,7 @@
           "default": null,
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
@@ -925,21 +925,6 @@
         },
         {
           "kind": "n",
-          "name": "calls_client_key_not_null",
-          "columns": [
-            "client_key"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL client_key",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
           "name": "calls_created_at_not_null",
           "columns": [
             "created_at"
@@ -1009,21 +994,6 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "UNIQUE (id, room_id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "calls_initiator_id_not_null",
-          "columns": [
-            "initiator_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL initiator_id",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -1244,6 +1214,23 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL state",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "chk_chat_anonymous_call",
+          "columns": [
+            "initiator_id",
+            "client_key",
+            "state"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (initiator_id IS NOT NULL AND client_key IS NOT NULL OR state::text = 'ended'::text AND initiator_id IS NULL AND client_key IS NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -2286,7 +2273,7 @@
           "default": null,
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
@@ -2659,6 +2646,28 @@
           "initially_deferred": false
         },
         {
+          "kind": "c",
+          "name": "chk_chat_anonymous_message",
+          "columns": [
+            "sender_person_id",
+            "deleted_for_all",
+            "deleted_at",
+            "sender_account_id",
+            "body",
+            "media_asset_id",
+            "client_key",
+            "metadata"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (sender_person_id IS NOT NULL OR deleted_for_all AND deleted_at IS NOT NULL AND sender_account_id IS NULL AND body IS NULL AND media_asset_id IS NULL AND client_key IS NULL AND metadata = '{}'::jsonb)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
           "kind": "n",
           "name": "messages_created_at_not_null",
           "columns": [
@@ -2827,21 +2836,6 @@
             "id",
             "organization_id"
           ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "messages_sender_person_id_not_null",
-          "columns": [
-            "sender_person_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL sender_person_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
           "initially_deferred": false
         },
         {
@@ -3830,7 +3824,8 @@
     "005_message_processing_acl.sql",
     "006_remove_duplicate_receipt_index.sql",
     "007_calls.sql",
-    "008_call_media_cleanup.sql"
+    "008_call_media_cleanup.sql",
+    "009_anonymous_history.sql"
   ],
   "migration_sources": [
     {
@@ -3864,6 +3859,10 @@
     {
       "path": "apps/backend/migrations/chat/008_call_media_cleanup.sql",
       "sha256": "95c35b35a2c1ed6da9cd684293b65eace9cd3577c32e0352247dac968d7073d0"
+    },
+    {
+      "path": "apps/backend/migrations/chat/009_anonymous_history.sql",
+      "sha256": "438e09364ebd9828e56df78177eff5a3541db0c5bab5c6a8a127909e77c37030"
     }
   ]
 }
