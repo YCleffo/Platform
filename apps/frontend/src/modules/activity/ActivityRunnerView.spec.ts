@@ -116,8 +116,8 @@ describe('answers changed in two places', () => {
     vi.useRealTimers();
   });
 
-  async function open(answers: Answers): Promise<void> {
-    read.mockResolvedValueOnce(attempt(2, answers));
+  async function open(answers: Answers, initial = attempt(2, answers)): Promise<void> {
+    read.mockResolvedValueOnce(initial);
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/', component: { template: '<div />' } }],
@@ -143,6 +143,77 @@ describe('answers changed in two places', () => {
       .trigger('click');
     await flushPromises();
   };
+
+  it('starts with the first character, flushes pending input and locks typing until resume', async () => {
+    vi.spyOn(activityApi, 'analytics').mockResolvedValue({
+      recentAttempts: [],
+      summary: {
+        totalAttempts: 0,
+        completedAttempts: 0,
+        passedAttempts: 0,
+        averagePercentage: null,
+        bestPercentage: null,
+      },
+    });
+    const clock = (state: 'waiting' | 'paused' | 'running', elapsedMs: number) => ({
+      state,
+      elapsedMs,
+    });
+    const started = {
+      ...attempt(2, {}),
+      pluginCode: 'platform-typing',
+      typingClock: clock('waiting', 0),
+      exercise: { promptText: 'abc def', submode: 'words', mode: 'words', language: 'en' },
+    };
+    save
+      .mockResolvedValueOnce({
+        saved: true,
+        revision: 3,
+        typingClock: clock('running', 0),
+        expiresAt: null,
+      })
+      .mockResolvedValueOnce({
+        saved: true,
+        revision: 4,
+        typingClock: clock('running', 4000),
+        expiresAt: null,
+      })
+      .mockResolvedValueOnce({
+        saved: true,
+        revision: 5,
+        typingClock: clock('paused', 4000),
+        expiresAt: null,
+      })
+      .mockResolvedValueOnce({
+        saved: true,
+        revision: 6,
+        typingClock: clock('running', 4000),
+        expiresAt: null,
+      });
+    await open({}, started);
+    const input = wrapper.get<HTMLTextAreaElement>('textarea.uact-arena__input');
+    const find = (text: string) =>
+      wrapper.findAll('button').find((button) => button.text() === text);
+    expect(save).not.toHaveBeenCalled();
+    await input.setValue('a');
+    await flushPromises();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]![2]).toMatchObject({ revision: 2, answers: { typedText: 'a' } });
+    await input.setValue('ab');
+    await find(actT('typingPause'))!.trigger('click');
+    await flushPromises();
+    expect(save.mock.calls[1]![2]).toMatchObject({ revision: 3, answers: { typedText: 'ab' } });
+    expect(save.mock.calls[2]![2]).toEqual({ revision: 4, typingAction: 'pause' });
+    expect(input.element.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(submit).not.toHaveBeenCalled();
+    await find(actT('typingResume'))!.trigger('click');
+    await flushPromises();
+    expect(save.mock.calls[3]![2]).toEqual({ revision: 5, typingAction: 'resume' });
+    expect(input.element.disabled).toBe(false);
+    expect(input.element.value).toBe('ab');
+  });
 
   it('keeps unsaved local answers and takes the other ones from the server', async () => {
     await open({ a: '1', b: '2', c: '3' });

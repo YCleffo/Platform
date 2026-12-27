@@ -10,6 +10,7 @@ const props = defineProps<{
   saveState: 'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error';
   isOnline: boolean;
   submitting: boolean;
+  typingClockBusy?: boolean;
   practiceHistory: Array<Record<string, unknown>>;
   practiceSummary?: ActivityAnalytics['summary'] | null;
   practiceHistoryLoading?: boolean;
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   restart: [config: Record<string, unknown>];
   repeat: [];
   'retry-sync': [];
+  'typing-clock': [action: 'pause' | 'resume'];
 }>();
 
 const plugin = computed(() => activityRunnerPlugin(props.attempt.pluginCode));
@@ -48,6 +50,8 @@ const pluginProps = computed(() => {
     return {
       ...practice,
       ...shared,
+      typingClockBusy: props.typingClockBusy,
+      isOnline: props.isOnline,
       config: props.attempt.config,
       assigned: Boolean(props.attempt.assignmentId),
     };
@@ -95,5 +99,6 @@ const pluginProps = computed(() => {
     @restart="(config: Record<string, unknown>) => emit('restart', config)"
     @repeat="emit('repeat')"
     @retry-sync="emit('retry-sync')"
+    @typing-clock="(action: 'pause' | 'resume') => emit('typing-clock', action)"
   />
 </template>

@@ -112,7 +112,13 @@ export interface QuizProgress {
   played: Array<QuizChoice & { questionId: string; correct: boolean; points: number }>;
 }
 
+export interface TypingClock {
+  state: 'waiting' | 'running' | 'paused' | 'stopped';
+  elapsedMs: number;
+}
+
 export interface ActivityAttempt {
+  typingClock?: TypingClock;
   id: string;
   activityId: string;
   versionId: string;
@@ -393,7 +399,8 @@ export const activityApi = {
     organizationId: string,
     attemptId: string,
     payload: {
-      answers: Record<string, unknown>;
+      answers?: Record<string, unknown>;
+      typingAction?: 'pause' | 'resume';
       telemetry?: Record<string, unknown>;
       revision: number;
     },
@@ -403,6 +410,8 @@ export const activityApi = {
     quiz?: QuizProgress;
     serverNow?: string;
     remainingSeconds?: number | null;
+    typingClock?: TypingClock;
+    expiresAt?: string | null;
   }> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/draft`, {
       method: 'PUT',

@@ -270,6 +270,8 @@ const dict = {
     revokeAssignmentConfirm:
       'Начатые попытки будут остановлены. Прогресс и готовые результаты сохранятся. Участники получат уведомление.',
     assignmentRevoked: 'Назначение отозвано',
+    typingPause: 'Пауза',
+    typingResume: 'Продолжить печать',
     resultsTitle: 'Результаты и оценивание',
     allAttempts: 'Все попытки',
     reviewQueue: 'Ручная проверка',
@@ -677,6 +679,8 @@ const dict = {
     revokeAssignmentConfirm:
       'This stops attempts in progress, keeps answers and completed results, and notifies participants.',
     assignmentRevoked: 'Assignment revoked',
+    typingPause: 'Pause',
+    typingResume: 'Resume typing',
     resultsTitle: 'Results & Grading',
     allAttempts: 'All attempts',
     reviewQueue: 'Manual review queue',

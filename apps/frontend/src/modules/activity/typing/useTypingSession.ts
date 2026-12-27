@@ -21,6 +21,7 @@ export interface TypingSessionProps {
   exercise: Record<string, unknown>;
   initialAnswers?: Record<string, unknown>;
   readonly?: boolean;
+  typingClockBusy?: boolean;
   config?: Record<string, unknown>;
   attempt?: ActivityAttempt | null;
   assigned?: boolean;
@@ -75,7 +76,9 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
   const promptWords = computed(() => buildPromptWords(expectedGraphemes.value));
   const actualGraphemes = ref<string[]>(splitGraphemes(typedText.value, language.value));
   const cursorIndex = computed(() => actualGraphemes.value.length);
-  const canSubmit = computed(() => cursorIndex.value > 0);
+  const paused = computed(() => props.attempt?.typingClock?.state === 'paused');
+  const inputLocked = computed(() => !!(props.readonly || props.typingClockBusy || paused.value));
+  const canSubmit = computed(() => cursorIndex.value > 0 && !inputLocked.value);
   const characterStates = computed(() =>
     computeCharacterStates(expectedGraphemes.value, actualGraphemes.value),
   );
@@ -167,7 +170,7 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
   }
 
   function applyTypedValue(nextValue: string): void {
-    if (props.readonly || submittedLocally.value) return;
+    if (inputLocked.value || submittedLocally.value) return;
     const nextGraphemes = splitGraphemes(nextValue, language.value);
     const { correctionsDelta, inputErrorsDelta } = diffInputUpdate(
       actualGraphemes.value,
@@ -326,6 +329,22 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     },
   );
 
+  watch(
+    () => props.attempt?.typingClock,
+    (clock) => {
+      if (!clock) return;
+      stopTimer();
+      elapsedMs.value = clock.elapsedMs;
+      startedAtMs.value = null;
+      if (clock.state === 'running' && !props.readonly && !submittedLocally.value) {
+        startedAtMs.value = Date.now() - clock.elapsedMs;
+        hasStartedTyping.value = true;
+        timer = window.setInterval(tick, 100);
+      }
+    },
+    { immediate: true },
+  );
+
   onBeforeUnmount(stopTimer);
 
   return {
@@ -348,6 +367,8 @@ export function useTypingSession(props: TypingSessionProps, callbacks: TypingSes
     hasStartedTyping,
     submittedLocally,
     canSubmit,
+    paused,
+    inputLocked,
     wpmSamples,
     sessionEpoch,
     expectedGraphemes,

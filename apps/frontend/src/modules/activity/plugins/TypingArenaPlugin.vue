@@ -26,6 +26,8 @@ const props = defineProps<{
   historyLoading?: boolean;
   historyError?: boolean;
   submitting?: boolean;
+  typingClockBusy?: boolean;
+  isOnline?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   submit: [submission: Record<string, unknown>, telemetry: Record<string, unknown>];
   restart: [config: TypingArenaConfig];
   repeat: [];
+  'typing-clock': [action: 'pause' | 'resume'];
 }>();
 
 const {
@@ -60,6 +63,8 @@ const {
   canonicalResult,
   submittedLocally,
   canSubmit,
+  paused,
+  inputLocked,
   chartSamples,
   onInput,
   onCompositionStart,
@@ -171,7 +176,7 @@ watch([activeTab, sessionEpoch, submittedLocally], clearPressed);
               :prompt-words="promptWords"
               :character-states="characterStates"
               :cursor-index="cursorIndex"
-              :readonly="Boolean(readonly || submittedLocally)"
+              :readonly="inputLocked || submittedLocally"
               :is-zen="isZen"
               :language="language"
               :has-started-typing="hasStartedTyping"
@@ -195,6 +200,19 @@ watch([activeTab, sessionEpoch, submittedLocally], clearPressed);
 
             <div class="uact-arena__footer">
               <div class="uact-arena__actions">
+                <AppButton
+                  v-if="
+                    !readonly &&
+                    !submittedLocally &&
+                    (paused || attempt?.typingClock?.state === 'running')
+                  "
+                  variant="secondary"
+                  size="s"
+                  :disabled="typingClockBusy || submitting || isOnline === false || isComposing"
+                  @click="emit('typing-clock', paused ? 'resume' : 'pause')"
+                >
+                  {{ actT(paused ? 'typingResume' : 'typingPause') }}
+                </AppButton>
                 <AppButton
                   v-if="!readonly"
                   variant="primary"

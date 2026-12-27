@@ -85,6 +85,7 @@ let historyRequest: AbortController | undefined;
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let draftInFlight: Promise<void> | null = null;
+const typingClockBusy = ref(false);
 let draftDirty = false;
 /** The answers the server held at the current revision. */
 let syncedAnswers: Record<string, unknown> = {};
@@ -283,6 +284,7 @@ async function initAttempt(
   finishedRevision = null;
   saveState.value = 'idle';
   submitting.value = false;
+  typingClockBusy.value = false;
   loading.value = true;
   errorMsg.value = '';
   loadFailure.value = undefined;
@@ -485,7 +487,15 @@ function onSubmissionUpdate(
   telemetry: Record<string, unknown>,
 ): void {
   const current = attempt.value;
-  if (!current || isReadonly.value || !orgId.value || submitting.value) return;
+  if (
+    !current ||
+    isReadonly.value ||
+    !orgId.value ||
+    submitting.value ||
+    typingClockBusy.value ||
+    current.typingClock?.state === 'paused'
+  )
+    return;
   if (current.pluginCode === 'platform-quiz' && (draftDirty || draftInFlight)) return;
   currentSubmission.value = submission;
   currentTelemetry.value = telemetry;
@@ -508,12 +518,81 @@ function onSubmissionUpdate(
     saveState.value = 'offline';
     return;
   }
-  queueDraftSave();
+  if (current.typingClock?.state === 'waiting' && submission.typedText && !draftInFlight) {
+    void saveDraftNow();
+  } else queueDraftSave();
+}
+
+function applyTypingClock(
+  current: ActivityAttempt,
+  response: Awaited<ReturnType<typeof activityApi.saveDraft>>,
+) {
+  if (!response.typingClock) return;
+  current.typingClock = response.typingClock;
+  current.expiresAt = response.expiresAt ?? null;
+  current.remainingSeconds = response.remainingSeconds;
+  current.serverNow = response.serverNow;
+  countdown.syncMonotonicDeadline(current);
+}
+
+async function changeTypingClock(typingAction: 'pause' | 'resume') {
+  const current = attempt.value;
+  if (
+    !current?.typingClock ||
+    typingClockBusy.value ||
+    !isOnline.value ||
+    submitting.value ||
+    isReadonly.value
+  )
+    return;
+  const operation = generation;
+  typingClockBusy.value = true;
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+  try {
+    if (draftInFlight) await draftInFlight;
+    if (operation !== generation || current !== attempt.value || isReadonly.value) return;
+    if (draftDirty && typingAction === 'pause') {
+      await saveDraftNow();
+      if (operation !== generation || current !== attempt.value || saveState.value !== 'saved')
+        return;
+    }
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+    const response = await activityApi.saveDraft(orgId.value, current.id, {
+      revision: current.revision,
+      typingAction,
+    });
+    if (
+      operation !== generation ||
+      current !== attempt.value ||
+      response.revision < current.revision
+    )
+      return;
+    current.revision = response.revision;
+    applyTypingClock(current, response);
+    tabSync.publish({ type: 'revision_updated', revision: current.revision });
+    saveState.value = 'saved';
+    errorMsg.value = '';
+  } catch (error) {
+    if (operation !== generation) return;
+    reportSyncFailure(error);
+    await syncAttemptStateFromServer(current.id).catch(reportSyncFailure);
+  } finally {
+    if (operation === generation) typingClockBusy.value = false;
+  }
 }
 
 async function saveDraftNow(): Promise<void> {
   const current = attempt.value;
-  if (!current || !canSaveDraft.value || submitting.value || draftInFlight) return;
+  if (
+    !current ||
+    !canSaveDraft.value ||
+    submitting.value ||
+    draftInFlight ||
+    current.typingClock?.state === 'paused'
+  )
+    return;
   if (current.pluginCode === 'platform-quiz' && !draftDirty) return;
   if (!isOnline.value) {
     saveState.value = 'offline';
@@ -544,7 +623,9 @@ async function saveDraftNow(): Promise<void> {
         attempt.value.quiz = response.quiz;
         attempt.value.answers = answerPayload(currentSubmission.value);
       }
-      if (response.remainingSeconds !== undefined || response.serverNow) {
+      if (response.typingClock) {
+        applyTypingClock(attempt.value, response);
+      } else if (response.remainingSeconds !== undefined || response.serverNow) {
         countdown.syncMonotonicDeadline({
           state: attempt.value.state,
           expiresAt: attempt.value.expiresAt,
@@ -601,7 +682,14 @@ async function submitNow(
   sub?: Record<string, unknown>,
   tel?: Record<string, unknown>,
 ): Promise<void> {
-  if (!attempt.value || isReadonly.value || submitting.value) return;
+  if (
+    !attempt.value ||
+    isReadonly.value ||
+    submitting.value ||
+    typingClockBusy.value ||
+    attempt.value.typingClock?.state === 'paused'
+  )
+    return;
   const operation = generation;
   submitting.value = true;
   if (autosaveTimer) {
@@ -920,6 +1008,7 @@ onBeforeUnmount(() => {
         :initial-answers="initialAnswers"
         :readonly="isReadonly"
         :save-state="saveState"
+        :typing-clock-busy="typingClockBusy"
         :is-online="isOnline"
         :submitting="submitting"
         :practice-history="practiceHistory"
@@ -931,6 +1020,7 @@ onBeforeUnmount(() => {
         @restart="restartPractice"
         @repeat="repeatPractice"
         @retry-sync="saveDraftNow"
+        @typing-clock="changeTypingClock"
       />
     </template>
   </AppPage>
