@@ -78,6 +78,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(WorkspaceAction::class)
         ->name('workspace/trash_empty'),
+    Route::post('/api/workspace/trash/empty-organization')
+        ->defaults(['operation' => 'empty_organization_trash'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(WorkspaceAction::class)
+        ->name('workspace/trash_empty_organization'),
     Route::post('/api/workspace/trash/{id}/restore')
         ->defaults(['operation' => 'restore_trash'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

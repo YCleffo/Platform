@@ -67,7 +67,11 @@ Undoing a preference change compares the owner, scope, key, identifier, value an
 
 The client distinguishes the trash entry identifier from the underlying resource’s `entityId`. The `thumbnailAvailable` flag reflects the owner’s access to the Media thumbnail. On `409 restore_conflict`, the client displays `error.meta.suggestedName` and repeats the restore with `renameOnConflict=true` after the user agrees.
 
-`POST /trash/empty` clears all accessible trash regardless of page filters. A PostgreSQL cursor reads a snapshot in batches of 200 rows. Entries added later remain in trash. Physical cleanup runs after commit and applies only to objects without remaining references. The default retention period is 30 days. The `workspace_trash_cleanup` job processes expired entries hourly.
+`POST /trash/empty` and `trash.empty` clear only the current user's personal trash in this organization, including for administrators. Visibility of other members' items does not expand this scope. The separate `POST /trash/empty-organization` operation requires organization administrator access, `workspace.trash.empty_organization` permission and explicit `confirmed: true`. The migration does not grant this permission to the administrator role. The same transaction records `workspace.trash.organization_emptied` with actor, organization and item count.
+
+Only a provider that verifies organization ownership can set `payload.trashScope=organization`. Organization visibility and publication alone do not establish ownership. Entries without the marker, including pre-existing entries, remain personal to the user who trashed them. Unknown marker values exclude an entry from both bulk operations.
+
+Both operations cover their entire scope regardless of page filters. A PostgreSQL cursor reads a snapshot in batches of 200 rows. Entries added later remain in trash. Physical cleanup runs after commit and applies only to objects without remaining references. The default retention period is 30 days. The `workspace_trash_cleanup` job processes expired entries hourly.
 
 Media and Storage providers queue physical deletion together with the metadata change. [Storage](../operations/STORAGE_02.en.md) rechecks references and processes pending deletions after failures.
 

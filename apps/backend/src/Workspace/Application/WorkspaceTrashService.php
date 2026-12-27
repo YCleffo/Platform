@@ -17,6 +17,8 @@ use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
 final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
 {
+    private const string ORGANIZATION_ITEM = "payload->>'trashScope' = 'organization'";
+
     public function __construct(
         private ConnectionInterface $db,
         private WorkspaceAccess $access,
@@ -86,16 +88,22 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     }
 
     /** @return array{string, array<non-empty-string, string>} */
-    private function visibleTrash(AuthenticatedIdentity $identity, string $orgId, string $personId): array
+    private function visibleTrash(AuthenticatedIdentity $identity, string $orgId, string $personId, bool $personalOnly = false): array
     {
         $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'";
         $params = [':org' => $orgId];
-        if (!$this->access->isOrgAdmin($identity)) {
+        if ($personalOnly || !$this->access->isOrgAdmin($identity)) {
             $where .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
             $params[':account'] = $identity->accountId;
             $params[':person'] = $personId;
         }
         return [$where, $params];
+    }
+
+    private function canEmptyOrganizationTrash(AuthenticatedIdentity $identity): bool
+    {
+        return $this->access->isOrgAdmin($identity)
+            && $this->access->hasPermission($identity, 'workspace.trash.empty_organization');
     }
 
     /**
@@ -174,11 +182,18 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             $items[] = $r;
         }
 
-        $total = (int) $this->db->createCommand("SELECT count(*) FROM workspace.trash_items WHERE {$where}", $params)->queryScalar();
+        $sharedCount = $this->canEmptyOrganizationTrash($identity)
+            ? 'count(*) FILTER (WHERE ' . self::ORGANIZATION_ITEM . ')'
+            : '0';
+        $counts = $this->db->createCommand(
+            "SELECT count(*) AS total, {$sharedCount} AS shared FROM workspace.trash_items WHERE {$where}",
+            $params,
+        )->queryOne();
 
         return [
             'items' => $items,
-            'total' => $total,
+            'total' => (int) ($counts['total'] ?? 0),
+            'canEmptyOrganizationTrash' => (int) ($counts['shared'] ?? 0) > 0,
             'hasMore' => $hasMore,
             'offset' => $offset,
         ];
@@ -443,12 +458,34 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     /** @return array{purgedCount: int, purgedStorageKeys: list<string>} */
     public function emptyTrash(AuthenticatedIdentity $identity, string $organizationId): array
     {
+        return $this->purgeTrashScope($identity, $organizationId, false);
+    }
+
+    /** @return array{purgedCount: int, purgedStorageKeys: list<string>} */
+    public function emptyOrganizationTrash(AuthenticatedIdentity $identity, string $organizationId, bool $confirmed): array
+    {
+        if (!$confirmed) {
+            throw new HttpError(422, 'confirmation_required');
+        }
+        return $this->purgeTrashScope($identity, $organizationId, true);
+    }
+
+    /** @return array{purgedCount: int, purgedStorageKeys: list<string>} */
+    private function purgeTrashScope(AuthenticatedIdentity $identity, string $organizationId, bool $shared): array
+    {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
         /** @var array{count: int, keys: list<string>} $result */
-        $result = $this->db->transaction(function () use ($identity, $orgId, $personId): array {
-            [$where, $params] = $this->visibleTrash($identity, $orgId, $personId);
+        $result = $this->db->transaction(function () use ($identity, $orgId, $personId, $shared): array {
+            if ($shared && !$this->canEmptyOrganizationTrash($identity)) {
+                throw new HttpError(403, 'access_denied');
+            }
+            [$where, $params] = $this->visibleTrash($identity, $orgId, $personId, personalOnly: !$shared);
+            // Only the provider's snapshot can mark a shared item. Legacy snapshots remain personal.
+            $where .= $shared
+                ? ' AND ' . self::ORGANIZATION_ITEM
+                : " AND (NOT jsonb_exists(payload, 'trashScope') OR payload->>'trashScope' = 'personal')";
             $sql = "SELECT id::text, organization_id::text AS \"organizationId\",
                            deleted_by_account_id::text AS \"deletedByAccountId\",
                            deleted_by_person_id::text AS \"deletedByPersonId\",
@@ -477,18 +514,17 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             } while (count($rows) === 200);
             $this->db->createCommand('CLOSE workspace_empty_trash')->execute();
             $this->cleanup->queue($keys);
+            $this->audit->record(
+                action: $shared ? 'workspace.trash.organization_emptied' : 'workspace.trash.emptied',
+                actorAccountId: $identity->accountId,
+                resourceType: 'workspace.trash',
+                resourceId: $orgId,
+                metadata: ['organizationId' => $orgId, 'count' => $count],
+            );
             return ['count' => $count, 'keys' => array_values(array_unique($keys))];
         });
 
         $purgedS3Keys = $this->cleanup->deleteQueued($result['keys']);
-
-        $this->audit->record(
-            action: 'workspace.trash.emptied',
-            actorAccountId: $identity->accountId,
-            resourceType: 'workspace.trash',
-            resourceId: $orgId,
-            metadata: ['organizationId' => $orgId, 'count' => $result['count']],
-        );
 
         $this->realtime->publish(
             organizationId: $orgId,

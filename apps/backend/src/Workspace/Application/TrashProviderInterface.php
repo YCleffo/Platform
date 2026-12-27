@@ -14,6 +14,8 @@ interface TrashProviderInterface
 
     /**
      * Soft-deletes the entity after verifying actor authorization and returns snapshot data.
+     * Only a provider with verified organization ownership may set payload.trashScope to "organization".
+     * Omitting it keeps the item in the deleting user's personal trash. Visibility is not ownership.
      *
      * @return array{title: string, subtitle: string, metadata: array<string, mixed>, payload: array<string, mixed>}
      */

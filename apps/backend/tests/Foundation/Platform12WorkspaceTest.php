@@ -1149,6 +1149,78 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryColumn());
     }
 
+    public function testOrganizationTrashRequiresScopedPermissionConfirmationAndTransactionalAudit(): void
+    {
+        $org = $this->createOrg('scoped-trash');
+        $outside = $this->createOrg('outside-trash');
+        $admin = $this->createMember($org, 'Admin', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'education.teacher');
+        $outsider = $this->createMember($outside, 'Outside', 'education.teacher');
+        $tx = $this->db->beginTransaction();
+        try {
+            $seed = function (array $user, string $tenant, bool $shared): string {
+                return (string) $this->db->createCommand(
+                    "WITH draft AS (
+                       INSERT INTO activity.items (organization_id, plugin_code, author_person_id, author_account_id, title, deleted_at)
+                       VALUES (CAST(:org AS uuid), 'platform-typing', CAST(:person AS uuid), CAST(:account AS uuid), 'Draft', now())
+                       RETURNING id
+                    )
+                    INSERT INTO workspace.trash_items (organization_id, deleted_by_account_id, deleted_by_person_id,
+                       entity_type, entity_id, module_code, payload)
+                    SELECT CAST(:org AS uuid), CAST(:account AS uuid), CAST(:person AS uuid),
+                       'activity.definition', id, 'activity', CAST(:payload AS jsonb) FROM draft RETURNING id::text",
+                    [':org' => $tenant, ':person' => $user['personId'], ':account' => $user['accountId'],
+                        ':payload' => $shared ? '{"trashScope":"organization"}' : '{}'],
+                )->queryScalar();
+            };
+            $mine = $seed($admin, $org, false);
+            $theirs = $seed($peer, $org, false);
+            $shared = $seed($peer, $org, true);
+            $adminShared = $seed($admin, $org, true);
+            $foreign = $seed($outsider, $outside, true);
+            $status = fn(string $item): mixed => $this->db->createCommand(
+                'SELECT restore_status FROM workspace.trash_items WHERE id = CAST(:id AS uuid)', [':id' => $item],
+            )->queryScalar();
+            self::assertSame(1, $this->trash->emptyTrash($admin['identity'], $org)['purgedCount']);
+            self::assertSame('purged', $status($mine));
+            foreach ([$theirs, $shared, $adminShared, $foreign] as $item) {
+                self::assertSame('trashed', $status($item));
+            }
+            $deny = function (array $user, string $tenant, bool $confirmed, int $expected): void {
+                try {
+                    $this->trash->emptyOrganizationTrash($user['identity'], $tenant, $confirmed);
+                    self::fail('A restricted empty operation unexpectedly succeeded.');
+                } catch (HttpError $error) {
+                    self::assertSame($expected, $error->status);
+                }
+            };
+            $deny($admin, $org, true, 403);
+            self::assertFalse($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
+            self::assertSame(2, $this->db->createCommand(
+                "INSERT INTO core.role_permissions(role_id, permission_id)
+                 SELECT r.id, p.id FROM core.roles r CROSS JOIN core.permissions p
+                 WHERE p.code = 'workspace.trash.empty_organization' AND r.code IN ('core.admin', 'education.teacher')",
+            )->execute());
+            $deny($peer, $org, true, 403);
+            $deny($admin, $org, false, 422);
+            $deny($admin, $outside, true, 403);
+            self::assertTrue($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
+            self::assertSame(2, $this->trash->emptyOrganizationTrash($admin['identity'], $org, true)['purgedCount']);
+            self::assertFalse($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
+            self::assertSame('trashed', $status($theirs));
+            self::assertSame('trashed', $status($foreign));
+            self::assertSame('purged', $status($shared));
+            self::assertSame('purged', $status($adminShared));
+            self::assertSame('2', $this->db->createCommand(
+                "SELECT metadata->>'count' FROM core.audit_events WHERE action = 'workspace.trash.organization_emptied'
+                   AND resource_id = :org AND actor_account_id = CAST(:account AS uuid)",
+                [':org' => $org, ':account' => $admin['accountId']],
+            )->queryScalar());
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
     public function testEmptyTrashPurgesEveryBatchWithoutTouchingNewOrOtherOwnersItems(): void
     {
         $org = $this->createOrg('empty-race');

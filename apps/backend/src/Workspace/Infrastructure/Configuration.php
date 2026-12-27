@@ -27,6 +27,7 @@ final class Configuration
             'trash.restored',
             'trash.purged',
             'trash.emptied',
+            'trash.organization_emptied',
             'preference.updated',
         ] as $operation) {
             $audit[] = new AuditEventDefinition(

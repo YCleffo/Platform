@@ -504,9 +504,9 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Organization'
     post:
-      summary: Очистить всю доступную корзину текущей организации
+      summary: Очистить личную корзину пользователя в текущей организации
       description: >-
-        Обрабатываются все видимые записи, выбранные в момент начала очистки, даже если
+        Даже у администратора удаляются только его личные записи на момент начала очистки, даже если
         их больше 200. Последующие добавления сохраняются. Фильтры списка не ограничивают эту операцию.
       responses:
         "200":
@@ -524,6 +524,42 @@ paths:
         "401": { $ref: '#/components/responses/Unauthenticated' }
         "403": { $ref: '#/components/responses/Forbidden' }
         "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "422": { $ref: '#/components/responses/InvalidInput' }
+        "503": { $ref: '#/components/responses/Unavailable' }
+  /api/workspace/trash/empty-organization:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    post:
+      summary: Очистить общую корзину организации с записью в аудит
+      description: >-
+        Только для администратора организации с правом workspace.trash.empty_organization.
+        Удаляются все записи, явно отмеченные провайдером как общие, независимо от фильтров.
+        Личные корзины участников сохраняются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmed]
+              properties:
+                confirmed: { type: boolean, enum: [true] }
+      responses:
+        "200":
+          description: Результат очистки общей корзины
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, enum: [success] }
+                  data:
+                    $ref: '#/components/schemas/EmptyTrashResult'
+        "400": { $ref: '#/components/responses/InvalidOrganization' }
+        "401": { $ref: '#/components/responses/Unauthenticated' }
+        "403": { $ref: '#/components/responses/Forbidden' }
         "409": { $ref: '#/components/responses/Conflict' }
         "422": { $ref: '#/components/responses/InvalidInput' }
         "503": { $ref: '#/components/responses/Unavailable' }
@@ -722,7 +758,7 @@ components:
         Канонические поля — actionKey, payload, entityType, entityId и confirmDangerous.
         Для совместимости поддерживаются actionCode, params, targetType, targetId и confirmed соответственно.
         Для trash.move требуется тип и UUID объекта, для trash.purge требуется UUID записи корзины.
-        Для trash.empty подтверждается удаление всех доступных записей текущей организации.
+        Для trash.empty подтверждается удаление только личных записей текущей организации.
       anyOf:
         - required: [actionKey]
         - required: [actionCode]
@@ -841,6 +877,9 @@ components:
       type: object
       required: [items, total, hasMore, offset]
       properties:
+        canEmptyOrganizationTrash:
+          type: boolean
+          description: Доступна отдельная очистка общей корзины и в выборке есть общие записи.
         items:
           type: array
           items: { $ref: '#/components/schemas/TrashItem' }
