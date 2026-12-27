@@ -261,6 +261,8 @@ const {
   removeRoomMember,
   changeMemberRole,
   leaveCurrentRoom,
+  transferOwnership,
+  deleteCurrentRoom,
 } = useChatRoomMembers({
   organizationId,
   currentPersonId,
@@ -581,7 +583,10 @@ onBeforeUnmount(() => {
         <ChatRoomHeader
           :key="activeRoom.id"
           :heading-level="showRoomPageHeading ? 1 : 2"
-          :room="activeRoom"
+          :room="roomDetails?.id === activeRoom.id ? roomDetails : activeRoom"
+          :has-other-owner="
+            roomDetails?.members.some((m) => m.role === 'owner' && m.personId !== currentPersonId)
+          "
           :typing-text="composer.activeTypingText.value"
           :ws-status="wsStatus"
           :show-mobile-search="showMobileSearch"
@@ -592,6 +597,7 @@ onBeforeUnmount(() => {
           @toggle-search="toggleMobileSearch"
           @open-members="isMembersOpen = true"
           @leave="leaveCurrentRoom"
+          @delete-room="deleteCurrentRoom"
           @mute="toggleMuteRoom"
           @toggle-pin="toggleRoomPin"
           @archive="toggleArchiveRoom"
@@ -782,6 +788,7 @@ onBeforeUnmount(() => {
       @add="addRoomMember"
       @remove="removeRoomMember"
       @update-role="changeMemberRole"
+      @transfer="transferOwnership"
     />
   </section>
 </template>

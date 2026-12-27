@@ -120,6 +120,22 @@ export function useChatRoomMembers(options: {
     if (roomDetails.value?.roomType === 'direct') return;
     return update((org, room) => chatApi.leaveRoom(org, room), 'leave');
   }
+  function transferOwnership(personId: string) {
+    const room = roomDetails.value;
+    const member = room?.members.find((candidate) => candidate.personId === personId);
+    if (
+      room?.myRole !== 'owner' ||
+      !member ||
+      !canManageMember(room, member, currentPersonId.value)
+    )
+      return;
+    return update((org, id) => chatApi.transferOwnership(org, id, personId), 'member');
+  }
+  function deleteCurrentRoom() {
+    const room = roomDetails.value;
+    if (room?.myRole !== 'owner' || room.roomType === 'direct' || room.members.length !== 1) return;
+    return update((org, id) => chatApi.deleteRoom(org, id), 'leave');
+  }
   return {
     isMembersOpen,
     busy,
@@ -131,5 +147,7 @@ export function useChatRoomMembers(options: {
     removeRoomMember,
     changeMemberRole,
     leaveCurrentRoom,
+    transferOwnership,
+    deleteCurrentRoom,
   };
 }

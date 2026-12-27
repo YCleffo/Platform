@@ -28,13 +28,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   add: [personId: string];
   remove: [personId: string];
+  transfer: [personId: string];
   'update-role': [member: ChatMember, role: 'member' | 'moderator' | 'readonly'];
   search: [query: string];
   more: [];
 }>();
 
 const selectedAddPersonId = ref('');
-const pendingRemoval = ref('');
+const pending = ref<{ personId: string; action: 'remove' | 'transfer' } | null>(null);
 const canManageMembers = computed(() => canManageMembersIn(props.roomDetails));
 
 const availableToAdd = computed(() => {
@@ -97,6 +98,7 @@ function memberActions(target: HTMLElement): ContextMenuItem[] {
       });
     }
     items.push({ id: 'divider', kind: 'separator', label: '' });
+    items.push({ id: 'transfer', label: chatT('transferOwner'), icon: ShieldStar });
   }
   items.push({ id: 'remove', label: chatT('removeMember'), icon: UserMinus, danger: true });
   return items;
@@ -105,8 +107,9 @@ function memberActions(target: HTMLElement): ContextMenuItem[] {
 function chooseMemberAction({ id }: MenuItem, target: HTMLElement | null): void {
   const member = memberAt(target);
   if (!member || props.busy) return;
-  if (id === 'remove') pendingRemoval.value = member.personId;
-  else if (
+  if (id === 'remove' || (id === 'transfer' && props.roomDetails.myRole === 'owner')) {
+    pending.value = { personId: member.personId, action: id };
+  } else if (
     props.roomDetails.myRole === 'owner' &&
     member.role !== id &&
     (id === 'member' || id === 'moderator' || id === 'readonly')
@@ -114,19 +117,26 @@ function chooseMemberAction({ id }: MenuItem, target: HTMLElement | null): void 
     emit('update-role', member, id);
 }
 
-const removalTarget = computed(() => editableMember(pendingRemoval.value));
-watch(removalTarget, (member) => {
-  if (!member) pendingRemoval.value = '';
+const transfer = computed(() => pending.value?.action === 'transfer');
+const target = computed(() =>
+  transfer.value && props.roomDetails.myRole !== 'owner'
+    ? undefined
+    : editableMember(pending.value?.personId),
+);
+watch(target, (member) => {
+  if (!member) pending.value = null;
 });
 
-function removeMember() {
-  if (removalTarget.value && !props.busy) emit('remove', removalTarget.value.personId);
-  pendingRemoval.value = '';
+function confirmMemberAction() {
+  if (!target.value || props.busy) return;
+  if (transfer.value) emit('transfer', target.value.personId);
+  else emit('remove', target.value.personId);
+  pending.value = null;
 }
 
 watch([open, canManageMembers, () => props.roomDetails.id], () => {
   selectedAddPersonId.value = '';
-  pendingRemoval.value = '';
+  pending.value = null;
 });
 </script>
 
@@ -198,13 +208,17 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
   </AppDialog>
 
   <AppConfirmDialog
-    :model-value="Boolean(removalTarget)"
-    :title="chatT('confirmRemove')"
-    :description="removalTarget ? personLabel(removalTarget.name) : undefined"
-    :confirm-label="chatT('removeMember')"
+    :model-value="Boolean(target)"
+    :title="chatT(transfer ? 'confirmTransfer' : 'confirmRemove')"
+    :description="
+      target
+        ? personLabel(target.name) + (transfer ? ' · ' + chatT('transferEffect') : '')
+        : undefined
+    "
+    :confirm-label="chatT(transfer ? 'transferOwner' : 'removeMember')"
     :confirm-disabled="busy"
     danger
-    @update:model-value="pendingRemoval = ''"
-    @confirm="removeMember"
+    @update:model-value="pending = null"
+    @confirm="confirmMemberAction"
   />
 </template>

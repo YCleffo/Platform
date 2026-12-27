@@ -139,6 +139,77 @@ describe('Chat navigation', () => {
     }
   });
 
+  it('requires a last owner to choose a successor or confirm deleting an empty room', async () => {
+    const owned = { ...room, myRole: 'owner' };
+    const header = mount(ChatRoomHeader, {
+      attachTo: document.body,
+      global,
+      props: {
+        room: owned,
+        headingLevel: 2,
+        typingText: '',
+        wsStatus: 'connected',
+        showMobileSearch: false,
+        canToggleSearch: false,
+        pinnedMessage: null,
+        membersBusy: false,
+      },
+    });
+    try {
+      const menu = header.get('[data-context-trigger]');
+      await menu.trigger('click');
+      await flush();
+      expect(menuItem('leave')).toBeNull();
+      expect(menuItem('delete-room')).toBeNull();
+      menuItem('transfer')!.click();
+      await flush();
+      expect(header.emitted('open-members')).toHaveLength(1);
+      await header.setProps({ room: { ...owned, memberCount: 1 } });
+      await menu.trigger('click');
+      await flush();
+      menuItem('delete-room')!.click();
+      await flush();
+      expect(header.emitted('delete-room')).toBeUndefined();
+      confirmButton(chatT('deleteRoom'))!.click();
+      await flush();
+      expect(header.emitted('delete-room')).toHaveLength(1);
+    } finally {
+      header.unmount();
+    }
+  });
+
+  it('rechecks ownership while confirming an explicit transfer to a member', async () => {
+    const owned = { ...room, myRole: 'owner' };
+    const dialog = mount(ChatRoomMembersDialog, {
+      attachTo: document.body,
+      global,
+      props: { modelValue: true, roomDetails: owned, currentPersonId: 'owner', contacts: [] },
+    });
+    const choose = async () => {
+      await flush();
+      document
+        .querySelector<HTMLButtonElement>('[data-member-id="member"] [data-context-trigger]')!
+        .click();
+      await flush();
+      menuItem('transfer')!.click();
+      await flush();
+    };
+    try {
+      await choose();
+      expect(dialog.emitted('transfer')).toBeUndefined();
+      await dialog.setProps({ roomDetails: room });
+      await flush();
+      expect(confirmButton(chatT('transferOwner'))).toBeUndefined();
+      await dialog.setProps({ roomDetails: owned });
+      await choose();
+      confirmButton(chatT('transferOwner'))!.click();
+      await flush();
+      expect(dialog.emitted('transfer')).toEqual([['member']]);
+    } finally {
+      dialog.unmount();
+    }
+  });
+
   it('restricts moderation by hierarchy and rechecks access while confirming removal', async () => {
     const dialog = mount(ChatRoomMembersDialog, {
       attachTo: document.body,

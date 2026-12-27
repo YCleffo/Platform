@@ -428,6 +428,20 @@ export const chatApi = {
     );
   },
 
+  transferOwnership(organizationId: string, roomId: string, personId: string) {
+    return coreAdminHttp.request<{ roomId: string; ownerPersonId: string }>(
+      `/chat/rooms/${encodeURIComponent(roomId)}/transfer-ownership`,
+      { method: 'POST', headers: organizationHeaders(organizationId), body: { personId } },
+    );
+  },
+
+  deleteRoom(organizationId: string, roomId: string) {
+    return coreAdminHttp.request<{ roomId: string; deleted: boolean }>(
+      `/chat/rooms/${encodeURIComponent(roomId)}/delete`,
+      { method: 'POST', headers: organizationHeaders(organizationId), body: { confirmed: true } },
+    );
+  },
+
   async leaveRoom(
     organizationId: string,
     roomId: string,
