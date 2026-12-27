@@ -20,6 +20,8 @@ The command reads codes only. `Review saved flags` lists every saved code recogn
 
 If the current release supports the check, compare both lists against the same database. Review any newly recognized codes. On the first run, review the full list in Core Settings using the [flag evaluation rules](../architecture/CORE_INVARIANTS.en.md#installation-limits-and-optional-features). Effective access depends on scope, permissions and plan entitlements. The check makes no changes.
 
+If the plan includes [Realtime 004](../architecture/REALTIME_ARCHITECTURE.en.md), use a restored copy to estimate the time and disk space needed to build the index. Writes to `realtime.outbox_events` wait during the build. After [Activity 014](../architecture/TYPING_3_ARCHITECTURE.en.md), regrade a typing attempt scored before migration 013 on the restored copy. Compare its saved speed and pass status with the original values.
+
 Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
 
 ```powershell
@@ -106,6 +108,6 @@ Commercial migrations `Version20261213000100`, `Version20261213000200` and `Vers
 
 The four Commercial migrations from `Version20261226000100` through `Version20261226000400` are also irreversible. They preserve fiscal receipt details, checkout choices, payment terms acceptance, integration credentials and analytics consent. Doctrine refuses to roll back any of these versions even on an empty database. Before restoring a backup, account for financial transactions and consents recorded since the backup.
 
-`Version20261227000300` blocks rollback when refund requests or review decisions exist. `Version20261227000400` blocks rollback when observed provider payment references still need reconciliation. Complete reconciliation first. Do not delete records to bypass these checks.
+`Version20261227000300` blocks rollback when refund requests or review decisions exist. `Version20261227000400` blocks rollback when observed provider payment references still need reconciliation. Complete reconciliation for those payments first. `Version20261228000100` blocks rollback if any rejected refund has a saved customer-facing explanation. Do not delete records to bypass these checks.
 
 Roll back images (`platform-backend:prod` / `platform-control-plane:latest`) **only** if the old code is compatible with the database schema. If applied Core SQL or Commercial Doctrine migrations changed or removed incompatible columns or tables, stop HTTP services and workers, then restore the database from the pre-upgrade backup before rolling back code. When object references changed, restore S3 to the corresponding point using `scripts/storage/backup.py`.
