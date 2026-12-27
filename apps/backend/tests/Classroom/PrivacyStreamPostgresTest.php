@@ -9,6 +9,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Privacy\Api\PersonalDataExportAction;
 use App\Core\Privacy\Application\DataSubjectRequestExecutionService;
 use App\Core\Privacy\Application\DataSubjectRequestService;
+use App\Core\Privacy\Application\LegalRepresentationService;
 use App\Core\Privacy\Application\PagedPersonalDataContributor;
 use App\Core\Privacy\Application\PersonalDataContributorRegistry;
 use App\Core\Privacy\Application\PersonalDataExportContext;
@@ -129,7 +130,97 @@ final class PrivacyStreamPostgresTest extends TestCase
         self::assertSame('in_progress', $this->requestStatus());
     }
 
-    private function response(AuthenticatedIdentity $actor, PersonalDataExporter $exporter): ResponseInterface
+    public function testOperatorCanOnlyStreamARequestReceivedThroughIntake(): void
+    {
+        $operator = $this->operator();
+        $route = ['operator' => 'intake'];
+        self::assertSame(404, $this->response($operator, $this->exporter(), $route)->getStatusCode());
+        self::assertNull($this->evidence());
+        $requests = self::$container->get(DataSubjectRequestService::class);
+        $this->requestId = $requests->intake(
+            $operator,
+            $this->subject->personId,
+            'access',
+            self::$container->get(ClockInterface::class)->now(),
+            'identity_verified',
+            'paper://test-stream',
+            null,
+            'paper',
+        );
+        $requests->transition($operator, $this->requestId, 'in_review', null);
+        $requests->transition($operator, $this->requestId, 'in_progress', null);
+        self::assertSame(404, $this->response($operator, $this->exporter())->getStatusCode());
+        $this->assertStreamForSubject($this->response($operator, $this->exporter(), $route));
+    }
+
+    public function testRepresentativeStreamRequiresTheRecordedAuthorityAndCurrentExportScope(): void
+    {
+        $operator = $this->operator();
+        $authority = self::$container->get(LegalRepresentationService::class);
+        $requests = self::$container->get(DataSubjectRequestService::class);
+        $verified = function (array $scopes) use ($authority, $operator): string {
+            $id = $authority->declare(
+                $operator,
+                $this->subject->personId,
+                $this->outsider->personId,
+                'legal_guardian',
+                '2020-01-01T00:00:00Z',
+                null,
+                'test_proof',
+                'fixture:stream',
+                null,
+                $scopes,
+            );
+            $authority->verify($operator, $id);
+            return $id;
+        };
+        $generic = $verified(['privacy.request.submit', 'privacy.request.view', 'privacy.data.export']);
+        try {
+            $requests->submitForSubject($this->outsider, $this->subject->personId, $generic, 'export');
+            self::fail('General submission authority cannot request a data export.');
+        } catch (DomainException $error) {
+            self::assertStringContainsString('required scope', $error->getMessage());
+        }
+        $id = $verified(['privacy.export.request', 'privacy.request.view', 'privacy.data.export']);
+        $route = ['representationId' => $id];
+        self::assertSame(404, $this->response($this->outsider, $this->exporter(), $route)->getStatusCode());
+        $open = function () use ($requests, $id, $operator): void {
+            $this->requestId = $requests->submitForSubject($this->outsider, $this->subject->personId, $id, 'export');
+            $requests->transition($operator, $this->requestId, 'in_review', null);
+            $requests->transition($operator, $this->requestId, 'in_progress', null);
+        };
+        $open();
+        self::assertSame(404, $this->response($operator, $this->exporter(), $route)->getStatusCode());
+        $this->assertStreamForSubject($this->response($this->outsider, $this->exporter(), $route));
+        $open();
+        $authority->revoke($operator, $id, 'authority_revoked');
+        self::assertSame(404, $this->response($this->outsider, $this->exporter(), $route)->getStatusCode());
+        self::assertNull($this->evidence());
+        self::assertSame('in_progress', $this->requestStatus());
+    }
+
+    private function operator(): AuthenticatedIdentity
+    {
+        $account = $this->account('Operator');
+        return new AuthenticatedIdentity($account->accountId, $account->personId, '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', ['core.superadmin'], [], null, null);
+    }
+
+    private function assertStreamForSubject(ResponseInterface $response): void
+    {
+        try {
+            self::assertSame(200, $response->getStatusCode());
+            $json = $response->getBody()->getContents();
+            self::assertGreaterThan(1048576, strlen($json));
+            self::assertSame($this->subject->personId, json_decode($json, true, flags: JSON_THROW_ON_ERROR)['subjectPersonId']);
+            self::assertSame(hash('sha256', $json), $this->evidence()['result_sha256']);
+            self::assertSame('completed', $this->requestStatus());
+        } finally {
+            $response->getBody()->close();
+        }
+    }
+
+    /** @param array<string,string> $arguments */
+    private function response(AuthenticatedIdentity $actor, PersonalDataExporter $exporter, array $arguments = []): ResponseInterface
     {
         $container = self::$container;
         $service = new PersonalDataExportService(
@@ -140,7 +231,7 @@ final class PrivacyStreamPostgresTest extends TestCase
             $container->get(DataSubjectRequestExecutionService::class),
         );
         $route = new CurrentRoute();
-        $route->setRouteWithArguments(Route::get('/test'), ['id' => $this->requestId]);
+        $route->setRouteWithArguments(Route::get('/test'), ['id' => $this->requestId, ...$arguments]);
         $request = (new ServerRequest())->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $actor);
         return (new PersonalDataExportAction())(
             $request,
