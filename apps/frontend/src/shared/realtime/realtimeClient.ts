@@ -47,6 +47,7 @@ type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 type SubscriptionStatus = 'subscribed' | 'revoked';
 
 type EventHandler = (event: RealtimeEventEnvelope) => void;
+type LiveDelivery = { event: RealtimeEventEnvelope; mirrorToTabs: boolean };
 type SubscriptionHandler = (status: SubscriptionStatus) => void;
 type StatusHandler = (status: ConnectionStatus, organizationId: string) => void;
 
@@ -81,7 +82,7 @@ export class PlatformRealtimeClient {
   private leaderSeenAt = 0;
   private readonly peers = new Map<string, { channels: string[]; updatedAt: number }>();
   private readonly wireChannels = new Set<string>();
-  private readonly replaying = new Map<string, RealtimeEventEnvelope[]>();
+  private readonly replaying = new Map<string, LiveDelivery[]>();
   private networkHooksInstalled = false;
 
   private readonly handleBrowserOnline = (): void => {
@@ -313,7 +314,7 @@ export class PlatformRealtimeClient {
     const scope = this.scopeVersion;
     const organizationId = this.organizationId;
     const signal = this.scopeAbort.signal;
-    const buffered: RealtimeEventEnvelope[] = [];
+    const buffered: LiveDelivery[] = [];
     const socket = this.ws;
     this.replaying.set(channel, buffered);
     try {
@@ -342,9 +343,9 @@ export class PlatformRealtimeClient {
         if (next === undefined || next <= cursor) break;
         cursor = next;
       }
-      for (const event of buffered.sort((a, b) => a.seq - b.seq)) {
+      for (const { event, mirrorToTabs } of buffered.sort((a, b) => a.event.seq - b.event.seq)) {
         if (this.replaying.get(channel) !== buffered) return;
-        this.dispatchEvent(event, true);
+        this.dispatchEvent(event, mirrorToTabs);
       }
     } catch {
       // Reconnect from the last delivered cursor if replay was interrupted.
@@ -517,7 +518,7 @@ export class PlatformRealtimeClient {
       switch (msg.kind) {
         case 'event':
           if (msg.event?.organizationId === this.organizationId)
-            this.dispatchEvent(msg.event, false);
+            this.receiveLiveEvent(msg.event, false);
           break;
         case 'state':
           if (!this.coordination || this.isLeader) return;
@@ -658,11 +659,7 @@ export class PlatformRealtimeClient {
             latestSeq?: number;
           };
           if (parsed.type === 'event' && parsed.event) {
-            const waiting = this.replaying.get(parsed.event.channel);
-            if (waiting && !parsed.event.ephemeral) {
-              if (waiting.length >= 2000) ws.close(4000, 'replay_buffer_limit');
-              else waiting.push(parsed.event);
-            } else this.dispatchEvent(parsed.event, true);
+            this.receiveLiveEvent(parsed.event, true);
           } else if (
             parsed.type === 'replay_required' &&
             parsed.channel &&
@@ -753,6 +750,16 @@ export class PlatformRealtimeClient {
         ...(sinceSeq !== undefined ? { sinceSeq } : {}),
       }),
     );
+  }
+
+  private receiveLiveEvent(event: RealtimeEventEnvelope, mirrorToTabs: boolean): void {
+    const waiting = this.replaying.get(event.channel);
+    if (waiting && !event.ephemeral) {
+      if (waiting.length >= 2000) this.ws?.close(4000, 'replay_buffer_limit');
+      else waiting.push({ event, mirrorToTabs });
+      return;
+    }
+    this.dispatchEvent(event, mirrorToTabs);
   }
 
   private dispatchEvent(event: RealtimeEventEnvelope, mirrorToTabs: boolean): void {

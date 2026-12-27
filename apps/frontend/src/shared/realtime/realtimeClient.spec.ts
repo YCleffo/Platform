@@ -696,6 +696,44 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
       client.disconnect();
     });
 
+    it('holds both websocket and tab deliveries behind unfinished replay, including on interruption', async () => {
+      const client = new PlatformRealtimeClient();
+      const received: number[] = [];
+      client.setAuthContext('acc-1', 'sess-1');
+      client.subscribe(room, (event) => received.push(event.seq));
+      await client.connect('org-1');
+      const tab = new FakeBroadcastChannel(REALTIME_BROADCAST_CHANNEL);
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      send(first, { seq: 10 });
+      const second = await reconnect(first);
+      const request = vi.mocked(coreAdminHttp.request);
+      const live = (ws: FakeWebSocket) => {
+        send(ws, { seq: 12, eventId: 'evt-12' });
+        tab.postMessage({
+          kind: 'event',
+          scopeKey: client.getScopeKey(),
+          event: makeEvent({ seq: 13, eventId: 'evt-13' }),
+        });
+      };
+      request.mockRejectedValueOnce(new NetworkError());
+      second.triggerMessage({ type: 'replay_required', channel: room, sinceSeq: 10 });
+      live(second);
+      expect(received).toEqual([10]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const third = FakeWebSocket.instances[2]!;
+      third.triggerOpen();
+      expect(cursors(third)).toEqual({ [room]: 10 });
+      request.mockResolvedValueOnce({ items: [makeEvent({ seq: 11, eventId: 'evt-11' })] });
+      third.triggerMessage({ type: 'replay_required', channel: room, sinceSeq: 10 });
+      live(third);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(received).toEqual([10, 11, 12, 13]);
+      expect(cursors(await reconnect(third))).toEqual({ [room]: 13 });
+      tab.close();
+      client.disconnect();
+    });
+
     it('reads the rest of the window over HTTP from a position below the cursor', async () => {
       const client = new PlatformRealtimeClient();
       const received: string[] = [];
