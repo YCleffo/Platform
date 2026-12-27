@@ -408,19 +408,36 @@ final readonly class EducationAccess
         }
     }
 
-    /** @return list<array{id:string,name:string}> */
-    public function candidates(Scope $scope): array
+    /** @return iterable<array{id:string,name:string}> */
+    public function candidates(Scope $scope): iterable
     {
-        $items = [];
+        $ids = [];
         foreach ($this->organizations->members($scope->organizationId) as $membership) {
-            if ($membership->status !== 'active' || !$this->member($membership->personId, $scope->organizationId)) {
+            if ($membership->status !== 'active') {
                 continue;
             }
-            $name = $this->personName($membership->personId);
-            if ($name !== null) {
-                $items[] = ['id' => $membership->personId, 'name' => $name];
+            $ids[] = $membership->personId;
+            if (count($ids) === 128) {
+                yield from $this->candidateBatch($ids, $scope->organizationId);
+                $ids = [];
             }
         }
-        return $items;
+        if ($ids !== []) {
+            yield from $this->candidateBatch($ids, $scope->organizationId);
+        }
+    }
+
+    /**
+     * @param list<string> $ids Membership order, before the Education privacy filter.
+     * @return iterable<string,array{id:string,name:string}>
+     */
+    private function candidateBatch(array $ids, string $organizationId): iterable
+    {
+        $names = $this->memberNames($ids, $organizationId);
+        foreach ($ids as $id) {
+            if (isset($names[$id])) {
+                yield $id => ['id' => $id, 'name' => $names[$id]];
+            }
+        }
     }
 }

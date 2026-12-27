@@ -40,6 +40,33 @@ require_once __DIR__ . '/HomeworkFixture.php';
 /** Independent adversarial tests against production services and real PostgreSQL. */
 final class ParentAccessTest extends HomeworkFixture
 {
+    public function testCandidatePagesPreserveOrganizationOrderAfterMembershipAndPersonPrivacy(): void
+    {
+        $this->db->createCommand("WITH people AS (
+            INSERT INTO core.persons(given_name,family_name)
+            SELECT 'Candidate', 'Test ' || n FROM generate_series(1,132) n RETURNING id)
+            INSERT INTO core.organization_memberships(organization_id,person_id,joined_at)
+            SELECT CAST(:org AS uuid),id,now()-interval '1 day' FROM people",
+            [':org' => $this->teacher->organizationId])->execute();
+        $rows = $this->db->createCommand("SELECT id::text,person_id::text FROM core.organization_memberships
+            WHERE organization_id=CAST(:org AS uuid) AND joined_at<now()-interval '1 hour' ORDER BY joined_at,id",
+            [':org' => $this->teacher->organizationId])->queryAll();
+        self::assertCount(132, $rows);
+        $this->block($rows[3]['person_id'], 'education.person', $rows[3]['person_id']);
+        $this->block($rows[52]['person_id'], 'core.organization_membership', $rows[52]['id']);
+        unset($rows[3], $rows[52]);
+        $expected = array_column($rows, 'person_id');
+        $first = $this->education->read('candidates', $this->teacher, []);
+        self::assertSame(array_slice($expected, 0, 50), array_column($first['items'], 'id'));
+        self::assertSame(50, $first['nextOffset']);
+        $second = $this->education->read('candidates', $this->teacher, ['offset' => '50']);
+        self::assertSame(array_slice($expected, 50, 50), array_column($second['items'], 'id'));
+        self::assertSame(100, $second['nextOffset']);
+        $third = $this->education->read('candidates', $this->teacher, ['offset' => '100']);
+        self::assertSame(array_slice($expected, 100), array_slice(array_column($third['items'], 'id'), 0, 30));
+        self::assertNotContains($this->outsider->personId, array_column($third['items'], 'id'));
+    }
+
     public function testParentSeesConfirmedGamesAndAwardsWithResourcePrivacyAndNoPrivateExercise(): void
     {
         $parent = $this->parent();

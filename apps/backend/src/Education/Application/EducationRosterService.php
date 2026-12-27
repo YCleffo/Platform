@@ -97,7 +97,19 @@ final readonly class EducationRosterService
     /** @return array<string,mixed> */
     public function candidatesPage(Scope $scope, int $offset): array
     {
-        return EducationPage::page(array_slice($this->access->candidates($scope), $offset, 51), $offset);
+        $items = [];
+        $skip = $offset;
+        foreach ($this->access->candidates($scope) as $candidate) {
+            if ($skip > 0) {
+                --$skip;
+                continue;
+            }
+            $items[] = $candidate;
+            if (count($items) === 51) {
+                break;
+            }
+        }
+        return EducationPage::page($items, $offset);
     }
 
     /**
