@@ -61,6 +61,21 @@ final readonly class WorkspaceAccess implements TrashAccess
             || $this->hasPermission($identity, 'workspace.manage');
     }
 
+    /** Call after assertAccess has verified active membership in the requested organization. */
+    public function canEmptyOrganizationTrash(AuthenticatedIdentity $identity): bool
+    {
+        if (!$this->permissions->hasExplicitPermission($identity->accountId, 'workspace.trash.empty_organization')) {
+            return false;
+        }
+        foreach ($this->permissions->getRoles($identity->accountId) as $role) {
+            if (in_array($role->code, ['core.admin', 'core.superadmin'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function isModuleEnabled(string $moduleCode): bool
     {
         return $this->modules->isEnabled($moduleCode);

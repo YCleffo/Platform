@@ -102,12 +102,6 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         return [$where, $params];
     }
 
-    private function canEmptyOrganizationTrash(AuthenticatedIdentity $identity): bool
-    {
-        return $this->access->isOrgAdmin($identity)
-            && $this->access->hasPermission($identity, 'workspace.trash.empty_organization');
-    }
-
     /**
      * @param array<string, mixed> $query
      * @return array<string, mixed>
@@ -184,7 +178,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             $items[] = $r;
         }
 
-        $sharedCount = $this->canEmptyOrganizationTrash($identity)
+        $sharedCount = $this->access->canEmptyOrganizationTrash($identity)
             ? 'count(*) FILTER (WHERE ' . self::ORGANIZATION_ITEM . ')'
             : '0';
         $counts = $this->db->createCommand(
@@ -475,12 +469,12 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     /** @return array{purgedCount: int, purgedStorageKeys: list<string>} */
     private function purgeTrashScope(AuthenticatedIdentity $identity, string $organizationId, bool $shared): array
     {
-        $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
-        /** @var array{count: int, keys: list<string>} $result */
-        $result = $this->db->transaction(function () use ($identity, $orgId, $personId, $shared): array {
-            if ($shared && !$this->canEmptyOrganizationTrash($identity)) {
+        /** @var array{count: int, keys: list<string>, personId: string} $result */
+        $result = $this->db->transaction(function () use ($identity, $orgId, $shared): array {
+            $personId = $this->access->assertAccess($identity, $orgId);
+            if ($shared && !$this->access->canEmptyOrganizationTrash($identity)) {
                 throw new HttpError(403, 'access_denied');
             }
             [$where, $params] = $this->visibleTrash($identity, $orgId, $personId, personalOnly: !$shared);
@@ -523,9 +517,10 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                 resourceId: $orgId,
                 metadata: ['organizationId' => $orgId, 'count' => $count],
             );
-            return ['count' => $count, 'keys' => array_values(array_unique($keys))];
+            return ['count' => $count, 'keys' => array_values(array_unique($keys)), 'personId' => $personId];
         });
 
+        $personId = $result['personId'];
         $purgedS3Keys = $this->cleanup->deleteQueued($result['keys']);
 
         $this->realtime->publish(

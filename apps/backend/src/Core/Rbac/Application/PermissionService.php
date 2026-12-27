@@ -30,7 +30,13 @@ final readonly class PermissionService
     public function hasPermission(string $accountId, string $permissionCode): bool
     {
         return $this->isSuperadmin($accountId)
-            || $this->permissions->accountHasPermission($accountId, $permissionCode);
+            || $this->hasExplicitPermission($accountId, $permissionCode);
+    }
+
+    /** A grant through an active role, without the implicit superadmin privilege. */
+    public function hasExplicitPermission(string $accountId, string $permissionCode): bool
+    {
+        return $this->permissions->accountHasPermission($accountId, $permissionCode);
     }
 
     private function isSuperadmin(string $accountId): bool

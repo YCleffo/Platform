@@ -1230,6 +1230,7 @@ final class Platform12WorkspaceTest extends TestCase
         $org = $this->createOrg('scoped-trash');
         $outside = $this->createOrg('outside-trash');
         $admin = $this->createMember($org, 'Admin', 'core.admin');
+        $super = $this->createMember($org, 'Super', 'core.superadmin');
         $peer = $this->createMember($org, 'Peer', 'education.teacher');
         $outsider = $this->createMember($outside, 'Outside', 'education.teacher');
         $tx = $this->db->beginTransaction();
@@ -1272,6 +1273,8 @@ final class Platform12WorkspaceTest extends TestCase
                 }
             };
             $deny($admin, $org, true, 403);
+            $deny($super, $org, true, 403);
+            self::assertFalse($this->trash->listTrash($super['identity'], $org)['canEmptyOrganizationTrash']);
             self::assertFalse($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
             self::assertSame(2, $this->db->createCommand(
                 "INSERT INTO core.role_permissions(role_id, permission_id)
@@ -1281,7 +1284,44 @@ final class Platform12WorkspaceTest extends TestCase
             $deny($peer, $org, true, 403);
             $deny($admin, $org, false, 422);
             $deny($admin, $outside, true, 403);
+            $this->db->createCommand(
+                "INSERT INTO core.role_permissions(role_id, permission_id)
+                 SELECT r.id, p.id FROM core.roles r CROSS JOIN core.permissions p
+                 WHERE p.code = 'workspace.manage' AND r.code = 'education.teacher'",
+            )->execute();
+            $deny($peer, $org, true, 403);
+            self::assertFalse($this->trash->listTrash($peer['identity'], $org)['canEmptyOrganizationTrash']);
+            $revoked = $this->db->beginTransaction();
+            try {
+                $this->db->createCommand(
+                    "INSERT INTO core.account_roles(account_id, role_id)
+                     SELECT CAST(:account AS uuid), id FROM core.roles WHERE code = 'education.teacher'",
+                    [':account' => $admin['accountId']],
+                )->execute();
+                $this->db->createCommand(
+                    "DELETE FROM core.account_roles WHERE account_id = CAST(:account AS uuid)
+                     AND role_id = (SELECT id FROM core.roles WHERE code = 'core.admin')",
+                    [':account' => $admin['accountId']],
+                )->execute();
+                $deny($admin, $org, true, 403);
+                self::assertFalse($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
+            } finally {
+                $revoked->rollBack();
+            }
+            self::assertSame('trashed', $status($shared));
             self::assertTrue($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
+            $left = $this->db->beginTransaction();
+            try {
+                $this->db->createCommand(
+                    "UPDATE core.organization_memberships SET status = 'left', left_at = now()
+                     WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)",
+                    [':org' => $org, ':person' => $admin['personId']],
+                )->execute();
+                $deny($admin, $org, true, 403);
+            } finally {
+                $left->rollBack();
+            }
+            self::assertSame('trashed', $status($shared));
             self::assertSame(2, $this->trash->emptyOrganizationTrash($admin['identity'], $org, true)['purgedCount']);
             self::assertFalse($this->trash->listTrash($admin['identity'], $org)['canEmptyOrganizationTrash']);
             self::assertSame('trashed', $status($theirs));
