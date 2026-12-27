@@ -118,6 +118,9 @@ jobs:
           $env:PATH = "C:\Program Files\Git\bin;C:\Program Files\Git\cmd;" + $env:PATH
           if (@(Get-Command git -All -CommandType Application).Count -lt 2) { throw 'Multiple Git paths were not exercised.' }
           ./scripts/ci/test-project-zip.ps1
+      - name: Verify restore prerequisites without access to live configuration
+        shell: pwsh
+        run: ./scripts/ci/test-restore-db.ps1
 
   windows-agent:
     name: Windows agent

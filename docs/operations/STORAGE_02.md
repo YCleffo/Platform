@@ -111,7 +111,7 @@ Documents не восстанавливаются этим runner.
 имя БД и новые пустые S3 buckets. Backend должен видеть целевой PostgreSQL. Запустить:
 
 ```powershell
-python scripts/storage/backup.py restore --backend restore-backend --postgres restore-postgres --database platform_restored --user restore_owner --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
+python scripts/storage/backup.py restore --backend restore-backend --postgres restore-postgres --database platform_restored --user restore_owner --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key --erasure-journal C:\secure\current.journal --journal-sha256 $trustedHash --executor-account $systemAccountId
 ```
 
 Runner отказывается от существующей БД, проверяет целевое имя в backend, ciphertext,
@@ -123,9 +123,7 @@ Runner отказывается от существующей БД, провер
 если исходные multipart sessions не были восстановлены. Неподтверждённые Documents
 на Agent сохраняются для повторной передачи.
 
-Политика `retainUntil` записывается в manifest (по умолчанию 30 дней). Автоматическое
-удаление архивов и offsite-репликация не включены: их расписание, retention и отдельное
-хранение ключа настраиваются оператором. Проверять восстановление регулярно.
+Период `--retention-days` записывается в поле `retainUntil` зашифрованного манифеста. Вне этого периода восстановление запрещено. До эксплуатации настройте удаление истёкших архивов в хранилище с учётом запретов уничтожения, репликацию и отдельное хранение ключей. После проверки байтов скрипт повторяет уничтожения через действующую системную учётную запись `$systemAccountId`. См. [подготовку журнала и контрольной суммы](BACKUP_RESTORE.md). При сбое оставьте стенд изолированным.
 
 ## Миграция и уборка объектов
 

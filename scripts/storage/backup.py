@@ -30,6 +30,9 @@ class BackupArguments(argparse.Namespace):
     directory: Path
     key_file: Path
     retention_days: int
+    erasure_journal: Path
+    journal_sha256: str
+    executor_account: str | None
 
 
 class ByteSource(Protocol):
@@ -262,7 +265,26 @@ def decrypt(path: Path, key: Path) -> subprocess.Popen[bytes]:
     return process
 
 
+def require_unexpired(created: str, expiry: str, now: dt.datetime) -> None:
+    try:
+        if dt.datetime.fromisoformat(created) <= now < dt.datetime.fromisoformat(expiry):
+            return
+    except (TypeError, ValueError):
+        pass
+    raise RuntimeError('Backup retention window is invalid or expired')
+
+
+def read_journal(path: Path, expected_sha256: str, snapshot: Path) -> bytes:
+    if path.resolve().is_relative_to(snapshot.resolve()) or not path.is_file():
+        raise RuntimeError('Supply the current erasure journal outside the backup')
+    data = path.read_bytes()
+    if not data.strip() or hashlib.sha256(data).hexdigest() != expected_sha256.lower():
+        raise RuntimeError('Erasure journal does not match the current trusted digest')
+    return data
+
+
 def restore(args: BackupArguments) -> None:
+    journal = read_journal(args.erasure_journal, args.journal_sha256, args.directory)
     configuration = bridge(args.backend, 'config', stdout=subprocess.PIPE)
     configured, _ = configuration.communicate(timeout=15)
     if (
@@ -283,6 +305,7 @@ def restore(args: BackupArguments) -> None:
     manifest = cast(Manifest, json.loads(payload))
     if manifest.get('format') != 1:
         raise RuntimeError('Unsupported backup format')
+    require_unexpired(manifest['createdAt'], manifest['retainUntil'], dt.datetime.now(dt.timezone.utc))
     for entry in (manifest['dump'], manifest['inventory']):
         if digest_file(artifact(directory, entry['file'])) != entry['encryptedSha256']:
             raise RuntimeError('Backup ciphertext integrity mismatch')
@@ -356,7 +379,13 @@ def restore(args: BackupArguments) -> None:
         if inventory.poll() is None:
             inventory.kill()
             inventory.wait()
-    print(f'Restore verified: new database and {count} objects passed full SHA-256 checks.')
+    # Erasure handlers may need the object bytes. Never report recovery as complete
+    # until the current journal has been replayed on the isolated destination.
+    command = ['docker', 'exec', '-i', args.backend, 'php', 'yii', 'privacy/erasure/journal', 'replay']
+    if args.executor_account:
+        command.append('--executor-account=' + args.executor_account)
+    subprocess.run(command, input=journal, check=True)
+    print(f'Restore verified: database and {count} objects checked, erasures reconciled.')
 
 
 def main() -> None:
@@ -369,6 +398,9 @@ def main() -> None:
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--key-file', type=Path, required=True)
     parser.add_argument('--retention-days', type=int, default=30)
+    parser.add_argument('--erasure-journal', type=Path)
+    parser.add_argument('--journal-sha256')
+    parser.add_argument('--executor-account')
     args = parser.parse_args(namespace=BackupArguments())
     if not args.key_file.is_file() or args.key_file.stat().st_size != 32:
         parser.error('Supply a separate private 32-byte encryption key file')
@@ -377,6 +409,8 @@ def main() -> None:
     if args.operation == 'backup':
         backup(args)
     else:
+        if not args.erasure_journal or not args.journal_sha256:
+            parser.error('Restore requires --erasure-journal and its trusted --journal-sha256')
         restore(args)
 
 

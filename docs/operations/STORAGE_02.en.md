@@ -68,12 +68,12 @@ This is not a complete list of all buckets. Before transferring or cleaning up, 
 To restore, prepare a **new** backend container, directed to the new database name and new empty S3 buckets. The backend should be able to access the target PostgreSQL. Start it up:
 
 ```powershell
-python scripts/storage/backup.py restore --backend restore-backend --postgres restore-postgres --database platform_restored --user restore_owner --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
+python scripts/storage/backup.py restore --backend restore-backend --postgres restore-postgres --database platform_restored --user restore_owner --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key --erasure-journal C:\secure\current.journal --journal-sha256 $trustedHash --executor-account $systemAccountId
 ```
 
 Runner refuses the existing DB, checks the target name in backend, ciphertext, and then the size and SHA-256 of each restored object. Another existing object is not overwritten. Archives taken before the Media inclusion in reservation do not contain its binary data. A separate bucket snapshot is required for them. After restoration, verify runtime/maintenance roles permissions, update endpoint/credentials, and cancel old unfinished transfers if the original multipart sessions were not restored. Unverified Documents on the Agent are retained for re-transfer.
 
-The `retainUntil` policy is written into the manifest (default 30 days). Automatic deletion of archives and offsite replication are not included: their schedule, retention, and separate key storage are configured by the operator. Verify restoration regularly.
+The encrypted manifest records `retainUntil` based on `--retention-days`. Restore rejects archives outside this window. Before deployment, configure storage lifecycle expiration subject to legal holds, replication and separate key storage. After object verification the script replays erasures using the active system account `$systemAccountId`. See [journal and digest preparation](BACKUP_RESTORE.en.md). Keep the instance isolated if a check fails.
 
 ## Migration and object cleanup
 

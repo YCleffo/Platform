@@ -62,6 +62,8 @@ The technical error does not cover the deadline for the entity’s request. The 
 
 Remove from main DB does not delete old immutable backup copies immediately. Before servicing the restored copy, it is necessary to compare the deletion log and repeat the data deletion that was performed after creating the copy. If this is not possible, the restored system remains isolated.
 
+`privacy/erasure/journal export` produces an encrypted snapshot of completed items and purpose references without erased values. The snapshot is bound to the installation and evidence policy. `verify` authenticates the journal and checks coverage against the current database. `replay` sends only missing actions to the standard executor using their original item IDs. The executor reassesses restrictions, policy and resource ownership. Neither timestamps nor ID order exclude events. Missing evidence, unavailable configuration, a legal hold or a resource mismatch require resolution before traffic resumes.
+
 Console deletion requires explicit command, executor, and authority. The DB application role and access to lifecycle commands must be restricted separately; having a controlled session configuration does not make the superuser a secure production role.
 
 [Personal data Core](PRIVACY_COMPLIANCE_CORE.en.md) · [Provider contracts](PRIVACY_MODULE_CONTRIBUTORS.en.md) · [Reservation](../operations/BACKUP_RESTORE.en.md)

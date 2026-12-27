@@ -20,8 +20,19 @@
 
 `scripts/restore-db.ps1` требует конкретный путь и явное указание целевой базы. До запуска остановите HTTP и все фоновые процессы соответствующего приложения. Для промышленной среды требуется дополнительный параметр `-ConfirmProductionRestore`.
 
+Для Core регулярно сохраняйте вне резервных копий актуальный зашифрованный журнал завершённых уничтожений. После остановки записей обновите его ещё раз. Сохраняйте контрольную сумму последнего журнала в отдельном доверенном реестре восстановления. Для экспорта и повтора нужны действующая системная учётная запись `PRIVACY_AUTOMATION_ACCOUNT_ID`, идентификатор установки и ключ действующей политики свидетельств уничтожения.
+
 ```powershell
-./scripts/restore-db.ps1 -Target Core -DumpPath C:/secure/core.dump -Force -AllowLiveRestore
+$sealed = docker compose run --rm --no-deps -T backend-scheduler php yii privacy/erasure/journal export
+if ($LASTEXITCODE -ne 0) { throw 'Journal export failed' }
+Set-Content -LiteralPath C:/secure/current.journal -Value $sealed -Encoding ascii
+Get-FileHash C:/secure/current.journal -Algorithm SHA256
+```
+
+При восстановлении получите `$trustedHash` из независимого реестра. Если свежесть журнала подтвердить невозможно, оставьте систему изолированной. До замены рабочей БД скрипт сверяет подлинность журнала и наличие уже завершённых уничтожений. После восстановления он повторяет отсутствующие действия через штатный исполнитель Core. При недоступности исходной БД восстанавливайте копию в отдельное изолированное окружение и применяйте последний подтверждённый журнал до переключения трафика.
+
+```powershell
+./scripts/restore-db.ps1 -Target Core -DumpPath C:/secure/core.dump -ErasureJournalPath C:/secure/current.journal -JournalSha256 $trustedHash -Force -AllowLiveRestore
 ./scripts/restore-db.ps1 -Target Control -DumpPath C:/secure/commercial.dump -Force -AllowLiveRestore -ConfirmProductionRestore
 ```
 

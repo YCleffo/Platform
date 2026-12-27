@@ -20,8 +20,19 @@ Store the encrypted archives and check sums separately from the key. Restore the
 
 `scripts/restore-db.ps1` requires a specific path and explicit indication of the target database. Stop HTTP and all background processes of the corresponding application before execution. For production environments, an additional parameter `-ConfirmProductionRestore` is required.
 
+For Core, regularly export the encrypted journal of completed erasures outside the snapshots. Refresh it after stopping writes. Pin the latest digest in a separate trusted recovery registry. Both export and replay require an active `PRIVACY_AUTOMATION_ACCOUNT_ID` system account, the installation ID and the key of the active destruction evidence policy.
+
 ```powershell
-./scripts/restore-db.ps1 -Target Core -DumpPath C:/secure/core.dump -Force -AllowLiveRestore
+$sealed = docker compose run --rm --no-deps -T backend-scheduler php yii privacy/erasure/journal export
+if ($LASTEXITCODE -ne 0) { throw 'Journal export failed' }
+Set-Content -LiteralPath C:/secure/current.journal -Value $sealed -Encoding ascii
+Get-FileHash C:/secure/current.journal -Algorithm SHA256
+```
+
+For restore, obtain `$trustedHash` from the independent registry. If journal freshness is uncertain, keep the instance isolated. Before replacing the live database, the script authenticates the journal and checks that it covers known completed erasures. After restore, Core replays missing erasures through the existing executor. If the original database is unavailable, restore to an isolated environment and apply the latest confirmed journal before switching traffic.
+
+```powershell
+./scripts/restore-db.ps1 -Target Core -DumpPath C:/secure/core.dump -ErasureJournalPath C:/secure/current.journal -JournalSha256 $trustedHash -Force -AllowLiveRestore
 ./scripts/restore-db.ps1 -Target Control -DumpPath C:/secure/commercial.dump -Force -AllowLiveRestore -ConfirmProductionRestore
 ```
 

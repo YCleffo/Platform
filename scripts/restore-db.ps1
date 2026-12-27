@@ -2,6 +2,8 @@
 param(
     [ValidateSet('Core', 'Control')][string]$Target,
     [string]$DumpPath,
+    [string]$ErasureJournalPath,
+    [string]$JournalSha256,
     [switch]$Force,
     [switch]$AllowLiveRestore,
     [switch]$ConfirmProductionRestore
@@ -16,6 +18,28 @@ if (-not $PSBoundParameters.ContainsKey('Target') -or
     [string]::IsNullOrWhiteSpace($DumpPath) -or
     -not $Force -or -not $AllowLiveRestore) {
     throw 'Live restore requires explicit -Target, -DumpPath, -Force and -AllowLiveRestore.'
+}
+
+$sealedJournal = $null
+if ($Target -eq 'Core') {
+    if ([string]::IsNullOrWhiteSpace($ErasureJournalPath) -or $JournalSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
+        -not (Test-Path -LiteralPath $ErasureJournalPath -PathType Leaf)) {
+        throw 'Core restore requires the current external erasure journal and its trusted SHA-256.'
+    }
+    $bytes = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $ErasureJournalPath).Path)
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    try { $actual = [BitConverter]::ToString($sha256.ComputeHash($bytes)).Replace('-', '') }
+    finally { $sha256.Dispose() }
+    if ($actual -ne $JournalSha256) { throw 'Erasure journal integrity mismatch.' }
+    $sealedJournal = [Text.Encoding]::ASCII.GetString($bytes).Trim()
+    if ($sealedJournal -cnotmatch '^[A-Za-z0-9+/]+=*$') { throw 'Invalid erasure journal encoding.' }
+}
+
+function Invoke-CoreErasureJournal([ValidateSet('verify', 'replay')][string]$Operation) {
+    $sealedJournal | & docker compose run --rm --no-deps -T backend-scheduler php yii privacy/erasure/journal $Operation
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Erasure reconciliation failed. Keep HTTP and workers stopped.'
+    }
 }
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -50,6 +74,7 @@ if ([IO.Path]::GetExtension($dump) -ne '.dump' -or
 }
 
 Assert-DockerAvailable
+if ($Target -eq 'Core') { Invoke-CoreErasureJournal 'verify' }
 $containerFile = '/tmp/platform-live-restore-' + [guid]::NewGuid().ToString('N') + '.dump'
 $restoreAttempted = $false
 try {
@@ -62,6 +87,7 @@ try {
     & docker compose --profile control exec -T $service pg_restore `
         -U $user -d $database -Fc --clean --if-exists --exit-on-error $containerFile
     if ($LASTEXITCODE -ne 0) { throw 'Live restore failed.' }
+    if ($Target -eq 'Core') { Invoke-CoreErasureJournal 'replay' }
     Write-Host 'Live database restore completed.'
 }
 finally {

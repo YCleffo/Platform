@@ -1,9 +1,51 @@
+import datetime as dt
+import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 
-from backup import EncryptedMetadata, InventoryItem, matches_metadata
+from backup import (
+    EncryptedMetadata,
+    InventoryItem,
+    matches_metadata,
+    read_journal,
+    require_unexpired,
+)
 
 
 class BackupMetadataTest(unittest.TestCase):
+    def test_restore_requires_an_authenticated_retention_window_that_is_still_open(self) -> None:
+        now = dt.datetime(2026, 12, 27, tzinfo=dt.timezone.utc)
+        start = now - dt.timedelta(days=1)
+        end = now + dt.timedelta(days=1)
+        require_unexpired(start.isoformat(), end.isoformat(), now)
+        for created, expiry in [
+            (start.isoformat(), now.isoformat()),
+            (start.isoformat(), start.isoformat()),
+            (end.isoformat(), end.isoformat()),
+            (start.isoformat(), '2030-01-01'),
+            (start.isoformat(), ''),
+        ]:
+            with self.subTest(expiry=expiry), self.assertRaises(RuntimeError):
+                require_unexpired(created, expiry, now)
+
+    def test_restore_pins_the_journal_separately_from_the_old_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            snapshot = directory / 'snapshot'
+            snapshot.mkdir()
+            path = directory / 'journal'
+            data = b'encoded-journal\n'
+            path.write_bytes(data)
+            digest = hashlib.sha256(data).hexdigest()
+            self.assertEqual(data, read_journal(path, digest, snapshot))
+            with self.assertRaises(RuntimeError):
+                read_journal(path, '0' * 64, snapshot)
+            old = snapshot / 'journal'
+            old.write_bytes(data)
+            with self.assertRaises(RuntimeError):
+                read_journal(old, digest, snapshot)
+
     def setUp(self) -> None:
         self.actual: EncryptedMetadata = {
             'size': 7,
