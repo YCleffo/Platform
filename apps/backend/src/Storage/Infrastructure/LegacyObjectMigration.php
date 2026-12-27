@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Storage\Infrastructure;
 
+use App\Storage\Application\ObjectMigrationSource;
 use App\Storage\Application\StorageError;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -11,7 +12,12 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 /** Explicit one-time source reader. The application never serves files through this class. */
 final readonly class LegacyObjectMigration
 {
-    public function __construct(private ConnectionInterface $db, private S3Objects $objects, private S3Config $config) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private S3Objects $objects,
+        private S3Config $config,
+        private ?ObjectMigrationSource $education = null,
+    ) {}
 
     public function run(string $module, string $sourceDirectory, bool $apply = false): array
     {
@@ -116,17 +122,15 @@ final readonly class LegacyObjectMigration
     /** @return array<string,array{size:int,sha256:string}> */
     private function references(string $module): array
     {
-        $sql = $module === 'storage'
-            ? 'SELECT storage_key::text AS key,size_bytes AS size,sha256 FROM storage.versions'
-            : 'SELECT storage_key::text AS key,size_bytes AS size,sha256 FROM education.files
-                UNION ALL SELECT storage_key::text AS key,size_bytes AS size,sha256 FROM education.homework_files';
-        $rows = $this->db->createCommand($sql)->queryAll();
+        $rows = $module === 'storage'
+            ? $this->db->createCommand('SELECT storage_key::text AS key, size_bytes AS size, sha256 FROM storage.versions')->query()
+            : ($this->education?->migrationObjects() ?? throw new DomainException('Education migration source is unavailable.'));
         $byKey = [];
         foreach ($rows as $row) {
-            $key = $row['key'];
-            if (!is_string($key) || !is_numeric($row['size']) || !is_string($row['sha256'])) {
+            if (!is_array($row) || !is_string($row['key']) || !is_numeric($row['size']) || !is_string($row['sha256'])) {
                 throw new DomainException('Incomplete legacy object metadata.');
             }
+            $key = $row['key'];
             $metadata = ['size' => (int) $row['size'], 'sha256' => $row['sha256']];
             if (isset($byKey[$key]) && $byKey[$key] !== $metadata) {
                 throw new DomainException('Conflicting metadata references the same object key.');

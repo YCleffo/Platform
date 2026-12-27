@@ -137,7 +137,7 @@ docker exec platform-backend php yii education:cleanup-objects
 docker exec platform-backend php yii media:cleanup
 ```
 
-Для Education указать `--module=education` и её прежний каталог. Миграция по умолчанию
+Для переноса данных Education нужна сборка с поставщиком метаданных Education. В перечень входят и сохранившиеся файлы удалённых заданий. Если поставщик недоступен, команда прервётся до копирования. Для Education указать `--module=education` и её прежний каталог. Миграция по умолчанию
 только проверяет; пропущенный, повреждённый или неучтённый источник означает ошибку.
 Применение повторяемо и подтверждается ledger и полным SHA-256; исходники никогда
 автоматически не удаляются. Storage и Education используют S3, filesystem fallback

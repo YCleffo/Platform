@@ -4,14 +4,29 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Storage\Application\ObjectMigrationSource;
 use App\Storage\Application\StorageReferences;
 use App\Storage\Application\StorageUsageContributor;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Db\Query\Query;
 
-final readonly class EducationStorageReferences implements StorageReferences, StorageUsageContributor
+final readonly class EducationStorageReferences implements StorageReferences, StorageUsageContributor, ObjectMigrationSource
 {
     public function __construct(private ConnectionInterface $db) {}
+
+    public function migrationObjects(): iterable
+    {
+        foreach ($this->db->createCommand(<<<'SQL'
+            SELECT storage_key::text AS key, size_bytes AS size, sha256 FROM education.files
+            UNION ALL
+            SELECT storage_key::text AS key, size_bytes AS size, sha256 FROM education.homework_files
+            SQL)->query() as $row) {
+            if (!is_array($row)) {
+                throw new \DomainException('Education migration metadata is unavailable.');
+            }
+            yield ['key' => $row['key'], 'size' => $row['size'], 'sha256' => $row['sha256']];
+        }
+    }
 
     public function storageObjects(): ?Query
     {

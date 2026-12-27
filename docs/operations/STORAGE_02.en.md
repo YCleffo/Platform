@@ -87,7 +87,7 @@ docker exec platform-backend php yii education:cleanup-objects
 docker exec platform-backend php yii media:cleanup
 ```
 
-For Education, indicate `--module=education` and its previous directory. The default migration only checks; a missed, damaged or unrecognized source means error. Application deployment is repetitive and confirmed by ledger and full SHA-256; sources are never automatically deleted. Storage and Education use S3, filesystem fallback is removed. The temporary limited spool during check/export is not a permanent backend storage.
+Education migration requires a build that includes the Education metadata provider. The inventory includes retained files of deleted homework assignments. The command stops before copying if the provider is missing. For Education, indicate `--module=education` and its previous directory. The default migration only checks; a missed, damaged or unrecognized source means error. Application deployment is repetitive and confirmed by ledger and full SHA-256; sources are never automatically deleted. Storage and Education use S3, filesystem fallback is removed. The temporary limited spool during check/export is not a permanent backend storage.
 
 Storage queues the key in `storage.object_cleanup` in the same transaction that changes the metadata. Permanent trash deletion and upload cancellation can process the key immediately after commit. If the object store is unavailable or the operation was part of an outer transaction, the key remains queued for `storage:cleanup` or the scheduler job, if enabled. Replaced Media variants and unfinished uploads observe a grace period.
 

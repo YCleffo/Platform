@@ -9,6 +9,7 @@ use App\Media\Infrastructure\MediaStorageReferences;
 use App\Storage\Application\StorageBudget;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Infrastructure\BinaryCleanup;
+use App\Storage\Infrastructure\LegacyObjectMigration;
 use App\Storage\Infrastructure\StorageCapacity;
 use Yiisoft\Definitions\Reference;
 use App\Storage\Application\Mutation;
@@ -47,6 +48,9 @@ return [
     StorageService::class => ['__construct()' => [
         'maxFileSize' => \Yiisoft\Definitions\DynamicReference::to(static fn(S3Config $config): int => $config->uploadMaxBytes),
         'trash' => \Yiisoft\Definitions\Reference::to(WorkspaceStorageTrash::class),
+    ]],
+    LegacyObjectMigration::class => ['__construct()' => [
+        'education' => class_exists(EducationStorageReferences::class) ? Reference::to(EducationStorageReferences::class) : null,
     ]],
     StorageCleanup::class => Reference::to(BinaryCleanup::class),
     BinaryCleanup::class => ['__construct()' => [
