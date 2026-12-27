@@ -54,6 +54,10 @@ try {
         exit(0);
     }
     $engine = $container->get(ActivityEngineService::class);
+    if ($operation === 'revoke') {
+        echo $engine->revokeAssignment($identity, $orgId, $target)['status'];
+        exit(0);
+    }
     if ($operation === 'import') {
         $batch = json_decode($target, true, flags: JSON_THROW_ON_ERROR);
         $result = $engine->importQuestionBank($identity, $orgId, $batch);

@@ -879,6 +879,29 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame(2, $this->notifications->listNotifications($owner['identity'], $org)['unreadCount']);
     }
 
+    public function testAssignmentRevocationWaitsForThePluginBeforeLockingTheAssignment(): void
+    {
+        $org = $this->createOrg('activity-lock');
+        $teacher = $this->createMember($org, 'Assignment author', 'core.superadmin');
+        $learner = $this->createMember($org, 'Participant', 'education.teacher');
+        $activity = $this->activity->bootstrapTypingActivity($teacher['identity'], $org);
+        $assignment = $this->activity->assignActivity($teacher['identity'], $org, $activity['id'], [
+            'targetType' => 'person', 'targetId' => $learner['personId'],
+        ]);
+        // The module writer holds the exclusive plugin lock while the other connection revokes.
+        // Starting in this transaction must acquire the assignment without a circular wait.
+        $started = $this->assertConcurrentWrite(
+            $org,
+            $teacher,
+            fn() => $this->activity->setModule($teacher['identity'], $org, 'platform-typing', ['enabled' => true]),
+            [$assignment['id'], '', 'revoke'],
+            'CANCELLED',
+            fn() => $this->activity->startAttempt($learner['identity'], $org, $activity['id'], ['assignmentId' => $assignment['id']]),
+        );
+        $saved = $this->activity->getAttempt($learner['identity'], $org, $started['id']);
+        self::assertSame('CANCELLED', $saved['state']);
+    }
+
     public function testConcurrentQuestionImportsInsertEachRowOnce(): void
     {
         $org = $this->createOrg('bank-race');
@@ -898,8 +921,14 @@ final class Platform12WorkspaceTest extends TestCase
     }
 
     /** @param list<string> $arguments */
-    private function assertConcurrentWrite(string $org, array $teacher, callable $writeFirst, array $arguments, string $expected): array
-    {
+    private function assertConcurrentWrite(
+        string $org,
+        array $teacher,
+        callable $writeFirst,
+        array $arguments,
+        string $expected,
+        ?callable $whileBlocked = null,
+    ): array {
         $transaction = $this->db->beginTransaction();
         $worker = null;
         try {
@@ -929,6 +958,9 @@ final class Platform12WorkspaceTest extends TestCase
                 usleep(10000);
             } while (microtime(true) < $deadline);
             self::assertSame(1, $blocked, 'Second writer did not wait for the first transaction');
+            if ($whileBlocked !== null) {
+                $winner = $whileBlocked();
+            }
             $transaction->commit();
 
             $result = stream_get_contents($pipes[1]);

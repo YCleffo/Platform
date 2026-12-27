@@ -62,7 +62,19 @@ final readonly class ActivityAssignmentRevocation
         $result = $this->db->transaction(function () use ($identity, $org, $id): array {
             $actor = $this->access->assertAccess($identity, $org, 'activity.use');
             $params = [':org' => $org, ':id' => $id];
-            // startAttempt locks this same row before it accepts any new participant.
+            // Match startAttempt: item, plugin availability, then the assignment. A queued
+            // exclusive module change can block new shared plugin locks.
+            $plugin = $this->db->createCommand(
+                'SELECT i.plugin_code
+                 FROM activity.assignments a JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+                 WHERE a.id=CAST(:id AS uuid) AND a.organization_id=CAST(:org AS uuid)
+                 FOR SHARE OF i',
+                $params,
+            )->queryScalar();
+            if (!is_string($plugin)) {
+                throw new HttpError(404, 'assignment_not_found');
+            }
+            $this->access->availability->lockEnabled($org, $plugin);
             $assignment = $this->db->createCommand(
                 'SELECT a.target_type AS "targetType", a.target_id::text AS "targetId",
                         a.assigned_by_person_id::text AS "assignedByPersonId", a.status,
@@ -72,10 +84,9 @@ final readonly class ActivityAssignmentRevocation
                  FOR UPDATE OF a',
                 $params,
             )->queryOne();
-            if (!is_array($assignment)) {
+            if (!is_array($assignment) || $assignment['pluginCode'] !== $plugin) {
                 throw new HttpError(404, 'assignment_not_found');
             }
-            $this->access->availability->lockEnabled($org, (string) $assignment['pluginCode']);
             $policy = $this->access->policy();
             if (!isset($policy->revocableAssignments($identity, $org, [ActivityPayload::assoc($assignment)])[0])) {
                 throw new HttpError(403, 'assignment_forbidden');
