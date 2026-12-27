@@ -21305,6 +21305,18 @@
           "generated": "",
           "type_name": "interval",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "expiry_retry_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,

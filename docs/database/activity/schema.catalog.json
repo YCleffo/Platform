@@ -1196,6 +1196,18 @@
           "generated": "",
           "type_name": "interval",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "expiry_retry_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -6400,7 +6412,8 @@
     "008_built_in_activities.sql",
     "009_attempt_deadlines.sql",
     "010_typing_clock.sql",
-    "011_backfill_typing_start.sql"
+    "011_backfill_typing_start.sql",
+    "012_attempt_expiry_retry.sql"
   ],
   "migration_sources": [
     {
@@ -6446,6 +6459,10 @@
     {
       "path": "apps/backend/migrations/activity/011_backfill_typing_start.sql",
       "sha256": "506a6e7bd14a0ecc45cf06ccf5459a3066aa1c2df981fac52c32840223a86779"
+    },
+    {
+      "path": "apps/backend/migrations/activity/012_attempt_expiry_retry.sql",
+      "sha256": "173f49ef21f37fcf4eae26ac4f7eff8624b33e3dbe2f6216591227642317b0d7"
     }
   ]
 }

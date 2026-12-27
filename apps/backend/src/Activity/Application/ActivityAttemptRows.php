@@ -73,7 +73,8 @@ final readonly class ActivityAttemptRows
              JOIN activity.plugins p ON p.code = i.plugin_code AND p.enabled
              LEFT JOIN activity.organization_plugins o ON o.organization_id = a.organization_id AND o.plugin_code = i.plugin_code
              WHERE a.state = 'IN_PROGRESS' AND a.expires_at < now() AND COALESCE(o.enabled, true)
-             ORDER BY a.expires_at, a.id LIMIT :limit",
+               AND (a.expiry_retry_at IS NULL OR a.expiry_retry_at < now())
+             ORDER BY COALESCE(a.expiry_retry_at, a.expires_at), a.id LIMIT :limit",
             [':limit' => max(1, min(100, $limit))],
         )->queryAll();
         $count = 0;
@@ -83,6 +84,7 @@ final readonly class ActivityAttemptRows
                 // Recheck the deadline under the same lock as submission and draft saves.
                 $count += (int) $this->expireAttemptIfOverdue((string) $row['org'], (string) $row['id']);
             } catch (\Throwable $error) {
+                $this->deferExpiry((string) $row['id']);
                 if (!$error instanceof HttpError || $error->reason !== 'module_unavailable') {
                     $failure ??= $error;
                 }
@@ -92,6 +94,17 @@ final readonly class ActivityAttemptRows
             throw $failure;
         }
         return $count;
+    }
+
+    /** The wait grows with the age of the deadline, so a temporary failure is retried soon and a lasting one rarely. */
+    private function deferExpiry(string $attemptId): void
+    {
+        $this->db->createCommand(
+            "UPDATE activity.attempts
+             SET expiry_retry_at = now() + LEAST(GREATEST(now() - expires_at, interval '1 minute'), interval '1 hour')
+             WHERE id = CAST(:id AS uuid) AND state = 'IN_PROGRESS' AND expires_at < now()",
+            [':id' => $attemptId],
+        )->execute();
     }
 
     public function expireAttemptIfOverdue(string $orgId, string $attemptId): bool

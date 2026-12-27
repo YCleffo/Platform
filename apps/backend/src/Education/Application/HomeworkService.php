@@ -129,6 +129,26 @@ final readonly class HomeworkService
         });
     }
 
+    /**
+     * The recipient's work for a finished attempt. For server use only: it does not check the learner's rights.
+     *
+     * @return array{recipient:array,submission:array}
+     */
+    public function recipientWork(Scope $scope, string $id): array
+    {
+        $recipient = $this->store->studentRecipient($scope, Input::uuid($id));
+        return ['recipient' => $recipient, 'submission' => $this->store->submission($scope, $recipient)];
+    }
+
+    /** Opens empty work that a recorded activity result can be attached to. The caller holds the recipient lock. */
+    public function openSubmission(Scope $scope, array $recipient, array $submission): void
+    {
+        $this->mutations->run($scope, 'homework_save_draft', function () use ($scope, $recipient, $submission): array {
+            $this->store->saveDraft($scope, $recipient, $submission, '', $this->now());
+            return [];
+        });
+    }
+
     private function authorize(Scope $scope, bool $student, bool $review): void
     {
         $permission = $student ? 'education.student.use' : ($review ? 'education.homework.review' : 'education.homework.manage');

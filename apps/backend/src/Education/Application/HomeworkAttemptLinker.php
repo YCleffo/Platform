@@ -6,7 +6,6 @@ namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityPluginAvailability;
-use App\Activity\Application\ActivityPayload;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class HomeworkAttemptLinker
@@ -37,18 +36,26 @@ final readonly class HomeworkAttemptLinker
         )->queryOne();
 
         if (is_array($row)) {
-            $this->attachResult($scope, (string) $row['assignment_id'], $attemptId, automatic: true);
+            $this->link($scope, (string) $row['assignment_id'], $attemptId, automatic: true);
         }
     }
 
     public function attach(Scope $scope, string $assignmentId, string $attemptId): array
     {
-        return $this->attachResult($scope, $assignmentId, $attemptId, automatic: false);
+        return $this->db->transaction(function () use ($scope, $assignmentId, $attemptId): array {
+            $this->homework->read('student_detail', $scope, [], $assignmentId);
+            $this->link($scope, $assignmentId, $attemptId, automatic: false);
+            return $this->homework->read('student_detail', $scope, [], $assignmentId);
+        });
     }
 
-    private function attachResult(Scope $scope, string $assignmentId, string $attemptId, bool $automatic): array
+    /**
+     * An automatic link records a result the server already accepted, so the learner's current membership
+     * and role do not matter. Attaching by request is authorized by the caller.
+     */
+    private function link(Scope $scope, string $assignmentId, string $attemptId, bool $automatic): void
     {
-        return $this->db->transaction(function () use ($scope, $assignmentId, $attemptId, $automatic): array {
+        $this->db->transaction(function () use ($scope, $assignmentId, $attemptId, $automatic): void {
             // Starting a homework attempt takes the homework locks first. The
             // result path already holds the Activity lock: fail and roll back
             // instead of waiting in the opposite order.
@@ -59,21 +66,19 @@ final readonly class HomeworkAttemptLinker
                 [':id' => $assignmentId, ':org' => $scope->organizationId],
             )->queryScalar();
             if ($automatic && $assignment !== 'PUBLISHED') {
-                return []; // No longer applicable, for example after an archive.
+                return; // No longer applicable, for example after an archive.
             }
-            $detail = $this->homework->read('student_detail', $scope, [], $assignmentId);
-            $submission = ActivityPayload::assoc($detail['submission'] ?? null);
+            ['recipient' => $recipient, 'submission' => $submission] = $this->homework->recipientWork($scope, $assignmentId);
             $editable = $assignment === 'PUBLISHED' && in_array($submission['state'] ?? null, ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'], true);
             if ($automatic && !$editable) {
-                return $detail;
+                return;
             }
-            $this->access->assertResource($scope, 'attempt', $attemptId);
-            $recipient = (string) ActivityPayload::assoc($detail['recipient'] ?? null)['id'];
+            $recipientId = (string) $recipient['id'];
 
             // The same lock serializes attach, submit and attempt-start limits.
             $this->db->createCommand(
                 'SELECT id FROM education.homework_recipients WHERE id=CAST(:id AS uuid)' . $lock,
-                [':id' => $recipient],
+                [':id' => $recipientId],
             )->queryOne();
 
             $cleanAttemptId = Input::uuid($attemptId);
@@ -93,7 +98,7 @@ final readonly class HomeworkAttemptLinker
                    AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')",
                 [
                     ':attempt' => $cleanAttemptId,
-                    ':recipient' => $recipient,
+                    ':recipient' => $recipientId,
                     ':org' => $scope->organizationId,
                     ':person' => $scope->personId,
                 ],
@@ -101,6 +106,14 @@ final readonly class HomeworkAttemptLinker
 
             if (!is_array($row)) {
                 throw new EducationError(404, 'activity_result_not_found');
+            }
+            foreach (['homework' => $assignmentId, 'attempt' => $cleanAttemptId] as $type => $resource) {
+                if (!$this->access->resourceAllowed($scope->personId, $type, $resource)) {
+                    if ($automatic && $row['state'] === 'EXPIRED') {
+                        return; // The deadline still closes the attempt, restricted homework stays as it was.
+                    }
+                    throw new EducationError(403, 'processing_restricted');
+                }
             }
 
             $attemptConfig = Input::json($row['runtime_config']);
@@ -116,6 +129,9 @@ final readonly class HomeworkAttemptLinker
                 )
                 || $this->activityResults->forAttempt($scope->organizationId, $cleanAttemptId, publishedOnly: true) === null
             ) {
+                if ($automatic) {
+                    return; // The result does not prove this homework and must not block finishing the attempt.
+                }
                 throw new EducationError(404, 'activity_result_not_found');
             }
 
@@ -127,10 +143,10 @@ final readonly class HomeworkAttemptLinker
                 $linked = $this->db->createCommand(
                     'SELECT 1 FROM education.homework_attempt_links WHERE attempt_id=CAST(:attempt AS uuid)
                      AND recipient_id=CAST(:recipient AS uuid)',
-                    [':attempt' => $cleanAttemptId, ':recipient' => $recipient],
+                    [':attempt' => $cleanAttemptId, ':recipient' => $recipientId],
                 )->queryScalar();
                 if ($linked !== false) {
-                    return $detail;
+                    return;
                 }
                 throw new EducationError(409, 'activity_result_used');
             }
@@ -146,12 +162,12 @@ final readonly class HomeworkAttemptLinker
                 [':attempt' => $cleanAttemptId, ':submission' => $submission['id'] ?? null],
             )->queryScalar() !== false) {
                 if ($automatic) {
-                    return $detail; // A delayed publication is not new work after a return.
+                    return; // A delayed publication is not new work after a return.
                 }
                 throw new EducationError(409, 'activity_result_used');
             }
             if (($submission['id'] ?? null) === null) {
-                $detail = $this->homework->write('save_draft', $scope, ['version' => 0, 'text' => ''], $assignmentId);
+                $this->homework->openSubmission($scope, $recipient, $submission);
             }
 
             $this->db->createCommand(
@@ -160,7 +176,7 @@ final readonly class HomeworkAttemptLinker
                      (SELECT count(*)+1 FROM education.homework_submission_versions v JOIN education.homework_submissions s ON s.id=v.submission_id
                       WHERE s.recipient_id=CAST(:recipient AS uuid)))
                  ON CONFLICT(attempt_id) DO NOTHING',
-                [':attempt' => $cleanAttemptId, ':org' => $scope->organizationId, ':recipient' => $recipient],
+                [':attempt' => $cleanAttemptId, ':org' => $scope->organizationId, ':recipient' => $recipientId],
             )->execute();
 
             $this->db->createCommand(
@@ -176,10 +192,8 @@ final readonly class HomeworkAttemptLinker
                      WHERE newer.id=s.selected_activity_attempt_id
                        AND (newer.started_at, newer.id) > (delivered.started_at, delivered.id)
                    ))',
-                [':attempt' => $cleanAttemptId, ':recipient' => $recipient, ':automatic' => $automatic],
+                [':attempt' => $cleanAttemptId, ':recipient' => $recipientId, ':automatic' => $automatic],
             )->execute();
-
-            return $this->homework->read('student_detail', $scope, [], $assignmentId);
         });
     }
 

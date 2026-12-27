@@ -8,6 +8,7 @@ use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityPluginAvailability;
+use App\Activity\Application\ActivityResultListenerInterface;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\Scope;
 use App\Notifications\Application\NotificationsService;
@@ -607,6 +608,41 @@ final class ActivityEngineTest extends ActivityEngineFixture
             self::assertSame(2, (int) $saved['revision']);
             self::assertSame(1, $this->rowCount('activity_journal_sync', 'attempt_id', $id));
         }
+    }
+
+    public function testAttemptsThatCannotFinishDoNotHoldBackTheRestOfTheQueue(): void
+    {
+        $broken = $this->startActivity()['attempt']['id'];
+        $healthy = $this->startActivity(scope: $this->peer['scope'])['attempt']['id'];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET expires_at = now() - CASE WHEN id = CAST(:broken AS uuid) THEN interval '2 hours' ELSE interval '1 hour' END
+             WHERE id IN (CAST(:broken AS uuid), CAST(:healthy AS uuid))",
+            [':broken' => $broken, ':healthy' => $healthy],
+        )->execute();
+        $listener = $this->createMock(ActivityResultListenerInterface::class);
+        $listener->method('onResultChanged')->willReturnCallback(static function (string $org, string $attempt) use ($broken): void {
+            if ($attempt === $broken) {
+                throw new \RuntimeException('fixture projection failure');
+            }
+        });
+        /** @var ActivityAttemptRows $rows */
+        $rows = $this->withClock(ActivityAttemptRows::class, [ActivityResultListenerInterface::class => $listener]);
+
+        try {
+            $rows->processDue(1);
+            self::fail('The scheduler must still report the attempt it could not finish.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('fixture projection failure', $error->getMessage());
+        }
+        $before = $this->savedAttempt($broken);
+        self::assertSame('IN_PROGRESS', $before['state']);
+        self::assertSame(1, (int) $before['revision']);
+
+        self::assertSame(1, $rows->processDue(1));
+        self::assertSame('EXPIRED', $this->savedAttempt($healthy)['state']);
+        self::assertSame(0, $rows->processDue(1), 'A failed attempt waits before the next try.');
+        // Reading the attempt does not wait for the scheduler.
+        self::assertTrue($this->container->get(ActivityAttemptRows::class)->expireAttemptIfOverdue($this->teacher->organizationId, $broken));
     }
 
     public static function deadlineEntries(): iterable

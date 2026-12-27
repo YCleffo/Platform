@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityEngineService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\HomeworkActivityService;
@@ -158,6 +159,43 @@ SQL)->execute();
         self::assertSame(0, (int) $outbox[0]['attempts']);
         self::assertSame($attempt, $this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
         self::assertSame($attempt, $this->submit($assignment['id'])['submission']['currentVersion']['activityAttemptId']);
+    }
+
+    public static function lostRights(): iterable
+    {
+        yield 'left the organization' => ["UPDATE core.organization_memberships SET status='left', left_at=now()
+            WHERE organization_id=CAST(:org AS uuid) AND person_id=CAST(:person AS uuid) AND CAST(:account AS uuid) IS NOT NULL"];
+        yield 'lost the student role' => ['DELETE FROM core.account_roles WHERE account_id=CAST(:account AS uuid)
+            AND CAST(:org AS uuid) IS NOT NULL AND CAST(:person AS uuid) IS NOT NULL'];
+    }
+
+    #[DataProvider('lostRights')]
+    public function testOverdueHomeworkAttemptFinishesWhateverRightsTheLearnerHasNow(string $revoke): void
+    {
+        $assignment = $this->typing(['dueAt' => null]);
+        $started = $this->activities->start($this->learner['scope'], $assignment['id']);
+        $attempt = $started['attempt']['id'];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET answers=jsonb_build_object('typedText', CAST(:typed AS text)),
+                started_at=now()-interval '3 hours', typing_started_at=now()-interval '3 hours', expires_at=now()-interval '2 hours'
+             WHERE id=CAST(:id AS uuid)",
+            [':id' => $attempt, ':typed' => mb_substr($started['exercise']['text'], 0, 25)],
+        )->execute();
+        $this->db->createCommand($revoke, [
+            ':org' => $this->teacher->organizationId, ':person' => $this->learner['personId'], ':account' => $this->learner['accountId'],
+        ])->execute();
+
+        self::assertSame(1, $this->container->get(ActivityAttemptRows::class)->processDue(50));
+        $saved = $this->db->createCommand(
+            'SELECT a.state, s.selected_activity_attempt_id::text AS selected, s.state AS submission
+             FROM activity.attempts a JOIN education.homework_recipients r ON r.activity_assignment_id=a.assignment_id
+             LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id WHERE a.id=CAST(:id AS uuid)',
+            [':id' => $attempt],
+        )->queryOne();
+        self::assertSame(['state' => 'EXPIRED', 'selected' => $attempt, 'submission' => 'IN_PROGRESS'], $saved);
+        self::assertSame(1, $this->rowCount('homework_attempt_links', 'attempt_id', $attempt));
+        self::assertSame(1, $this->rowCount('activity_journal_sync', 'attempt_id', $attempt));
+        $this->rejection([403, 404], fn() => $this->detail($assignment['id']));
     }
 
     public function testRegradeUpdatesTheJournalAndLessonAtTheNewRevision(): void

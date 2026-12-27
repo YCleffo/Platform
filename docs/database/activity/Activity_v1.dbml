@@ -81,6 +81,7 @@ Table activity.attempts {
     typing_started_at "timestamp with time zone" [null]
     typing_paused_at "timestamp with time zone" [null]
     typing_pause_duration interval [not null, default: `'00:00:00'::interval`]
+    expiry_retry_at "timestamp with time zone" [null]
     indexes {
         (organization_id, activity_id, state, submitted_at) [name: 'activity_attempts_activity_state_idx', type: btree]
         (organization_id, participant_person_id, activity_id, created_at) [name: 'activity_attempts_participant_idx', type: btree]

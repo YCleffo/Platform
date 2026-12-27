@@ -17,7 +17,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 33 | 0 |
-| `activity` | 14 | 173 | 16 | 60 | 45 | 0 |
+| `activity` | 14 | 174 | 16 | 60 | 45 | 0 |
 | `chat` | 11 | 109 | 11 | 23 | 44 | 1 |
 | `realtime` | 3 | 32 | 0 | 3 | 10 | 0 |
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
@@ -5036,6 +5036,7 @@ CHECK constraints: 0, indexes: 2, user-defined triggers: 0.
 | `typing_started_at` | `timestamp with time zone` | yes | — | — |
 | `typing_paused_at` | `timestamp with time zone` | yes | — | — |
 | `typing_pause_duration` | `interval` | no | '00:00:00'::interval | — |
+| `expiry_retry_at` | `timestamp with time zone` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
