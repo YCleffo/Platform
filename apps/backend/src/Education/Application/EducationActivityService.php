@@ -173,6 +173,13 @@ final readonly class EducationActivityService
             }
             $visible[] = EducationPage::activityAssignmentPayload($row);
         }
+        if ($visible !== [] && $this->permissions->hasPermission($scope->accountId, 'activity.use')) {
+            $ids = array_map(static fn(array $row): string => (string) $row['id'], $visible);
+            $allowed = $this->engine()->revocableAssignmentIds($scope->identity(), $scope->organizationId, $ids);
+            foreach ($ids as $index => $id) {
+                $visible[$index]['canRevoke'] = isset($allowed[$id]);
+            }
+        }
         $page['items'] = $visible;
         return $page;
     }

@@ -85,6 +85,7 @@ final class WorkspaceTest extends TestCase
             $container->get(Mutation::class),
             $container->get(PermissionService::class),
             $container->get(OrganizationRepository::class),
+            activityEngine: $container->get(\App\Activity\Application\ActivityEngineService::class),
         );
         $this->organization = (string) $this->db->createCommand("INSERT INTO core.organizations(code,name)
             VALUES(:code,'Education test') RETURNING id::text", [':code' => 'education.test.' . bin2hex(random_bytes(8))])->queryScalar();

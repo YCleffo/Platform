@@ -118,6 +118,15 @@ final readonly class ActivityEngineService
     {
         return $this->authoring->assignActivity($identity, $organizationId, $activityId, $input);
     }
+    /**
+     * @param list<string> $ids
+     * @return array<string,true>
+     */
+    public function revocableAssignmentIds(AuthenticatedIdentity $identity, string $org, array $ids): array
+    {
+        return $this->revocation->allowedIds($identity, $org, $ids);
+    }
+
     /** @return array{id:string,status:string,revokedAt:string} */
     public function revokeAssignment(AuthenticatedIdentity $identity, string $organizationId, string $assignmentId): array
     {

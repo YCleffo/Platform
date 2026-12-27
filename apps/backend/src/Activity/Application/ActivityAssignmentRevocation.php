@@ -21,6 +21,39 @@ final readonly class ActivityAssignmentRevocation
         private RealtimeService $realtime,
     ) {}
 
+    /**
+     * @param list<string> $ids
+     * @return array<string,true>
+     */
+    public function allowedIds(AuthenticatedIdentity $identity, string $org, array $ids): array
+    {
+        if ($ids === [] || !$this->access->availability->activityEnabled()) {
+            return [];
+        }
+        $this->access->assertAccess($identity, $org, 'activity.use');
+        /** @var list<array{id:string,assignedByPersonId:string,targetType:string,targetId:string,pluginCode:string}> $rows */
+        $rows = $this->db->createCommand(
+            <<<'SQL'
+            SELECT a.id::text, a.assigned_by_person_id::text AS "assignedByPersonId", a.target_type AS "targetType",
+                   a.target_id::text AS "targetId", i.plugin_code AS "pluginCode"
+            FROM activity.assignments a JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+            WHERE a.organization_id=CAST(:org AS uuid) AND a.status='ACTIVE' AND a.revoked_at IS NULL AND i.deleted_at IS NULL
+              AND a.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)
+            SQL,
+            [':org' => $org, ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
+        )->queryAll();
+        $enabled = $this->access->availability->enabledCodes($org);
+        $allowed = $this->access->policy()->revocableAssignments($identity, $org, $rows);
+        $result = [];
+        foreach ($rows as $slot => $row) {
+            if (isset($allowed[$slot]) && in_array($row['pluginCode'], $enabled, true)) {
+                $result[$row['id']] = true;
+            }
+        }
+
+        return $result;
+    }
+
     /** @return array{id:string,status:string,revokedAt:string} */
     public function revoke(AuthenticatedIdentity $identity, string $organizationId, string $assignmentId): array
     {

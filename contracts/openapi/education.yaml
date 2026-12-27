@@ -9361,6 +9361,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "canRevoke": {
+            "type": "boolean",
+            "description": "Whether this caller may revoke the assignment through Activity."
+          },
           "studentName": {
             "type": "string",
             "description": "Visible recipient name for a personal assignment in a group-filtered list."

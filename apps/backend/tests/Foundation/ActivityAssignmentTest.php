@@ -32,6 +32,8 @@ final class ActivityAssignmentTest extends ActivityEngineFixture
         $engine->submitAttempt($peer, $org, $completed['id'], ['submission' => $answer, 'revision' => $completed['revision']]);
         $before = $this->savedAttempt($completed['id']);
         self::assertTrue($engine->listAssignments($teacher, $org)['items'][0]['canRevoke']);
+        $list = fn() => $this->education->read('activity_assignments', $this->teacher, ['groupId' => $this->group['id']]);
+        self::assertTrue($list()['items'][0]['canRevoke']);
         self::assertFalse($engine->listAssignments($learner, $org)['items'][0]['canRevoke']);
         $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->revokeAssignment($learner, $org, $id));
         $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->revokeAssignment($this->teacherIdentity($this->colleague), $org, $id));
@@ -45,6 +47,7 @@ final class ActivityAssignmentTest extends ActivityEngineFixture
         self::assertNotEmpty($revoked['revokedAt']);
         self::assertSame($revoked, $engine->revokeAssignment($teacher, $org, $id));
         self::assertSame([], $engine->listAssignments($learner, $org)['items']);
+        self::assertSame([], $list()['items']);
         self::assertSame($before, $this->savedAttempt($completed['id']));
         $cancelled = $engine->getAttempt($learner, $org, $open['id']);
         self::assertSame('CANCELLED', $cancelled['state']);
