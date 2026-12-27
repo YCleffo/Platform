@@ -25,6 +25,7 @@
 | `reconcile_yookassa_receipts` | Control | Сверка чеков | 120 с | 100 чеков | Нет | `scheduler:control:reconcile_yookassa_receipts` | Правила повторов остаются в сервисе провайдера |
 | `control_privacy_cleanup` | Control | Одна настроенная категория за цикл | 3600 с | 100 строк | Да, по умолчанию выключено | `scheduler:control:control_privacy_cleanup` | Без политики пропуск; иначе повтор |
 | `media_cleanup` | Core | Просроченные upload sessions и исчерпавшие попытки Media jobs | 3600 с | 100 строк | Истёкшие резервации; S3 — через общий outbox | `scheduler:core:media_cleanup` | Повтор на следующем интервале |
+| `activity_attempts_expire` | Core | Завершение просроченных попыток по сохранённым ответам и обновление журнала | 30 с | 50 попыток | Нет | `scheduler:core:activity_attempts_expire` | Проверка под блокировкой попытки, повтор при следующем запуске |
 | `notifications_web_push` | Core | Выдача одной ограниченной порции Push-доставок | 10 с | 10 доставок | Нет | `scheduler:core:notifications_web_push` | Ограниченный повтор с backoff; недействительная подписка отзывается |
 | `notifications_cleanup` | Core | Закрытые технические доставки и отозванные Push-подписки старше 90 дней | 86400 с | 5000 строк | Только технические метаданные доставки, не история пользователя | `scheduler:core:notifications_cleanup` | Ограниченная идемпотентная очистка на следующем интервале |
 

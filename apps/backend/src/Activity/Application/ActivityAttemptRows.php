@@ -23,6 +23,39 @@ final readonly class ActivityAttemptRows
         private ?SettingsService $settings = null,
     ) {}
 
+    public function processDue(int $limit): int
+    {
+        if (!$this->availability->activityEnabled()) {
+            return 0;
+        }
+        $due = $this->db->createCommand(
+            "SELECT a.organization_id::text AS org, a.id::text
+             FROM activity.attempts a
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+             JOIN activity.plugins p ON p.code = i.plugin_code AND p.enabled
+             LEFT JOIN activity.organization_plugins o ON o.organization_id = a.organization_id AND o.plugin_code = i.plugin_code
+             WHERE a.state = 'IN_PROGRESS' AND a.expires_at < now() AND COALESCE(o.enabled, true)
+             ORDER BY a.expires_at, a.id LIMIT :limit",
+            [':limit' => max(1, min(100, $limit))],
+        )->queryAll();
+        $count = 0;
+        $failure = null;
+        foreach ($due as $row) {
+            try {
+                // Recheck the deadline under the same lock as submission and draft saves.
+                $count += (int) $this->expireAttemptIfOverdue((string) $row['org'], (string) $row['id']);
+            } catch (\Throwable $error) {
+                if (!$error instanceof HttpError || $error->reason !== 'module_unavailable') {
+                    $failure ??= $error;
+                }
+            }
+        }
+        if ($failure !== null) {
+            throw $failure;
+        }
+        return $count;
+    }
+
     public function expireAttemptIfOverdue(string $orgId, string $attemptId): bool
     {
         return $this->db->transaction(function () use ($orgId, $attemptId): bool {

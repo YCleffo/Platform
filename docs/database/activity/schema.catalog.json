@@ -1182,6 +1182,20 @@
         },
         {
           "keys": [
+            "expires_at",
+            "id"
+          ],
+          "name": "activity_attempts_due_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(((state)::text = 'IN_PROGRESS'::text) AND (expires_at IS NOT NULL))",
+          "definition": "CREATE INDEX activity_attempts_due_idx ON activity.attempts USING btree (expires_at, id) WHERE (((state)::text = 'IN_PROGRESS'::text) AND (expires_at IS NOT NULL))",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
             "organization_id",
             "participant_person_id",
             "activity_id",
@@ -1702,11 +1716,11 @@
         {
           "name": "author_person_id",
           "type": "uuid",
-          "comment": null,
+          "comment": "Person who authored the activity; NULL for a built-in catalogue entry.",
           "default": null,
           "is_enum": false,
           "identity": "",
-          "nullable": false,
+          "nullable": true,
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
@@ -1965,15 +1979,16 @@
           "initially_deferred": false
         },
         {
-          "kind": "n",
-          "name": "items_author_person_id_not_null",
+          "kind": "c",
+          "name": "items_built_in_author_check",
           "columns": [
-            "author_person_id"
+            "author_person_id",
+            "author_account_id"
           ],
           "on_delete": " ",
           "on_update": " ",
           "deferrable": false,
-          "definition": "NOT NULL author_person_id",
+          "definition": "CHECK (author_person_id IS NOT NULL OR author_account_id IS NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -6312,7 +6327,9 @@
     "004_activity_final_consolidation.sql",
     "005_activity_config_canonical.sql",
     "006_organization_plugins.sql",
-    "007_mafia.sql"
+    "007_mafia.sql",
+    "008_built_in_activities.sql",
+    "009_attempt_deadlines.sql"
   ],
   "migration_sources": [
     {
@@ -6342,6 +6359,14 @@
     {
       "path": "apps/backend/migrations/activity/007_mafia.sql",
       "sha256": "7566b387d046e8ad80e94b562cfb8bcf472b8eb102b48623ff0b085bf92dc144"
+    },
+    {
+      "path": "apps/backend/migrations/activity/008_built_in_activities.sql",
+      "sha256": "59c69205aa3437b7dcd201967f86c5ef6471fd68c37cbd6f228c7173b002c2ab"
+    },
+    {
+      "path": "apps/backend/migrations/activity/009_attempt_deadlines.sql",
+      "sha256": "eaa15705472b99607663e75b102ee180f0c15b72429876178f33010554c211a7"
     }
   ]
 }

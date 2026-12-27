@@ -25,6 +25,7 @@
 | `reconcile_yookassa_receipts` | Control | Check of checks | 120 s | 100 checks | No | `scheduler:control:reconcile_yookassa_receipts` | Retry rules remain on the provider's service |
 | `control_privacy_cleanup` | Control | One configured category per cycle | 3600 s | 100 lines | Yes, by default disabled | `scheduler:control:control_privacy_cleanup` | Without policy skip; otherwise repeat |
 | `media_cleanup` | Core | Overdue upload sessions and exhausted Media jobs attempts | 3600 s | 100 lines | Expired reservations; S3 — through the common outbox | `scheduler:core:media_cleanup` | Repeat in the next interval |
+| `activity_attempts_expire` | Core | Finalize overdue attempts from saved answers and update the journal | 30 s | 50 attempts | No | `scheduler:core:activity_attempts_expire` | Recheck under the attempt lock and retry on the next run |
 | `notifications_web_push` | Core | Delivery of one limited amount of Push deliveries | 10 s | 10 deliveries | No | `scheduler:core:notifications_web_push` | Limited retry with backoff; invalid subscription is canceled |
 | `notifications_cleanup` | Core | Closed technical deliveries and cancelled Push subscriptions older than 90 days | 86400 s | 5000 lines | Only technical delivery metadata, not user history | `scheduler:core:notifications_cleanup` | Limited and non-eliminable cleanup in the next interval |
 

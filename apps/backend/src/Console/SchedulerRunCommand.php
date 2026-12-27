@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\Mafia\MafiaService;
 use App\Chat\Application\Calls\CallService;
 use App\Core\Auth\Application\AuthCleanupPolicy;
@@ -55,6 +56,7 @@ final class SchedulerRunCommand extends Command
         private readonly ?BillingNotificationSynchronizer $billingNotifications = null,
         private readonly ?MafiaService $mafia = null,
         private readonly ?CallService $calls = null,
+        private readonly ?ActivityAttemptRows $attempts = null,
     ) {
         parent::__construct();
     }
@@ -90,6 +92,13 @@ final class SchedulerRunCommand extends Command
                     $enabled && $this->mafia !== null,
                     50,
                     fn(int $limit): int => $this->mafia?->processDue($limit) ?? 0,
+                ),
+                new ScheduledJob(
+                    'activity_attempts_expire',
+                    30,
+                    $enabled && $this->attempts !== null,
+                    50,
+                    fn(int $limit): int => $this->attempts?->processDue($limit) ?? 0,
                 ),
                 new ScheduledJob(
                     'notifications_web_push',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -459,6 +460,36 @@ final class ActivityEngineTest extends ActivityEngineFixture
              INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM extra RETURNING role_id::text",
             [':code' => 'test.activity.manager.' . bin2hex(random_bytes(6)), ':account' => $this->teacher->accountId],
         )->queryScalar();
+    }
+
+    public function testSchedulerExpiresAttemptsWithoutAReadAndRespectsTheModuleSwitch(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $rows = $this->container->get(ActivityAttemptRows::class);
+        $this->grantModuleManagement();
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $ids = [
+            $this->startActivity()['attempt']['id'],
+            $this->startActivity(scope: $this->peer['scope'])['attempt']['id'],
+        ];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET expires_at = now() - interval '1 minute'
+             WHERE id IN (CAST(:a AS uuid), CAST(:b AS uuid))",
+            [':a' => $ids[0], ':b' => $ids[1]],
+        )->execute();
+        $engine->setModule($teacher, $org, 'platform-typing', ['enabled' => false]);
+        self::assertSame(0, $rows->processDue(1));
+        $engine->setModule($teacher, $org, 'platform-typing', ['enabled' => true]);
+        self::assertSame(1, $rows->processDue(1));
+        self::assertSame(1, $rows->processDue(1));
+        self::assertSame(0, $rows->processDue(1));
+        foreach ($ids as $id) {
+            $saved = $this->savedAttempt($id);
+            self::assertSame('EXPIRED', $saved['state']);
+            self::assertSame(2, (int) $saved['revision']);
+            self::assertSame(1, $this->rowCount('activity_journal_sync', 'attempt_id', $id));
+        }
     }
 
     public static function deadlineEntries(): iterable
