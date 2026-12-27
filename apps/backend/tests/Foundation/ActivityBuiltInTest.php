@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Foundation;
+
+use App\Activity\Application\ActivityDomainPolicyInterface;
+use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\DefaultActivityDomainPolicy;
+use App\Education\Application\Scope;
+use App\Workspace\Application\WorkspaceTrashService;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
+
+require_once __DIR__ . '/ActivityEngineFixture.php';
+
+/** Built-in catalogue entries belong to the organization, not to the person who opened them first. */
+final class ActivityBuiltInTest extends ActivityEngineFixture
+{
+    public function testOpeningABuiltInActivityFirstGivesNoAccessToAttemptsOfTheOrganization(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $opener = $this->teacherIdentity($this->colleague);
+        $activityId = $engine->bootstrapTypingActivity($opener, $org)['id'];
+        self::assertSame(['author_person_id' => null, 'author_account_id' => null], $this->authors($activityId));
+
+        $practice = $this->finishTyping();
+        $attempt = $this->savedAttempt($practice['attemptId']);
+        self::assertSame($activityId, $attempt['activity_id']);
+        self::assertNull($attempt['assignment_id']);
+
+        self::assertSame([], $engine->listActivityAttempts($opener, $org, $activityId)['items']);
+        $this->assertActivityError(403, 'attempt_forbidden', fn() => $engine->getAttempt($opener, $org, $attempt['id']));
+        $review = ['revision' => (int) $attempt['revision'], 'rawScore' => 1];
+        $this->assertActivityError(403, 'attempt_forbidden', fn() => $engine->reviewAttempt($opener, $org, $attempt['id'], $review));
+
+        $teacher = $this->teacherIdentity();
+        self::assertSame([$attempt['id']], array_column($engine->listActivityAttempts($teacher, $org, $activityId)['items'], 'id'));
+        self::assertSame($attempt['id'], $engine->getAttempt($teacher, $org, $attempt['id'])['id']);
+    }
+
+    public function testOnlyAnAdministratorManagesABuiltInActivity(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $org = $this->teacher->organizationId;
+        $opener = $this->teacherIdentity();
+        $activity = $engine->bootstrapPluginActivity($opener, $org, 'platform-logic');
+        $update = ['title' => 'Mine', 'publish' => true];
+        $this->assertActivityError(403, 'activity_forbidden', fn() => $engine->updateActivity($opener, $org, $activity['id'], $update));
+        $this->assertActivityError(403, 'access_denied', fn() => $trash->moveToTrash($opener, $org, 'activity.definition', $activity['id']));
+        $copy = $engine->duplicateActivity($opener, $org, $activity['id']);
+        self::assertSame($opener->personId, $this->authors($copy['id'])['author_person_id']);
+
+        $this->grantAdministrator($this->teacher);
+        self::assertSame('Mine', $engine->updateActivity($opener, $org, $activity['id'], $update)['title']);
+        self::assertNull($this->authors($activity['id'])['author_person_id']);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function policies(): iterable
+    {
+        yield 'Core' => [false];
+        yield 'Education' => [true];
+    }
+
+    #[DataProvider('policies')]
+    public function testAuthorsAndAssignersNeverReviewTheirOwnAttempt(bool $education): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = $this->teacherIdentity();
+        $assigned = $engine->assignActivity(
+            $teacher,
+            $org,
+            $engine->bootstrapTypingActivity($teacher, $org)['id'],
+            ['targetType' => 'person', 'targetId' => $this->learner['personId']],
+        );
+        $policy = $education
+            ? $this->container->get(ActivityDomainPolicyInterface::class)
+            : $this->withClock(DefaultActivityDomainPolicy::class);
+        self::assertSame($education, $policy::class !== DefaultActivityDomainPolicy::class);
+        $review = fn(Scope $viewer, string $participant, ?string $assignment, ?string $author): bool => $policy
+            ->canReviewParticipantAttempt($this->teacherIdentity($viewer), $org, $participant, $assignment, $author);
+        $learner = $this->learner['personId'];
+
+        self::assertTrue($review($this->colleague, $learner, null, $this->colleague->personId));
+        self::assertFalse($review($this->colleague, $this->colleague->personId, null, $this->colleague->personId));
+        self::assertFalse($review($this->teacher, $this->teacher->personId, $assigned['id'], $this->teacher->personId));
+        self::assertTrue($review($this->teacher, $learner, $assigned['id'], null));
+        self::assertFalse($review($this->colleague, $learner, $assigned['id'], null));
+        self::assertFalse($review($this->colleague, $learner, null, null));
+
+        $this->grantAdministrator($this->colleague);
+        self::assertTrue($review($this->colleague, $learner, null, null));
+    }
+
+    public function testExistingBootstrapEntriesLoseTheirAccidentalAuthor(): void
+    {
+        $typing = '{"mode":"words","submode":"time","timeLimitSeconds":60,"wordCount":30,"difficulty":1,"targetWpm":0,"minAccuracy":85,'
+            . '"language":"en","punctuation":false,"numbers":false,"customText":"","revealAnswersPolicy":"immediate"}';
+        $logic = '{"rounds":8,"difficulty":1,"language":"en","minAccuracy":70,"revealAnswersPolicy":"immediate"}';
+        $catalogTyping = ['platform-typing', 'Typing Arena', 'Universal Monkeytype-grade touch typing trainer', '["typing","platform-typing"]', $typing, 60, 85];
+        $homeworkTyping = ['platform-typing', 'Typing Arena', 'Canonical Typing Arena 4.0 activity', '[]', $typing, 60, 65];
+        $catalogLogic = ['platform-logic', 'Logic & Patterns Lab', 'Canonical Logic & Patterns Lab activity', '["logic","platform-logic"]', $logic, null, 70];
+        $repaired = array_map($this->authoredEntry(...), [$catalogTyping, $homeworkTyping, $catalogLogic]);
+        $closed = $this->authoredEntry($catalogTyping);
+        $this->db->createCommand("UPDATE activity.items SET status='CLOSED' WHERE id=CAST(:id AS uuid)", [':id' => $closed])->execute();
+        $repaired[] = $closed;
+
+        $kept = [
+            'title' => $this->authoredEntry(array_replace($catalogTyping, [1 => 'My typing'])),
+            'description' => $this->authoredEntry(array_replace($catalogTyping, [2 => 'For my group'])),
+            'tags' => $this->authoredEntry(array_replace($catalogTyping, [3 => '["mine"]'])),
+            'config' => $this->authoredEntry(array_replace($catalogTyping, [4 => str_replace('"wordCount":30', '"wordCount":40', $typing)])),
+            'limit' => $this->authoredEntry(array_replace($catalogTyping, [5 => 30])),
+            'passing' => $this->authoredEntry(array_replace($catalogTyping, [6 => 90])),
+            'visibility' => $this->authoredEntry($catalogTyping, 'organization'),
+            'edited' => $this->authoredEntry($catalogTyping),
+        ];
+        $this->db->createCommand(
+            "INSERT INTO activity.versions(activity_id,version_number,title) VALUES(CAST(:id AS uuid),2,'Typing Arena')",
+            [':id' => $kept['edited']],
+        )->execute();
+
+        $this->applyBuiltInMigration();
+        $this->applyBuiltInMigration();
+
+        foreach ($repaired as $id) {
+            self::assertSame(['author_person_id' => null, 'author_account_id' => null], $this->authors($id));
+        }
+        $author = ['author_person_id' => $this->teacher->personId, 'author_account_id' => $this->teacher->accountId];
+        foreach ($kept as $difference => $id) {
+            self::assertSame($author, $this->authors($id), $difference);
+        }
+    }
+
+    /** @return array<string,mixed> */
+    private function authors(string $activity): array
+    {
+        $row = $this->db->createCommand(
+            'SELECT author_person_id::text, author_account_id::text FROM activity.items WHERE id=CAST(:id AS uuid)',
+            [':id' => $activity],
+        )->queryOne();
+        self::assertIsArray($row);
+        return $row;
+    }
+
+    private function grantAdministrator(Scope $scope): void
+    {
+        $this->db->createCommand(
+            "INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:id AS uuid),id FROM core.roles WHERE code='core.admin'",
+            [':id' => $scope->accountId],
+        )->execute();
+    }
+
+    /** Reproduces the rows written before built-in entries lost their author. */
+    private function authoredEntry(array $entry, string $visibility = 'public_catalog'): string
+    {
+        [$code, $title, $description, $tags, $config, $limit, $passing] = $entry;
+        $id = $this->id();
+        $author = [':person' => $this->teacher->personId];
+        $this->db->createCommand(
+            "INSERT INTO activity.items(id,organization_id,plugin_code,author_person_id,author_account_id,title,description,status,visibility,tags)
+             VALUES(CAST(:id AS uuid),CAST(:org AS uuid),:code,CAST(:person AS uuid),CAST(:account AS uuid),:title,:description,'PUBLISHED',:visibility,CAST(:tags AS jsonb))",
+            [':id' => $id, ':org' => $this->teacher->organizationId, ':code' => $code, ':account' => $this->teacher->accountId,
+                ':title' => $title, ':description' => $description, ':visibility' => $visibility, ':tags' => $tags] + $author,
+        )->execute();
+        $this->db->createCommand(
+            "WITH version AS (
+                INSERT INTO activity.versions(activity_id,version_number,title,instructions,config,content,time_limit_seconds,max_attempts,
+                    passing_score_percent,grading_policy,reveal_answers_policy,auto_publish_results,created_by_person_id)
+                VALUES(CAST(:id AS uuid),1,:title,'',CAST(:config AS jsonb),'{}'::jsonb,:limit,0,:passing,'highest','immediate',true,CAST(:person AS uuid))
+                RETURNING id
+             ) UPDATE activity.items SET active_version_id=(SELECT id FROM version) WHERE id=CAST(:id AS uuid)",
+            [':id' => $id, ':title' => $title, ':config' => $config, ':limit' => $limit, ':passing' => $passing] + $author,
+        )->execute();
+        return $id;
+    }
+
+    private function applyBuiltInMigration(): void
+    {
+        self::assertInstanceOf(PdoConnectionInterface::class, $this->db);
+        $sql = file_get_contents(dirname(__DIR__, 2) . '/migrations/activity/008_built_in_activities.sql');
+        self::assertIsString($sql);
+        $this->db->getActivePdo()->exec($sql);
+    }
+}

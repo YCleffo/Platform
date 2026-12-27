@@ -49,6 +49,8 @@ applies participant settings allowed by the plugin schema.
 
 The catalog calls `POST /api/activity/plugins/{id}/bootstrap` on demand for typing and CPS. CPS measures clicks over a fixed interval or time to a fixed click count. The client sends `clicks` and `elapsedMs`. The server validates the goal and calculates the rate. Results carry `telemetryVerified=false`. Analytics for `platform-cps` returns personal bests by goal over the entire authorized history. A quiz requires a published board. See [quiz authoring and play](ASSESSMENT_ARCHITECTURE.en.md).
 
+Each plugin has one built-in catalogue entry per organization, and that entry has no author (`author_person_id IS NULL`). Opening it first grants no rights over the entry or over other people's attempts. Only an organization administrator can edit, close or delete it. [Migration 008](../../apps/backend/migrations/activity/008_built_in_activities.sql) removed the accidental author from earlier built-in entries that nobody had edited.
+
 ## Mafia
 
 The `platform-mafia` module uses the [room API](../../contracts/openapi/activity.yaml) with the required `X-Platform-Organization` header. A host with `activity.create` opens a room at `/activities/mafia`. Online play requires 6 to 25 players. The host and all players need `activity.use` and `realtime.connect`. Players mark themselves ready on their own devices. At the table the host enters 4 to 25 names, chooses the roles and records moves.
@@ -120,6 +122,8 @@ Review of saved attempts uses `UnifiedAttemptResultPanel`.
 The client sends `X-Platform-Organization`. Exercise endpoints also accept `X-Education-Organization` and `organizationId` in the query or JSON body. Conflicting identifiers return `400 conflicting_organization_context`.
 
 [Activity permissions](../../apps/backend/migrations/activity/001_activity_engine.sql) govern browsing and running activities (`activity.use`), creation (`activity.create`), assignment (`activity.assign`) and review (`activity.review`). Only the author or an organization administrator with `activity.create` can edit an activity.
+
+Another person's attempt can be reviewed by an organization administrator or, with `activity.review`, by the activity author or the person who assigned it. With Education enabled, the student's teacher and a teacher allowed to assign to the same group or student can review it too. Authors and assigners cannot review their own attempts.
 
 When the `activity` module is disabled, its API returns `404 module_unavailable`. Activity subscriptions and assignment notifications are unavailable. Disabling Education preserves personal assignments and assignments in accessible chats.
 

@@ -430,22 +430,6 @@ final class ActivityEngineTest extends ActivityEngineFixture
         )->queryScalar();
     }
 
-    private function teacherIdentity(): AuthenticatedIdentity
-    {
-        return new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), [], [], 'en-US', 'UTC');
-    }
-
-    private function assertActivityError(int $status, string $reason, callable $action): void
-    {
-        try {
-            $action();
-            self::fail('Expected rejection: ' . $reason);
-        } catch (HttpError $error) {
-            self::assertSame($reason, $error->reason);
-            self::assertSame($status, $error->status);
-        }
-    }
-
     public static function deadlineEntries(): iterable
     {
         yield 'attempt read' => ['read'];

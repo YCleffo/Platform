@@ -119,15 +119,17 @@ final readonly class ActivityAccess
         $participants = array_map(static fn(array $row): string => (string) $row['participantPersonId'], $rows);
         $names = $this->organizations->activeMemberNames(array_values(array_unique($participants)), $organizationId);
         $policy = $this->policy();
+        $decisions = [];
         foreach ($rows as $row) {
             $participant = (string) $row['participantPersonId'];
-            if (!isset($names[$participant]) || !$policy->canReviewParticipantAttempt(
-                $identity,
-                $organizationId,
-                $participant,
-                is_string($row['assignmentId']) ? $row['assignmentId'] : null,
-                is_string($row['authorPersonId']) ? $row['authorPersonId'] : null,
-            )) {
+            if (!isset($names[$participant])) {
+                continue;
+            }
+            $assignment = is_string($row['assignmentId']) ? $row['assignmentId'] : null;
+            $author = is_string($row['authorPersonId']) ? $row['authorPersonId'] : null;
+            $key = implode(':', [$participant, $assignment ?? '', $author ?? '']);
+            $decisions[$key] ??= $policy->canReviewParticipantAttempt($identity, $organizationId, $participant, $assignment, $author);
+            if (!$decisions[$key]) {
                 continue;
             }
             $row['participantName'] = $names[$participant];

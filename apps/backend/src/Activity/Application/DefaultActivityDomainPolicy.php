@@ -224,10 +224,25 @@ readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicyInterf
         if ($this->isOrgAdmin($identity->accountId)) {
             return true;
         }
-        if ($this->permissions->hasPermission($identity->accountId, 'activity.review')) {
-            return $activityAuthorPersonId === $personId
-                || ($activityAuthorPersonId === null && $participantPersonId !== $personId);
+        if ($participantPersonId === $personId || !$this->permissions->hasPermission($identity->accountId, 'activity.review')) {
+            return false;
         }
+        if ($activityAuthorPersonId === $personId || $this->supervisesParticipant($identity, $organizationId, $participantPersonId)) {
+            return true;
+        }
+        $assignment = $assignmentId === null ? null : $this->assignments->forReview($organizationId, $assignmentId);
+        return $assignment !== null && ($assignment['assignedBy'] === $personId
+            || $this->supervisesTarget($identity, $organizationId, $assignment['targetType'], $assignment['targetId']));
+    }
+
+    /** Products with teaching relations let the responsible person review attempts in activities of other authors. */
+    protected function supervisesParticipant(AuthenticatedIdentity $identity, string $organizationId, string $participantPersonId): bool
+    {
+        return false;
+    }
+
+    protected function supervisesTarget(AuthenticatedIdentity $identity, string $organizationId, string $targetType, string $targetId): bool
+    {
         return false;
     }
 
