@@ -10,6 +10,7 @@ use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
 use ControlPlane\Infrastructure\Outbox\InvitationEmailProcessor;
+use ControlPlane\Infrastructure\Outbox\SecurityEmailProcessor;
 use ControlPlane\Infrastructure\Outbox\VerificationEmailProcessor;
 
 final class OutboxEmailTest extends DatabaseTestCase
@@ -19,8 +20,73 @@ final class OutboxEmailTest extends DatabaseTestCase
         parent::setUp();
         // Other integration tests may commit registration fixtures for race
         // checks. Defer their mail inside this test transaction only.
-        $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at = now() + interval '1 day' WHERE event_type = 'control_user.email_verification_requested' AND status IN ('pending','failed')");
-        $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at = now() WHERE event_type = 'control_user.email_verification_requested' AND status = 'processing'");
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at = now() + interval '1 day' WHERE starts_with(event_type, 'control_user.') AND status IN ('pending','failed')");
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at = now() WHERE starts_with(event_type, 'control_user.') AND status = 'processing'");
+    }
+
+    public function testRetriedResetLinkAndPasswordChangeUseDistinctPurposesAndOnlyOneLink(): void
+    {
+        $email = 'security-outbox@example.test';
+        $user = $this->user($email);
+        $security = $this->authSecurityService();
+        $security->requestPasswordReset($email, '192.0.2.1', $this->uuid());
+        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
+        $transport = new RecordingEmailTransport();
+        $processor = new SecurityEmailProcessor($this->connection, $tokens, $transport, 'https://platform.test/reset', 'platform.test');
+        $processOne = static function () use ($processor, $transport): array {
+            self::assertTrue($processor->processOne());
+            self::assertFalse($processor->processOne());
+            return $transport->messages;
+        };
+        $event = function (string $type) use ($user): array {
+            $row = $this->connection->fetchAssociative(
+                'SELECT event_id,status,attempts,last_error,payload::text FROM commercial.outbox_events WHERE aggregate_id=? AND event_type=?',
+                [$user, 'control_user.' . $type],
+            );
+            self::assertIsArray($row);
+            return $row;
+        };
+
+        $transport->fail = true;
+        self::assertSame([], $processOne());
+        $failed = $event('password_reset_requested');
+        self::assertSame('failed', $failed['status']);
+        self::assertSame('security_email_failure', $failed['last_error']);
+        self::assertStringNotContainsString($email, $failed['payload']);
+        self::assertStringNotContainsString('r1.', $failed['payload']);
+
+        $this->connection->executeStatement('UPDATE commercial.outbox_events SET available_at=now() WHERE event_id=?', [$failed['event_id']]);
+        $transport->fail = false;
+        $afterRetry = $processOne();
+        self::assertCount(1, $afterRetry);
+        $reset = $afterRetry[0];
+        self::assertSame($email, $reset['recipient']);
+        self::assertSame($failed['event_id'] . '@platform.test', $reset['message_id']);
+        self::assertSame('control_password_reset', $reset['purpose']);
+        self::assertSame(['contact_email', 'reset_link'], $reset['categories']);
+        $delivered = $event('password_reset_requested');
+        self::assertSame('published', $delivered['status']);
+        self::assertSame(2, (int) $delivered['attempts']);
+        self::assertNull($delivered['last_error']);
+        self::assertSame('{}', $delivered['payload']);
+
+        if (preg_match('~https://platform\.test/reset\?token=(\S+)~', $reset['text'], $matches) !== 1) {
+            self::fail('The reset message must contain a usable reset link.');
+        }
+        $token = rawurldecode($matches[1]);
+        self::assertTrue(str_contains($reset['html'], $matches[0]));
+        $security->confirmPasswordReset($token, 'another correct horse battery staple', $this->uuid());
+        $afterChange = $processOne();
+        self::assertCount(2, $afterChange);
+        $notification = $afterChange[1];
+        $changed = $event('password_changed');
+        self::assertSame('published', $changed['status']);
+        self::assertSame('{}', $changed['payload']);
+        self::assertSame($email, $notification['recipient']);
+        self::assertSame($changed['event_id'] . '@platform.test', $notification['message_id']);
+        self::assertSame('control_security_notification', $notification['purpose']);
+        self::assertSame(['contact_email', 'security_notification'], $notification['categories']);
+        self::assertFalse(str_contains($notification['text'] . $notification['html'], $token));
     }
 
     public function testInvitationHasItsOwnPurposeAndStableMessageIdAcrossRetries(): void
