@@ -139,7 +139,7 @@ final class CrossPlaneHttpRuntimeTest extends RefundTestCase
             ]));
             $rights = new PostgresEffectiveRuntimeEntitlements($installations,
                 new PostgresEntitlementDocumentRepository($core), $verifier);
-            self::assertSame([], $rights->forInstallation($installationId),
+            self::assertNull($rights->forInstallation($installationId),
                 'A failed Tenant sync must not grant the newly paid feature.');
             $this->syncThroughCli($backendRoot, $runtimeEnvironment, 2);
             $this->syncThroughCli($backendRoot, $runtimeEnvironment, 2);

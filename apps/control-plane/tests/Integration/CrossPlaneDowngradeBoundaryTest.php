@@ -156,7 +156,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                 self::assertSame(['boundary.' . $suffix . '.old' => true],
                     $runtime->forInstallation($installationId));
                 $this->crossBoundary($source);
-                self::assertSame([], $runtime->forInstallation($installationId));
+                self::assertNull($runtime->forInstallation($installationId));
                 self::assertGreaterThanOrEqual(1, (new ExpireSubscription($this->connection, null, 900))
                     ->expireDue(new \DateTimeImmutable('now'), 100, $this->uuid()));
                 self::assertSame('expired', $this->connection->fetchOne(
@@ -165,7 +165,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                     "SELECT count(*) FROM commercial.invoices WHERE subscription_id=? AND billing_reason='subscription_renewal'", [$source]));
                 self::assertGreaterThan(2, $this->applyDocument($issuer, $deployment,
                     $installationId, $applier));
-                self::assertSame([], $runtime->forInstallation($installationId));
+                self::assertNull($runtime->forInstallation($installationId));
                 return;
             }
 
@@ -270,7 +270,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                         "SELECT count(*) FROM commercial.outbox_events WHERE event_type='subscription.expired' AND aggregate_id=?", [$source]));
                     self::assertGreaterThan(1, $this->applyDocument($issuer, $deployment,
                         $installationId, $applier));
-                    self::assertSame([], $runtime->forInstallation($installationId));
+                    self::assertNull($runtime->forInstallation($installationId));
                 }
                 return;
             }

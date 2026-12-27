@@ -161,7 +161,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             self::assertSame('issued', $this->connection->fetchOne('SELECT status FROM commercial.invoices WHERE id=?', [$initialInvoice['id']]));
             self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.payments WHERE id=?', [$initialPayment['id']]));
             self::assertSame(1, $sync->sync());
-            self::assertSame([], $runtimeFeatures->forInstallation($installationId));
+            self::assertNull($runtimeFeatures->forInstallation($installationId));
             $initialSucceeded = $this->attemptBeginner()->begin($initialPayment['id'], $initialProvider,
                 'bank_transfer', $this->uuid());
             $this->attemptBinder()->bind($initialSucceeded['attempt_id'], 'cross-plane-initial-provider');
@@ -287,9 +287,9 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             self::assertSame(['cross-plane.plan.new' => true], $runtimeFeatures->forInstallation($installationId));
             self::assertSame('expired', (new ExpireSubscription($this->connection))->expire($account, $target, $targetEnd, $this->uuid())['status']);
             self::assertSame(4, $sync->sync());
-            self::assertSame([], $runtimeFeatures->forInstallation($installationId));
+            self::assertNull($runtimeFeatures->forInstallation($installationId));
             self::assertSame(4, $sync->sync());
-            self::assertSame([], $runtimeFeatures->forInstallation($installationId));
+            self::assertNull($runtimeFeatures->forInstallation($installationId));
             $canonical = base64_decode((string) $oldEnvelope['documentBase64'], true);
             $signature = base64_decode((string) $oldEnvelope['signatureBase64'], true);
             self::assertIsString($canonical);
@@ -301,7 +301,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             } catch (\DomainException) {
                 self::addToAssertionCount(1);
             }
-            self::assertSame([], $runtimeFeatures->forInstallation($installationId));
+            self::assertNull($runtimeFeatures->forInstallation($installationId));
         } finally {
             putenv('CROSS_PLANE_CREDENTIAL');
             $coreTransaction->rollBack();
