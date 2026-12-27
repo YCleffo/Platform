@@ -112,9 +112,10 @@ final readonly class CorePrivacyContributorCoverage
     /**
      * Read-only review of previously completed cases. Anonymized identities are retained by design.
      * An inventory hit needs review: data may have been added after the original case.
-     * @return array{checked:int, findings:array<string,list<string>>, next:?string}
+     * @param \Closure(string):bool $subjectCoverage
+     * @return array{checked:int, findings:array<string,array{resources:list<string>,covered:bool}>, next:?string}
      */
-    public function completedCaseResiduals(?string $after, int $limit): array
+    public function completedCaseResiduals(?string $after, int $limit, \Closure $subjectCoverage): array
     {
         if ($this->db === null || $limit < 1 || $limit > 1000) {
             throw new \DomainException('Erasure inventory unavailable or invalid batch size.');
@@ -138,7 +139,10 @@ final readonly class CorePrivacyContributorCoverage
             }
             if ($types !== []) {
                 ksort($types);
-                $findings[$last] = array_keys($types);
+                $findings[$last] = [
+                    'resources' => array_keys($types),
+                    'covered' => $subjectCoverage((string) $case['subject_person_id']),
+                ];
             }
         }
 

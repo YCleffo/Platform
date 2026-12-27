@@ -52,6 +52,7 @@ final class ErasureResidualsTest extends TestCase
             self::assertStringContainsString('case=' . $first, $output);
             self::assertStringContainsString('chat.account', $output);
             self::assertStringContainsString('core.person_contact', $output);
+            self::assertStringContainsString('subjectCoverage=incomplete', $output);
             self::assertStringContainsString('next=' . $first, $output);
             foreach ([$person, $account, $last, $unfinished, $room, 'HiddenTitle', 'private@example.test'] as $sensitive) {
                 self::assertStringNotContainsString($sensitive, $output);

@@ -74,7 +74,7 @@ Grant and withdrawal events become eligible only after both the general window s
 
 Run `php yii privacy/erasure/residuals --limit=100` to compare completed cases with the current inventories of installed modules. Pass the value of `next` as `--after=<UUID>` for the next page. Start again from the first page when modules or cases change.
 
-The output contains only case identifiers, resource types and counts. It excludes retained anonymized person and account rows. Review the findings since some resources may have been created later. The command leaves the cases untouched and never schedules erasure.
+The command prints case identifiers, resource types, counts and a technical check for the subject. `subjectCoverage=complete` indicates that the current candidate inventory and evidence policy pass the subject check. It does not authorize erasure or override holds. Investigate missing configuration or resources when the status is `incomplete`. It excludes retained anonymized person and account rows. Review the findings since some resources may have been created later. The command leaves the cases untouched and never schedules erasure.
 
 ### Key rotation and evidence cleanup
 
