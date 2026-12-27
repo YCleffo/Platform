@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\PlatformRuntime\Scheduler;
 
+use App\Core\Messaging\Application\OutboxStatus;
 use Predis\ClientInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class OperationalStatus
 {
-    public function __construct(private ConnectionInterface $db, private ClientInterface $redis) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private ClientInterface $redis,
+        private OutboxStatus $outbox,
+    ) {}
 
     public function ready(): bool
     {
@@ -83,16 +88,7 @@ SQL)->queryAll();
     /** @return array{pendingEmailCount:int,oldestPendingAgeSeconds:?int} */
     public function emailBacklog(): array
     {
-        $row = $this->db->createCommand(<<<'SQL'
-SELECT count(*)::integer AS pending_email_count,
-       EXTRACT(EPOCH FROM (clock_timestamp() - min(occurred_at)))::integer AS oldest_age
-FROM core.outbox_events WHERE status IN ('pending','failed')
-  AND event_type IN ('communication.email.requested','auth.password.reset.requested',
-      'auth.email.verification.requested','auth.account.created')
-SQL)->queryOne();
-        /** @var array{pending_email_count: int|string, oldest_age: int|string|null} $row */
-        return ['pendingEmailCount' => (int) $row['pending_email_count'],
-            'oldestPendingAgeSeconds' => $row['oldest_age'] === null ? null : (int) $row['oldest_age']];
+        return $this->outbox->emailBacklog();
     }
 
     /** @return array{installationStatus:?string,entitlementSequence:?int,validUntil:?string} */

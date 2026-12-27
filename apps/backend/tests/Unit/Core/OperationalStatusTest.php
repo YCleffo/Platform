@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Core;
 
+use App\Core\Messaging\Application\OutboxStatus;
 use App\PlatformRuntime\Scheduler\BackgroundJobStatusRecorder;
 use App\PlatformRuntime\Scheduler\OperationalStatus;
 use App\PlatformRuntime\Scheduler\ScheduledJob;
@@ -36,7 +37,7 @@ final class OperationalStatusTest extends TestCase
             });
             $redis = $this->createMock(ClientInterface::class);
             $redis->method('__call')->willReturn('PONG');
-            $status = new OperationalStatus($db, $redis);
+            $status = new OperationalStatus($db, $redis, new OutboxStatus($db));
             self::assertTrue($status->ready());
             $age = 180;
             self::assertFalse($status->ready());
@@ -54,7 +55,7 @@ final class OperationalStatusTest extends TestCase
         $db = $this->createMock(ConnectionInterface::class);
         $db->method('createCommand')->willThrowException(new \RuntimeException('private DB detail'));
         $redis = $this->createMock(ClientInterface::class);
-        self::assertFalse((new OperationalStatus($db, $redis))->ready());
+        self::assertFalse((new OperationalStatus($db, $redis, new OutboxStatus($db)))->ready());
     }
 
     public function testReadyRequiresRedisAndEachWorkerHeartbeat(): void
@@ -86,7 +87,7 @@ final class OperationalStatusTest extends TestCase
             $redis->method('__call')->willReturnCallback(static function () use (&$redisReply): string {
                 return $redisReply;
             });
-            $status = new OperationalStatus($db, $redis);
+            $status = new OperationalStatus($db, $redis, new OutboxStatus($db));
             self::assertFalse($status->ready()); // scheduler absent
             $ages['__scheduler__'] = 1;
             $ages['backend_email_worker'] = null;
@@ -209,7 +210,7 @@ final class OperationalStatusTest extends TestCase
             },
         );
         $tester = new \Symfony\Component\Console\Tester\CommandTester(
-            new OpsStatusCommand(new OperationalStatus($db, $this->createMock(ClientInterface::class))),
+            new OpsStatusCommand(new OperationalStatus($db, $this->createMock(ClientInterface::class), new OutboxStatus($db))),
         );
         self::assertSame(0, $tester->execute([]));
         $output = $tester->getDisplay();

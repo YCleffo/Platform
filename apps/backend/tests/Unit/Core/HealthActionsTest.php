@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Core;
 
 use App\Api\LiveHealthAction;
 use App\Api\ReadyHealthAction;
+use App\Core\Messaging\Application\OutboxStatus;
 use App\PlatformRuntime\Scheduler\OperationalStatus;
 use PHPUnit\Framework\TestCase;
 use Predis\ClientInterface;
@@ -31,7 +32,7 @@ final class HealthActionsTest extends TestCase
         $db = $this->createMock(ConnectionInterface::class);
         $db->method('createCommand')->willThrowException(new \RuntimeException('private DB path'));
         $redis = $this->createMock(ClientInterface::class);
-        self::assertSame($response, (new ReadyHealthAction())($factory, new OperationalStatus($db, $redis)));
+        self::assertSame($response, (new ReadyHealthAction())($factory, new OperationalStatus($db, $redis, new OutboxStatus($db))));
         self::assertSame([['status' => 'ok'], ['status' => 'not_ready']], $payloads);
     }
 }

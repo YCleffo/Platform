@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Api;
 
+use App\Core\Messaging\Application\OutboxStatus;
 use App\Notifications\Application\PushDeliveryStatus;
 use App\PlatformRuntime\Scheduler\OperationalStatus;
 use Predis\ClientInterface;
@@ -22,6 +23,7 @@ final readonly class MetricsAction
         ResponseFactoryInterface $responses,
         StreamFactoryInterface $streams,
         OperationalStatus $status,
+        OutboxStatus $outbox,
         PushDeliveryStatus $push,
         ConnectionInterface $db,
         ClientInterface $redis,
@@ -74,28 +76,22 @@ final readonly class MetricsAction
         }
 
         try {
-            $backlog = $db->createCommand(<<<'SQL'
-                SELECT count(*) FILTER (WHERE status IN ('pending','failed','processing'))::integer AS pending,
-                       count(*) FILTER (WHERE status = 'dead')::integer AS dead,
-                       EXTRACT(EPOCH FROM (clock_timestamp() - min(occurred_at)
-                           FILTER (WHERE status IN ('pending','failed','processing'))))::integer AS oldest_age
-                FROM core.outbox_events
-                SQL)->queryOne();
+            $backlog = $outbox->backlog();
             $lines[] = '# HELP platform_outbox_pending Events waiting for delivery.';
             $lines[] = '# TYPE platform_outbox_pending gauge';
             $lines[] = '# HELP platform_outbox_dead Events dead-lettered.';
             $lines[] = '# TYPE platform_outbox_dead gauge';
             $lines[] = '# HELP platform_outbox_oldest_age_seconds Age of the oldest waiting event.';
             $lines[] = '# TYPE platform_outbox_oldest_age_seconds gauge';
-            if (!is_array($backlog)) {
+            if ($backlog === null) {
                 throw new \RuntimeException('Core outbox metrics are unavailable.');
             }
-            $lines[] = 'platform_outbox_pending{plane="core",queue="all"} ' . (int) ($backlog['pending'] ?? 0);
-            $lines[] = 'platform_outbox_dead{plane="core",queue="all"} ' . (int) ($backlog['dead'] ?? 0);
-            if (($backlog['oldest_age'] ?? null) !== null) {
-                $lines[] = 'platform_outbox_oldest_age_seconds{plane="core",queue="all"} ' . (int) $backlog['oldest_age'];
+            $lines[] = 'platform_outbox_pending{plane="core",queue="all"} ' . $backlog['pending'];
+            $lines[] = 'platform_outbox_dead{plane="core",queue="all"} ' . $backlog['dead'];
+            if ($backlog['oldestPendingAgeSeconds'] !== null) {
+                $lines[] = 'platform_outbox_oldest_age_seconds{plane="core",queue="all"} ' . $backlog['oldestPendingAgeSeconds'];
             }
-            $email = $status->emailBacklog();
+            $email = $outbox->emailBacklog();
             $lines[] = 'platform_outbox_pending{plane="core",queue="email"} ' . $email['pendingEmailCount'];
             if ($email['oldestPendingAgeSeconds'] !== null) {
                 $lines[] = 'platform_outbox_oldest_age_seconds{plane="core",queue="email"} '
