@@ -41,11 +41,14 @@ final class ActivityEducationReadTest extends ActivityEngineFixture
         $store = $this->container->get(EducationStore::class);
         $best = $this->finishTyping(25)['attemptId'];
         $other = $this->finishTyping(35, scope: $peer)['attemptId'];
+        // A real start uses clock_timestamp(), whereas now() is fixed when the fixture
+        // transaction begins. Offset all ties from the source row, regardless of setup time.
         $this->db->createCommand(
             "INSERT INTO activity.attempts (organization_id, activity_id, version_id, participant_person_id, participant_account_id,
                         state, started_at, submitted_at, evaluated_at, results_published_at, evaluation)
              SELECT organization_id, activity_id, version_id, participant_person_id, participant_account_id,
-                    'EVALUATED', now()+interval '1 second', now()+interval '1 second', now()+interval '1 second', now(),
+                    'EVALUATED', started_at+interval '1 second', submitted_at+interval '1 second',
+                    evaluated_at+interval '1 second', results_published_at+interval '1 second',
                     jsonb_build_object('metrics',jsonb_build_object('wpm',1,'accuracy',50))
              FROM activity.attempts CROSS JOIN generate_series(1,52)
              WHERE id=CAST(:id AS uuid)",

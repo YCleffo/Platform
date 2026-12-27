@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityPluginAvailability;
+use App\Activity\Application\ActivityReadProjection;
 use App\Chat\Application\ChatService;
 use App\Core\Time\Application\ClockInterface;
 use App\Core\Time\Application\DateTimeFormatter;
@@ -1327,121 +1328,58 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function studentAttempts(Scope $scope, int $offset, bool $runningOnly = false, bool $publishedOnly = false): array
     {
-        $activityScope = $runningOnly
-            ? " AND a.state IN ('CREATED', 'IN_PROGRESS') AND (a.expires_at IS NULL OR a.expires_at >= now())
-                AND i.deleted_at IS NULL AND i.status <> 'ARCHIVED'
-                AND (aa.id IS NULL OR (aa.status = 'ACTIVE' AND aa.revoked_at IS NULL
-                    AND (aa.due_at IS NULL OR aa.due_at >= now())))"
-            : ($publishedOnly ? " AND a.state IN ('EVALUATED', 'COMPLETED') AND a.results_published_at IS NOT NULL" : '');
+        $history = ActivityReadProjection::participantHistory(
+            $scope->organizationId,
+            $this->activityPlugins->enabledCodes($scope->organizationId),
+            $runningOnly,
+            $publishedOnly,
+        );
         return $this->all(
-            "SELECT a.id::text, a.activity_id::text AS \"activityId\", i.plugin_code AS \"activityCode\",
-                       i.title AS \"activityName\",
-                       CASE
-                           WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN 'revoked'
-                           WHEN a.state IN ('EVALUATED', 'COMPLETED') THEN 'finished'
-                           WHEN a.state = 'EXPIRED' THEN 'expired'
-                           WHEN a.state = 'PENDING_REVIEW' THEN 'pending_review'
-                           ELSE 'running'
-                       END AS status,
-                       'browser' AS source,
-                       a.assignment_id::text AS \"assignmentId\",
-                       a.started_at::text AS \"startedAt\",
-                       COALESCE(a.evaluated_at, a.submitted_at)::text AS \"finishedAt\",
-                       COALESCE(
-                           NULLIF(result.metrics->>'durationSeconds', '')::int,
-                           ROUND(NULLIF(result.metrics->>'elapsedSeconds', '')::numeric)::int
-                       ) AS \"durationSeconds\",
-                       COALESCE(result.metrics->>'language', a.runtime_config->>'language') AS language,
-                       NULLIF(result.metrics->>'wpm', '')::float AS wpm,
-                       COALESCE(NULLIF(result.metrics->>'accuracy', '')::numeric, result.percentage)::float AS accuracy,
-                       COALESCE(
-                           NULLIF(result.metrics->>'errorCount', '')::int,
-                           NULLIF(result.metrics->>'errors', '')::int
-                       ) AS errors,
-                       COALESCE(
-                           NULLIF(result.metrics->>'correctAnswers', '')::int,
-                           NULLIF(result.metrics->>'correct', '')::int
-                       ) AS \"correctAnswers\",
-                       COALESCE(
-                           NULLIF(result.metrics->>'totalRounds', '')::int,
-                           NULLIF(result.metrics->>'total', '')::int
-                       ) AS \"totalRounds\",
-                       COALESCE(
-                           ROUND(result.raw_score)::int,
-                           NULLIF(result.metrics->>'score', '')::int
-                       ) AS score,
-                       result.passed,
-                       result.raw_score::float AS \"rawScore\", result.max_score::float AS \"maxScore\",
-                       CASE WHEN result.raw_score IS NOT NULL THEN js.educational_grade END AS \"educationalGrade\",
-                       CASE WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN a.updated_at::text ELSE NULL END AS \"revokedAt\"
-                FROM activity.attempts a
-                JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
-                LEFT JOIN activity.assignments aa ON aa.id = a.assignment_id AND aa.organization_id = a.organization_id
-                LEFT JOIN education.activity_journal_sync js ON js.attempt_id = a.id AND js.organization_id = a.organization_id
-                LEFT JOIN LATERAL (
-                    SELECT a.evaluation->'metrics' AS metrics, a.percentage, a.raw_score, a.max_score, a.passed
-                    WHERE a.state IN ('EVALUATED', 'COMPLETED') AND a.results_published_at IS NOT NULL
-                ) result ON TRUE
-                JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
-                WHERE a.organization_id = CAST(:org AS uuid) AND s.id = CAST(:student AS uuid) {$activityScope}
-                  AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
-                ORDER BY " . ($publishedOnly ? '"finishedAt" DESC NULLS LAST' : '"startedAt" DESC') . ", id DESC LIMIT 51 OFFSET :offset",
-            [
-                ':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':offset' => $offset,
-                ':plugins' => json_encode($this->activityPlugins->enabledCodes($scope->organizationId), JSON_THROW_ON_ERROR),
-            ],
+            "SELECT a.id::text, a.\"activityId\", a.\"activityCode\", a.\"activityName\", a.status, a.source,
+                    a.\"assignmentId\", a.\"startedAt\", a.\"finishedAt\", a.\"durationSeconds\", a.language, a.wpm,
+                    a.accuracy, a.errors, a.\"correctAnswers\", a.\"totalRounds\", a.score, a.passed, a.\"rawScore\", a.\"maxScore\",
+                    CASE WHEN a.\"rawScore\" IS NOT NULL THEN js.educational_grade END AS \"educationalGrade\", a.\"revokedAt\"
+             FROM ({$history->sql}) a
+             JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
+             LEFT JOIN education.activity_journal_sync js ON js.attempt_id = a.id AND js.organization_id = a.organization_id
+             WHERE s.id = CAST(:student AS uuid)
+             ORDER BY " . ($publishedOnly ? '"finishedAt" DESC NULLS LAST' : '"startedAt" DESC') . ", id DESC LIMIT 51 OFFSET :offset",
+            [...$history->params, ':student' => (string) $scope->studentId, ':offset' => $offset],
         );
     }
 
-    private const TYPING_RESULTS = "SELECT a.id::text AS \"attemptId\",
-                       COALESCE(
-                           NULLIF(a.evaluation->'metrics'->>'durationSeconds', '')::int,
-                           ROUND(NULLIF(a.evaluation->'metrics'->>'elapsedSeconds', '')::numeric)::int,
-                           NULLIF(a.runtime_config->>'timeLimitSeconds', '')::int,
-                           0
-                       ) AS \"durationSeconds\",
-                       COALESCE(a.evaluation->'metrics'->>'language', a.runtime_config->>'language', 'en') AS language,
-                       COALESCE(
-                           NULLIF(a.evaluation->'metrics'->>'totalTypedChars', '')::int,
-                           NULLIF(a.evaluation->'metrics'->>'typedCharacters', '')::int,
-                           0
-                       ) AS keystrokes,
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'correctChars', '')::int, 0) AS \"correctChars\",
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'errorCount', '')::int, NULLIF(a.evaluation->'metrics'->>'errors', '')::int, 0) AS errors,
-                       CASE WHEN a.evaluation #>> '{metrics,speedMeasured}'='false'
-                           THEN COALESCE(NULLIF(a.evaluation #>> '{metrics,estimatedWpm}', '')::float, 0)
-                           ELSE COALESCE(NULLIF(a.evaluation->'metrics'->>'wpm', '')::float, a.raw_score::float, 0) END AS wpm,
-                       (a.evaluation #>> '{metrics,speedMeasured}')::boolean AS \"speedMeasured\",
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'accuracy', '')::float, a.percentage::float, 0) AS accuracy,
-                       COALESCE(a.evaluated_at, a.submitted_at, a.created_at)::text AS \"createdAt\"
-                FROM activity.attempts a
-                JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
-                JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
-                WHERE i.plugin_code = 'platform-typing'
-                  AND a.state IN ('EVALUATED', 'COMPLETED') AND a.results_published_at IS NOT NULL
-                  AND a.organization_id = CAST(:org AS uuid)
-                  AND s.id = CAST(:student AS uuid)";
-
-    public function studentTypingResults(Scope $scope, int $offset): array
+    /** @return list<array<string,mixed>> */
+    private function typingResults(Scope $scope, ?int $offset): array
     {
         if (!$this->activityPlugins->isEnabled($scope->organizationId, 'platform-typing')) {
             return [];
         }
+        $results = ActivityReadProjection::typingResults($scope->organizationId);
+        $order = $offset === null
+            ? ' AND a."speedMeasured" IS NOT FALSE ORDER BY wpm DESC, "createdAt", "attemptId" LIMIT 1'
+            : ' ORDER BY "createdAt" DESC, "attemptId" DESC LIMIT 51 OFFSET :offset';
+        $params = [...$results->params, ':student' => (string) $scope->studentId];
+        if ($offset !== null) {
+            $params[':offset'] = $offset;
+        }
         return $this->all(
-            self::TYPING_RESULTS . ' ORDER BY "createdAt" DESC, "attemptId" DESC LIMIT 51 OFFSET :offset',
-            [':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':offset' => $offset],
+            "SELECT a.\"attemptId\", a.\"durationSeconds\", a.language, a.keystrokes, a.\"correctChars\", a.errors,
+                    a.wpm, a.\"speedMeasured\", a.accuracy, a.\"createdAt\"
+             FROM ({$results->sql}) a
+             JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
+             WHERE s.id = CAST(:student AS uuid)" . $order,
+            $params,
         );
+    }
+
+    public function studentTypingResults(Scope $scope, int $offset): array
+    {
+        return $this->typingResults($scope, $offset);
     }
 
     public function bestTyping(Scope $scope): ?array
     {
-        if (!$this->activityPlugins->isEnabled($scope->organizationId, 'platform-typing')) {
-            return null;
-        }
-        return $this->one(
-            self::TYPING_RESULTS . " AND a.evaluation #>> '{metrics,speedMeasured}' IS DISTINCT FROM 'false'" . ' ORDER BY wpm DESC, "createdAt", "attemptId" LIMIT 1',
-            [':org' => $scope->organizationId, ':student' => (string) $scope->studentId],
-        );
+        return $this->typingResults($scope, null)[0] ?? null;
     }
 
     public function assignments(Scope $scope, int $offset, ?string $groupId = null): array
