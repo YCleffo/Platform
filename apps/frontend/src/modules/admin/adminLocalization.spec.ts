@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import en from '@/shared/i18n/messages/en';
 import ru from '@/shared/i18n/messages/ru';
 import AdminRbacView from './AdminRbacView.vue';
+import ConfigFlagsPanel from './configuration/ConfigFlagsPanel.vue';
 import AdminSettingsView from './AdminSettingsView.vue';
 import AdminPrivacyView from './AdminPrivacyView.vue';
 import AdminResourcePageView from './AdminResourcePageView.vue';
@@ -31,7 +32,13 @@ vi.mock('@/shared/api/core/configuration', async (original) => ({
   ...(await original<typeof import('@/shared/api/core/configuration')>()),
   coreConfiguration: {
     settings: vi.fn(async () => []),
-    flags: vi.fn(async () => []),
+    flags: vi.fn(async () => ({
+      items: [
+        { code: 'external.code', enabled: true, config: {}, rolloutPercent: 100, moduleCode: null },
+        { code: 'chat.calls', enabled: true, config: {}, rolloutPercent: 100, moduleCode: null },
+      ],
+      knownCodes: ['chat.calls'],
+    })),
     modules: vi.fn(async () => []),
   },
 }));
@@ -46,7 +53,10 @@ afterEach(() => {
 describe('admin locale changes without remounting', () => {
   it('updates RBAC tabs and toolbar actions in both directions', async () => {
     const i18n = translations();
-    const wrapper = mount(AdminRbacView, { attachTo: document.body, global: { plugins: [createPinia(), i18n] } });
+    const wrapper = mount(AdminRbacView, {
+      attachTo: document.body,
+      global: { plugins: [createPinia(), i18n] },
+    });
     wrappers.push(wrapper);
     const more = wrapper.get(
       `.admin-resource__controls [aria-label="${en.dataTable.moreControls}"]`,
@@ -96,6 +106,39 @@ describe('admin locale changes without remounting', () => {
     expect(document.body.querySelector('[data-menu-id="role.update"]')).toBeNull();
   });
 
+  it('warns about unrecognized saved and draft codes while allowing an external flag', async () => {
+    const i18n = translations();
+    const wrapper = mount(ConfigFlagsPanel, {
+      attachTo: document.body,
+      global: { plugins: [createPinia(), i18n] },
+    });
+    wrappers.push(wrapper);
+    await flushPromises();
+    expect(wrapper.text()).toContain('external.code');
+    expect(wrapper.text().split(en.configuration.unknownFlag).length).toBe(2);
+    await wrapper.get(`button[aria-label="${en.configuration.addFlag}"]`).trigger('click');
+    await flushPromises();
+    const code = document.querySelector<HTMLInputElement>('#config-flag-code')!;
+    const change = async (value: string) => {
+      code.value = value;
+      code.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+    };
+    await change('third.party');
+    expect(code.getAttribute('aria-describedby')).toContain('config-flag-code-hint');
+    expect(document.querySelector('#config-flag-code-hint')?.textContent).toContain(
+      en.configuration.unknownFlag,
+    );
+    expect(code.getAttribute('aria-invalid')).not.toBe('true');
+    i18n.global.locale.value = 'ru';
+    await nextTick();
+    expect(document.querySelector('#config-flag-code-hint')?.textContent).toContain(
+      ru.configuration.unknownFlag,
+    );
+    await change('chat.calls');
+    expect(document.querySelector('#config-flag-code-hint')).toBeNull();
+  });
+
   it('updates settings tab titles and actions', async () => {
     const i18n = translations();
     const router = createRouter({
@@ -103,7 +146,9 @@ describe('admin locale changes without remounting', () => {
       routes: [{ path: '/settings', component: AdminSettingsView }],
     });
     await router.push('/settings');
-    const wrapper = mount(AdminSettingsView, { global: { plugins: [createPinia(), i18n, router] } });
+    const wrapper = mount(AdminSettingsView, {
+      global: { plugins: [createPinia(), i18n, router] },
+    });
     wrappers.push(wrapper);
     const add = wrapper.get(`button[aria-label="${en.configuration.addSetting}"]`);
     expect(add.text()).toBe('');

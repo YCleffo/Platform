@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { educationStyleFixtures } from './education-style-fixtures.mjs';
 import {
+  featureFlagsFixture,
   shellAction,
   launchBrowser,
   navigateClientSide,
@@ -803,7 +804,7 @@ await context.route('**/api/**', async (route) => {
   if (path === '/api/core/modules') return core([module]);
   if (path === '/api/core/modules/education') return core(module);
   if (path === '/api/core/settings/system') return core([setting]);
-  if (path === '/api/core/feature-flags') return core([]);
+  if (path === '/api/core/feature-flags') return core(featureFlagsFixture(req));
   if (path === '/api/core/diagnostics/disk') {
     assert.equal(await route.request().headerValue('authorization'), 'Bearer fixture');
     return core({ freeBytes: 6442450944, totalBytes: 10737418240 });

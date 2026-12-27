@@ -62,8 +62,18 @@ describe('configuration boundaries', () => {
       createdAt: '2026-11-04',
       updatedAt: '2026-11-04',
     };
-    vi.mocked(coreAdminHttp.get).mockResolvedValue([flag]);
-    expect((await coreConfiguration.flags())[0]?.config).toEqual({});
+    vi.mocked(coreAdminHttp.get).mockResolvedValue({ items: [flag], knownCodes: ['chat.calls'] });
+    const { items, knownCodes } = await coreConfiguration.flags();
+    expect(items[0]?.config).toEqual({});
+    expect(items[0]?.code).toBe('ui.flag');
+    expect(knownCodes).toEqual(['chat.calls']);
+    expect(vi.mocked(coreAdminHttp.get).mock.calls[0]?.[0]).toBe(
+      '/core/feature-flags?include=knownCodes',
+    );
+    for (const codes of [['chat.calls', false], ['bad code'], null]) {
+      vi.mocked(coreAdminHttp.get).mockResolvedValue({ items: [flag], knownCodes: codes });
+      await expect(coreConfiguration.flags()).rejects.toBeInstanceOf(ApiResponseError);
+    }
   });
   it('preserves the server error and retry delay for public configuration', async () => {
     vi.stubGlobal(

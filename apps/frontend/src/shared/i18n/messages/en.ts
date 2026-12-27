@@ -192,6 +192,7 @@ export default {
     deleteFlag: 'Delete feature flag',
     flagHint:
       'Configure feature availability and rollout. A disabled module may prevent a linked feature from taking effect.',
+    unknownFlag: 'Core does not use this code. Saving this flag will not affect built-in features.',
     allModules: 'No module binding',
     relatedModule: 'Related module',
     moduleLookupPermission:

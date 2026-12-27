@@ -21,6 +21,13 @@ export function workspaceFixture(availableModules, organizations = [], notificat
   };
 }
 
+export function featureFlagsFixture(request, items = []) {
+  const include = new URL(request.url()).searchParams.get('include');
+  if (include === null) return items;
+  assert.equal(include, 'knownCodes');
+  return { items, knownCodes: ['chat.calls'] };
+}
+
 // Chromium rejects a numeric WebAuthn RP ID even on a secure loopback origin.
 export function passkeyOrigin() {
   const origin = new URL(process.env.BASE_URL ?? 'http://localhost:5173');

@@ -28,6 +28,8 @@ const canRead = computed(() => auth.can('core.feature_flags.read'));
 const canManage = computed(() => auth.can('core.feature_flags.manage'));
 const detailGuard = useAdminOperation();
 const moduleGuard = useAdminOperation();
+const registryGuard = useAdminOperation();
+const knownCodes = ref(new Set<string>());
 const modules = ref<CoreModule[]>([]);
 const moduleError = ref<unknown>(null);
 const detailError = ref<unknown>(null);
@@ -55,8 +57,15 @@ const snapshot = () =>
 const baseline = ref(snapshot());
 const validationError = ref(false);
 const collection = useConfigCollection(
-  () => coreConfiguration.flags(),
+  async () => {
+    const op = registryGuard.begin();
+    const registry = await coreConfiguration.flags();
+    if (registryGuard.current(op)) knownCodes.value = new Set(registry.knownCodes);
+    return registry.items;
+  },
   () => {
+    registryGuard.begin();
+    knownCodes.value.clear();
     open.value = false;
     selected.value = null;
     modules.value = [];
@@ -74,7 +83,9 @@ const entries = computed<ConfigCollectionEntry[]>(() =>
   items.value.map((row) => ({
     key: row.code,
     title: row.code,
-    description: row.description,
+    description: knownCodes.value.has(row.code)
+      ? row.description
+      : [t('configuration.unknownFlag'), row.description].filter(Boolean).join(' '),
     value: row.config,
     badge: {
       label: t(row.enabled ? 'configuration.enabled' : 'configuration.disabled'),
@@ -201,6 +212,8 @@ watch(
   (allowed) => {
     if (allowed) void collection.load();
     else {
+      registryGuard.begin();
+      knownCodes.value.clear();
       detailGuard.begin();
       moduleGuard.begin();
       detailBusy.value = false;
@@ -270,6 +283,11 @@ watch(
       :maxlength="160"
       required
       :disabled="disabled || !!selected"
+      :hint="
+        !deleting && !invalidCode && !knownCodes.has(code)
+          ? t('configuration.unknownFlag')
+          : undefined
+      "
       :error="code && invalidCode ? t('configuration.keyInvalid') : undefined"
     />
     <template v-if="!deleting">

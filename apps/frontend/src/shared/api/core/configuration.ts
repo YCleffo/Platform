@@ -195,12 +195,22 @@ export const coreConfiguration = {
       p,
     );
   },
-  async flags(): Promise<CoreFlag[]> {
-    return checked<CoreFlag[]>(
-      await get(flagsPath),
-      (v) => Array.isArray(v) && v.every(flagRow),
-      flagsPath,
-    ).map((row) => ({ ...row, config: Array.isArray(row.config) ? {} : row.config }));
+  async flags(): Promise<{ items: CoreFlag[]; knownCodes: string[] }> {
+    const path = flagsPath + '?include=knownCodes';
+    const { items, knownCodes } = checked<{ items: CoreFlag[]; knownCodes: string[] }>(
+      await get(path),
+      (v) =>
+        isObject(v) &&
+        Array.isArray(v.items) &&
+        v.items.every(flagRow) &&
+        Array.isArray(v.knownCodes) &&
+        v.knownCodes.every((code) => text(code) && machineCode(code)),
+      path,
+    );
+    return {
+      items: items.map((row) => ({ ...row, config: Array.isArray(row.config) ? {} : row.config })),
+      knownCodes,
+    };
   },
   async flag(code: string): Promise<CoreFlag> {
     const p = flagsPath + '/' + encodeURIComponent(code);

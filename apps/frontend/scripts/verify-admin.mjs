@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, navigateClientSide, workspaceFixture } from './e2e-support.mjs';
+import { featureFlagsFixture, shellAction, launchBrowser, navigateClientSide, workspaceFixture } from './e2e-support.mjs';
 
 let workspace = workspaceFixture(['workspace', 'chat', 'notifications']);
 
@@ -231,7 +231,9 @@ await context.route('**/api/**', async route => {
     data = ['Alpha', 'Beta'].map(name => ({ id: `module-${name}`, code: `fixture-${name.toLowerCase()}`,
       name: `${name} Tools`, version: '1.0', installedAt: '2026-01-01T00:00:00Z',
       description: null, enabledAt: null, disabledAt: null, enabled: true, settingsSchemaVersion: 1 }));
-  } else if (['/api/core/settings/system','/api/core/feature-flags'].includes(path)) {
+  } else if (path === '/api/core/feature-flags') {
+    data = featureFlagsFixture(route.request());
+  } else if (path === '/api/core/settings/system') {
     data = [];
   } else if (path === '/api/core/roles') {
     if (holdRefresh) await new Promise(resolve => { releaseRefresh = resolve; });
@@ -1691,6 +1693,17 @@ try {
   await bulkOutcome.waitFor({ state: 'hidden' });
 
   await navigate('/admin/settings');
+  await page.getByRole('tab', { name: 'Feature flags', exact: true }).click();
+  await page.getByRole('button', { name: 'Add feature flag', exact: true }).click();
+  const codeField = page.locator('#config-flag-code');
+  await codeField.fill('third.party');
+  const flagHint = page.locator('#config-flag-code-hint');
+  await flagHint.waitFor();
+  assert.match(await flagHint.innerText(), /Core does not use this code/);
+  await codeField.fill('chat.calls');
+  await flagHint.waitFor({ state: 'detached' });
+  await codeField.fill('');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('tab', { name: 'Bulk actions', exact: true }).click();
   const bulkSettings = page.getByRole('heading', { name: 'Bulk actions', exact: true });
   await bulkSettings.waitFor();

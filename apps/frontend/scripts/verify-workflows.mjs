@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { createWorkspaceSessionFixture, launchBrowser, navigateClientSide, shellAction, signOutCore, stableScreenshot } from './e2e-support.mjs';
+import { createWorkspaceSessionFixture, featureFlagsFixture, launchBrowser, navigateClientSide, shellAction, signOutCore, stableScreenshot } from './e2e-support.mjs';
 const source = ts.transpileModule(readFileSync('src/modules/admin/workbench/catalog.ts', 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText;
@@ -248,11 +248,8 @@ function installRoutes(target) {
   if (path.startsWith('/api/control/')) return send({ id: id(1), status: 'completed' });
   if (path.includes('/privacy/work-items/'))
     return core({ items: [row, { ...row, id: id(2), name: 'Second record' }], total: 2 });
-  if (
-    path === '/api/core/modules' ||
-    path === '/api/core/settings/system' ||
-    path === '/api/core/feature-flags'
-  )
+  if (path === '/api/core/feature-flags') return core(featureFlagsFixture(req));
+  if (path === '/api/core/modules' || path === '/api/core/settings/system')
     return core([]);
   if (path === '/api/core/persons' && method === 'POST' && uncertainPerson) {
     uncertainPerson = false;
