@@ -262,6 +262,7 @@ describe('Assessment Studio Components', () => {
     const picker = wrapper.getComponent(EducationGroupPicker).getComponent(AppDropdown);
     const previous = {
       id: 'record',
+      canRevoke: true,
       activityId: 'asm-1',
       targetType: 'group',
       targetId: 'b',
@@ -310,6 +311,7 @@ describe('Assessment Studio Components', () => {
       }),
     );
     expect(send).toHaveBeenCalledTimes(1);
+    expect(button(actT('revokeAssignment')).exists()).toBe(true);
     await button(actT('assignAgain')).trigger('click');
     await flushPromises();
     expect(send).toHaveBeenCalledTimes(2);

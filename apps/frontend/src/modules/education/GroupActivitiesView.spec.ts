@@ -4,6 +4,9 @@ import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
+import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import { activityApi as engineApi } from '@/modules/activity/activityApi';
+import { actT } from '@/modules/activity/activityI18n';
 import AssessmentPolicyFields from '@/modules/activity/components/AssessmentPolicyFields.vue';
 import ActivityConfigFields from './ActivityConfigFields.vue';
 import { i18n } from '@/shared/i18n';
@@ -146,6 +149,7 @@ describe('teacher activity assignment and period integration', () => {
       items: [
         {
           id: 'assignment',
+          canRevoke: true,
           activityId: 'typing',
           activityName: 'Typing',
           activityCode: 'platform-typing',
@@ -177,6 +181,24 @@ describe('teacher activity assignment and period integration', () => {
     );
     const table = disclosure.getComponent(AppDataTable);
     expect(table.text()).toContain('Page Two');
+    const revoke = vi.spyOn(engineApi, 'revokeAssignment').mockResolvedValue({
+      id: 'assignment',
+      status: 'CANCELLED',
+      revokedAt: '2026-11-14T10:00:00Z',
+    });
+    await table
+      .findAll('button')
+      .find((button) => button.text().includes(actT('revokeAssignment')))!
+      .trigger('click');
+    expect(revoke).not.toHaveBeenCalled();
+    const dialog = table.getComponent(AppConfirmDialog);
+    expect(dialog.props('modelValue')).toBe(true);
+    dialog.vm.$emit('confirm');
+    dialog.vm.$emit('confirm');
+    await flushPromises();
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('school-a', 'assignment');
+    expect(educationApi.activityAssignments).toHaveBeenCalledTimes(2);
+    revoke.mockRestore();
     table.vm.$emit('update:offset', 50);
     await flushPromises();
     expect(educationApi.activityAssignments).toHaveBeenCalledWith(

@@ -205,6 +205,7 @@ export interface StudentAccount {
   revokedAt: string | null;
 }
 export interface ActivityAssignment {
+  canRevoke?: boolean;
   id: string;
   activityId: string;
   activityCode: string;

@@ -266,6 +266,10 @@ const dict = {
     assignPrevious: 'Этот тест уже назначали получателю. Последнее назначение — {date}.',
     assignAgain: 'Назначить ещё раз',
     assignSuccess: 'Тест назначен',
+    revokeAssignment: 'Отозвать назначение',
+    revokeAssignmentConfirm:
+      'Начатые попытки будут остановлены. Прогресс и готовые результаты сохранятся. Участники получат уведомление.',
+    assignmentRevoked: 'Назначение отозвано',
     resultsTitle: 'Результаты и оценивание',
     allAttempts: 'Все попытки',
     reviewQueue: 'Ручная проверка',
@@ -669,6 +673,10 @@ const dict = {
       'This recipient has already been assigned this assessment. Last assigned on {date}.',
     assignAgain: 'Assign again',
     assignSuccess: 'Assessment assigned',
+    revokeAssignment: 'Revoke assignment',
+    revokeAssignmentConfirm:
+      'This stops attempts in progress, keeps answers and completed results, and notifies participants.',
+    assignmentRevoked: 'Assignment revoked',
     resultsTitle: 'Results & Grading',
     allAttempts: 'All attempts',
     reviewQueue: 'Manual review queue',
@@ -848,6 +856,7 @@ const attemptReasons = {
   results_published: 'resultsPublished',
   results_unpublished: 'resultsUnpublished',
   attempt_invalidated: 'attemptInvalidated',
+  assignment_revoked: 'assignmentRevoked',
 } as const satisfies Record<string, ActivityMessage>;
 
 function activityLabel(

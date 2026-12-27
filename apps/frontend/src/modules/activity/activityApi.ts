@@ -63,6 +63,7 @@ export interface ActivityAnalytics {
 }
 
 export interface ActivityAssignment {
+  canRevoke?: boolean;
   id: string;
   activityId: string;
   targetType: string;
@@ -590,6 +591,18 @@ export const activityApi = {
     });
   },
 
+  async revokeAssignment(
+    organizationId: string,
+    assignmentId: string,
+  ): Promise<{ id: string; status: 'CANCELLED'; revokedAt: string }> {
+    return coreAdminHttp.request(
+      `/activity/assignments/${encodeURIComponent(assignmentId)}/revoke`,
+      {
+        method: 'POST',
+        headers: organizationHeaders(organizationId),
+      },
+    );
+  },
   async listAssignments(
     organizationId: string,
     targetId?: string,

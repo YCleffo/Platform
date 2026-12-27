@@ -25,6 +25,7 @@ import EducationGroupPicker from '../EducationGroupPicker.vue';
 import EducationStudentPicker from '../EducationStudentPicker.vue';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
+import RevokeAssignmentButton from '@/modules/activity/components/RevokeAssignmentButton.vue';
 import { useActivityAccess } from '@/modules/activity/activityAccess';
 
 const emit = defineEmits<{
@@ -481,6 +482,13 @@ async function quickPublish(item: ActivityItem): Promise<void> {
               })
             }}
           </p>
+          <RevokeAssignmentButton
+            v-if="previousAssignment?.canRevoke"
+            :organization-id="workspace.organizationId"
+            :assignment-id="previousAssignment.id"
+            :disabled="assigning || uncertain"
+            @revoked="checkAssignments"
+          />
         </AppContentState>
         <div class="edu-grid-2">
           <AppInput

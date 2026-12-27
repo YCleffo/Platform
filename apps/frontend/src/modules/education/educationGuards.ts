@@ -295,6 +295,7 @@ export const studentCardGuard: Guard<StudentCard> = (v): v is StudentCard =>
       nullableInstant(v.account.revokedAt)));
 export const assignmentGuard: Guard<ActivityAssignment> = (v): v is ActivityAssignment =>
   record(v) &&
+  (v.canRevoke === undefined || typeof v.canRevoke === 'boolean') &&
   uuid(v.id) &&
   uuid(v.activityId) &&
   text(v.activityCode) &&

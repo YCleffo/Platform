@@ -4,6 +4,7 @@ import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { actT } from '@/modules/activity/activityI18n';
 import EducationStudentPicker from './EducationStudentPicker.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import RevokeAssignmentButton from '@/modules/activity/components/RevokeAssignmentButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
@@ -109,6 +110,7 @@ const assignmentColumns = computed<AppDataTableColumn<ActivityAssignment>[]>(() 
   { key: 'activityName', label: t('education.activity'), mobile: 'primary' },
   { key: 'studentName', label: t('education.homeworkRecipients') },
   { key: 'completion', label: t('education.results') },
+  { key: 'actions', label: t('common.actions') },
 ]);
 const results = useOrganizationResource(
   activityOrganization,
@@ -350,6 +352,14 @@ function applyPeriod(): void {
           </template>
           <template #cell-completion="{ row }">
             {{ t(row.completion ? 'education.completedAssignments' : 'education.attempt_running') }}
+          </template>
+          <template #cell-actions="{ row }">
+            <RevokeAssignmentButton
+              v-if="row.canRevoke"
+              :organization-id="workspace.organizationId"
+              :assignment-id="row.id"
+              @revoked="assignments.refresh"
+            />
           </template>
         </AppDataTable>
       </AppDisclosure>

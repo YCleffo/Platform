@@ -208,6 +208,7 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   )
     return;
   attempt.value = fresh;
+  if (fresh.state === 'CANCELLED') statusMsg.value = actT('assignmentRevoked');
   countdown.syncMonotonicDeadline(fresh);
   if (canSaveDraft.value && fresh.pluginCode !== 'platform-quiz') mergeUnsavedAnswers(fresh);
   else restoreSubmission(fresh);
@@ -395,9 +396,11 @@ async function initAttempt(
           const currentId = attempt.value?.id;
           if (
             currentId &&
-            ['activity.attempt.evaluated', 'activity.attempt.results_published'].includes(
-              event.eventType,
-            ) &&
+            [
+              'activity.attempt.evaluated',
+              'activity.attempt.results_published',
+              'activity.attempt.cancelled',
+            ].includes(event.eventType) &&
             event.payload.attemptId === currentId
           ) {
             void syncAttemptStateFromServer(currentId).catch(reportSyncFailure);
