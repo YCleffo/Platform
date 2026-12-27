@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Api\MetricsAction;
+use App\PlatformRuntime\Scheduler\OperationalStatus;
 use HttpSoft\Message\ServerRequest;
 use Yiisoft\Injector\Injector;
 
@@ -25,6 +26,54 @@ final class OperationalMetricsTest extends HomeworkFixture
     {
         putenv($this->token === false ? 'METRICS_TOKEN' : 'METRICS_TOKEN=' . $this->token);
         parent::tearDown();
+    }
+
+    public function testOutboxMetricsIncludeProcessingOnlyInTheGlobalQueueAndAgeFromOccurrence(): void
+    {
+        // Other fixtures may have queued work. This transaction is rolled back by HomeworkFixture.
+        $this->db->createCommand("UPDATE core.outbox_events SET status='published', published_at=now()
+            WHERE status IN ('pending','failed','processing')")->execute();
+        $status = $this->container->get(OperationalStatus::class);
+        $empty = $this->scrape();
+        $all = 'platform_outbox_pending{plane="core",queue="all"}';
+        $email = 'platform_outbox_pending{plane="core",queue="email"}';
+        $dead = 'platform_outbox_dead{plane="core",queue="all"}';
+        $oldest = 'platform_outbox_oldest_age_seconds{plane="core",queue="all"}';
+        $oldestEmail = 'platform_outbox_oldest_age_seconds{plane="core",queue="email"}';
+        self::assertSame(0, $empty[$all]);
+        self::assertSame(0, $empty[$email]);
+        self::assertArrayNotHasKey($oldest, $empty);
+        self::assertArrayNotHasKey($oldestEmail, $empty);
+        self::assertSame(['pendingEmailCount' => 0, 'oldestPendingAgeSeconds' => null], $status->emailBacklog());
+
+        $this->db->createCommand(<<<'SQL'
+            INSERT INTO core.outbox_events (producer_module, event_type, payload, status, occurred_at, available_at, locked_until)
+            SELECT 'test', event_type, '{}', state::core.outbox_status, clock_timestamp() - age,
+                clock_timestamp() + interval '1 day',
+                CASE WHEN state='processing' THEN clock_timestamp() + interval '1 hour' END
+            FROM (VALUES
+                ('auth.account.created', 'processing', interval '4 hours'),
+                ('auth.account.created', 'dead', interval '5 hours'),
+                ('auth.email.verification.requested', 'published', interval '6 hours'),
+                ('other.event', 'failed', interval '3 hours'),
+                ('other.event', 'pending', interval '2 hours'),
+                ('communication.email.requested', 'failed', interval '1 hour'),
+                ('auth.password.reset.requested', 'pending', interval '45 minutes'),
+                ('auth.email.verification.requested', 'pending', interval '30 minutes'),
+                ('auth.account.created', 'pending', interval '15 minutes')
+            ) AS events(event_type, state, age)
+            SQL)->execute();
+        $metrics = $this->scrape();
+        self::assertSame(7, $metrics[$all]);
+        self::assertSame(4, $metrics[$email]);
+        self::assertSame($empty[$dead] + 1, $metrics[$dead]);
+        self::assertEqualsWithDelta(14400, $metrics[$oldest], 10);
+        self::assertEqualsWithDelta(3600, $metrics[$oldestEmail], 10);
+        $backlog = $status->emailBacklog();
+        self::assertSame(4, $backlog['pendingEmailCount']);
+        self::assertEqualsWithDelta(3600, $backlog['oldestPendingAgeSeconds'], 10);
+        self::assertSame($empty['platform_ready{plane="core"}'], $metrics['platform_ready{plane="core"}']);
+        self::assertArrayNotHasKey('platform_metrics_error{plane="core",section="outbox"}', $metrics);
     }
 
     public function testPushDeliveriesAndSubscriptionsAreCountedByState(): void

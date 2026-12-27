@@ -31,6 +31,7 @@ final class OperationalStatusTest extends TestCase
             });
             $db = $this->createMock(ConnectionInterface::class);
             $db->method('createCommand')->willReturnCallback(static function (?string $sql) use ($schema, $heartbeat): CommandInterface {
+                self::assertStringNotContainsString('core.outbox_events', $sql ?? '');
                 return str_contains($sql ?? '', 'to_regclass') ? $schema : $heartbeat;
             });
             $redis = $this->createMock(ClientInterface::class);
@@ -215,6 +216,7 @@ final class OperationalStatusTest extends TestCase
         self::assertStringContainsString('runtime_entitlement_sync', $output);
         self::assertStringContainsString('healthy', $output);
         self::assertStringContainsString('"pendingEmailCount":2', $output);
+        self::assertStringContainsString('"oldestPendingAgeSeconds":12', $output);
         self::assertStringContainsString('"entitlementSequence":7', $output);
         self::assertStringNotContainsString('recipient@example.test', $output);
     }
