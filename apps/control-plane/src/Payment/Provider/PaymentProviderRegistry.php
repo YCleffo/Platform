@@ -6,7 +6,7 @@ namespace ControlPlane\Payment\Provider;
 
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
-final class PaymentProviderRegistry implements PaymentProviderGateway, RefundProviderGateway, FiscalReceiptProviderGateway, PaymentAttemptLookup
+final class PaymentProviderRegistry implements PaymentProviderGateway, RefundProviderGateway, FiscalReceiptProviderGateway, PaymentAttemptLookup, RefundLookup
 {
     /** @var array<string, PaymentProvider> */
     private array $providers = [];
@@ -66,6 +66,15 @@ final class PaymentProviderRegistry implements PaymentProviderGateway, RefundPro
     public function getRefund(ProviderAccount $account, string $providerRefundId): ProviderRefund
     {
         return $this->provider($account->providerCode)->refunds()->getRefund($account, $providerRefundId);
+    }
+
+    public function findRefund(ProviderAccount $account, RefundProviderRequest $request): ?string
+    {
+        $provider = $this->provider($account->providerCode)->refunds();
+        if (!$provider instanceof RefundLookup) {
+            throw new \DomainException('Provider refund lookup is unavailable.');
+        }
+        return $provider->findRefund($account, $request);
     }
 
     public function createReceipt(ProviderAccount $account, FiscalReceiptRequest $request): ProviderReceipt

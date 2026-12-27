@@ -59,6 +59,16 @@ final readonly class YooKassaApi
         return $this->request($account, 'payment_list', 'GET', 'payments', ['query' => $query], $parse);
     }
 
+    /** @return array<string,mixed> */
+    public function refundList(ProviderAccount $account, string $paymentId, ?string $cursor): array
+    {
+        $query = ['payment_id' => IdentifierPolicy::opaqueKey($paymentId), 'limit' => 100];
+        if ($cursor !== null) {
+            $query['cursor'] = $cursor;
+        }
+        return $this->request($account, 'refunds', 'GET', 'refunds', ['query' => $query], static fn (array $page): array => $page);
+    }
+
     /** @return array<string, mixed> */
     public function shop(ProviderAccount $account, #[\SensitiveParameter] ?string $candidateKey): array
     {

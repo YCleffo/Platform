@@ -6,7 +6,12 @@ namespace ControlPlane\Refund\Application;
 
 use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Payment\Provider\PaymentProviderException;
+use ControlPlane\Payment\Provider\ProviderAccount;
+use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Payment\Provider\ProviderRequestWindow;
+use ControlPlane\Payment\Provider\RefundLookup;
 use ControlPlane\Payment\Provider\RefundProviderGateway;
+use ControlPlane\Payment\Provider\RefundProviderRequest;
 use Doctrine\DBAL\Connection;
 
 final readonly class SubmitRefund
@@ -18,38 +23,64 @@ final readonly class SubmitRefund
     public function submit(string $refundId, string $correlationId): bool
     {
         [$row, $account, $request] = $this->snapshots->load($this->connection, $refundId);
-        if ($row['status'] !== 'pending') {
+        if ($row['status'] !== 'pending' || $row['last_error_code'] === 'refund_manual_review') {
             return false;
         }
+        $reference = $row['provider_refund_id'];
+        // Approval is the earliest possible POST for a customer request. Automatic compensations
+        // can be submitted immediately. The last error timestamp must never extend this window.
+        $create = $reference === null && !ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']));
+        $first = false;
         try {
-            $provider = is_string($row['provider_refund_id'])
-                ? $this->gateway->getRefund($account, $row['provider_refund_id'])
-                : $this->gateway->createRefund($account, $request);
-            $changed = $this->applier->apply($refundId, $provider, $request, $correlationId);
-            if ($provider->status === 'succeeded') {
-                try {
-                    $this->receipts->submitForRefund($refundId, $correlationId);
-                } catch (PaymentProviderException|\DomainException) {
-                    // Refund settlement is committed; receipt reconciliation owns delivery.
+            if ($create) {
+                // Record the first dispatch before the provider call, including crash-before-response.
+                $first = $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=clock_timestamp()
+                    WHERE id=? AND status='pending' AND last_attempted_at IS NULL AND provider_refund_id IS NULL", [$refundId]) === 1;
+                $provider = $this->gateway->createRefund($account, $request);
+            } else {
+                $lookup = $reference === null;
+                if ($lookup && $this->gateway instanceof RefundLookup) {
+                    $reference = $this->gateway->findRefund($account, $request);
                 }
+                if (!is_string($reference)) {
+                    $this->recordError($refundId, 'refund_manual_review');
+                    return false;
+                }
+                $provider = $this->verifiedRefund($account, $request, $reference, $lookup);
             }
-
-            return $changed;
+            return $this->settle($provider, $request, $correlationId);
         } catch (PaymentProviderException $exception) {
-            if (!$exception->retryable) {
+            if ($first && !$exception->retryable) {
                 $this->cancelDefinitive($refundId, $exception->errorCode, $correlationId);
+            } else {
+                // A rejection on GET or a replay cannot prove that the original refund failed.
+                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review');
             }
-            $this->recordError($refundId, $exception->errorCode);
             throw $exception;
-        } catch (\DomainException $exception) {
-            $this->recordError($refundId, 'refund_provider_mismatch');
+        } catch (\DomainException|\InvalidArgumentException $exception) {
+            $this->recordError($refundId, 'refund_manual_review');
             throw $exception;
         }
     }
 
-    public function processAuthoritative(string $refundId, \ControlPlane\Payment\Provider\ProviderRefund $provider, string $correlationId): bool
+    private function verifiedRefund(ProviderAccount $account, RefundProviderRequest $request, string $reference, bool $requireMarker): ProviderRefund
+    {
+        $provider = $this->gateway->getRefund($account, $reference);
+        if ($provider->id !== $reference || ($requireMarker && $provider->localRefundId !== $request->refundId)) {
+            throw new \DomainException('Provider refund reference does not match the local request.');
+        }
+        return $provider;
+    }
+
+    public function processAuthoritative(string $refundId, ProviderRefund $provider, string $correlationId): bool
     {
         [, , $request] = $this->snapshots->load($this->connection, $refundId);
+        return $this->settle($provider, $request, $correlationId);
+    }
+
+    private function settle(ProviderRefund $provider, RefundProviderRequest $request, string $correlationId): bool
+    {
+        $refundId = $request->refundId;
         if ($provider->localRefundId !== null && strtolower($provider->localRefundId) !== strtolower($refundId)) {
             throw new \DomainException('Provider refund metadata does not match local state.');
         }
@@ -67,14 +98,16 @@ final readonly class SubmitRefund
 
     private function recordError(string $refundId, string $code): void
     {
-        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'", [$code, $refundId]);
+        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at = clock_timestamp(),
+            last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'
+              AND last_error_code IS DISTINCT FROM 'refund_manual_review'", [$code, $refundId]);
     }
 
     private function cancelDefinitive(string $refundId, string $code, string $correlationId): void
     {
         $this->connection->transactional(function (Connection $connection) use ($refundId, $code, $correlationId): void {
-            $row = $connection->fetchAssociative('SELECT id, payment_id, commercial_account_id, status FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
-            if ($row === false || $row['status'] !== 'pending') {
+            $row = $connection->fetchAssociative('SELECT id, payment_id, commercial_account_id, status, provider_refund_id FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
+            if ($row === false || $row['status'] !== 'pending' || $row['provider_refund_id'] !== null) {
                 return;
             }
             $connection->executeStatement("UPDATE commercial.refunds SET status = 'canceled', completed_at = now(), last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now() WHERE id = ?", [$code, $refundId]);

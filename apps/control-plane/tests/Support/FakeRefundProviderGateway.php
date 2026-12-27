@@ -7,10 +7,11 @@ namespace ControlPlane\Tests\Support;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Payment\Provider\RefundLookup;
 use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
 
-final class FakeRefundProviderGateway implements RefundProviderGateway
+final class FakeRefundProviderGateway implements RefundProviderGateway, RefundLookup
 {
     /** @var list<array{ProviderAccount, RefundProviderRequest}> */
     public array $createCalls = [];
@@ -19,6 +20,20 @@ final class FakeRefundProviderGateway implements RefundProviderGateway
     /** @var array<string, ProviderRefund|PaymentProviderException> */
     public array $refunds = [];
     public ?PaymentProviderException $createFailure = null;
+    public ?PaymentProviderException $lookupFailure = null;
+
+    public function findRefund(ProviderAccount $account, RefundProviderRequest $request): ?string
+    {
+        if ($this->lookupFailure !== null) {
+            throw $this->lookupFailure;
+        }
+        $matches = array_filter($this->refunds, static fn ($item): bool => $item instanceof ProviderRefund
+            && $item->providerPaymentId === $request->providerPaymentId && $item->localRefundId === $request->refundId);
+        if (count($matches) > 1) {
+            throw new \DomainException('Ambiguous refund.');
+        }
+        return array_key_first($matches);
+    }
 
     public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
     {

@@ -6,12 +6,15 @@ namespace ControlPlane\Payment\Provider\YooKassa;
 
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Payment\Provider\RefundLookup;
 use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 
-final readonly class YooKassaRefundGateway implements RefundProviderGateway
+final readonly class YooKassaRefundGateway implements RefundProviderGateway, RefundLookup
 {
+    private const MAX_LOOKUP_PAGES = 10;
+
     public function __construct(private YooKassaApi $api)
     {
     }
@@ -34,6 +37,41 @@ final readonly class YooKassaRefundGateway implements RefundProviderGateway
     public function getRefund(ProviderAccount $account, string $providerRefundId): ProviderRefund
     {
         return $this->api->get($account, 'refunds', $providerRefundId, $this->parse(...));
+    }
+
+    public function findRefund(ProviderAccount $account, RefundProviderRequest $request): ?string
+    {
+        $match = null;
+        $cursor = null;
+        $seen = [];
+        for ($i = 0; $i < self::MAX_LOOKUP_PAGES; ++$i) {
+            $page = $this->api->refundList($account, $request->providerPaymentId, $cursor);
+            $items = $page['items'] ?? null;
+            if (($page['type'] ?? null) !== 'list' || !is_array($items) || !array_is_list($items)) {
+                throw new \DomainException('Invalid provider refund list.');
+            }
+            foreach ($items as $item) {
+                if (!is_array($item) || !is_string($item['id'] ?? null) || ($item['payment_id'] ?? null) !== $request->providerPaymentId) {
+                    throw new \DomainException('Unexpected provider refund list item.');
+                }
+                if (($item['description'] ?? null) !== 'Refund ' . $request->refundId) {
+                    continue;
+                }
+                if ($match !== null && $item['id'] !== $match) {
+                    throw new \DomainException('Several provider refunds match the local request.');
+                }
+                $match = IdentifierPolicy::opaqueKey($item['id']);
+            }
+            $cursor = $page['next_cursor'] ?? null;
+            if ($cursor === null) {
+                return $match;
+            }
+            if (!is_string($cursor) || $cursor === '' || strlen($cursor) > 4096 || isset($seen[$cursor])) {
+                throw new \DomainException('Invalid provider refund cursor.');
+            }
+            $seen[$cursor] = true;
+        }
+        throw new \DomainException('Provider refund lookup did not finish.');
     }
 
     private function parse(mixed $data): ProviderRefund

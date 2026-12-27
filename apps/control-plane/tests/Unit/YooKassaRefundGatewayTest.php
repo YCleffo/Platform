@@ -52,4 +52,31 @@ final class YooKassaRefundGatewayTest extends TestCase
         self::assertSame($localId, $refund->localRefundId);
         self::assertSame(1000, $refund->amountMinor);
     }
+
+    public function testRefundLookupRequiresUniqueLocalMarkerAcrossAllPages(): void
+    {
+        $id = '01999d9f-46be-7780-9820-a60123456789';
+        $account = new ProviderAccount('account', 'yookassa', 'shop', 'env:CONTROL_TEST_REFUND_SECRET');
+        $request = new RefundProviderRequest('key', 'payment', 1000, 'RUB', $id);
+        $item = ['id' => 'first', 'payment_id' => 'payment', 'description' => 'Refund ' . $id];
+        $client = new MockHttpClient(static function (string $method, string $url) use ($item): MockResponse {
+            self::assertSame('GET', $method);
+            self::assertSame('/v3/refunds', parse_url($url, PHP_URL_PATH));
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            self::assertSame('payment', $query['payment_id']);
+            if (!isset($query['cursor'])) {
+                return new MockResponse(json_encode(['type' => 'list', 'items' => [$item], 'next_cursor' => 'more'], JSON_THROW_ON_ERROR));
+            }
+            self::assertSame('more', $query['cursor']);
+            return new MockResponse(json_encode(['type' => 'list', 'items' => [['id' => 'second'] + $item]], JSON_THROW_ON_ERROR));
+        });
+        $gateway = new YooKassaRefundGateway(new YooKassaApi($client, new EnvPaymentProviderSecretResolver(),
+            new ControlProviderEgressPolicy(['yookassa' => [
+                'status' => 'allowed', 'country' => 'RU', 'purposes' => ['refund'],
+                'data_categories' => ['payment_reference', 'billing_contact'], 'evidence_reference' => 'fixture',
+            ]])));
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('Several provider refunds');
+        $gateway->findRefund($account, $request);
+    }
 }
