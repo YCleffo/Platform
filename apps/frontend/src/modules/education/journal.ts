@@ -1,4 +1,4 @@
-import type { JournalStudentResult } from './educationTypes';
+import type { JournalEntry, JournalStudentResult } from './educationTypes';
 
 export function resultStatusKey(status: string): string {
   if (status === 'pending') return 'notAssessed';
@@ -30,4 +30,25 @@ export function summarizeJournal(results: readonly JournalStudentResult[]) {
     needsSupport,
     percent: recorded ? Math.round((present * 100) / recorded) : null,
   };
+}
+
+/** The latest known name of everyone who took part in the lessons, in alphabetical order. */
+export function journalRoster(lessons: readonly JournalEntry[], locale: string) {
+  return [
+    ...new Map(
+      lessons.flatMap(({ results }) =>
+        results.map(({ studentId, name }) => [studentId, { id: studentId, name }] as const),
+      ),
+    ).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name, locale));
+}
+
+export function summarizeStudents(lessons: readonly JournalEntry[]) {
+  const byStudent = new Map<string, JournalStudentResult[]>();
+  for (const result of lessons.flatMap(({ results }) => results)) {
+    const results = byStudent.get(result.studentId);
+    if (results) results.push(result);
+    else byStudent.set(result.studentId, [result]);
+  }
+  return new Map([...byStudent].map(([id, results]) => [id, summarizeJournal(results)]));
 }

@@ -387,6 +387,7 @@ export const educationApi = {
       offset?: number;
     } = {},
     signal?: AbortSignal,
+    fresh = false,
   ) => {
     const params = new URLSearchParams();
     if (filters.from) params.set('from', filters.from);
@@ -400,6 +401,7 @@ export const educationApi = {
       org,
       pageGuard(journalEntryGuard),
       signal,
+      fresh,
     );
   },
   studentCurriculumProgress: (org: string, id: string, signal?: AbortSignal) =>

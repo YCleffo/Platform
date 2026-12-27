@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
+import { ApiError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import EducationStudentPicker from './EducationStudentPicker.vue';
 import type { JournalEntry } from './educationTypes';
@@ -152,5 +153,149 @@ describe('responsive journal', () => {
       studentFocus: 'needs_support',
     });
     expect(mocks.api.journal).toHaveBeenCalledOnce();
+  });
+});
+
+describe('journal export', () => {
+  const filters = { from: '2026-11-01', to: '2026-12-31', programId: 'program' };
+  let files: Blob[];
+
+  function page(items: JournalEntry[], offset: number, nextOffset: number | null) {
+    return { items, limit: 50, offset, nextOffset };
+  }
+
+  const recent: JournalEntry = { ...lesson, id: 'recent', title: '=HYPERLINK("https://e.test")' };
+  const oldest: JournalEntry = {
+    ...lesson,
+    id: 'oldest',
+    title: 'First lesson',
+    startsAt: '2026-11-02T08:00:00Z',
+    endsAt: '2026-11-02T09:00:00Z',
+    results: [
+      {
+        studentId: 'student-c',
+        name: '+Mallory',
+        status: 'mastered',
+        attendance: 'present',
+        comment: null,
+      },
+      {
+        studentId: 'student-a',
+        name: 'Ada',
+        status: 'needs_support',
+        attendance: 'absent',
+        comment: null,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    files = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      files.push(blob as Blob);
+      return 'blob:https://platform.example.test/journal';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function openJournal(query: Record<string, string> = filters): Promise<VueWrapper> {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/groups/:id/journal', component: JournalView },
+        { path: '/lessons/:id/results', component: { template: '<div />' } },
+      ],
+    });
+    await router.push({ path: '/groups/group/journal', query });
+    await router.isReady();
+    wrapper = mount(JournalView, {
+      props: { groupName: 'Group A' },
+      attachTo: document.body,
+      global: { plugins: [createPinia(), router, i18n], stubs: { HomeworkSummary: true } },
+    });
+    await flushPromises();
+    return wrapper;
+  }
+  const exportButton = (view: VueWrapper) =>
+    view.get<HTMLButtonElement>('button[aria-label="Export CSV"]');
+  const progress = (view: VueWrapper) =>
+    view.findAll('[role="status"]').find((item) => item.text().includes('Lessons loaded'));
+
+  it('exports every page of the selected period with formulas neutralized', async () => {
+    mocks.api.journal
+      .mockResolvedValueOnce(page([recent], 0, 50))
+      .mockResolvedValueOnce(page([recent], 0, 50))
+      .mockResolvedValueOnce(page([recent, oldest], 50, null));
+    const view = await openJournal();
+    await exportButton(view).trigger('click');
+    await flushPromises();
+
+    expect(mocks.api.journal.mock.calls.slice(1).map((call) => call[2])).toEqual([
+      { ...filters, offset: 0 },
+      { ...filters, offset: 50 },
+    ]);
+    expect(files).toHaveLength(1);
+    const rows = (await files[0]!.text()).split('\r\n');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain('First lesson');
+    expect(rows[0]!.indexOf('First lesson')).toBeLessThan(rows[0]!.indexOf('HYPERLINK'));
+    expect(rows[0]!.match(/HYPERLINK/g)).toHaveLength(1);
+    const ada = rows.find((row) => row.startsWith('"Ada"'))!;
+    expect(ada.split(';').slice(-3)).toEqual(['"1"', '"50%"', '"1"']);
+    expect(rows.some((row) => row.startsWith('"\'+Mallory"'))).toBe(true);
+    expect(rows.some((row) => /(^|;)"[=+@]/.test(row))).toBe(false);
+  });
+
+  it('shows progress, then an error without a partial file when a page fails', async () => {
+    let fail!: (reason: unknown) => void;
+    mocks.api.journal
+      .mockResolvedValueOnce(page([recent], 0, 50))
+      .mockResolvedValueOnce(page([recent], 0, 50))
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const view = await openJournal();
+    await exportButton(view).trigger('click');
+    await flushPromises();
+    expect(exportButton(view).attributes('aria-busy')).toBe('true');
+    expect(progress(view)!.text()).toContain('Lessons loaded: 1');
+
+    fail(new ApiError(503, 'http_error', 'Unavailable'));
+    await flushPromises();
+    expect(files).toEqual([]);
+    expect(progress(view)).toBeUndefined();
+    expect(view.get('[role="alert"]').text()).toContain(i18n.global.t('education.error'));
+    expect(exportButton(view).attributes('aria-busy')).toBeUndefined();
+  });
+
+  it('stops on request and when the page closes', async () => {
+    let next!: (value: unknown) => void;
+    mocks.api.journal
+      .mockResolvedValueOnce(page([recent], 0, 50))
+      .mockImplementation(() => new Promise((resolve) => (next = resolve)));
+    const view = await openJournal();
+    await exportButton(view).trigger('click');
+    await flushPromises();
+    await view
+      .findAll('button')
+      .find((button) => button.text() === 'Cancel')!
+      .trigger('click');
+    expect((mocks.api.journal.mock.calls[1]![3] as AbortSignal).aborted).toBe(true);
+    next(page([recent], 0, null));
+    await flushPromises();
+    expect(files).toEqual([]);
+    expect(exportButton(view).attributes('aria-busy')).toBeUndefined();
+
+    await exportButton(view).trigger('click');
+    await flushPromises();
+    view.unmount();
+    wrapper = undefined;
+    expect((mocks.api.journal.mock.calls[2]![3] as AbortSignal).aborted).toBe(true);
+    next(page([recent], 0, null));
+    await flushPromises();
+    expect(files).toEqual([]);
   });
 });

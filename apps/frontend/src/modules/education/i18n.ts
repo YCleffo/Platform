@@ -1231,6 +1231,10 @@ export const educationCopy = {
   averageGrade: ['Средний балл', 'Average grade'],
   absences: ['Пропуски', 'Absences'],
   exportCsv: ['Экспорт CSV', 'Export CSV'],
+  exportCsvProgress: [
+    'Готовим файл за весь период. Загружено занятий: {count}',
+    'Preparing the file for the whole period. Lessons loaded: {count}',
+  ],
   quarter1: ['1 Четверть', 'Quarter 1'],
   quarter2: ['2 Четверть', 'Quarter 2'],
   quarter3: ['3 Четверть', 'Quarter 3'],
