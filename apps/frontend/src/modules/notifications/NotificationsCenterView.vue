@@ -161,6 +161,7 @@ const kindLabels: Readonly<Record<string, string>> = {
   schedule_created: 'workspace.notificationScheduleCreated',
   schedule_changed: 'workspace.notificationScheduleChanged',
   activity_assigned: 'workspace.notificationActivityAssigned',
+  activity_assignment_revoked: 'workspace.notificationActivityRevoked',
   activity_evaluated: 'workspace.notificationActivityEvaluated',
   activity_regraded: 'workspace.notificationActivityRegraded',
   media_processing_completed: 'workspace.notificationMediaCompleted',

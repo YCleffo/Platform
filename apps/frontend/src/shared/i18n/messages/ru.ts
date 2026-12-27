@@ -2653,6 +2653,7 @@ export default {
     notificationScheduleChanged: 'Изменение в расписании: {title}',
     notificationAchievementUnlocked: 'Получено достижение',
     notificationActivityAssigned: 'Назначена активность: {title}',
+    notificationActivityRevoked: 'Назначение активности отозвано',
     notificationActivityEvaluated: 'Активность проверена: {title}',
     notificationActivityRegraded: 'Оценка изменена: {title}',
     notificationMediaCompleted: 'Файл обработан',

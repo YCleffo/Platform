@@ -2655,6 +2655,7 @@ export default {
     notificationScheduleChanged: 'Schedule changed: {title}',
     notificationAchievementUnlocked: 'Achievement unlocked',
     notificationActivityAssigned: 'Activity assigned: {title}',
+    notificationActivityRevoked: 'Activity assignment revoked',
     notificationActivityEvaluated: 'Activity reviewed: {title}',
     notificationActivityRegraded: 'Score changed: {title}',
     notificationMediaCompleted: 'File processed',
