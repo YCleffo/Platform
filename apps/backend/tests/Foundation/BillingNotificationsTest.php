@@ -75,6 +75,39 @@ SQL, [':binding_id' => $this->binding['binding_id'], ':installation_id' => $this
         parent::tearDown();
     }
 
+    public function testBillingRecipientRequiresTheCurrentHumanAccountMemberAndPermission(): void
+    {
+        $policy = $this->policy($this->feed([]));
+        $person = fn(): ?string => $policy->person($this->orgId, $this->adminAccountId);
+        self::assertSame($this->adminPersonId, $person());
+        self::assertNull($policy->person($this->neighborOrgId, $this->adminAccountId));
+        self::assertNull($policy->person($this->orgId, $this->neighborAccountId));
+        self::assertNull($policy->person($this->orgId, 'bad'));
+        $this->db->createCommand("UPDATE core.accounts SET locked_until=now()+interval '1 hour' WHERE id=:account", [
+            ':account' => $this->adminAccountId,
+        ])->execute();
+        // A temporary login lock is distinct from a disabled account.
+        self::assertSame($this->adminPersonId, $person());
+        foreach ([
+            ['UPDATE core.accounts SET disabled_at=now() WHERE id=:id', $this->adminAccountId],
+            ['UPDATE core.accounts SET archived_at=now() WHERE id=:id', $this->adminAccountId],
+            ["UPDATE core.accounts SET status='disabled' WHERE id=:id", $this->adminAccountId],
+            ["UPDATE core.persons SET status='archived', archived_at=now() WHERE id=:id", $this->adminPersonId],
+            ["UPDATE core.organization_memberships SET status='left', left_at=now() WHERE person_id=:id", $this->adminPersonId],
+            ["UPDATE core.organizations SET status='archived', archived_at=now() WHERE id=:id", $this->orgId],
+            ['DELETE FROM core.account_roles WHERE account_id=:id', $this->adminAccountId],
+        ] as [$sql, $id]) {
+            $tx = $this->db->beginTransaction();
+            try {
+                self::assertSame(1, $this->db->createCommand($sql, [':id' => $id])->execute());
+                self::assertNull($person(), $sql);
+            } finally {
+                $tx->rollBack();
+            }
+            self::assertSame($this->adminPersonId, $person());
+        }
+    }
+
     public function testAddressDiscoveryIsPersonalAndRemoteConfirmationAloneCannotEnableDelivery(): void
     {
         $feed = $this->feed([]);
