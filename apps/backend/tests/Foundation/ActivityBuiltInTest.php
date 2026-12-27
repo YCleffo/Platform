@@ -74,6 +74,25 @@ final class ActivityBuiltInTest extends ActivityEngineFixture
         self::assertSame($attempt['id'], $engine->getAttempt($teacher, $org, $attempt['id'])['id']);
     }
 
+    public function testOrganizationTrashSeparatesBuiltInsFromPublishedAuthoredActivities(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $org = $this->teacher->organizationId;
+        $this->grantAdministrator($this->teacher);
+        $admin = $this->teacherIdentity();
+        $builtIn = $engine->bootstrapTypingActivity($admin, $org);
+        $authored = $engine->createActivity($admin, $org, [
+            'pluginCode' => 'platform-typing', 'title' => 'My published typing',
+            'visibility' => 'organization', 'publish' => true,
+        ]);
+        $trash->moveToTrash($admin, $org, 'activity.definition', $builtIn['id']);
+        $trash->moveToTrash($admin, $org, 'activity.definition', $authored['id']);
+
+        self::assertSame(1, $trash->emptyTrash($admin, $org)['purgedCount']);
+        self::assertSame([$builtIn['id']], array_column($trash->listTrash($admin, $org)['items'], 'entityId'));
+    }
+
     public function testOnlyAnAdministratorManagesABuiltInActivity(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

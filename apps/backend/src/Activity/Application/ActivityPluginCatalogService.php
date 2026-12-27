@@ -18,6 +18,10 @@ use Yiisoft\Db\Connection\ConnectionInterface;
  */
 final readonly class ActivityPluginCatalogService
 {
+    public const string ACTIVE_BUILT_IN = "author_person_id IS NULL
+        AND status = 'PUBLISHED' AND active_version_id IS NOT NULL
+        AND deleted_at IS NULL AND visibility IN ('public_catalog', 'organization')";
+
     /** @param Closure(string):void $cancelMafia */
     public function __construct(
         private ConnectionInterface $db,
@@ -147,11 +151,7 @@ final readonly class ActivityPluginCatalogService
                  FROM activity.items
                  WHERE organization_id = CAST(:org AS uuid)
                    AND plugin_code = :code
-                   AND author_person_id IS NULL
-                   AND status = 'PUBLISHED'
-                   AND active_version_id IS NOT NULL
-                   AND deleted_at IS NULL
-                   AND visibility IN ('public_catalog', 'organization')
+                   AND " . self::ACTIVE_BUILT_IN . "
                  ORDER BY created_at ASC, id
                  LIMIT 1",
                 [':org' => $orgId, ':code' => $pluginCode],

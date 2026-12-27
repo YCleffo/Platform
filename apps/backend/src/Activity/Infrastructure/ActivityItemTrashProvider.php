@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Infrastructure;
 
 use App\Activity\Application\ActivityPluginAvailability;
+use App\Activity\Application\ActivityPluginCatalogService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
@@ -36,6 +37,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         $row = $this->db->createCommand(
             'SELECT id::text, plugin_code AS "pluginCode", author_person_id::text AS "authorPersonId",
                     author_account_id::text AS "authorAccountId", title, description, status, visibility,
+                    (author_account_id IS NULL AND ' . ActivityPluginCatalogService::ACTIVE_BUILT_IN . ') AS "organizationOwned",
                     deleted_at::text AS "deletedAt"
              FROM activity.items
              WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
@@ -81,6 +83,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
                 'visibility' => (string) $row['visibility'],
             ],
             'payload' => [
+                ...($row['organizationOwned'] === true ? ['trashScope' => 'organization'] : []),
                 'title' => (string) $row['title'],
                 'previousStatus' => (string) $row['status'],
             ],
