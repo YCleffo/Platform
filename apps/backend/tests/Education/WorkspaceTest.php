@@ -9,6 +9,7 @@ use App\Core\Privacy\Application\DataCategoryRegistry;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Core\Privacy\Domain\DataCategoryDefinition;
 use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
 use App\Core\Privacy\Domain\RetentionCandidate;
@@ -834,7 +835,7 @@ final class WorkspaceTest extends TestCase
                 'operator',
             ),
         ], $categories, $policies);
-        $basis = new LawfulProcessingBasisContributor($this->db, $contracts);
+        $basis = new LawfulProcessingBasisContributor($this->container->get(SubjectLifecycle::class), $contracts);
         $candidate = new RetentionCandidate(
             $this->scope->personId,
             'education.workspace',

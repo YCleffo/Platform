@@ -8,6 +8,7 @@ use App\Core\Privacy\Application\DataCategoryRegistry;
 use App\Core\Privacy\Application\LawfulProcessingBasisContributorRegistry;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use App\Core\Privacy\Domain\RetentionPolicyDefinition;
@@ -78,8 +79,9 @@ final class PrivacySubjectLifecycleTest extends TestCase
 
     public function testNonConsentBasisRequiresAnExistingPersonAndEitherAnActiveAccountOrMembership(): void
     {
-        $education = new EducationBasis($this->db, $this->purposes);
-        $storage = new StorageBasis($this->db, $this->purposes);
+        $subjects = $this->container->get(SubjectLifecycle::class);
+        $education = new EducationBasis($subjects, $this->purposes);
+        $storage = new StorageBasis($subjects, $this->purposes);
         self::assertSame('education.workspace_basis', $education->code());
         self::assertSame('storage.space_basis', $storage->code());
         self::assertFalse($education->supports('test.account_archived', 'storage.space'));
