@@ -30,6 +30,7 @@ final readonly class CreatePersonContactAction
         try {
             $contact = $createContact->execute(
                 PersonInput::createContact($id, $request->getParsedBody()),
+                \App\Core\Auth\Application\AuthenticatedIdentity::fromRequest($request),
             );
         } catch (ConflictException) {
             return $responseFactory->error(

@@ -20,6 +20,42 @@ final readonly class PersonsCest
         $I->cleanupCoreTestFixtures();
     }
 
+    public function collectionReceiptsAreBoundToTheSubjectAndPresentedVersion(ApiTester $I): void
+    {
+        $path = '/api/auth/me/privacy/collection-notices';
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/api/core/persons', ['givenName' => 'Subject', 'familyName' => 'Test']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $person = $this->response($I)['data']['id'];
+        $db = ApiTester::getDb();
+        $id = $db->createCommand(
+            'SELECT id::text FROM core.privacy_collection_notices WHERE subject_person_id=:person',
+            [':person' => $person],
+        )->queryScalar();
+        \PHPUnit\Framework\assertIsString($id);
+        $I->sendGET($path);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->dontSeeResponseContains($id);
+        $ack = $path . '/' . $id . '/acknowledge';
+        $document = ['version' => 'test-notice-v1', 'sha256' => hash('sha256', 'Synthetic notice fixture.')];
+        $I->sendPOST($ack, $document);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+        $account = (string) $db->createCommand(
+            "INSERT INTO core.accounts (person_id, account_type, status) VALUES (:person, 'human', 'active') RETURNING id::text",
+            [':person' => $person],
+        )->queryScalar();
+        $I->amAuthenticatedAccount($account);
+        $I->sendGET($path);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['id' => $id, 'source' => 'administrator', 'text' => 'Synthetic notice fixture.']);
+        $I->sendPOST($ack, ['version' => 'stale'] + $document);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+        $I->sendPOST($ack, $document);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET($path);
+        $I->seeResponseContainsJson(['items' => []]);
+    }
+
     public function listIsPaginated(ApiTester $I): void
     {
         $I->sendGET('/api/core/persons?limit=1&offset=0');
@@ -120,6 +156,10 @@ final readonly class PersonsCest
             ]],
         ]);
 
+        \PHPUnit\Framework\assertSame(3, (int) ApiTester::getDb()->createCommand(
+            'SELECT count(*) FROM core.privacy_collection_notices WHERE subject_person_id = :id',
+            [':id' => $id],
+        )->queryScalar());
         $I->sendPOST('/api/core/persons/' . $id . '/archive');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([

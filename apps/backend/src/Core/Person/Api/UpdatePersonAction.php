@@ -33,7 +33,7 @@ final readonly class UpdatePersonAction
             && !$actor->hasRole('core.superadmin')) {
             return $responseFactory->error(ApiMessage::AUTH_PERMISSION_DENIED, httpCode: Status::FORBIDDEN);
         }
-        $person = $updatePerson->execute($command);
+        $person = $updatePerson->execute($command, $actor);
 
         return $person === null
             ? $responseFactory->notFound(ApiMessage::PERSON_ACTIVE_NOT_FOUND)

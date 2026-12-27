@@ -311,6 +311,16 @@ return [
         ->action(\App\Core\Settings\Api\OwnCapabilitiesAction::class)
         ->name('auth/me/capabilities'),
 
+    Route::get('/api/auth/me/privacy/collection-notices')
+        ->middleware(RequireAuthentication::class)
+        ->action(\App\Core\Privacy\Api\OwnCollectionNoticesAction::class)
+        ->name('auth/me/privacy/collection-notices'),
+
+    Route::post('/api/auth/me/privacy/collection-notices/{id}/acknowledge')
+        ->middleware(RequireAuthentication::class)
+        ->action(\App\Core\Privacy\Api\OwnCollectionNoticesAction::class)
+        ->name('auth/me/privacy/collection-notices/acknowledge'),
+
     Route::get('/api/auth/me/consents')
         ->middleware(RequireAuthentication::class)
         ->action(ListOwnConsentsAction::class)
