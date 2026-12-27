@@ -309,10 +309,24 @@ async function verifyActivities(teacher, student, first) {
   const typingId = startedTyping.id;
   const target = startedTyping.exercise.promptText.slice(0, 20);
   assert.ok(target.length > 0);
-  const checkpoint = await afterMutation(page, 'PUT', `/api/activity/attempts/${typingId}/draft`, () =>
-    page.locator('.uact-arena__input').fill(target));
+  const input = page.locator('.uact-arena__input');
+  const typeAndSave = (text, expected) => afterMutation(
+    page,
+    'PUT',
+    `/api/activity/attempts/${typingId}/draft`,
+    () => input.pressSequentially(text),
+    200,
+    (request) => request.postDataJSON()?.answers?.typedText === expected,
+  );
+  // A bulk first draft cannot establish a measured personal best.
+  const [{ segment: firstKey }] = new Intl.Segmenter().segment(target);
+  const clockStart = await typeAndSave(firstKey, firstKey);
+  assert.ok(clockStart.saved);
+  assert.ok(clockStart.revision > startedTyping.revision);
+  assert.equal(clockStart.typingClock.state, 'running');
+  const checkpoint = await typeAndSave(target.slice(firstKey.length), target);
   assert.ok(checkpoint.saved);
-  assert.ok(checkpoint.revision > startedTyping.revision);
+  assert.ok(checkpoint.revision > clockStart.revision);
   const typingResult = await afterMutation(
     page,
     'POST',
@@ -320,6 +334,7 @@ async function verifyActivities(teacher, student, first) {
     () => page.getByRole('button', { name: finishTraining }).click(),
   );
   await page.getByRole('heading', { name: typingResultTitle }).waitFor();
+  assert.equal(typingResult.evaluation.metrics.speedMeasured, true);
   assert.equal(typingResult.evaluation.metrics.correctChars, [...target].length);
   assert.equal(typingResult.evaluation.metrics.accuracy, 100);
 
