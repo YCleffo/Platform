@@ -563,7 +563,7 @@ components:
       required: [token, password]
       properties:
         token: { type: string, minLength: 1 }
-        password: { type: string, minLength: 12, format: password, writeOnly: true }
+        password: { type: string, minLength: 12, maxLength: 1024, format: password, writeOnly: true }
     Email:
       type: object
       additionalProperties: false

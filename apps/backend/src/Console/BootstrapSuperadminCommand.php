@@ -69,8 +69,8 @@ final class BootstrapSuperadminCommand extends Command
             $answer = $helper->ask($input, $output, $question);
             $password = is_string($answer) ? $answer : '';
         }
-        if (mb_strlen($password) < 12) {
-            $output->writeln('<error>Password must contain at least 12 characters.</error>');
+        if (!\App\Core\Auth\Application\PasswordPolicy::accepts($password)) {
+            $output->writeln('<error>Password must contain between 12 and 1024 characters.</error>');
             return Command::INVALID;
         }
 

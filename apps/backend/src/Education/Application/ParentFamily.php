@@ -255,7 +255,7 @@ final readonly class ParentFamily
         }
         $email = Input::text($input['email'] ?? null, 254);
         $password = $input['password'] ?? null;
-        if (!is_string($password) || mb_strlen($password) < 12 || mb_strlen($password) > 1024) {
+        if (!is_string($password) || !\App\Core\Auth\Application\PasswordPolicy::accepts($password)) {
             throw new EducationError(422, 'invalid_password');
         }
         try {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Auth\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Core\Auth\Application\PasswordPolicy;
 use App\Core\Auth\Application\LoginCommand;
 use App\Core\Shared\Domain\ValueNormalizer;
 use InvalidArgumentException;
@@ -235,10 +236,11 @@ final class AuthInput
         if (!is_string($token) || $token === '') {
             $result->addError(ApiMessage::VALIDATION_REQUIRED, valuePath: ['token']);
         }
-        if (!is_string($password) || mb_strlen($password) < 12) {
+        if (!is_string($password) || !PasswordPolicy::accepts($password)) {
+            $tooLong = is_string($password) && mb_strlen($password) > PasswordPolicy::MAX_LENGTH;
             $result->addError(
-                ApiMessage::VALIDATION_PASSWORD_MIN_LENGTH,
-                ['min' => 12],
+                $tooLong ? ApiMessage::VALIDATION_MAX_LENGTH : ApiMessage::VALIDATION_PASSWORD_MIN_LENGTH,
+                $tooLong ? ['max' => PasswordPolicy::MAX_LENGTH] : ['min' => PasswordPolicy::MIN_LENGTH],
                 ['password'],
             );
         }

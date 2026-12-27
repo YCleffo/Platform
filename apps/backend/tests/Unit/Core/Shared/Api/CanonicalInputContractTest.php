@@ -13,6 +13,22 @@ use Yiisoft\Input\Http\InputValidationException;
 
 final class CanonicalInputContractTest extends TestCase
 {
+    public function testPasswordResetAndActivationUseCharacterLimitsBeforeHashing(): void
+    {
+        foreach ([12, 1024] as $length) {
+            $input = ['token' => 'test-token', 'password' => str_repeat('я', $length)];
+            self::assertSame($input, AuthInput::tokenAndPassword($input));
+        }
+        foreach ([11, 1025] as $length) {
+            try {
+                AuthInput::tokenAndPassword(['token' => 'test-token', 'password' => str_repeat('я', $length)]);
+                self::fail("Invalid password length {$length} accepted.");
+            } catch (InputValidationException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     /** @dataProvider invalidMachineCodesProvider */
     public function testRejectsNonCanonicalMachineCodesAtInputBoundary(string $code): void
     {

@@ -22,7 +22,7 @@ final readonly class CompleteAccountActivation
 
     public function execute(string $rawToken, string $password, ClientContext $context): bool
     {
-        if (!$this->tokens->hasValidFormat($rawToken) || mb_strlen($password) < 12) {
+        if (!$this->tokens->hasValidFormat($rawToken) || !PasswordPolicy::accepts($password)) {
             return false;
         }
         $hash = $this->passwords->hash($password);

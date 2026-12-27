@@ -24,7 +24,7 @@ final readonly class RotateAccountPassword
 
     public function execute(string $accountId, #[\SensitiveParameter] string $password, ClientContext $context): void
     {
-        if (mb_strlen($password) < 12 || mb_strlen($password) > 1024) {
+        if (!PasswordPolicy::accepts($password)) {
             throw new DomainException('Invalid password length.');
         }
         $this->db->transaction(function () use ($accountId, $password, $context): void {

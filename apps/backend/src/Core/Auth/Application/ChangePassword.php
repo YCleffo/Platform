@@ -97,7 +97,7 @@ final readonly class ChangePassword
 
     private static function validateNewPassword(string $newPassword): void
     {
-        if (mb_strlen($newPassword) < 12 || mb_strlen($newPassword) > 1024) {
+        if (!PasswordPolicy::accepts($newPassword)) {
             throw new PasswordChangeRejectedException();
         }
     }
