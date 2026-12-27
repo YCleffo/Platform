@@ -4,7 +4,8 @@ import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiError, SupersededOperationError } from '@/shared/api/errors';
 import type { SignedObjectRequest as SignedRequest } from '@/shared/api/signedObjectRequest';
-import { educationDownload, uploadSigned } from './fileTransfer';
+import { educationDownload } from './fileTransfer';
+import { uploadSigned } from '@/shared/api/signedObjectTransfer';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { request: vi.fn() } }));
 
@@ -42,6 +43,35 @@ afterEach(() => {
 });
 
 describe('private education objects', () => {
+  it('rejects a changed response of the expected length and never retries it', async () => {
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce(downloadPermission('corrupt'));
+    const fetch = vi.fn().mockResolvedValue(new Response('other'));
+    vi.stubGlobal('fetch', fetch);
+    await expect(educationDownload('org', path)).rejects.toMatchObject({
+      code: 'storage.integrity_failed',
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    const [, options] = fetch.mock.calls[0]!;
+    expect(options.credentials).toBe('omit');
+    expect(new Headers(options.headers).has('Authorization')).toBe(false);
+  });
+
+  it('refuses a signed PUT carrying authorization before sending any bytes', async () => {
+    const xhr = vi.fn();
+    vi.stubGlobal('XMLHttpRequest', xhr);
+    await expect(
+      uploadSigned(
+        {
+          ...downloadPermission('forbidden').request,
+          method: 'PUT',
+          headers: { Authorization: 'Bearer forbidden' },
+        },
+        new Blob(['x']),
+      ),
+    ).rejects.toMatchObject({ name: 'ApiResponseError' });
+    expect(xhr).not.toHaveBeenCalled();
+  });
+
   it('replaces a rejected S3 GET permission once and verifies the replacement bytes', async () => {
     const first = downloadPermission('old'),
       fresh = downloadPermission('fresh');

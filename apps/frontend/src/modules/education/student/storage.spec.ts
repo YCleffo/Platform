@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
-import { uploadSigned } from '../fileTransfer';
+import { uploadSigned } from '@/shared/api/signedObjectTransfer';
 import { storageApi } from './storage';
 vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { request: vi.fn() } }));
-vi.mock('../fileTransfer', async (original) => ({
-  ...(await original<typeof import('../fileTransfer')>()),
+vi.mock('@/shared/api/signedObjectTransfer', async (original) => ({
+  ...(await original<typeof import('@/shared/api/signedObjectTransfer')>()),
   hashBlob: vi.fn().mockResolvedValue('a'.repeat(64)),
   uploadSigned: vi.fn(),
 }));

@@ -1,8 +1,13 @@
 import { isUuid } from '@/shared/api/guards';
-import { hashBlobSha256, sendBinary } from '@/shared/api/binaryTransfer';
+import {
+  assertTransferCurrent,
+  hashBlob,
+  uploadSigned,
+  signedRequestRejected,
+} from '@/shared/api/signedObjectTransfer';
 import { isSignedObjectRequest, type SignedObjectRequest } from '@/shared/api/signedObjectRequest';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
-import { ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
+import { ApiResponseError } from '@/shared/api/errors';
 import { applyPlatformBranding } from '@/shared/branding';
 import { coreAdminSession } from '@/core/admin/session';
 
@@ -11,8 +16,6 @@ interface IconUpload {
   id: string;
   request: SignedObjectRequest;
 }
-
-class SignedIconRequestRejected extends Error {}
 
 function uploadSession(value: unknown): IconUpload {
   if (typeof value !== 'object' || value === null) throw new ApiResponseError('/branding/favicon');
@@ -29,21 +32,11 @@ async function putIcon(
   signal: AbortSignal,
   progress: (value: number) => void,
 ): Promise<void> {
-  if (Date.parse(session.request.expiresAt) <= Date.now()) {
-    throw new SignedIconRequestRejected('The upload link expired.');
-  }
-  const { status } = await sendBinary(file, {
-    url: session.request.url,
-    method: 'PUT',
-    headers: session.request.headers,
+  await uploadSigned(session.request, file, {
     signal,
     timeoutMs: 60_000,
-    onProgress: ({ lengthComputable, loaded, total }) => {
-      if (lengthComputable && total > 0) progress(Math.round((loaded / total) * 100));
-    },
+    progress: ({ loaded, total }) => progress(Math.round((loaded / total) * 100)),
   });
-  if (status === 403) throw new SignedIconRequestRejected('The upload link was rejected.');
-  if (status < 200 || status >= 300) throw new Error('Icon transfer failed');
 }
 
 export const brandingApi = {
@@ -58,11 +51,8 @@ export const brandingApi = {
       throw new TypeError('Choose a PNG or ICO file up to 512 KB');
     }
     const epoch = coreAdminSession.epoch();
-    const ensureCurrent = () => {
-      if (epoch !== coreAdminSession.epoch()) throw new SupersededOperationError();
-      signal.throwIfAborted();
-    };
-    const sha256 = await hashBlobSha256(file, signal);
+    const ensureCurrent = () => assertTransferCurrent(epoch, signal);
+    const sha256 = await hashBlob(file, { signal });
     ensureCurrent();
     const session = uploadSession(
       await coreAdminHttp.post('/branding/favicon', { sizeBytes: file.size, sha256 }, signal),
@@ -72,7 +62,7 @@ export const brandingApi = {
       try {
         await putIcon(session, file, signal, progress);
       } catch (error) {
-        if (!(error instanceof SignedIconRequestRejected)) throw error;
+        if (!signedRequestRejected(error)) throw error;
         ensureCurrent();
         const renewed = uploadSession(
           await coreAdminHttp.post(`/branding/favicon/${session.id}/refresh`, {}, signal),

@@ -8,7 +8,7 @@ import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { AppIcon } from '@/shared/ui/icons';
 import { formatFileSize } from '@/shared/formatting/fileSize';
-import type { TransferProgress } from '../fileTransfer';
+import type { TransferProgress } from '@/shared/api/signedObjectTransfer';
 import { useEducationI18n } from '../i18n';
 
 const props = defineProps<{

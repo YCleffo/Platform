@@ -2,12 +2,8 @@ import { isUuid as uuid, isRecord as record, isString as string } from '@/shared
 import { type Guard, integer, instant, pageGuard } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
-import {
-  educationUpload,
-  educationDownload,
-  educationPreviewSource,
-  type TransferOptions,
-} from '../fileTransfer';
+import { educationUpload, educationDownload, educationPreviewSource } from '../fileTransfer';
+import type { TransferOptions } from '@/shared/api/signedObjectTransfer';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { invalidateEducationCache } from '../cache';
 import type { Page, ResultStatus } from '../educationTypes';

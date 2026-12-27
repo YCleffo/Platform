@@ -18,7 +18,7 @@ import {
   signedRequestRejected,
   signedPreviewSource,
   type TransferOptions,
-} from '../fileTransfer';
+} from '@/shared/api/signedObjectTransfer';
 
 export interface StorageSpace {
   id: string;

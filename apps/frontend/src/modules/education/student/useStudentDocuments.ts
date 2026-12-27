@@ -7,7 +7,7 @@ import { ApiError } from '@/shared/api/errors';
 import { extractRestoreConflict, workspaceApi } from '@/shared/api/workspaceApi';
 import { useToast } from '@/shared/composables/useToast';
 import { useFileViewer, type ViewerFile } from '@/shared/media/fileViewer';
-import type { TransferProgress } from '../fileTransfer';
+import type { TransferProgress } from '@/shared/api/signedObjectTransfer';
 import { useEducationFeedback } from '../resources';
 import { useEducationI18n } from '../i18n';
 import { studentSession } from './session';
