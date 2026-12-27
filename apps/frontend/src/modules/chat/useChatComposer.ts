@@ -18,6 +18,8 @@ export function useChatComposer(options: {
   let typingGcTimer: ReturnType<typeof setInterval> | null = null;
   let typingSentAt = 0;
   let typingActive = false;
+  /** Text that came from another session of this person and was not changed here. */
+  let remoteDraft = '';
 
   const activeTypingText = computed(() => {
     const now = Date.now();
@@ -115,6 +117,7 @@ export function useChatComposer(options: {
     }
     stopTypingPulse();
     composerText.value = '';
+    remoteDraft = '';
     editingMessage.value = null;
     replyingTo.value = null;
     typingUsers.value = {};
@@ -123,7 +126,14 @@ export function useChatComposer(options: {
   function loadDraft(text: string | null, replyToId: string | null, messages: ChatMessage[]): void {
     if (!text || composerText.value) return;
     composerText.value = text;
+    remoteDraft = text;
     replyingTo.value = messages.find((message) => message.id === replyToId) ?? null;
+  }
+
+  function followDraft(text: string): void {
+    if (editingMessage.value || (composerText.value && composerText.value !== remoteDraft)) return;
+    composerText.value = text;
+    remoteDraft = text;
   }
 
   function setUserTyping(personId: string, displayName: string): void {
@@ -182,6 +192,7 @@ export function useChatComposer(options: {
     cancelDraftTimer,
     resetForRoom,
     loadDraft,
+    followDraft,
     setUserTyping,
     clearUserTyping,
     resetTypingUsers,

@@ -38,11 +38,13 @@ export function useChatSession(options: {
     | 'clearUserTyping'
     | 'setUserTyping'
     | 'loadDraft'
+    | 'followDraft'
     | 'saveCurrentDraft'
     | 'stopTypingPulse'
   >;
   timeline: Pick<
     ReturnType<typeof useChatTimeline>,
+    | 'hasMoreMessages'
     | 'resetForRoom'
     | 'markLoaded'
     | 'scrollToBottom'
@@ -77,6 +79,7 @@ export function useChatSession(options: {
   let unsubRoom: (() => void) | null = null;
   let unsubUser: (() => void) | null = null;
   let unsubOrg: (() => void) | null = null;
+  const appliedSeq = new Map<string, number>();
 
   options.timeline.bindRoomLoadGeneration(() => roomLoadGeneration);
 
@@ -174,6 +177,7 @@ export function useChatSession(options: {
     roomLoading.value = true;
 
     unsubRoom?.();
+    appliedSeq.clear();
     unsubRoom = realtimeClient.subscribe(`room:${roomId}`, handleRoomEvent);
     const previousIds = new Set(options.messages.value.map((message) => message.id));
 
@@ -268,11 +272,33 @@ export function useChatSession(options: {
     }
   }
 
+  /** A reconnect can repeat a change that preceded this page after newer ones were applied. */
+  function outdated(event: RealtimeEventEnvelope): boolean {
+    const key = `${event.eventType}:${event.aggregateId}`;
+    if (event.seq < (appliedSeq.get(key) ?? 0)) return true;
+    appliedSeq.set(key, event.seq);
+    return false;
+  }
+
+  function alreadyLoaded(message: ChatMessage): boolean {
+    const loaded = options.messages.value;
+    if (loaded.some((item) => item.id === message.id && !item.optimisticPending)) return true;
+    // The history page brings it with its neighbours; adding it alone would leave a gap.
+    const oldest = loaded.find((item) => typeof item.seq === 'number')?.seq;
+    return (
+      options.timeline.hasMoreMessages.value &&
+      typeof message.seq === 'number' &&
+      typeof oldest === 'number' &&
+      message.seq < oldest
+    );
+  }
+
   function handleRoomEvent(event: RealtimeEventEnvelope): void {
     const payload = event.payload;
     if (event.eventType === 'chat.message.created') {
       const message = payload.message as ChatMessage | undefined;
       if (!message || message.roomId !== options.activeRoomId.value) return;
+      if (alreadyLoaded(message)) return;
       options.composer.clearUserTyping(message.senderPersonId);
       const follow = !options.hasNewerMessages.value && options.timelineScrollFollowing();
       const result = options.upsertMessage(message);
@@ -290,7 +316,7 @@ export function useChatSession(options: {
       }
     } else if (event.eventType === 'chat.message.updated') {
       const message = payload.message as ChatMessage | undefined;
-      if (message) options.replaceMessage(message);
+      if (message && !outdated(event)) options.replaceMessage(message);
     } else if (event.eventType === 'chat.message.deleted') {
       const messageId = String(payload.messageId ?? '');
       const mode = String(payload.mode ?? 'for_me');
@@ -307,6 +333,7 @@ export function useChatSession(options: {
         options.removeMessage(messageId);
       }
     } else if (event.eventType === 'chat.reaction.updated') {
+      if (outdated(event)) return;
       const messageId = String(payload.messageId ?? '');
       const reactions = payload.reactions as ChatMessage['reactions'] | undefined;
       const message = options.messages.value.find((item) => item.id === messageId);
@@ -343,7 +370,7 @@ export function useChatSession(options: {
         }
       }
     } else if (event.eventType === 'chat.room.pinned') {
-      if (options.roomDetails.value) {
+      if (options.roomDetails.value && !outdated(event)) {
         options.roomDetails.value.pinnedMessageId =
           (payload.pinnedMessageId as string | null) ?? null;
       }
@@ -409,14 +436,16 @@ export function useChatSession(options: {
         if (detail) applyMemberPresence(detail, new Map([[personId, presence]]));
       }
     } else if (event.eventType === 'chat.draft.updated') {
-      const roomId = String(event.payload.roomId ?? '');
-      if (
-        roomId === options.activeRoomId.value &&
-        typeof event.payload.draftText === 'string' &&
-        options.composer.composerText.value === ''
-      ) {
-        options.composer.composerText.value = event.payload.draftText;
-      }
+      const { roomId, draftText } = event.payload;
+      // Sending a message clears the draft without a separate event.
+      const sent = options.messages.value.some(
+        (message) =>
+          message.senderPersonId === options.currentPersonId.value &&
+          !message.optimisticPending &&
+          Date.parse(message.createdAt) >= Date.parse(event.createdAt),
+      );
+      if (roomId === options.activeRoomId.value && !sent)
+        options.composer.followDraft(typeof draftText === 'string' ? draftText : '');
     } else if (
       event.eventType === 'media.processing.completed' ||
       event.eventType === 'media.processing.failed'
