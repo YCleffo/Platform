@@ -308,7 +308,7 @@ export class PlatformRealtimeClient {
     }
   }
 
-  private async replayChannel(channel: string, cursor: number): Promise<void> {
+  private async replayChannel(channel: string, cursor: number, resumeSeq?: number): Promise<void> {
     if (!this.organizationId || this.replaying.has(channel)) return;
     const scope = this.scopeVersion;
     const organizationId = this.organizationId;
@@ -323,6 +323,7 @@ export class PlatformRealtimeClient {
             encodeURIComponent(channel) +
             '&sinceSeq=' +
             cursor +
+            (resumeSeq !== undefined ? '&resumeSeq=' + resumeSeq : '') +
             '&limit=200',
           { method: 'GET', headers: organizationHeaders(organizationId), signal },
         );
@@ -653,6 +654,7 @@ export class PlatformRealtimeClient {
             code?: string;
             reason?: string;
             sinceSeq?: number;
+            resumeSeq?: number;
             latestSeq?: number;
           };
           if (parsed.type === 'event' && parsed.event) {
@@ -667,7 +669,11 @@ export class PlatformRealtimeClient {
             this.wireChannels.has(parsed.channel) &&
             Number.isSafeInteger(parsed.sinceSeq)
           ) {
-            void this.replayChannel(parsed.channel, parsed.sinceSeq!);
+            void this.replayChannel(
+              parsed.channel,
+              parsed.sinceSeq!,
+              Number.isSafeInteger(parsed.resumeSeq) ? parsed.resumeSeq : undefined,
+            );
           } else if (
             parsed.type === 'subscribed' &&
             parsed.channel &&

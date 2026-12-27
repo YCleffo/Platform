@@ -913,6 +913,84 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testReconnectRecoversACommitBeforeHundredsOfAlreadyDeliveredEvents(): void
+    {
+        $org = $this->createOrg('delayed-dispatch');
+        $member = $this->createMember($org, 'Reconnect', 'core.admin');
+        $channel = 'user:' . $member['personId'];
+        $other = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
+            ->getContainer()->get(RealtimeService::class);
+        $tx = $this->db->beginTransaction();
+        try {
+            $late = $this->realtime->publish($org, $channel, 'test.late', []);
+            $pending = $this->realtime->publish($org, $channel, 'test.pending', []);
+            $other->publishBatch(array_fill(0, 600, [
+                'organizationId' => $org, 'channel' => $channel, 'eventType' => 'test.earlier', 'payload' => [],
+            ]));
+            $cursor = $other->publish($org, $channel, 'test.cursor', []);
+            $tx->commit();
+        } catch (\Throwable $error) {
+            $tx->rollBack();
+            throw $error;
+        }
+        // One late commit already reached Redis during the disconnect. The other still awaits the relay.
+        self::assertSame(1, $this->realtime->tryPushEvents([$late]));
+        $new = $this->realtime->publish($org, $channel, 'test.next', []);
+        $replay = $this->realtime->sinceSeq(
+            $member['accountId'], $member['personId'], $org, $channel, 0, resumeSeq: $cursor->seq,
+        );
+        self::assertSame([$late->eventId, $pending->eventId, $cursor->eventId, $new->eventId], array_column($replay, 'eventId'));
+        $next = $this->realtime->sinceSeq(
+            $member['accountId'], $member['personId'], $org, $channel, $pending->seq, resumeSeq: $cursor->seq,
+        );
+        self::assertSame([$cursor->eventId, $new->eventId], array_column($next, 'eventId'));
+    }
+
+    public function testReconnectUsesActualDispatchTimeEvenWhenRelayAndCursorTransactionsStartedEarlier(): void
+    {
+        $org = $this->createOrg('early-relay');
+        $member = $this->createMember($org, 'Early relay', 'core.admin');
+        $channel = 'user:' . $member['personId'];
+        $publisher = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
+            ->getContainer();
+        $relay = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
+            ->getContainer();
+        $relayDb = $relay->get(ConnectionInterface::class);
+        $relayTx = $relayDb->beginTransaction();
+        try {
+            $relayStart = $relayDb->createCommand('SELECT now()::text')->queryScalar();
+            $cursorTx = $publisher->get(ConnectionInterface::class)->beginTransaction();
+            $lateTx = $this->db->beginTransaction();
+            try {
+                $late = $this->realtime->publish($org, $channel, 'test.late', []);
+                $cursor = $publisher->get(RealtimeService::class)->publish($org, $channel, 'test.cursor', []);
+                $cursorTx->commit();
+                $lateTx->commit();
+            } finally {
+                if ($cursorTx->isActive()) {
+                    $cursorTx->rollBack();
+                }
+                if ($lateTx->isActive()) {
+                    $lateTx->rollBack();
+                }
+            }
+            self::assertSame(1, $relay->get(RealtimeService::class)->tryPushEvents([$late]));
+            self::assertTrue((bool) $relayDb->createCommand(
+                'SELECT dispatched_at > CAST(:started AS timestamptz) FROM realtime.outbox_events WHERE seq = :seq',
+                [':started' => $relayStart, ':seq' => $late->seq],
+            )->queryScalar());
+            $relayTx->commit();
+        } finally {
+            if ($relayTx->isActive()) {
+                $relayTx->rollBack();
+            }
+        }
+        $replay = $this->realtime->sinceSeq(
+            $member['accountId'], $member['personId'], $org, $channel, 0, resumeSeq: $cursor->seq,
+        );
+        self::assertSame([$late->eventId, $cursor->eventId], array_column($replay, 'eventId'));
+    }
+
     public function testSingleAndBatchNotificationsPreserveTheSameContentAndDeduplicationRules(): void
     {
         $org = $this->createOrg('notices');

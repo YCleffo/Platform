@@ -294,7 +294,7 @@ final readonly class RealtimeService
             $pgArray = '{' . implode(',', array_map('intval', $succeededSeqs)) . '}';
             $this->db->createCommand(
                 'UPDATE realtime.outbox_events
-                 SET dispatched_at = COALESCE(dispatched_at, now()),
+                 SET dispatched_at = COALESCE(dispatched_at, clock_timestamp()),
                      locked_until = NULL,
                      attempts = attempts + 1,
                      last_error = NULL
@@ -405,7 +405,7 @@ final readonly class RealtimeService
             $pgArray = '{' . implode(',', array_map('intval', $succeededSeqs)) . '}';
             $this->db->createCommand(
                 'UPDATE realtime.outbox_events
-                 SET dispatched_at = now(),
+                 SET dispatched_at = clock_timestamp(),
                      locked_until = NULL,
                      last_error = NULL
                  WHERE seq = ANY(CAST(:seqs AS bigint[]))',
@@ -434,7 +434,9 @@ final readonly class RealtimeService
     }
 
     /**
-     * A reconnect rescans the end of this channel once. HTTP continuation pages remain strictly forward.
+     * sinceSeq is the previous page boundary. resumeSeq stays fixed throughout a reconnect.
+     * An event committed after the cursor became visible could not have reached Redis before
+     * the cursor transaction began. Include all pending or later dispatches, regardless of seq.
      *
      * @return list<array<string, mixed>>
      */
@@ -445,22 +447,10 @@ final readonly class RealtimeService
         string $channel,
         int $sinceSeq,
         int $limit = 200,
-        bool $reconnect = false,
+        ?int $resumeSeq = null,
     ): array {
         if (!$this->authorizer->canSubscribe($accountId, $personId, $organizationId, $channel)) {
             throw new HttpError(403, 'channel_forbidden');
-        }
-
-        if ($reconnect && $sinceSeq > 0) {
-            // Count channel rows, not sequence numbers. Other channels and rolled-back transactions create gaps.
-            $sinceSeq = (int) $this->db->createCommand(
-                'SELECT COALESCE(min(seq) - 1, :cursor) FROM (
-                    SELECT seq FROM realtime.outbox_events
-                    WHERE organization_id = CAST(:org AS uuid) AND channel = :channel AND seq <= :cursor
-                    ORDER BY seq DESC LIMIT 500
-                 ) recent',
-                [':org' => $organizationId, ':channel' => $channel, ':cursor' => $sinceSeq],
-            )->queryScalar();
         }
 
         $sql = <<<'SQL'
@@ -474,6 +464,10 @@ final readonly class RealtimeService
             WHERE organization_id = CAST(:org AS uuid)
               AND channel = :channel
               AND seq > :sinceSeq
+              AND (seq > :resumeSeq OR dispatched_at IS NULL OR dispatched_at >= COALESCE((
+                  SELECT marker.created_at FROM realtime.outbox_events marker
+                  WHERE marker.organization_id = CAST(:org AS uuid) AND marker.seq = :resumeSeq
+              ), '-infinity'::timestamptz))
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
               AND (event_type NOT LIKE 'workspace.%' OR :workspaceAllowed = 1)
               AND (event_type NOT IN ('activity.modules.changed', 'activity.mafia.lobbies.changed') OR :activityAllowed = 1)
@@ -495,6 +489,7 @@ final readonly class RealtimeService
             ':org' => $organizationId,
             ':channel' => $channel,
             ':sinceSeq' => max(0, $sinceSeq),
+            ':resumeSeq' => max(0, $resumeSeq ?? 0),
             ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
             ':viewerAccount' => $accountId,
             ':workspaceAllowed' => (int) $this->authorizer->canReceiveWorkspaceEvents($accountId),

@@ -724,6 +724,39 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
       client.disconnect();
     });
 
+    it('keeps the original resume point when paging past older delayed commits', async () => {
+      const client = new PlatformRealtimeClient();
+      client.setAuthContext('acc-1', 'sess-1');
+      client.subscribe(room, () => undefined);
+      await client.connect('org-1');
+      const first = FakeWebSocket.instances[0]!;
+      first.triggerOpen();
+      send(first, { seq: 9000, eventId: 'seen' });
+      const second = await reconnect(first);
+      const request = vi.mocked(coreAdminHttp.request).mockClear();
+      const page = Array.from({ length: 200 }, (_, index) =>
+        makeEvent({ seq: index + 101, eventId: `late-${index}` }),
+      );
+      request.mockResolvedValueOnce({ items: page }).mockResolvedValueOnce({ items: [] });
+      second.triggerMessage({
+        type: 'replay_required',
+        channel: room,
+        sinceSeq: 100,
+        resumeSeq: 9000,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(
+        request.mock.calls.map(([path]) => {
+          const params = new URL(String(path), 'https://test.invalid').searchParams;
+          return [params.get('sinceSeq'), params.get('resumeSeq')];
+        }),
+      ).toEqual([
+        ['100', '9000'],
+        ['300', '9000'],
+      ]);
+      client.disconnect();
+    });
+
     it('still recognizes the whole window of a quiet channel after a busy one', async () => {
       const client = new PlatformRealtimeClient();
       const received: number[] = [];

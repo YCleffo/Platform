@@ -6,7 +6,9 @@ PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pu
 
 ## Access and Restoration
 
-On resubscription with `sinceSeq`, the server rereads up to 500 rows in that channel ending at the cursor. This recovers late commits within the window under the same access checks. Subsequent HTTP pages move strictly forward. Clients also need to reconcile state with the data owner when a commit falls outside that window.
+On resubscription the server returns events after the cursor and checks older channel rows. It includes pending dispatches and any rows sent to Redis at or after the start of the cursor transaction. This covers late commits even when thousands of events have intervened. PostgreSQL supplies both timestamps. If the cursor row is gone, all retained rows are considered. Current access checks apply in every case.
+
+The `replay_required` frame carries the original subscription cursor as `resumeSeq`. Clients retain it across HTTP pages while advancing `sinceSeq` to the last returned row. Delivery may repeat events. Handlers must update state idempotently and reconcile with the data owner if retained history is exhausted.
 
 Live delivery and history replay on a `user:` channel check module availability and current grants. Chat events require `chat.use`, notification events require `notifications.use`, and message notifications require both grants. The author of a private draft must still have access to the room. Disabling a module leaves the connection open for other authorized events.
 

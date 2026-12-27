@@ -60,6 +60,7 @@ final readonly class RealtimeAction
                         (string) ($query['channel'] ?? ''),
                         isset($query['sinceSeq']) && is_numeric($query['sinceSeq']) ? (int) $query['sinceSeq'] : 0,
                         isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 200,
+                        isset($query['resumeSeq']) && is_numeric($query['resumeSeq']) ? (int) $query['resumeSeq'] : null,
                     ),
                     'latestSeq' => $realtime->latestSeq(RealtimeService::assertUuid($orgId, 'organizationId')),
                 ],

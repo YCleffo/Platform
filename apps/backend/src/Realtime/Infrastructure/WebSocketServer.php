@@ -535,8 +535,8 @@ final class WebSocketServer
                     $client['personId'],
                     $client['org'],
                     $channel,
-                    $sinceSeq,
-                    reconnect: true,
+                    0,
+                    resumeSeq: $sinceSeq,
                 );
                 foreach ($missed as $ev) {
                     $seq = (int) ($ev['seq'] ?? 0);
@@ -547,7 +547,7 @@ final class WebSocketServer
                 }
                 if (count($missed) === 200) {
                     $this->sendJson($cid, ['type' => 'replay_required', 'channel' => $channel,
-                        'sinceSeq' => $missed[199]['seq']]);
+                        'sinceSeq' => $missed[199]['seq'], 'resumeSeq' => $sinceSeq]);
                 }
             }
             $this->flushClientWrite($cid);

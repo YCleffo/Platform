@@ -1,4 +1,4 @@
-/** The server repeats up to 500 events before the cursor, so the memory covers twice as many. */
+/** Bound recent duplicate tracking per channel. Older ids may be replayed after a lengthy disconnect. */
 const SEEN_EVENTS_PER_CHANNEL = 1000;
 
 /** A tab also follows channels of its neighbours: the socket allows 200 at a time. */
