@@ -352,6 +352,12 @@ function buttonGeometry() {
     }));
 }
 
+async function waitForDialogMotion(dialog) {
+  // Vue mounts the panel one frame before its CSS transitions appear in getAnimations().
+  await dialog.and(page.locator('.app-dialog:not(.dialog-enter-active) [role="dialog"]')).waitFor();
+  await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+}
+
 async function waitForToolbarMotion(toolbar) {
   await toolbar.evaluate(async (host) => {
     for (let round = 0; round < 4; round++) {
@@ -1161,7 +1167,7 @@ try {
   const beforeJump = organizationRequests.length;
   const jumpPrevious = jumpDialog.getByRole('button', { name: 'Previous', exact: true });
   const jumpNext = jumpDialog.getByRole('button', { name: 'Next', exact: true });
-  await jumpDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  await waitForDialogMotion(jumpDialog);
   const [anchorBox, panelBox, leftBox, inputBox, rightBox] = await Promise.all(
     [jumpButton, jumpDialog, jumpPrevious, jumpInput, jumpNext].map(item => item.boundingBox()));
   assert.ok(panelBox.y >= anchorBox.y + anchorBox.height && panelBox.y < anchorBox.y + anchorBox.height + 16);
@@ -1857,8 +1863,7 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const createDialog = page.getByRole('dialog');
-  await createDialog.waitFor();
-  await createDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  await waitForDialogMotion(createDialog);
   const accessibility = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
 
