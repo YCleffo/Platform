@@ -378,14 +378,32 @@ const interpretedCalls = [
   [
     'GET /api/control/operator/privacy/incidents',
     'modules/commercial/operator/OperatorConsole.vue',
-    "'/operator/privacy/' + tab.value",
+    "'/operator/privacy/incidents'",
     'Load incidents tab',
   ],
   [
     'GET /api/control/operator/privacy/requests',
     'modules/commercial/operator/OperatorConsole.vue',
-    "'/operator/privacy/' + tab.value",
+    "'/operator/privacy/requests'",
     'Load requests tab',
+  ],
+  [
+    'GET /api/control/operator/compensations',
+    'modules/commercial/operator/OperatorConsole.vue',
+    "'/operator/compensations'",
+    'Load compensations tab',
+  ],
+  [
+    'GET /api/control/operator/refund-requests',
+    'modules/commercial/operator/OperatorConsole.vue',
+    "'/operator/refund-requests'",
+    'Load refund-requests tab',
+  ],
+  [
+    'GET /api/control/operator/payment-reconciliations',
+    'modules/commercial/operator/OperatorConsole.vue',
+    "'/operator/payment-reconciliations'",
+    'Load payment-reconciliations tab',
   ],
   [
     'GET /api/core/privacy/requests/{}/data',

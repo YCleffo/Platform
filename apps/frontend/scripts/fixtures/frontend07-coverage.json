@@ -5,7 +5,7 @@
     "totals": {
       "Commercial": {
         "FULL": 30,
-        "PARTIAL": 81,
+        "PARTIAL": 86,
         "MISSING": 1,
         "INTERNAL": 16,
         "DEPRECATED": 0,
@@ -13,7 +13,7 @@
       },
       "Core": {
         "FULL": 48,
-        "PARTIAL": 217,
+        "PARTIAL": 224,
         "MISSING": 6,
         "INTERNAL": 8,
         "DEPRECATED": 0,
@@ -73,7 +73,7 @@
   "totals": {
     "Commercial": {
       "FULL": 0,
-      "PARTIAL": 111,
+      "PARTIAL": 116,
       "MISSING": 0,
       "NOT_UI_REQUIRED": 1,
       "ALTERNATIVE_VERIFIED": 0,
@@ -83,7 +83,7 @@
     },
     "Core": {
       "FULL": 0,
-      "PARTIAL": 265,
+      "PARTIAL": 272,
       "MISSING": 0,
       "NOT_UI_REQUIRED": 6,
       "ALTERNATIVE_VERIFIED": 0,
@@ -124,10 +124,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 604,
-    "hasContract": 604,
-    "hasClient": 536,
-    "hasRoutedConsumer": 531,
+    "registered": 616,
+    "hasContract": 616,
+    "hasClient": 548,
+    "hasRoutedConsumer": 543,
     "hasApplicationConsumer": 5,
     "clientWithoutConsumer": 0,
     "alternateHttp": 21,
@@ -1935,7 +1935,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 314,
+          "line": 318,
           "routes": [
             "account-billing"
           ]
@@ -2078,7 +2078,7 @@
         "name": "control_refund_list",
         "action": "RefundController::list",
         "source": "apps/control-plane/src/Infrastructure/Http/RefundController.php",
-        "line": 56
+        "line": 54
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -2216,7 +2216,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 417,
+          "line": 421,
           "routes": [
             "account-billing"
           ]
@@ -2270,7 +2270,7 @@
         "name": "control_refund_get",
         "action": "RefundController::get",
         "source": "apps/control-plane/src/Infrastructure/Http/RefundController.php",
-        "line": 62
+        "line": 60
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -3001,14 +3001,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 81,
+          "line": 108,
           "action": "commercial.current"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 81,
+          "line": 108,
           "routes": [
             "operator-console"
           ]
@@ -3573,14 +3573,14 @@
         "name": "compensations",
         "action": "OperatorWorkspaceController::compensations",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 48
+        "line": 79
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          50
+          81
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -3602,14 +3602,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 280,
-          "action": "load"
+          "line": 41,
+          "action": "Load compensations tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 280,
+          "line": 41,
           "routes": [
             "operator-console"
           ]
@@ -3690,7 +3690,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 241,
+          "line": 273,
           "routes": [
             "operator-console"
           ]
@@ -3822,6 +3822,82 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "GET /api/control/operator/payment-reconciliations",
+      "backend": {
+        "name": "payment_reconciliations",
+        "action": "OperatorWorkspaceController::paymentReconciliations",
+        "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
+        "line": 60
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
+        "authorizationLines": [
+          62
+        ],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/payment-reconciliations",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
+          "line": 43,
+          "action": "Load payment-reconciliations tab"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
+          "line": 43,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "GET /api/control/operator/privacy/incidents",
       "backend": {
         "name": "incidents",
@@ -3862,14 +3938,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 278,
+          "line": 40,
           "action": "Load incidents tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 278,
+          "line": 40,
           "routes": [
             "operator-console"
           ]
@@ -3949,14 +4025,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 278,
+          "line": 39,
           "action": "Load requests tab"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 278,
+          "line": 39,
           "routes": [
             "operator-console"
           ]
@@ -3981,6 +4057,82 @@
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
       "previousCoverage": "FULL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "GET /api/control/operator/refund-requests",
+      "backend": {
+        "name": "refund_requests",
+        "action": "OperatorWorkspaceController::refundRequests",
+        "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
+        "line": 48
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
+        "authorizationLines": [
+          50
+        ],
+        "authorization": [],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/operator/refund-requests",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
+          "line": 42,
+          "action": "Load refund-requests tab"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
+          "line": 42,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -5406,7 +5558,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 308,
+          "line": 312,
           "routes": [
             "account-billing"
           ]
@@ -5756,7 +5908,7 @@
           },
           {
             "file": "apps/control-plane/src/Payment/Application/StartPayment.php",
-            "line": 114,
+            "line": 117,
             "permissions": [
               "billing.manage"
             ]
@@ -5793,7 +5945,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 254,
+          "line": 258,
           "routes": [
             "account-billing"
           ]
@@ -5838,7 +5990,7 @@
         "name": "control_refund_create",
         "action": "RefundController::create",
         "source": "apps/control-plane/src/Infrastructure/Http/RefundController.php",
-        "line": 25
+        "line": 24
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -5848,12 +6000,12 @@
         ],
         "source": "apps/control-plane/src/Infrastructure/Http/RefundController.php",
         "authorizationLines": [
-          27
+          26
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/RefundController.php",
-            "line": 27,
+            "line": 26,
             "requirement": "Recent MFA"
           },
           {
@@ -5998,7 +6150,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 429,
+          "line": 433,
           "routes": [
             "account-billing"
           ]
@@ -6094,7 +6246,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 291,
+          "line": 295,
           "routes": [
             "account-billing"
           ]
@@ -6195,7 +6347,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 440,
+          "line": 444,
           "routes": [
             "account-billing"
           ]
@@ -6291,7 +6443,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 441,
+          "line": 445,
           "routes": [
             "account-billing"
           ]
@@ -6395,7 +6547,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 300,
+          "line": 304,
           "routes": [
             "account-billing"
           ]
@@ -6491,7 +6643,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/billing/useBillingCheckout.ts",
-          "line": 416,
+          "line": 420,
           "routes": [
             "account-billing"
           ]
@@ -7216,7 +7368,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 241,
+          "line": 273,
           "routes": [
             "operator-console"
           ]
@@ -7292,7 +7444,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 241,
+          "line": 273,
           "routes": [
             "operator-console"
           ]
@@ -7512,7 +7664,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 235,
+          "line": 267,
           "routes": [
             "operator-console"
           ]
@@ -7884,7 +8036,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 238,
+          "line": 270,
           "routes": [
             "operator-console"
           ]
@@ -7954,7 +8106,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 238,
+          "line": 270,
           "routes": [
             "operator-console"
           ]
@@ -8676,7 +8828,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 280,
+          "line": 311,
           "routes": [
             "operator-console"
           ]
@@ -9344,6 +9496,91 @@
     },
     {
       "plane": "Commercial",
+      "endpoint": "POST /api/control/finance/payment-reconciliations/{attemptId}/reconcile",
+      "backend": {
+        "name": "payment_reconcile",
+        "action": "FinancialReviewController::reconcile",
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "line": 39
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+            "line": 64,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/finance/payment-reconciliations/{attemptId}/reconcile",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": [],
+              "expectedControlUser": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 31,
+          "action": "commercial.reconcilePayment"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 31,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
       "endpoint": "POST /api/control/finance/plan-change-compensations/{changeId}",
       "backend": {
         "name": "propose",
@@ -9384,14 +9621,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 89,
+          "line": 116,
           "action": "commercial.propose"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 89,
+          "line": 116,
           "routes": [
             "operator-console"
           ]
@@ -9464,14 +9701,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 98,
+          "line": 125,
           "action": "commercial.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 98,
+          "line": 125,
           "routes": [
             "operator-console"
           ]
@@ -9549,14 +9786,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 107,
+          "line": 134,
           "action": "commercial.reject"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 107,
+          "line": 134,
           "routes": [
             "operator-console"
           ]
@@ -9581,6 +9818,176 @@
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
       "previousCoverage": "FULL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "POST /api/control/finance/refund-requests/{refundId}/approve",
+      "backend": {
+        "name": "refund_approve",
+        "action": "FinancialReviewController::approve",
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "line": 27
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+            "line": 64,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/finance/refund-requests/{refundId}/approve",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": [],
+              "expectedControlUser": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 13,
+          "action": "commercial.approveRefund"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 13,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "POST /api/control/finance/refund-requests/{refundId}/reject",
+      "backend": {
+        "name": "refund_reject",
+        "action": "FinancialReviewController::reject",
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "line": 33
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+            "line": 64,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/finance/refund-requests/{refundId}/reject",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": [],
+              "expectedControlUser": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 22,
+          "action": "commercial.rejectRefund"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 22,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -10391,14 +10798,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 44,
+          "line": 71,
           "action": "commercial.detect"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 44,
+          "line": 71,
           "routes": [
             "operator-console"
           ]
@@ -10476,14 +10883,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 72,
+          "line": 99,
           "action": "commercial.close"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 72,
+          "line": 99,
           "routes": [
             "operator-console"
           ]
@@ -10561,14 +10968,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 56,
+          "line": 83,
           "action": "commercial.event"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 56,
+          "line": 83,
           "routes": [
             "operator-console"
           ]
@@ -10646,14 +11053,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 31,
+          "line": 58,
           "action": "commercial.resolve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 31,
+          "line": 58,
           "routes": [
             "operator-console"
           ]
@@ -10731,14 +11138,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 13,
+          "line": 40,
           "action": "commercial.intake"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 13,
+          "line": 40,
           "routes": [
             "operator-console"
           ]
@@ -11672,7 +12079,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 175,
+          "line": 180,
           "action": "withdraw",
           "owner": "coreAccount"
         }
@@ -11680,7 +12087,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
-          "line": 127,
+          "line": 191,
           "routes": [
             "admin-profile-consents"
           ]
@@ -11890,7 +12297,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 175,
+          "line": 180,
+          "action": "withdraw",
+          "owner": "coreAccount"
+        },
+        {
+          "file": "apps/frontend/src/shared/api/core/account.ts",
+          "line": 180,
           "action": "withdraw",
           "owner": "coreAccount"
         }
@@ -11898,7 +12311,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
-          "line": 127,
+          "line": 191,
           "routes": [
             "admin-profile-consents"
           ]
@@ -12279,7 +12692,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 633,
+          "line": 655,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -13096,7 +13509,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 777,
+          "line": 813,
           "action": "purgeTrashItem",
           "owner": "workspaceApi"
         }
@@ -13104,7 +13517,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 241,
+          "line": 244,
           "routes": [
             "trash"
           ]
@@ -13217,13 +13630,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 568,
+          "line": 578,
           "action": "analytics",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 568,
+          "line": 578,
           "action": "analytics",
           "owner": "activityApi"
         }
@@ -13231,14 +13644,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 70,
+          "line": 76,
           "routes": [
             "universal-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 704,
+          "line": 795,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -13300,13 +13713,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 603,
+          "line": 625,
           "action": "listAssignments",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 603,
+          "line": 625,
           "action": "listAssignments",
           "owner": "activityApi"
         }
@@ -13314,7 +13727,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 204,
+          "line": 205,
           "routes": [
             "education-assessments"
           ]
@@ -13374,7 +13787,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 384,
+          "line": 391,
           "action": "getAttempt",
           "owner": "activityApi"
         }
@@ -13382,7 +13795,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 199,
+          "line": 200,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -13458,13 +13871,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 271,
+          "line": 278,
           "action": "listActivities",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 271,
+          "line": 278,
           "action": "listActivities",
           "owner": "activityApi"
         }
@@ -13472,7 +13885,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 69,
+          "line": 75,
           "routes": [
             "universal-activities"
           ]
@@ -13488,7 +13901,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 71,
+          "line": 72,
           "routes": [
             "education-assessments"
           ]
@@ -13548,7 +13961,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 283,
+          "line": 290,
           "action": "getActivity",
           "owner": "activityApi"
         }
@@ -13556,7 +13969,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/activityAccess.ts",
-          "line": 89,
+          "line": 97,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -13636,13 +14049,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 439,
+          "line": 449,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 439,
+          "line": 449,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         }
@@ -13711,7 +14124,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 341,
+          "line": 348,
           "action": "listVersions",
           "owner": "activityApi"
         }
@@ -13920,7 +14333,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 231,
+          "line": 238,
           "action": "listModules",
           "owner": "activityApi"
         }
@@ -13928,7 +14341,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 29,
+          "line": 30,
           "routes": [
             "universal-activities"
           ]
@@ -13942,7 +14355,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/activityCatalog.ts",
-          "line": 107,
+          "line": 113,
           "routes": [
             "/education",
             "education-assessment-attempt-result",
@@ -14011,7 +14424,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 254,
+          "line": 261,
           "action": "listPlugins",
           "owner": "activityApi"
         }
@@ -14019,7 +14432,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/activityAccess.ts",
-          "line": 92,
+          "line": 102,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -14082,13 +14495,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 516,
+          "line": 526,
           "action": "listQuestionBank",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 516,
+          "line": 526,
           "action": "listQuestionBank",
           "owner": "activityApi"
         }
@@ -14458,6 +14871,140 @@
     },
     {
       "plane": "Core",
+      "endpoint": "GET /api/auth/me/capabilities",
+      "backend": {
+        "name": "auth/me/capabilities",
+        "action": "App\\Core\\Settings\\Api\\OwnCapabilitiesAction",
+        "source": "apps/backend/src/Core/Settings/Api/OwnCapabilitiesAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Settings/Api/OwnCapabilitiesAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "account-settings.yaml",
+          "path": "/api/auth/me/capabilities",
+          "operationId": "getOwnCapabilities",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/workspaceApi.ts",
+          "line": 512,
+          "action": "getCapabilities",
+          "owner": "workspaceApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
+          "line": 250,
+          "routes": [
+            "/",
+            "/admin",
+            "/education",
+            "/operator",
+            "/parent",
+            "/student",
+            "activity-mafia",
+            "activity-mafia-game",
+            "activity-modules",
+            "drive",
+            "education-assessment-attempt-result",
+            "education-assessment-create",
+            "education-assessment-edit",
+            "education-assessment-results",
+            "education-assessments",
+            "education-create-message",
+            "education-group",
+            "education-group-activities",
+            "education-homework",
+            "education-homework-create",
+            "education-homework-detail",
+            "education-homework-review",
+            "education-messages",
+            "education-more",
+            "education-parent-activate",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-people",
+            "education-student",
+            "education-student-activate",
+            "education-student-activities",
+            "education-student-assessment-runner",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-homework",
+            "education-student-homework-detail",
+            "education-student-logic",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-student-typing",
+            "education-thread",
+            "education-today",
+            "profile",
+            "search",
+            "trash",
+            "universal-activities",
+            "universal-activity-attempt",
+            "universal-activity-run",
+            "universal-activity-studio",
+            "universal-activity-studio-edit",
+            "universal-chat",
+            "universal-chat-room",
+            "universal-notifications",
+            "workspace",
+            "workspace-modules"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/workspaceApi.spec.ts",
+          "scope": "getCapabilities"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "GET /api/auth/me/consents",
       "backend": {
         "name": "auth/me/consents/index",
@@ -14488,7 +15035,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 138,
+          "line": 142,
           "action": "consents",
           "owner": "coreAccount"
         }
@@ -14496,7 +15043,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
-          "line": 77,
+          "line": 129,
           "routes": [
             "admin-profile-consents"
           ]
@@ -14755,6 +15302,73 @@
     },
     {
       "plane": "Core",
+      "endpoint": "GET /api/auth/me/privacy/collection-notices",
+      "backend": {
+        "name": "auth/me/privacy/collection-notices",
+        "action": "App\\Core\\Privacy\\Api\\OwnCollectionNoticesAction",
+        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "core-privacy.yaml",
+          "path": "/api/auth/me/privacy/collection-notices",
+          "operationId": "listOwnCollectionNotices",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/collectionNotices.ts",
+          "line": 17,
+          "action": "pending",
+          "owner": "collectionNotices"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CollectionNotices.vue",
+          "line": 28,
+          "routes": [
+            "admin-profile-consents"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "GET /api/auth/me/privacy/representations",
       "backend": {
         "name": "auth/me/privacy/representations/index",
@@ -14789,9 +15403,22 @@
           "line": 198,
           "action": "representations",
           "owner": "corePrivacy"
+        },
+        {
+          "file": "apps/frontend/src/shared/api/core/privacy.ts",
+          "line": 198,
+          "action": "representations",
+          "owner": "corePrivacy"
         }
       ],
       "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
+          "line": 132,
+          "routes": [
+            "admin-profile-consents"
+          ]
+        },
         {
           "file": "apps/frontend/src/modules/admin/profile/CorePrivacyRequestView.vue",
           "line": 108,
@@ -15529,7 +16156,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 123,
+          "line": 127,
           "action": "settings",
           "owner": "coreAccount"
         }
@@ -16029,7 +16656,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 104,
+          "line": 107,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -16126,7 +16753,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 129,
+          "line": 132,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -21002,7 +21629,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
-          "line": 143,
+          "line": 148,
           "routes": [],
           "appRoot": "apps/frontend/src/App.vue"
         }
@@ -21070,7 +21697,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 511,
+          "line": 533,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -21153,7 +21780,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 497,
+          "line": 532,
           "action": "getContext",
           "owner": "workspaceApi"
         }
@@ -21161,7 +21788,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 295,
+          "line": 342,
           "routes": [
             "/",
             "/admin",
@@ -21288,7 +21915,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 528,
+          "line": 563,
           "action": "getDashboard",
           "owner": "workspaceApi"
         }
@@ -21426,7 +22053,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 623,
+          "line": 658,
           "action": "listOperations",
           "owner": "workspaceApi"
         }
@@ -21434,7 +22061,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 346,
+          "line": 396,
           "routes": [
             "/",
             "/admin",
@@ -21561,7 +22188,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 803,
+          "line": 847,
           "action": "getPreferences",
           "owner": "workspaceApi"
         }
@@ -21661,7 +22288,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 549,
+          "line": 584,
           "action": "search",
           "owner": "workspaceApi"
         }
@@ -21745,7 +22372,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 710,
+          "line": 745,
           "action": "listTrash",
           "owner": "workspaceApi"
         }
@@ -21753,7 +22380,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 131,
+          "line": 133,
           "routes": [
             "trash"
           ]
@@ -21819,7 +22446,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 699,
+          "line": 734,
           "action": "getTrashThumbnail",
           "owner": "workspaceApi"
         }
@@ -22262,7 +22889,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 116,
+          "line": 120,
           "action": "patchPreferences",
           "owner": "coreAccount"
         }
@@ -22508,7 +23135,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 130,
+          "line": 134,
           "action": "patchSettings",
           "owner": "coreAccount"
         }
@@ -22724,6 +23351,75 @@
     },
     {
       "plane": "Core",
+      "endpoint": "POST /api/activity/assignments/{id}/revoke",
+      "backend": {
+        "name": "activity/revoke_assignment",
+        "action": "App\\Activity\\Api\\ActivityAction",
+        "operation": "revoke_assignment",
+        "source": "apps/backend/src/Activity/Api/ActivityAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Activity/Api/ActivityAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "activity.yaml",
+          "path": "/api/activity/assignments/{id}/revoke",
+          "operationId": "revokeActivityAssignment",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/activity/activityApi.ts",
+          "line": 607,
+          "action": "revokeAssignment",
+          "owner": "activityApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/components/RevokeAssignmentButton.vue",
+          "line": 26,
+          "routes": [
+            "education-assessments",
+            "education-group-activities"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "POST /api/activity/attempts/{id}/publish",
       "backend": {
         "name": "activity/publish_attempt_results",
@@ -22755,7 +23451,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 489,
+          "line": 499,
           "action": "publishAttemptResults",
           "owner": "activityApi"
         }
@@ -22824,7 +23520,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 477,
+          "line": 487,
           "action": "regradeAttempt",
           "owner": "activityApi"
         }
@@ -22893,7 +23589,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 465,
+          "line": 475,
           "action": "reviewAttempt",
           "owner": "activityApi"
         }
@@ -22962,7 +23658,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 423,
+          "line": 433,
           "action": "submitAttempt",
           "owner": "activityApi"
         }
@@ -22970,7 +23666,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 626,
+          "line": 717,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -23038,7 +23734,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 294,
+          "line": 301,
           "action": "createActivity",
           "owner": "activityApi"
         }
@@ -23117,7 +23813,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 586,
+          "line": 596,
           "action": "assignActivity",
           "owner": "activityApi"
         }
@@ -23125,7 +23821,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 244,
+          "line": 245,
           "routes": [
             "education-assessments"
           ]
@@ -23185,7 +23881,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 359,
+          "line": 366,
           "action": "startAttempt",
           "owner": "activityApi"
         }
@@ -23193,7 +23889,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 339,
+          "line": 342,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -23261,7 +23957,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 314,
+          "line": 321,
           "action": "duplicateActivity",
           "owner": "activityApi"
         }
@@ -23269,7 +23965,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 141,
+          "line": 149,
           "routes": [
             "universal-activities"
           ]
@@ -23477,7 +24173,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 371,
+          "line": 378,
           "action": "bootstrapPlugin",
           "owner": "activityApi"
         }
@@ -23485,7 +24181,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 126,
+          "line": 134,
           "routes": [
             "universal-activities"
           ]
@@ -23553,7 +24249,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 527,
+          "line": 537,
           "action": "createQuestionBankItem",
           "owner": "activityApi"
         }
@@ -23624,7 +24320,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 552,
+          "line": 562,
           "action": "archiveQuestionBankItem",
           "owner": "activityApi"
         }
@@ -23695,7 +24391,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 539,
+          "line": 549,
           "action": "importQuestionBank",
           "owner": "activityApi"
         }
@@ -24281,7 +24977,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 157,
+          "line": 162,
           "action": "grant",
           "owner": "coreAccount"
         }
@@ -24289,7 +24985,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
-          "line": 104,
+          "line": 168,
           "routes": [
             "admin-profile-consents"
           ]
@@ -24524,6 +25220,73 @@
     },
     {
       "plane": "Core",
+      "endpoint": "POST /api/auth/me/privacy/collection-notices/{id}/acknowledge",
+      "backend": {
+        "name": "auth/me/privacy/collection-notices/acknowledge",
+        "action": "App\\Core\\Privacy\\Api\\OwnCollectionNoticesAction",
+        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "core-privacy.yaml",
+          "path": "/api/auth/me/privacy/collection-notices/{id}/acknowledge",
+          "operationId": "acknowledgeOwnCollectionNotice",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/collectionNotices.ts",
+          "line": 19,
+          "action": "acknowledge",
+          "owner": "collectionNotices"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CollectionNotices.vue",
+          "line": 25,
+          "routes": [
+            "admin-profile-consents"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "POST /api/auth/me/privacy/representations/{representationId}/consents/{code}",
       "backend": {
         "name": "auth/me/privacy/representations/consents/grant",
@@ -24554,7 +25317,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 157,
+          "line": 162,
+          "action": "grant",
+          "owner": "coreAccount"
+        },
+        {
+          "file": "apps/frontend/src/shared/api/core/account.ts",
+          "line": 162,
           "action": "grant",
           "owner": "coreAccount"
         }
@@ -24562,7 +25331,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
-          "line": 104,
+          "line": 168,
           "routes": [
             "admin-profile-consents"
           ]
@@ -27058,7 +27827,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 171,
+          "line": 181,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27149,7 +27918,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 171,
+          "line": 181,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27240,7 +28009,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 258,
+          "line": 271,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27331,7 +28100,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 171,
+          "line": 181,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27507,7 +28276,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/calls/useCalls.ts",
-          "line": 254,
+          "line": 266,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27559,6 +28328,91 @@
     },
     {
       "plane": "Core",
+      "endpoint": "POST /api/chat/rooms/{id}/delete",
+      "backend": {
+        "name": "chat/delete_room",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "delete_room",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/delete",
+          "operationId": "deleteChatRoom",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 439,
+          "action": "deleteRoom",
+          "owner": "chatApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/useChatRoomMembers.ts",
+          "line": 137,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
       "endpoint": "POST /api/chat/rooms/{id}/leave",
       "backend": {
         "name": "chat/leave_room",
@@ -27590,7 +28444,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/chat/chatApi.ts",
-          "line": 435,
+          "line": 449,
           "action": "leaveRoom",
           "owner": "chatApi"
         }
@@ -27792,7 +28646,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 680,
+          "line": 702,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27877,7 +28731,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 660,
+          "line": 682,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27962,7 +28816,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 617,
+          "line": 639,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -28048,6 +28902,91 @@
         {
           "file": "apps/frontend/src/modules/chat/useChatTimeline.ts",
           "line": 85,
+          "routes": [
+            "education-create-message",
+            "education-messages",
+            "education-parent-diary",
+            "education-parent-home",
+            "education-parent-homework",
+            "education-parent-messages",
+            "education-parent-notifications",
+            "education-parent-progress",
+            "education-parent-schedule",
+            "education-student-diary",
+            "education-student-home",
+            "education-student-messages",
+            "education-student-progress",
+            "education-student-schedule",
+            "education-student-thread",
+            "education-thread",
+            "universal-chat",
+            "universal-chat-room"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/chat/rooms/{id}/transfer-ownership",
+      "backend": {
+        "name": "chat/transfer_ownership",
+        "action": "App\\Chat\\Api\\ChatAction",
+        "operation": "transfer_ownership",
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Chat/Api/ChatAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "chat.yaml",
+          "path": "/api/chat/rooms/{id}/transfer-ownership",
+          "operationId": "transferChatRoomOwnership",
+          "security": [
+            {
+              "Bearer": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/chat/chatApi.ts",
+          "line": 432,
+          "action": "transferOwnership",
+          "owner": "chatApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/chat/useChatRoomMembers.ts",
+          "line": 132,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -32663,7 +33602,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/WorkspaceShellOverlays.vue",
-          "line": 143,
+          "line": 148,
           "routes": [],
           "appRoot": "apps/frontend/src/App.vue"
         }
@@ -32807,7 +33746,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 157,
+          "line": 162,
           "action": "grant",
           "owner": "coreAccount"
         }
@@ -32815,7 +33754,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
-          "line": 104,
+          "line": 168,
           "routes": [
             "admin-profile-consents"
           ]
@@ -32886,7 +33825,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 570,
+          "line": 605,
           "action": "executeAction",
           "owner": "workspaceApi"
         }
@@ -32894,7 +33833,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 613,
+          "line": 663,
           "routes": [
             "/",
             "/admin",
@@ -33021,7 +33960,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 597,
+          "line": 632,
           "action": "saveUpload",
           "owner": "workspaceApi"
         }
@@ -33029,7 +33968,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 511,
+          "line": 561,
           "routes": [
             "/",
             "/admin",
@@ -33156,7 +34095,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 673,
+          "line": 708,
           "action": "cancelOperation",
           "owner": "workspaceApi"
         }
@@ -33164,7 +34103,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 594,
+          "line": 644,
           "routes": [
             "/",
             "/admin",
@@ -33291,7 +34230,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 688,
+          "line": 723,
           "action": "retryOperation",
           "owner": "workspaceApi"
         }
@@ -33299,7 +34238,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 594,
+          "line": 644,
           "routes": [
             "/",
             "/admin",
@@ -33426,7 +34365,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 658,
+          "line": 693,
           "action": "undoOperation",
           "owner": "workspaceApi"
         }
@@ -33434,7 +34373,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/useOperationsCenter.ts",
-          "line": 557,
+          "line": 607,
           "routes": [
             "/",
             "/admin",
@@ -33561,7 +34500,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 740,
+          "line": 776,
           "action": "moveToTrash",
           "owner": "workspaceApi"
         }
@@ -33629,7 +34568,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 758,
+          "line": 794,
           "action": "restoreTrashItem",
           "owner": "workspaceApi"
         }
@@ -33644,7 +34583,7 @@
         },
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 196,
+          "line": 199,
           "routes": [
             "trash"
           ]
@@ -33710,7 +34649,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 792,
+          "line": 828,
           "action": "emptyTrash",
           "owner": "workspaceApi"
         }
@@ -33718,7 +34657,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/workspace/TrashView.vue",
-          "line": 259,
+          "line": 264,
           "routes": [
             "trash"
           ]
@@ -33731,6 +34670,80 @@
           "type": "Unit",
           "file": "apps/frontend/src/shared/api/workspaceApi.spec.ts",
           "scope": "emptyTrash"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/workspace/trash/empty-organization",
+      "backend": {
+        "name": "workspace/trash_empty_organization",
+        "action": "App\\Workspace\\Api\\WorkspaceAction",
+        "operation": "empty_organization_trash",
+        "source": "apps/backend/src/Workspace/Api/WorkspaceAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Workspace/Api/WorkspaceAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "workspace.yaml",
+          "path": "/api/workspace/trash/empty-organization",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/workspaceApi.ts",
+          "line": 836,
+          "action": "emptyOrganizationTrash",
+          "owner": "workspaceApi"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/workspace/TrashView.vue",
+          "line": 263,
+          "routes": [
+            "trash"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/workspaceApi.spec.ts",
+          "scope": "emptyOrganizationTrash"
         }
       ],
       "priority": {
@@ -33784,7 +34797,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 406,
+          "line": 416,
           "action": "saveDraft",
           "owner": "activityApi"
         }
@@ -33792,7 +34805,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 526,
+          "line": 562,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -33860,7 +34873,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 306,
+          "line": 313,
           "action": "updateActivity",
           "owner": "activityApi"
         }
@@ -33886,7 +34899,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 281,
+          "line": 282,
           "routes": [
             "education-assessments"
           ]
@@ -33946,7 +34959,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 243,
+          "line": 250,
           "action": "setModule",
           "owner": "activityApi"
         }
@@ -33954,7 +34967,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityModulesView.vue",
-          "line": 83,
+          "line": 90,
           "routes": [
             "activity-modules"
           ]
@@ -34432,7 +35445,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 346,
+          "line": 348,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -35109,7 +36122,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/workspaceApi.ts",
-          "line": 816,
+          "line": 860,
           "action": "updatePreferences",
           "owner": "workspaceApi"
         }
@@ -37569,7 +38582,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/activityCatalog.ts",
-          "line": 107,
+          "line": 113,
           "routes": [
             "/education",
             "education-assessment-attempt-result",
@@ -37661,7 +38674,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 104,
+          "line": 105,
           "routes": [
             "education-group-activities"
           ]
@@ -38752,7 +39765,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 131,
+          "line": 133,
           "routes": [
             "education-group-activities"
           ]
@@ -38829,7 +39842,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 116,
+          "line": 118,
           "routes": [
             "education-group-activities"
           ]
@@ -42191,7 +43204,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/activityCatalog.ts",
-          "line": 121,
+          "line": 127,
           "routes": [
             "/student",
             "education-parent-diary",
@@ -44418,7 +45431,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 233,
+          "line": 235,
           "routes": [
             "education-group-activities"
           ]
@@ -48105,7 +49118,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 211,
+          "line": 213,
           "routes": [
             "education-group-activities"
           ]
