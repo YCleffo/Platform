@@ -1,3 +1,4 @@
+import { isTimeZone } from '@/shared/formatting/calendar';
 import {
   isUuid as uuid,
   isRecord as record,
@@ -52,15 +53,6 @@ export const date = (value: unknown): value is string =>
   /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(`${value}T12:00:00Z`)) &&
   new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value;
-export const timezone = (value: unknown): value is string => {
-  if (!text(value) || !value) return false;
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-};
 const locale = (value: unknown): value is string => {
   if (!text(value) || !value) return false;
   try {
@@ -152,7 +144,7 @@ export const contextGuard: Guard<EducationContext> = (v): v is EducationContext 
   uuid(v.personId) &&
   nullableText(v.displayName) &&
   locale(v.locale) &&
-  timezone(v.timezone);
+  isTimeZone(v.timezone);
 export const headerGuard: Guard<Header> = (v): v is Header =>
   record(v) &&
   nullableText(v.displayName) &&
@@ -162,7 +154,7 @@ export const headerGuard: Guard<Header> = (v): v is Header =>
   instant(v.now) &&
   ['night', 'morning', 'afternoon', 'evening'].includes(String(v.greeting)) &&
   locale(v.locale) &&
-  timezone(v.timezone) &&
+  isTimeZone(v.timezone) &&
   (v.unreadCount === undefined || integer(v.unreadCount));
 export const groupGuard: Guard<Group> = (v): v is Group =>
   named(v) &&
@@ -215,7 +207,7 @@ export const scheduleGuard: Guard<Schedule> = (v): v is Schedule =>
   record(v) &&
   date(v.from) &&
   date(v.to) &&
-  timezone(v.timezone) &&
+  isTimeZone(v.timezone) &&
   Array.isArray(v.lessons) &&
   v.lessons.every(lessonGuard) &&
   Array.isArray(v.events) &&

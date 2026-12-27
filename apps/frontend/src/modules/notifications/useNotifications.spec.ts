@@ -70,6 +70,24 @@ describe('the workspace notification settings owner', () => {
       });
   }
 
+  it('observes overnight quiet hours up to the exclusive end in the configured timezone', async () => {
+    vi.mocked(notificationsApi.deliverySettings).mockResolvedValue({
+      ...delivery,
+      timezone: 'Asia/Yekaterinburg',
+      quietStart: '22:00',
+      quietEnd: '06:00',
+    });
+    const receive = await mediaEvents();
+    vi.setSystemTime(new Date('2040-08-01T17:00:00Z'));
+    receive({});
+    vi.setSystemTime(new Date('2040-08-01T19:00:00Z'));
+    receive({});
+    expect(useToast().toasts.value).toHaveLength(0);
+    vi.setSystemTime(new Date('2040-08-02T01:00:00Z'));
+    receive({});
+    expect(useToast().toasts.value).toHaveLength(1);
+  });
+
   it('refreshes the inbox once for seven silent media completions without seven more toasts', async () => {
     const receive = await mediaEvents();
     vi.mocked(notificationsApi.summary).mockResolvedValue({ unreadCount: 7 });

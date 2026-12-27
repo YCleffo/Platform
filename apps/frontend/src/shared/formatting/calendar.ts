@@ -132,6 +132,35 @@ export function formatUtcOffset(instant: string, timezone: string): string {
   return offset?.replace('GMT', 'UTC') ?? timezone;
 }
 
+export const isTimeZone = (value: unknown): value is string => {
+  if (typeof value !== 'string' || !value) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export function createZonedDateFormatter(
+  locale: string,
+  timezone?: string,
+  weekday?: 'short' | 'long',
+): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    day: 'numeric',
+    month: 'short',
+    weekday,
+  });
+}
+
+const dayKey = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+
+export function createZonedDayKeyFormatter(timezone?: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, ...dayKey });
+}
+
 export function createZonedTimeFormatter(locale: string, timezone?: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat(locale, {
     timeZone: timezone,
@@ -158,9 +187,7 @@ export function isoToZonedDateTime(instant: string, timezone: string): string {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', {
       timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
+      ...dayKey,
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',

@@ -1,3 +1,4 @@
+import { isoToZonedDateTime } from '@/shared/formatting/calendar';
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch } from 'vue';
 import {
@@ -71,12 +72,7 @@ export const useNotifications = defineStore('notifications', () => {
   function quietNow(settings: NotificationDeliverySettings): boolean {
     const { quietStart, quietEnd, timezone } = settings;
     if (!quietStart || !quietEnd) return false;
-    const time = new Intl.DateTimeFormat('en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZone: timezone,
-    }).format();
+    const time = isoToZonedDateTime(new Date().toISOString(), timezone).slice(11, 16);
     return quietStart < quietEnd
       ? time >= quietStart && time < quietEnd
       : time >= quietStart || time < quietEnd;

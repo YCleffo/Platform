@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { ref } from 'vue';
+import { i18n } from '@/shared/i18n';
 import type { ChatMessage } from './chatApi';
+import { useChatMessagePresentation } from './useChatMessagePresentation';
 import { useChatMessages } from './useChatMessages';
 
 function message(overrides: Partial<ChatMessage> & { id: string }): ChatMessage {
@@ -30,6 +34,36 @@ function message(overrides: Partial<ChatMessage> & { id: string }): ChatMessage 
 }
 
 describe('useChatMessages', () => {
+  it('groups messages by the account day, including after a timezone change', () => {
+    const before = message({ id: 'before', createdAt: '2026-11-20T18:59:00Z' });
+    const after = message({ id: 'after', createdAt: '2026-11-20T19:01:00Z' });
+    const timezone = ref('UTC');
+    const wrapper = mount(
+      {
+        setup: () =>
+          useChatMessagePresentation({
+            organizationId: ref('org'),
+            currentPersonId: ref('me'),
+            messages: ref([before, after]),
+            timezone,
+          }),
+        render: () => null,
+      },
+      { global: { plugins: [i18n] } },
+    );
+    try {
+      expect(wrapper.vm.metaFor(after)).toMatchObject({ dayLabel: '', showSender: false });
+      timezone.value = 'Asia/Yekaterinburg';
+      expect(wrapper.vm.metaFor(after).dayLabel).not.toBe('');
+      expect(wrapper.vm.metaFor(after).showSender).toBe(true);
+      timezone.value = 'Invalid/Timezone';
+      expect(wrapper.vm.formatRoomTime(before.createdAt)).not.toBe('');
+      expect(wrapper.vm.formatRoomTime('bad-date')).toBe('');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('inserts persisted messages in seq order', () => {
     const store = useChatMessages();
     store.placePersistedMessage(message({ id: 'm1', seq: 1 }));

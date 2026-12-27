@@ -1,3 +1,4 @@
+import { isTimeZone } from '@/shared/formatting/calendar';
 import { isUuid as uuid, isRecord as record, isString as text } from '@/shared/api/guards';
 import type {
   GroupFilters,
@@ -21,7 +22,6 @@ import {
   integer,
   instant,
   date,
-  timezone,
   named,
   programGuard,
   groupProgramGuard,
@@ -257,7 +257,7 @@ export const educationApi = {
         record(v) &&
         v.date === selected &&
         date(v.date) &&
-        timezone(v.timezone) &&
+        isTimeZone(v.timezone) &&
         Array.isArray(v.items) &&
         v.items.every(timelineGuard),
       signal,

@@ -1,6 +1,11 @@
 import { computed, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { createZonedTimeFormatter } from '@/shared/formatting/calendar';
+import {
+  createZonedTimeFormatter,
+  createZonedDayKeyFormatter,
+  createZonedDateFormatter,
+  isTimeZone,
+} from '@/shared/formatting/calendar';
 import { mediaController } from '@/shared/media/mediaController';
 import { isPlayableMedia } from '@/shared/media/assetPlayback';
 import type { MediaQueueItem } from '@/shared/media/types';
@@ -16,40 +21,16 @@ export function useChatMessagePresentation(options: {
 }) {
   const { locale } = useI18n();
 
-  const timelineZone = computed(() => {
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: options.timezone.value });
-      return options.timezone.value || undefined;
-    } catch {
-      return undefined;
-    }
-  });
-  const dayFormatter = computed(
-    () =>
-      new Intl.DateTimeFormat(locale.value, {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        timeZone: timelineZone.value,
-      }),
+  const timelineZone = computed(() =>
+    isTimeZone(options.timezone.value) ? options.timezone.value : undefined,
+  );
+  const dayFormatter = computed(() =>
+    createZonedDateFormatter(locale.value, timelineZone.value, 'short'),
   );
   const clockFormatter = computed(() => createZonedTimeFormatter(locale.value, timelineZone.value));
-  const dayKeyFormatter = computed(
-    () =>
-      new Intl.DateTimeFormat('en-CA', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        timeZone: timelineZone.value,
-      }),
-  );
-  const shortDateFormatter = computed(
-    () =>
-      new Intl.DateTimeFormat(locale.value, {
-        day: 'numeric',
-        month: 'short',
-        timeZone: timelineZone.value,
-      }),
+  const dayKeyFormatter = computed(() => createZonedDayKeyFormatter(timelineZone.value));
+  const shortDateFormatter = computed(() =>
+    createZonedDateFormatter(locale.value, timelineZone.value),
   );
 
   function validDate(value: string | null | undefined): Date | null {
