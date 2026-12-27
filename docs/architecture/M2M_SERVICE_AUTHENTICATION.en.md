@@ -52,6 +52,8 @@ The Core application container does not store persistent state for this acceptan
 
 Then the environment sends `POST /api/m2m/deployment/status` with service data and `deployment.status.write`. The successful body contains exactly `status` with value `ready` and a positive `entitlementSequence`; the error is exactly `status` with value `failed` and a machine `errorCode`, for example `runtime.bootstrap_failed`. The installation identity is determined solely by the credentials.
 
+When background workers are unavailable the runtime reports `runtime.background_workers_not_ready`. Repeating the same failure code with valid permissions returns `failed` without changing the completion time. A different failure code for the completed operation is rejected.
+
 Status report is accepted only for the executing preparation operation and the last issued document of its installation. On the first success, the same transaction deletes `deployment.status.write`; `entitlements.read` and `usage.write` remain. A repeat with the same last sequence returns `already_ready` without a new audit or authority change. The old or incorrect number is rejected.
 
 `control:deployments:credential:status --deployment-id=<uuid>` indicates `expiresAt` and `daysUntilExpiry` as the only active secret-free records. `control:deployments:credential:rotate --deployment-id=<uuid>` atomically removes them and once returns new `credentialId.secret`, preserving current permissions and assigning a new expiration date. Ambiguity of active data blocks the operation. After replacement, the operator updates the external secret source and restarts or recreates the reading environment process. The Control Plane does not edit the deleted files and containers.
