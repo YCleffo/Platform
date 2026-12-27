@@ -132,7 +132,7 @@ describe('personal consents', () => {
     await flushPromises();
     dialogButton('Give consent')!.click();
     await flushPromises();
-    expect(coreAdminHttp.post).toHaveBeenCalledWith('/auth/me/consents/test.processing', {
+    expect(coreAdminHttp.post).toHaveBeenCalledWith('/v2/auth/me/consents/test.processing', {
       document_version: 'v2',
       document_sha256: definition.current_document_sha256,
     });

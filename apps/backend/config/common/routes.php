@@ -311,6 +311,23 @@ return [
         ->action(ListOwnConsentsAction::class)
         ->name('auth/me/consents/index'),
 
+    Route::post('/api/v2/auth/me/consents/{code}')
+        ->defaults(['review' => 'required'])
+        ->middleware(RequireAuthentication::class)
+        ->action(GrantOwnConsentAction::class)
+        ->name('auth/me/consents/grant-reviewed'),
+
+    Route::post('/api/auth/me/privacy/representations/{representationId}/consents/{code}')
+        ->defaults(['review' => 'required'])
+        ->middleware(RequireAuthentication::class)
+        ->action(GrantOwnConsentAction::class)
+        ->name('auth/me/privacy/representations/consents/grant'),
+
+    Route::delete('/api/auth/me/privacy/representations/{representationId}/consents/{code}')
+        ->middleware(RequireAuthentication::class)
+        ->action(WithdrawOwnConsentAction::class)
+        ->name('auth/me/privacy/representations/consents/withdraw'),
+
     Route::post('/api/auth/me/consents/{code}')
         ->middleware(RequireAuthentication::class)
         ->action(GrantOwnConsentAction::class)

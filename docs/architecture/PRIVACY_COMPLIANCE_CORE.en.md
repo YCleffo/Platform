@@ -24,6 +24,8 @@ Installation and modules register objectives, data categories, storage policies,
 
 Self-service uses `GET /api/auth/me/consents`, `POST /api/auth/me/consents/{code}` and `DELETE /api/auth/me/consents/{code}`. The session identifies the subject. The client submits the version and SHA-256 of the reviewed text for comparison. The server supplies the recorded document data, purpose and basis. Missing publication or a mismatch returns 409 without granting consent. Older clients may omit the body only for published documents. Unavailable documents still allow access to the recorded status and any permitted withdrawal. Representative operations require separate `privacy.consent.grant` and `privacy.consent.withdraw` permissions.
 
+The profile submits consent to `POST /api/v2/auth/me/consents/{code}`. Both version and SHA-256 are required. An empty request returns 422. Representatives use `POST` and `DELETE /api/auth/me/privacy/representations/{representationId}/consents/{code}`. The server resolves the subject using the authority and session account. It checks validity, status and scope under lock before writing. Granting consent requires document confirmation.
+
 `legacy_record=true` means an old certificate without a complete set of subject and objective; it is not considered a current consent for the objective. Ordinary modification or deletion of certificates blocks SQL protection restrictions. Rejecting consent does not delete the Account or cancel other applicable processing bases.
 
 ## Subject requests

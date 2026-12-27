@@ -78,8 +78,20 @@ describe('Core account DTO boundary', () => {
       withdrawn_at: null,
       current: true,
     });
+    await expect(coreAccount.grant(definition, 'rep')).rejects.toBeInstanceOf(ApiResponseError);
+    expect(coreAdminHttp.post).toHaveBeenCalledWith(
+      '/auth/me/privacy/representations/rep/consents/example',
+      {
+        document_version: 'v1',
+        document_sha256: 'a'.repeat(64),
+      },
+    );
+    await coreAccount.withdraw('example', 'rep');
+    expect(coreAdminHttp.delete).toHaveBeenCalledWith(
+      '/auth/me/privacy/representations/rep/consents/example',
+    );
     await expect(coreAccount.grant(definition)).rejects.toBeInstanceOf(ApiResponseError);
-    expect(coreAdminHttp.post).toHaveBeenCalledWith('/auth/me/consents/example', {
+    expect(coreAdminHttp.post).toHaveBeenCalledWith('/v2/auth/me/consents/example', {
       document_version: 'v1',
       document_sha256: 'a'.repeat(64),
     });

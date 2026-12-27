@@ -99,6 +99,14 @@ function isConsent(v: unknown): v is CoreConsent {
     typeof v.current === 'boolean'
   );
 }
+function consentPath(code: string, representationId?: string): string {
+  const root =
+    representationId === undefined
+      ? '/auth/me'
+      : `/auth/me/privacy/representations/${encodeURIComponent(representationId)}`;
+  return `${root}/consents/${encodeURIComponent(code)}`;
+}
+
 export const coreAccount = {
   async patchPreferences(
     patch: Partial<CorePreferences>,
@@ -141,8 +149,10 @@ export const coreAccount = {
       definitions: result.definitions.map((item) => ({ ...item, document: item.document ?? null })),
     };
   },
-  async grant(definition: CoreConsentDefinition): Promise<CoreConsent> {
-    const path = `/auth/me/consents/${encodeURIComponent(definition.code)}`;
+  async grant(definition: CoreConsentDefinition, representationId?: string): Promise<CoreConsent> {
+    const path =
+      (representationId === undefined ? '/v2' : '') +
+      consentPath(definition.code, representationId);
     const result = checked<CoreConsent>(
       await coreAdminHttp.post(path, {
         document_version: definition.current_document_version,
@@ -161,7 +171,7 @@ export const coreAccount = {
       throw new ApiResponseError(path);
     return result;
   },
-  async withdraw(code: string): Promise<void> {
-    await coreAdminHttp.delete(`/auth/me/consents/${encodeURIComponent(code)}`);
+  async withdraw(code: string, representationId?: string): Promise<void> {
+    await coreAdminHttp.delete(consentPath(code, representationId));
   },
 };

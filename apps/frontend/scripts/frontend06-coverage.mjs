@@ -761,7 +761,7 @@ const browserScenarios = [
       'GET /api/auth/me/settings',
       'PATCH /api/auth/me/settings',
       'GET /api/auth/me/consents',
-      'POST /api/auth/me/consents/{}',
+      'POST /api/v2/auth/me/consents/{}',
       'DELETE /api/auth/me/consents/{}',
     ],
   },

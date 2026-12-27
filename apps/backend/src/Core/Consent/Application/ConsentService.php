@@ -184,6 +184,20 @@ final readonly class ConsentService
         });
     }
 
+    /** Resolve the subject from the session-bound authority. Grant and withdrawal recheck scope under lock. */
+    public function representedSubject(string $accountId, string $representationId): string
+    {
+        $subject = $this->db->createCommand(
+            'SELECT subject_person_id::text FROM core.legal_representations
+             WHERE id = CAST(:id AS uuid) AND representative_person_id = CAST(:person AS uuid)',
+            [':id' => $representationId, ':person' => $this->personForAccount($accountId)],
+        )->queryScalar();
+        if (!is_string($subject)) {
+            throw new DomainException('Representation is unavailable.');
+        }
+        return $subject;
+    }
+
     private function personForAccount(string $accountId): string
     {
         $person = $this->db->createCommand(<<<'SQL'

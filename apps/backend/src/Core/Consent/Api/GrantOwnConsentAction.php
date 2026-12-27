@@ -28,7 +28,11 @@ final readonly class GrantOwnConsentAction
         $input = $request->getParsedBody();
         $reviewedVersion = null;
         $reviewedHash = null;
-        if ($input !== null && $input !== []) {
+        $representation = $route->getArgument('representationId');
+        if ($representation !== null && !\App\Core\Privacy\Api\PrivacyRequestInput::uuid($representation)) {
+            return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        if ($route->getArgument('review') === 'required' || ($input !== null && $input !== [])) {
             if (!is_array($input) || count($input) !== 2) {
                 return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
             }
@@ -43,14 +47,15 @@ final readonly class GrantOwnConsentAction
         }
         $context = ClientContext::fromRequest($request);
         try {
-            $result = $consents->grant(
-                AuthenticatedIdentity::fromRequest($request)->accountId,
-                (string) $route->getArgument('code'),
-                $context->locale->locale->tag,
-                $context->requestId,
-                $reviewedVersion,
-                $reviewedHash,
-            );
+            $accountId = AuthenticatedIdentity::fromRequest($request)->accountId;
+            $code = (string) $route->getArgument('code');
+            $locale = $context->locale->locale->tag;
+            $result = $representation === null
+                ? $consents->grant($accountId, $code, $locale, $context->requestId, $reviewedVersion, $reviewedHash)
+                : $consents->grantForSubject(
+                    $accountId, $consents->representedSubject($accountId, $representation),
+                    $code, $locale, $context->requestId, $representation, $reviewedVersion, $reviewedHash,
+                );
         } catch (ConsentReviewMismatchException) {
             return $responses->error(ApiMessage::HTTP_CONFLICT, httpCode: Status::CONFLICT);
         } catch (UnknownConsentException) {

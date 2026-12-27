@@ -23,10 +23,18 @@ final readonly class WithdrawOwnConsentAction
         ResponseFactory $responses,
     ): ResponseInterface {
         try {
-            $withdrawn = $consents->withdraw(
-                AuthenticatedIdentity::fromRequest($request)->accountId,
-                (string) $route->getArgument('code'),
-            );
+            $accountId = AuthenticatedIdentity::fromRequest($request)->accountId;
+            $code = (string) $route->getArgument('code');
+            $representation = $route->getArgument('representationId');
+            if ($representation !== null && (!\App\Core\Privacy\Api\PrivacyRequestInput::uuid($representation)
+                || ($request->getParsedBody() ?? []) !== [])) {
+                return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+            $withdrawn = $representation === null
+                ? $consents->withdraw($accountId, $code)
+                : $consents->withdrawForSubject(
+                    $accountId, $consents->representedSubject($accountId, $representation), $code, $representation,
+                );
         } catch (DomainException) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }

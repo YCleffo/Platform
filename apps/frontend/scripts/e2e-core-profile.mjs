@@ -223,7 +223,7 @@ try {
   await page.locator('#core-consent-accepted').check();
   const [submitted] = await Promise.all([
     page.waitForRequest((request) =>
-      request.method() === 'POST' && new URL(request.url()).pathname === '/api/auth/me/consents/' + published.code,
+      request.method() === 'POST' && new URL(request.url()).pathname === '/api/v2/auth/me/consents/' + published.code,
     ),
     review.getByRole('button', { name: 'Give consent', exact: true }).click(),
   ]);

@@ -125,7 +125,7 @@ await context.route('**/api/**', async (route) => {
     }
     data = { schema_version: 2, settings: effective };
   } else if (path === '/api/auth/me/consents') data = { definitions, consents };
-  else if (path.startsWith('/api/auth/me/consents/')) {
+  else if (path.startsWith('/api/auth/me/consents/') || path.startsWith('/api/v2/auth/me/consents/')) {
     const code = decodeURIComponent(path.split('/').at(-1));
     const d = definitions.find((item) => item.code === code);
     if (request.method() === 'POST') {

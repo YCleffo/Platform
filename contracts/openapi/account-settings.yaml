@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API пользовательских настроек и приватности Platform
-  version: 2.0.0
+  version: 2.1.0
   description: Аутентифицированное самообслуживание настроек аккаунта версии 2, предпочтений и согласий.
 paths:
   /api/auth/me/profile:
@@ -242,18 +242,7 @@ paths:
               oneOf:
                 - type: object
                   maxProperties: 0
-                - type: object
-                  additionalProperties: false
-                  required:
-                    - document_version
-                    - document_sha256
-                  properties:
-                    document_version:
-                      type: string
-                      minLength: 1
-                    document_sha256:
-                      type: string
-                      pattern: ^[a-f0-9]{64}$
+                - $ref: "#/components/schemas/ReviewedConsent"
       responses:
         "200":
           description: Существующее совпавшее или новое действующее согласие
@@ -295,12 +284,133 @@ paths:
           description: Нет активного согласия
         "422":
           description: Отзыв запрещён или аккаунт не подходит
+  /api/v2/auth/me/consents/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: grantReviewedOwnConsent
+      summary: Подтвердить согласие с обязательной проверкой версии и SHA-256
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewedConsent"
+      responses:
+        "200":
+          description: Существующее совпавшее или новое действующее согласие
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                  - data
+                properties:
+                  status:
+                    const: success
+                  data:
+                    $ref: "#/components/schemas/ConsentRecord"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        "404":
+          description: Неизвестный код согласия
+        "409":
+          description: Просмотренный документ изменился или недоступен
+        "422":
+          description: Неверный ввод или неподходящий аккаунт
+  /api/auth/me/privacy/representations/{representationId}/consents/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: representationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: grantRepresentedConsent
+      summary: Выдать согласие за представляемого с полномочием privacy.consent.grant
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewedConsent"
+      responses:
+        "200":
+          description: Существующее совпавшее или новое действующее согласие
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                  - data
+                properties:
+                  status:
+                    const: success
+                  data:
+                    $ref: "#/components/schemas/ConsentRecord"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        "404":
+          description: Неизвестный код согласия
+        "409":
+          description: Просмотренный документ изменился или недоступен
+        "422":
+          description: Неверный ввод или неподходящий аккаунт
+    delete:
+      operationId: withdrawRepresentedConsent
+      summary: Отозвать согласие за представляемого с полномочием privacy.consent.withdraw
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Согласие отозвано; запись остаётся в истории
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        "404":
+          description: Нет активного согласия
+        "422":
+          description: Отзыв запрещён или аккаунт не подходит
 components:
   securitySchemes:
     BearerAuth:
       type: http
       scheme: bearer
   schemas:
+    ReviewedConsent:
+      type: object
+      additionalProperties: false
+      required:
+        - document_version
+        - document_sha256
+      properties:
+        document_version:
+          type: string
+          minLength: 1
+        document_sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
     SettingsSuccess:
       type: object
       required:
