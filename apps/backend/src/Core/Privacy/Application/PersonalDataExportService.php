@@ -21,37 +21,32 @@ final readonly class PersonalDataExportService
         private DataSubjectRequestExecutionService $executions,
     ) {}
 
-    public function exportSelf(AuthenticatedIdentity $actor, string $requestId): PersonalDataExportResult
-    {
-        return $this->export($actor, $requestId, null);
+    /** @return ($stream is true ? PersonalDataExportArtifact : PersonalDataExportResult) */
+    public function exportSelf(
+        AuthenticatedIdentity $actor,
+        string $requestId,
+        bool $stream = false,
+    ): PersonalDataExportResult|PersonalDataExportArtifact {
+        return $this->export($actor, $requestId, null, stream: $stream);
     }
 
+    /** @return ($stream is true ? PersonalDataExportArtifact : PersonalDataExportResult) */
     public function exportRepresentative(
         AuthenticatedIdentity $actor,
         string $requestId,
         string $representationId,
-    ): PersonalDataExportResult {
-        return $this->export($actor, $requestId, $representationId);
+        bool $stream = false,
+    ): PersonalDataExportResult|PersonalDataExportArtifact {
+        return $this->export($actor, $requestId, $representationId, stream: $stream);
     }
 
-    public function exportOperator(AuthenticatedIdentity $actor, string $requestId): PersonalDataExportResult
-    {
-        return $this->export($actor, $requestId, null, true);
-    }
-
-    public function streamSelf(AuthenticatedIdentity $actor, string $requestId): PersonalDataExportArtifact
-    {
-        return $this->export($actor, $requestId, null, stream: true);
-    }
-
-    public function streamRepresentative(AuthenticatedIdentity $actor, string $requestId, string $representationId): PersonalDataExportArtifact
-    {
-        return $this->export($actor, $requestId, $representationId, stream: true);
-    }
-
-    public function streamOperator(AuthenticatedIdentity $actor, string $requestId): PersonalDataExportArtifact
-    {
-        return $this->export($actor, $requestId, null, true, stream: true);
+    /** @return ($stream is true ? PersonalDataExportArtifact : PersonalDataExportResult) */
+    public function exportOperator(
+        AuthenticatedIdentity $actor,
+        string $requestId,
+        bool $stream = false,
+    ): PersonalDataExportResult|PersonalDataExportArtifact {
+        return $this->export($actor, $requestId, null, operatorIntake: true, stream: $stream);
     }
 
     /**

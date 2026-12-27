@@ -35,11 +35,11 @@ final readonly class PersonalDataExportAction
         try {
             $actor = AuthenticatedIdentity::fromRequest($request);
             $operator = $route->getArgument('operator');
-            $result = $operator === 'intake'
-                ? $service->streamOperator($actor, $id)
-                : ($representationId === null
-                ? $service->streamSelf($actor, $id)
-                : $service->streamRepresentative($actor, $id, $representationId));
+            $result = match (true) {
+                $operator === 'intake' => $service->exportOperator($actor, $id, stream: true),
+                $representationId !== null => $service->exportRepresentative($actor, $id, $representationId, stream: true),
+                default => $service->exportSelf($actor, $id, stream: true),
+            };
             return $psrResponses->createResponse(200)
                 ->withHeader('Content-Type', 'application/json; charset=utf-8')
                 ->withHeader('Cache-Control', 'no-store')
