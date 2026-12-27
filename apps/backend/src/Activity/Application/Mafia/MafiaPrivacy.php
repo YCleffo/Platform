@@ -11,7 +11,7 @@ use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\ProcessingRestrictionContributor;
-use App\Core\Privacy\Application\RetentionCandidateContributor;
+use App\Core\Privacy\Application\RetentionResourceInventory;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use DateTimeImmutable;
@@ -20,7 +20,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Activity owns the game records independently of the Education workspace. */
 final readonly class MafiaPrivacy implements ModulePersonalDataContributor, PagedPersonalDataContributor,
-    PersonalDataErasureHandler, RetentionCandidateContributor, ProcessingRestrictionContributor
+    PersonalDataErasureHandler, RetentionResourceInventory, ProcessingRestrictionContributor
 {
     public const RESOURCE = 'activity.mafia';
 
@@ -30,6 +30,16 @@ final readonly class MafiaPrivacy implements ModulePersonalDataContributor, Page
         private RetentionPolicyRegistry $policies,
         private MafiaService $games,
     ) {}
+
+    public function category(): string
+    {
+        return 'activity';
+    }
+
+    public function resourceIds(string $subjectPersonId): array
+    {
+        return $this->owns($subjectPersonId, $subjectPersonId) ? [$subjectPersonId] : [];
+    }
 
     public function code(): string
     {

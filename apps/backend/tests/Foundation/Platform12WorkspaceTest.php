@@ -2709,6 +2709,37 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame([], [...$provider->candidates(0)]);
     }
 
+    public function testErasureCoverageRejectsUnconfiguredChatAndMediaWithoutTouchingPeers(): void
+    {
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $org = $this->createOrg('erasure');
+        $user = $this->createMember($org, 'Privacy User', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = $this->chat->createRoom($peer['identity'], $org, [
+            'roomType' => 'group', 'title' => 'Privacy', 'memberPersonIds' => [$user['personId']],
+        ]);
+        $this->chat->sendMessage($user['identity'], $org, $room['id'], ['body' => 'Erase this text']);
+        $this->chat->sendMessage($peer['identity'], $org, $room['id'], ['body' => 'Keep this text']);
+        $scope = new MediaScope($org, $user['identity']);
+        $asset = $this->media->reserveUpload($scope, 'image', 'private.png', 'image/png', 1, hash('sha256', 'x'));
+        $key = $this->db->createCommand('SELECT storage_key::text FROM media.assets WHERE id = :id', [':id' => $asset['assetId']])->queryScalar();
+        $missing = $container->get(CorePrivacyContributorCoverage::class)->missingForSubject($user['personId'], []);
+        foreach (['chat.account', 'media.account'] as $type) {
+            self::assertContains($type . ':retention', $missing);
+        }
+        $export = $container->get(\App\Media\Infrastructure\MediaPrivacyContributor::class)->collect(
+            new PersonalDataExportContext($user['personId'], $asset['assetId'], $user['personId'], $user['accountId'], null, new DateTimeImmutable()),
+        );
+        self::assertSame([$asset['assetId']], array_column($export->records, 'id'));
+        self::assertStringNotContainsString((string) $key, json_encode($export->records, JSON_THROW_ON_ERROR));
+        self::assertSame(['Erase this text', 'Keep this text'], $this->db->createCommand(
+            'SELECT body FROM chat.messages WHERE room_id = :room AND body IS NOT NULL ORDER BY seq', [':room' => $room['id']],
+        )->queryColumn());
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM media.assets WHERE storage_key = :key', [':key' => $key],
+        )->queryScalar());
+    }
+
     public function testWorkspaceErasureBlocksActiveTrashWithoutOrphaningIt(): void
     {
         $org = $this->createOrg('trash-erasure');

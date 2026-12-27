@@ -57,7 +57,7 @@ final readonly class ErasureCaseService
         if ($all === [] || count($all) > 1000) {
             throw new DomainException('Erasure candidate set is missing or exceeds safe batch.');
         }
-        if ($sourceRequestId !== null && $this->coverage !== null
+        if ($this->coverage !== null
             && $this->coverage->missingForSubject($subjectPersonId, $all) !== []) {
             throw new DomainException('Erasure contributor coverage is incomplete for subject.');
         }

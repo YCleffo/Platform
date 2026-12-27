@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
-use App\Core\Privacy\Application\RetentionCandidateContributor as Contributor;
+use App\Core\Privacy\Application\RetentionResourceInventory as Contributor;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
 use App\Core\Privacy\Domain\RetentionCandidate;
 use App\Education\Application\Input;
@@ -20,6 +20,16 @@ final readonly class RetentionCandidateContributor implements Contributor
         private ProcessingPurposeRegistry $purposes,
         private RetentionPolicyRegistry $policies,
     ) {}
+
+    public function category(): string
+    {
+        return 'education';
+    }
+
+    public function resourceIds(string $subjectPersonId): array
+    {
+        return $this->hasWorkspace($subjectPersonId) ? [$subjectPersonId] : [];
+    }
 
     public function code(): string
     {

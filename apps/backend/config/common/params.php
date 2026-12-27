@@ -84,8 +84,14 @@ $storageParams = class_exists(\App\Storage\Infrastructure\Configuration::class)
 $workspaceParams = class_exists(\App\Workspace\Infrastructure\Configuration::class)
     ? \App\Workspace\Infrastructure\Configuration::params()
     : [];
+$mediaPrivacy = class_exists(\App\Media\Infrastructure\MediaRetention::class) ? [
+    'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('media')],
+    'retentionCandidateContributors' => [\Yiisoft\Definitions\Reference::to(\App\Media\Infrastructure\MediaRetention::class)],
+    'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Media\Infrastructure\MediaPrivacyContributor::class)],
+] : [];
 $chatPrivacy = class_exists(\App\Chat\Infrastructure\ChatPrivacyContributor::class) ? [
     'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('chat')],
+    'retentionCandidateContributors' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatRetention::class)],
     'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Chat\Infrastructure\ChatPrivacyContributor::class)],
 ] : [];
 $activityPrivacy = class_exists(\App\Activity\Application\Mafia\MafiaPrivacy::class) ? [
@@ -117,6 +123,7 @@ foreach ([
         ...($mergedPrivacy[$mergeKey] ?? []),
         ...($storageParams[$mergeKey] ?? []),
         ...($workspaceParams[$mergeKey] ?? []),
+        ...($mediaPrivacy[$mergeKey] ?? []),
         ...($chatPrivacy[$mergeKey] ?? []),
         ...($activityPrivacy[$mergeKey] ?? []),
     ];
