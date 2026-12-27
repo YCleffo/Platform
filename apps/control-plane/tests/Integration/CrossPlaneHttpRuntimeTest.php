@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use App\Console\BootstrapSuperadminCommand;
 use App\PlatformRuntime\PostgresEntitlementApplier;
 use App\PlatformRuntime\PostgresEffectiveRuntimeEntitlements;
 use App\PlatformRuntime\PostgresEntitlementDocumentRepository;
@@ -18,6 +19,8 @@ use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\M2m\DeploymentCredentialService;
 use ControlPlane\M2m\DeploymentScopeRegistry;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
@@ -141,10 +144,13 @@ final class CrossPlaneHttpRuntimeTest extends RefundTestCase
                 new PostgresEntitlementDocumentRepository($core), $verifier);
             self::assertNull($rights->forInstallation($installationId),
                 'A failed Tenant sync must not grant the newly paid feature.');
+            $this->assertAdministratorBootstrap($backendRoot, $installationId, $runtimeEnvironment['RUNTIME_ENTITLEMENT_TRUSTED_KEYS'], false);
             $this->syncThroughCli($backendRoot, $runtimeEnvironment, 2);
             $this->syncThroughCli($backendRoot, $runtimeEnvironment, 2);
             self::assertSame($committedState, $this->commercialEffectSnapshot($subscription, $deployment));
             self::assertSame([$featureCode => true], $rights->forInstallation($installationId));
+            $this->assertAdministratorBootstrap($backendRoot, $installationId, $runtimeEnvironment['RUNTIME_ENTITLEMENT_TRUSTED_KEYS'], true);
+            self::assertSame($committedState, $this->commercialEffectSnapshot($subscription, $deployment));
             $applier = new PostgresEntitlementApplier($core, $verifier);
             $oldDocument = base64_decode($first['documentBase64'], true);
             $oldSignature = base64_decode($first['signatureBase64'], true);
@@ -183,6 +189,59 @@ final class CrossPlaneHttpRuntimeTest extends RefundTestCase
             if ($this->connection->isTransactionActive()) { $this->connection->rollBack(); }
             $this->connection->beginTransaction();
             @unlink($keyFile);
+        }
+    }
+
+    private function assertAdministratorBootstrap(string $backendRoot, string $installation, string $trustedKeys, bool $activePlan): void
+    {
+        $previous = [];
+        foreach ([
+            'RUNTIME_ENTITLEMENT_TRUSTED_KEYS' => $trustedKeys,
+            'PLATFORM_INSTALLATION_ID' => $installation,
+            'PLATFORM_DEPLOYMENT_MODE' => 'shared',
+            'CORE_BOOTSTRAP_PASSWORD' => bin2hex(random_bytes(24)),
+        ] as $name => $value) {
+            $previous[$name] = getenv($name);
+            putenv($name . '=' . $value);
+        }
+        try {
+            $container = (new HttpApplicationRunner(rootPath: $backendRoot, environment: 'test'))->getContainer();
+            $db = $container->get(ConnectionInterface::class);
+            $transaction = $db->beginTransaction();
+            try {
+                $command = $container->get(BootstrapSuperadminCommand::class);
+                self::assertSame('core:bootstrap-superadmin', $command->getName());
+                $tester = new CommandTester($command);
+                $input = ['--email' => 'bootstrap@example.test', '--given-name' => 'Managed', '--family-name' => 'Owner'];
+                $count = static fn(): int => (int) $db->createCommand("SELECT count(*) FROM core.accounts WHERE account_type='human'")->queryScalar();
+                $before = $count();
+                $status = $tester->execute($input, ['interactive' => false]);
+                if (!$activePlan) {
+                    self::assertSame(Command::FAILURE, $status);
+                    self::assertStringContainsString('No active entitlement.', $tester->getDisplay());
+                    self::assertSame($before, $count());
+                    return;
+                }
+
+                self::assertSame(Command::SUCCESS, $status);
+                self::assertSame(1, (int) $db->createCommand(<<<'SQL'
+                    SELECT count(*) FROM core.accounts a
+                    JOIN core.account_roles ar ON ar.account_id=a.id
+                    JOIN core.roles r ON r.id=ar.role_id AND r.code='core.superadmin'
+                    JOIN core.auth_identifiers i ON i.account_id=a.id AND i.identifier_type='email' AND i.verified_at IS NOT NULL
+                    WHERE i.normalized_value=:email AND a.status='active' AND a.account_type='human'
+                    SQL, [':email' => $input['--email']])->queryScalar());
+                $input['--email'] = 'another-owner@example.test';
+                self::assertSame(Command::FAILURE, $tester->execute($input, ['interactive' => false]));
+                self::assertStringContainsString('An active super administrator already exists.', $tester->getDisplay());
+                self::assertSame($before + 1, $count());
+            } finally {
+                $transaction->rollBack();
+            }
+        } finally {
+            foreach ($previous as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
         }
     }
 
