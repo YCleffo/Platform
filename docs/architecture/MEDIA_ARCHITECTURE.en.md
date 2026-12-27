@@ -134,6 +134,8 @@ Safety properties:
 
 ## Download, Streaming and Access
 
+In the browser, `useControlledMediaElement` registers audio, video and video notes with the shared player, handles keyboard controls and forwards playback events. `useMediaRecorder` manages microphone and camera access, the timer and the preview URL. Cancelling a recording also stops streams granted after the recorder closes.
+
 Clients send the organization UUID in `X-Platform-Organization`. The API also accepts `X-Education-Organization`, the `org` and `organizationId` query parameters and the JSON field `organizationId`. A playback ticket supplies its organization. All explicit nonempty values must agree. A mismatch returns `400 conflicting_organization_context`.
 
 `GET /api/media/{id}/playback` returns a private URL and `expiresAt`. The opaque ticket lasts up to two hours and binds the asset, variant, organization, person, account and Core session. Treat this URL as a temporary credential. Clients may also use a Bearer token and organization directly. If both credentials are supplied they must identify the same session.

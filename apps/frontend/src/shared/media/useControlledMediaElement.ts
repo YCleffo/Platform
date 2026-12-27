@@ -1,27 +1,73 @@
-import { computed, onBeforeUnmount, ref, useId, watch, type Ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch, type Ref } from 'vue';
+import type { MediaAsset } from '@/shared/ui/media/types';
 import { readMediaPosition } from './mediaElement';
 import { mediaController } from './mediaController';
-import { mediaTrackKey, type MediaControllerTrack, type MediaSessionPolicy } from './types';
+import {
+  mediaTrackKey,
+  type MediaControllerTrack,
+  type MediaSessionPolicy,
+  type ResolveMediaSource,
+} from './types';
+
+export interface MediaPlayerProps {
+  src?: string;
+  trackKey?: string;
+  resolveSource?: ResolveMediaSource;
+  title?: string;
+  asset?: MediaAsset | null;
+  durationHint?: number;
+  policy?: MediaSessionPolicy;
+  autoplay?: boolean;
+}
+
+export interface MediaPlayerEmit {
+  (e: 'start'): void;
+  (e: 'play'): void;
+  (e: 'pause'): void;
+  (e: 'ended'): void;
+  (e: 'error', message: string): void;
+}
 
 interface UseControlledMediaOptions {
+  props: MediaPlayerProps & { poster?: string };
+  emit: MediaPlayerEmit;
+  kind: () => MediaControllerTrack['kind'];
+  fallbackTitle: () => string;
   elementRef: Ref<HTMLMediaElement | null>;
   videoSlot?: Ref<HTMLElement | null>;
-  getTrack: () => Omit<MediaControllerTrack, 'id'>;
-  policy?: MediaSessionPolicy;
-  durationHint?: () => number | null | undefined;
-  beforePlay?: () => void;
-  onPlay?: () => void;
-  onPause?: () => void;
-  onEnded?: () => void;
   onTimeUpdate?: (currentTime: number) => void;
-  onError?: (message: string) => void;
+  showSeekFeedback?: (label: string) => void;
+  toggleFullscreen?: () => void;
 }
 
 export function useControlledMediaElement(options: UseControlledMediaOptions) {
+  const { props, emit } = options;
   const instanceId = `media_${useId()}`;
-  const exclusive = options.policy !== 'independent';
+  const exclusive = props.policy !== 'independent';
   const state = mediaController.state;
-  const getTrack = () => ({ id: instanceId, ...options.getTrack() });
+  const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
+  const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
+  const displayTitle = computed(
+    () => props.title || props.asset?.originalName || options.fallbackTitle(),
+  );
+  const durationHint = () => props.durationHint ?? props.asset?.durationSeconds ?? undefined;
+  const getTrack = (): MediaControllerTrack => ({
+    id: instanceId,
+    trackKey:
+      props.trackKey ??
+      (props.asset?.id
+        ? `asset:${props.asset.id}`
+        : options.videoSlot
+          ? undefined
+          : effectiveSrc.value),
+    kind: options.kind(),
+    src: effectiveSrc.value,
+    resolveSource: props.resolveSource,
+    title: displayTitle.value,
+    artwork: props.poster,
+    durationHint: durationHint(),
+    asset: props.asset,
+  });
   const hosted = computed(() => exclusive && mediaController.hostReady.value);
   const isHostedMatch = computed(
     () => state.hostedGlobally && hosted.value && mediaController.isTrackMatchingActive(getTrack()),
@@ -30,7 +76,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   const localLoading = ref(false);
   const localBuffering = ref(false);
   const localTime = ref(0);
-  const localDuration = ref(options.durationHint?.() ?? 0);
+  const localDuration = ref(durationHint() ?? 0);
   const localBuffered = ref(0);
   const localError = ref<string | null>(null);
   const localVolume = ref(state.volume);
@@ -53,6 +99,17 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   const progressRatio = computed(() =>
     duration.value > 0 ? Math.min(1, currentTime.value / duration.value) : 0,
   );
+
+  function getVideo(): HTMLVideoElement | null | undefined {
+    if (
+      isHostedMatch.value &&
+      mediaController.inlineVideoTarget.value === options.videoSlot?.value
+    ) {
+      return mediaController.activeVideo.value;
+    }
+    const video = options.elementRef.value;
+    return video instanceof HTMLVideoElement ? video : null;
+  }
 
   function applyPreferences(): void {
     const element = options.elementRef.value;
@@ -110,26 +167,23 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
       localPlaying.value = localLoading.value = localBuffering.value = false;
       localTime.value = localBuffered.value = 0;
       localError.value = null;
-      localDuration.value = options.durationHint?.() ?? 0;
+      localDuration.value = durationHint() ?? 0;
     },
   );
-  watch(
-    () => options.durationHint?.(),
-    (hint) => {
-      if (hint && localDuration.value <= 0) localDuration.value = hint;
-    },
-  );
+  watch(durationHint, (hint) => {
+    if (hint && localDuration.value <= 0) localDuration.value = hint;
+  });
   watch(
     () => isHostedMatch.value && state.playing,
     (playing, wasPlaying) => {
-      if (playing) options.onPlay?.();
-      else if (wasPlaying) options.onPause?.();
+      if (playing) emit('play');
+      else if (wasPlaying) emit('pause');
     },
   );
   watch(
     () => isHostedMatch.value && state.ended,
     (ended) => {
-      if (ended) options.onEnded?.();
+      if (ended) emit('ended');
     },
     { flush: 'sync' },
   );
@@ -142,7 +196,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   watch(
     () => (isHostedMatch.value ? state.error : null),
     (error) => {
-      if (error) options.onError?.(error);
+      if (error) emit('error', error);
     },
   );
 
@@ -151,7 +205,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
       mediaController.toggle();
     } else if (exclusive) {
       if (!getTrack().src && !getTrack().resolveSource) return;
-      if (state.activeId !== instanceId) options.beforePlay?.();
+      if (state.activeId !== instanceId) emit('start');
       mediaController.toggle(instanceId);
     } else if (localPlaying.value) {
       pauseLocal();
@@ -165,6 +219,27 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
     const target = Math.max(0, duration.value > 0 ? Math.min(duration.value, seconds) : seconds);
     if (isHostedMatch.value) mediaController.seek(target);
     else seekLocal(target);
+  }
+
+  function seekBy(delta: number): void {
+    seek(currentTime.value + delta);
+  }
+
+  function handleKeydown(event: KeyboardEvent): void {
+    if (event.target !== event.currentTarget) return;
+    const key = event.key.toLowerCase();
+    if (key === ' ' || (key === 'k' && options.videoSlot)) {
+      togglePlay();
+    } else if (key === 'arrowleft' || key === 'arrowright') {
+      const backwards = key === 'arrowleft';
+      seekBy(backwards ? -5 : 5);
+      options.showSeekFeedback?.(backwards ? '-5s' : '+5s');
+    } else if (key === 'm') {
+      toggleMute();
+    } else if (key === 'f' && options.toggleFullscreen) {
+      options.toggleFullscreen();
+    } else return;
+    event.preventDefault();
   }
 
   async function retry(): Promise<void> {
@@ -207,7 +282,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
       buffering: false,
       error: message,
     });
-    options.onError?.(message);
+    emit('error', message);
   }
 
   function readPosition(): void {
@@ -220,6 +295,10 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
     mediaController.reportState(instanceId, position);
   }
 
+  onMounted(() => {
+    if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) togglePlay();
+  });
+
   onBeforeUnmount(() => {
     unregister();
     const element = options.elementRef.value;
@@ -230,6 +309,11 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
   });
 
   return {
+    effectiveSrc,
+    hasSource,
+    displayTitle,
+    getVideo,
+    handleKeydown,
     hosted,
     isHostedMatch,
     isPlaying,
@@ -247,7 +331,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
     seekToRatio: (ratio: number) => {
       if (duration.value > 0) seek(ratio * duration.value);
     },
-    seekBy: (delta: number) => seek(currentTime.value + delta),
+    seekBy,
     setVolume,
     toggleMute,
     cycleSpeed,
@@ -274,12 +358,12 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
       },
       play: () => {
         localPlaying.value = true;
-        options.onPlay?.();
+        emit('play');
       },
       pause: () => {
         localPlaying.value = false;
         mediaController.reportState(instanceId, { playing: false });
-        options.onPause?.();
+        emit('pause');
       },
       timeupdate: () => {
         readPosition();
@@ -294,7 +378,7 @@ export function useControlledMediaElement(options: UseControlledMediaOptions) {
       ended: () => {
         localPlaying.value = false;
         mediaController.reportState(instanceId, { ended: true });
-        options.onEnded?.();
+        emit('ended');
       },
       error: handleError,
     },

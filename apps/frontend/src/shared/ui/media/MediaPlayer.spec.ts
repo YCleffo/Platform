@@ -32,6 +32,83 @@ describe('Media UI Kit', () => {
     window.localStorage.clear();
   });
 
+  it.each([AudioPlayer, VideoPlayer])(
+    'handles keyboard playback controls only on the player itself',
+    async (component) => {
+      const wrapper = mount(component, {
+        props: { src: '/media', durationHint: 12, policy: 'independent' },
+      });
+      try {
+        const media = wrapper.get('audio,video').element as HTMLMediaElement;
+        await wrapper.trigger('keydown', { key: 'ArrowRight' });
+        expect(media.currentTime).toBe(5);
+        await wrapper.get('button').trigger('keydown', { key: 'ArrowRight' });
+        expect(media.currentTime).toBe(5);
+        await wrapper.trigger('keydown', { key: 'ArrowLeft' });
+        expect(media.currentTime).toBe(0);
+        const initial = media.muted;
+        await wrapper.trigger('keydown', { key: 'M' });
+        expect(media.muted).toBe(!initial);
+        await wrapper.get('audio,video').trigger('play');
+        await wrapper.get('audio,video').trigger('pause');
+        await wrapper.get('audio,video').trigger('ended');
+        for (const event of ['play', 'pause', 'ended'])
+          expect(wrapper.emitted(event)).toHaveLength(1);
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it.each([
+    [AudioPlayer, 'audio'],
+    [VideoPlayer, 'video'],
+    [VideoNotePlayer, 'video_note'],
+  ] as const)('keeps reactive source metadata in the registered track', async (component, kind) => {
+    const registered = vi.spyOn(mediaController, 'registerInstance');
+    const asset: MediaAsset = {
+      id: 'clip',
+      kind,
+      originalName: 'Sample',
+      originalMime: 'video/webm',
+      sizeBytes: 1234,
+      durationSeconds: 12,
+      status: 'READY',
+      playbackUrl: '/sample',
+    };
+    const wrapper = mount(component, { props: { asset } });
+    try {
+      const instance = registered.mock.calls[0]?.[0];
+      expect(instance?.getTrack()).toMatchObject({
+        trackKey: 'asset:clip',
+        kind,
+        title: 'Sample',
+        durationHint: 12,
+        src: '/sample',
+      });
+      const resolveSource = vi.fn();
+      await wrapper.setProps({
+        src: '/other',
+        trackKey: 'next',
+        title: 'Second',
+        durationHint: 9,
+        resolveSource,
+      });
+      expect(instance?.getTrack()).toMatchObject({
+        trackKey: 'next',
+        kind,
+        title: 'Second',
+        durationHint: 9,
+        src: '/other',
+        resolveSource,
+      });
+      expect(resolveSource).not.toHaveBeenCalled();
+    } finally {
+      wrapper.unmount();
+      registered.mockRestore();
+    }
+  });
+
   it('renders VoiceMessagePlayer for voice media kind', () => {
     const asset: MediaAsset = {
       id: 'ast-voice-1',

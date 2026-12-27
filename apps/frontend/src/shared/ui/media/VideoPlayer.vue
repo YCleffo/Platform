@@ -2,30 +2,22 @@
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mediaController } from '@/shared/media/mediaController';
 import { useVideoPresentation } from '@/shared/media/useVideoPresentation';
 import { formatClockDuration } from '@/shared/formatting/duration';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
-import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
-import type { MediaAsset } from './types';
+import type { MediaPlayerProps, MediaPlayerEmit } from '@/shared/media/useControlledMediaElement';
 
 const props = withDefaults(
-  defineProps<{
-    src?: string;
-    trackKey?: string;
-    resolveSource?: ResolveMediaSource;
-    asset?: MediaAsset | null;
-    poster?: string;
-    title?: string;
-    autoplay?: boolean;
-    muted?: boolean;
-    durationHint?: number;
-    policy?: MediaSessionPolicy;
-    contained?: boolean;
-    showFullscreen?: boolean;
-  }>(),
+  defineProps<
+    MediaPlayerProps & {
+      poster?: string;
+      muted?: boolean;
+      contained?: boolean;
+      showFullscreen?: boolean;
+    }
+  >(),
   {
     src: undefined,
     asset: null,
@@ -38,13 +30,7 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  (e: 'start'): void;
-  (e: 'play'): void;
-  (e: 'pause'): void;
-  (e: 'ended'): void;
-  (e: 'error', message: string): void;
-}>();
+const emit = defineEmits<MediaPlayerEmit>();
 
 const { t } = useI18n();
 
@@ -56,12 +42,12 @@ let seekHintTimer: number | null = null;
 let lastTapTime = 0;
 let lastTapSide: 'left' | 'right' | null = null;
 
-const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
-const displayTitle = computed(() => props.title || props.asset?.originalName || t('media.video'));
-
-const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
-
 const {
+  effectiveSrc,
+  hasSource,
+  displayTitle,
+  getVideo,
+  handleKeydown,
   hosted,
   isHostedMatch,
   isPlaying,
@@ -84,25 +70,14 @@ const {
   retry,
   mediaEvents,
 } = useControlledMediaElement({
+  props,
+  emit,
   elementRef: videoRef,
   videoSlot,
-  policy: props.policy,
-  durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
-  getTrack: () => ({
-    kind: 'video',
-    trackKey: props.trackKey ?? (props.asset?.id ? 'asset:' + props.asset.id : undefined),
-    resolveSource: props.resolveSource,
-    src: effectiveSrc.value,
-    title: displayTitle.value,
-    artwork: props.poster,
-    durationHint: props.durationHint ?? props.asset?.durationSeconds ?? undefined,
-    asset: props.asset,
-  }),
-  beforePlay: () => emit('start'),
-  onPlay: () => emit('play'),
-  onPause: () => emit('pause'),
-  onEnded: () => emit('ended'),
-  onError: (msg) => emit('error', msg),
+  kind: () => 'video',
+  fallbackTitle: () => t('media.video'),
+  showSeekFeedback,
+  toggleFullscreen: () => void toggleFullscreen(),
 });
 
 const {
@@ -112,13 +87,7 @@ const {
   isPipActive,
   toggleFullscreen,
   togglePip,
-} = useVideoPresentation(
-  () =>
-    isHostedMatch.value && mediaController.inlineVideoTarget.value === videoSlot.value
-      ? mediaController.activeVideo.value
-      : videoRef.value,
-  () => containerRef.value,
-);
+} = useVideoPresentation(getVideo, () => containerRef.value);
 
 function showSeekFeedback(label: string): void {
   seekHintText.value = label;
@@ -146,39 +115,6 @@ function handleVideoTap(event: MouseEvent): void {
   lastTapSide = side;
   togglePlay();
 }
-
-function handleKeydown(event: KeyboardEvent): void {
-  if (event.target !== event.currentTarget) return;
-  switch (event.key.toLowerCase()) {
-    case ' ':
-    case 'k':
-      event.preventDefault();
-      togglePlay();
-      break;
-    case 'arrowleft':
-      event.preventDefault();
-      seekBy(-5);
-      showSeekFeedback('-5s');
-      break;
-    case 'arrowright':
-      event.preventDefault();
-      seekBy(5);
-      showSeekFeedback('+5s');
-      break;
-    case 'm':
-      event.preventDefault();
-      toggleMute();
-      break;
-    case 'f':
-      event.preventDefault();
-      void toggleFullscreen();
-      break;
-  }
-}
-
-onMounted(() => {
-  if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) togglePlay();
-});
 
 onBeforeUnmount(() => {
   if (seekHintTimer) window.clearTimeout(seekHintTimer);
@@ -358,6 +294,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-video-player {
+  --app-video-block-size: auto;
+  --app-video-max-block-size: 460px;
   display: flex;
   flex-direction: column;
   background: var(--media-stage);
@@ -388,11 +326,10 @@ onBeforeUnmount(() => {
   background: var(--media-stage);
 }
 
-.app-video-player__video,
-.app-video-player__stage :deep(.app-global-media-video) {
+.app-video-player__video {
   width: 100%;
-  block-size: var(--app-video-block-size, auto);
-  max-block-size: var(--app-video-max-block-size, 460px);
+  block-size: var(--app-video-block-size);
+  max-block-size: var(--app-video-max-block-size);
   object-fit: contain;
   display: block;
 }
@@ -414,10 +351,8 @@ onBeforeUnmount(() => {
   flex: none;
 }
 
-.app-video-player--fullscreen .app-video-player__video,
-.app-video-player--fullscreen .app-video-player__stage :deep(.app-global-media-video) {
-  max-height: calc(100vh - var(--control-size-l) - var(--space-4));
-  max-height: calc(100dvh - var(--control-size-l) - var(--space-4));
+.app-video-player--fullscreen .app-video-player__stage {
+  --app-video-max-block-size: calc(100dvh - var(--control-size-l) - var(--space-4));
 }
 
 .app-video-player__state {

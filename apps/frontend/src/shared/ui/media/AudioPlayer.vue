@@ -2,7 +2,7 @@
 import AppRange from '@/shared/ui/fields/AppRange.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatClockDuration } from '@/shared/formatting/duration';
 import {
@@ -11,28 +11,21 @@ import {
   type ViewerFile,
 } from '@/shared/media/fileViewer';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
-import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
+import type { MediaPlayerProps, MediaPlayerEmit } from '@/shared/media/useControlledMediaElement';
 import AudioWaveform from './AudioWaveform.vue';
-import type { MediaAsset } from './types';
 
 const props = withDefaults(
-  defineProps<{
-    src?: string;
-    trackKey?: string;
-    resolveSource?: ResolveMediaSource;
-    resolveWaveform?: (signal: AbortSignal) => Promise<number[]>;
-    asset?: MediaAsset | null;
-    waveformBars?: number[];
-    waveformOnMount?: boolean;
-    autoplay?: boolean;
-    showDownload?: boolean;
-    downloadFile?: ViewerFile['download'];
-    showVolume?: boolean;
-    compact?: boolean;
-    durationHint?: number;
-    title?: string;
-    policy?: MediaSessionPolicy;
-  }>(),
+  defineProps<
+    MediaPlayerProps & {
+      resolveWaveform?: (signal: AbortSignal) => Promise<number[]>;
+      waveformBars?: number[];
+      waveformOnMount?: boolean;
+      showDownload?: boolean;
+      downloadFile?: ViewerFile['download'];
+      showVolume?: boolean;
+      compact?: boolean;
+    }
+  >(),
   {
     src: undefined,
     resolveWaveform: undefined,
@@ -49,14 +42,7 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  (e: 'start'): void;
-  (e: 'play'): void;
-  (e: 'pause'): void;
-  (e: 'ended'): void;
-  (e: 'timeupdate', currentTime: number): void;
-  (e: 'error', message: string): void;
-}>();
+const emit = defineEmits<MediaPlayerEmit & { (e: 'timeupdate', currentTime: number): void }>();
 
 const { t } = useI18n();
 
@@ -113,20 +99,10 @@ onBeforeUnmount(() => {
   waveformRequest?.abort();
 });
 
-const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
-const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
-const file = computed<ViewerFile>(() => ({
-  id: props.asset?.id || effectiveSrc.value,
-  trackKey: props.trackKey,
-  name: props.title || props.asset?.originalName || t('media.audio'),
-  src: effectiveSrc.value,
-  resolveSource: props.resolveSource,
-  downloadable: props.showDownload,
-  download: props.downloadFile,
-}));
-const { downloading: downloadBusy, downloadError, download } = useViewerDownload(() => file.value);
-
 const {
+  effectiveSrc,
+  hasSource,
+  handleKeydown,
   hosted,
   isHostedMatch,
   isPlaying,
@@ -141,58 +117,32 @@ const {
   errorMessage,
   togglePlay,
   seekToRatio,
-  seekBy,
   setVolume,
   toggleMute,
   cycleSpeed,
   retry,
   mediaEvents,
 } = useControlledMediaElement({
+  props,
+  emit,
   elementRef: audioRef,
-  policy: props.policy,
-  durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
-  getTrack: () => ({
-    trackKey: props.trackKey ?? (props.asset?.id ? `asset:${props.asset.id}` : effectiveSrc.value),
-    resolveSource: props.resolveSource,
-    kind: props.compact ? 'voice' : 'audio',
-    src: effectiveSrc.value,
-    title:
-      props.title ||
-      props.asset?.originalName ||
-      t(props.compact ? 'media.voiceMessage' : 'media.audio'),
-    durationHint: props.durationHint ?? props.asset?.durationSeconds ?? undefined,
-    asset: props.asset,
-  }),
-  beforePlay: () => emit('start'),
-  onPlay: () => emit('play'),
-  onPause: () => emit('pause'),
-  onEnded: () => emit('ended'),
+  kind: () => (props.compact ? 'voice' : 'audio'),
+  fallbackTitle: () => t(props.compact ? 'media.voiceMessage' : 'media.audio'),
   onTimeUpdate: (time) => emit('timeupdate', time),
-  onError: (msg) => emit('error', msg),
 });
+
+const file = computed<ViewerFile>(() => ({
+  id: props.asset?.id || effectiveSrc.value,
+  trackKey: props.trackKey,
+  name: props.title || props.asset?.originalName || t('media.audio'),
+  src: effectiveSrc.value,
+  resolveSource: props.resolveSource,
+  downloadable: props.showDownload,
+  download: props.downloadFile,
+}));
+const { downloading: downloadBusy, downloadError, download } = useViewerDownload(() => file.value);
 
 const canPause = computed(() => isPlaying.value || (isHostedMatch.value && isLoading.value));
-
-function handleKeydown(event: KeyboardEvent): void {
-  if (event.target !== event.currentTarget) return;
-  if (event.key === ' ') {
-    event.preventDefault();
-    togglePlay();
-  } else if (event.key === 'ArrowLeft') {
-    event.preventDefault();
-    seekBy(-5);
-  } else if (event.key === 'ArrowRight') {
-    event.preventDefault();
-    seekBy(5);
-  } else if (event.key.toLowerCase() === 'm') {
-    event.preventDefault();
-    toggleMute();
-  }
-}
-
-onMounted(() => {
-  if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) togglePlay();
-});
 </script>
 
 <template>

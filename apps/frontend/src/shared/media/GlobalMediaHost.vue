@@ -204,10 +204,10 @@ const listeners = Object.fromEntries(
 <style>
 .app-global-media-video {
   width: 100%;
-  height: 100%;
-  max-height: 100%;
+  block-size: var(--app-video-block-size, 100%);
+  max-block-size: var(--app-video-max-block-size, 100%);
   display: block;
-  object-fit: contain;
+  object-fit: var(--app-video-fit, contain);
 }
 
 .app-global-media-video[hidden] {

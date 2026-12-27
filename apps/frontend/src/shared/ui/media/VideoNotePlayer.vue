@@ -1,28 +1,20 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mediaController } from '@/shared/media/mediaController';
 import { useVideoPresentation } from '@/shared/media/useVideoPresentation';
 import { useControlledMediaElement } from '@/shared/media/useControlledMediaElement';
-import type { MediaSessionPolicy, ResolveMediaSource } from '@/shared/media/types';
-import type { MediaAsset } from './types';
+import type { MediaPlayerProps, MediaPlayerEmit } from '@/shared/media/useControlledMediaElement';
 
 const props = withDefaults(
-  defineProps<{
-    src?: string;
-    trackKey?: string;
-    resolveSource?: ResolveMediaSource;
-    title?: string;
-    asset?: MediaAsset | null;
-    size?: number;
-    autoplay?: boolean;
-    muted?: boolean;
-    durationHint?: number;
-    policy?: MediaSessionPolicy;
-    showFullscreen?: boolean;
-  }>(),
+  defineProps<
+    MediaPlayerProps & {
+      size?: number;
+      muted?: boolean;
+      showFullscreen?: boolean;
+    }
+  >(),
   {
     src: undefined,
     asset: null,
@@ -34,26 +26,18 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  (e: 'start'): void;
-  (e: 'play'): void;
-  (e: 'pause'): void;
-  (e: 'ended'): void;
-  (e: 'error', message: string): void;
-}>();
+const emit = defineEmits<MediaPlayerEmit>();
 
 const { t } = useI18n();
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 const videoSlot = ref<HTMLElement | null>(null);
 
-const effectiveSrc = computed(() => props.src || props.asset?.playbackUrl || '');
-
-const hasSource = computed(() => Boolean(effectiveSrc.value || props.resolveSource));
-
 const {
+  effectiveSrc,
+  hasSource,
+  getVideo,
   hosted,
-  isHostedMatch,
   isPlaying,
   isLoading,
   isBuffering,
@@ -66,24 +50,12 @@ const {
   cycleSpeed: controlledCycleSpeed,
   mediaEvents,
 } = useControlledMediaElement({
+  props,
+  emit,
   elementRef: videoRef,
   videoSlot,
-  policy: props.policy,
-  durationHint: () => props.durationHint ?? props.asset?.durationSeconds ?? null,
-  getTrack: () => ({
-    kind: 'video_note',
-    trackKey: props.trackKey ?? (props.asset?.id ? 'asset:' + props.asset.id : undefined),
-    resolveSource: props.resolveSource,
-    src: effectiveSrc.value,
-    title: props.title || props.asset?.originalName || t('media.videoNote'),
-    durationHint: props.durationHint ?? props.asset?.durationSeconds ?? undefined,
-    asset: props.asset,
-  }),
-  beforePlay: () => emit('start'),
-  onPlay: () => emit('play'),
-  onPause: () => emit('pause'),
-  onEnded: () => emit('ended'),
-  onError: (msg) => emit('error', msg),
+  kind: () => 'video_note',
+  fallbackTitle: () => t('media.videoNote'),
 });
 
 function cycleSpeed(e: MouseEvent): void {
@@ -101,16 +73,9 @@ const strokeDashoffset = computed(() => {
 });
 
 const { canFullscreen, canPictureInPicture, toggleFullscreen, togglePip } = useVideoPresentation(
-  () =>
-    isHostedMatch.value && mediaController.inlineVideoTarget.value === videoSlot.value
-      ? mediaController.activeVideo.value
-      : videoRef.value,
+  getVideo,
   () => videoSlot.value,
 );
-
-onMounted(() => {
-  if (props.autoplay && hosted.value && hasSource.value && !isPlaying.value) controlledTogglePlay();
-});
 </script>
 
 <template>
@@ -280,6 +245,7 @@ onMounted(() => {
 }
 
 .app-video-note-player__media {
+  --app-video-fit: cover;
   width: calc(100% - var(--space-10));
   height: calc(100% - var(--space-10));
   border-radius: var(--radius-circle);
@@ -290,11 +256,10 @@ onMounted(() => {
   background: var(--media-stage);
 }
 
-.app-video-note-player__video,
-.app-video-note-player__media :deep(.app-global-media-video) {
+.app-video-note-player__video {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: var(--app-video-fit);
 }
 
 .app-video-note-player__overlay {
@@ -313,13 +278,10 @@ onMounted(() => {
 }
 
 .app-video-note-player__media:fullscreen {
+  --app-video-fit: contain;
   border-radius: 0;
   width: 100%;
   height: 100%;
-}
-
-.app-video-note-player__media:fullscreen :deep(video) {
-  object-fit: contain;
 }
 
 .app-video-note-player__play-badge {
