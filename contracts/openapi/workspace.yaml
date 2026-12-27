@@ -864,7 +864,7 @@ components:
         moduleCode: { type: string }
         title: { type: string }
         subtitle: { type: string }
-        deletedByAccountId: { type: string, format: uuid }
+        deletedByAccountId: { type: [string, "null"], format: uuid }
         deletedByPersonId: { type: string, format: uuid, nullable: true }
         deletedAt: { type: string }
         expiresAt: { type: string }

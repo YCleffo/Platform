@@ -90,7 +90,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     /** @return array{string, array<non-empty-string, string>} */
     private function visibleTrash(AuthenticatedIdentity $identity, string $orgId, string $personId, bool $personalOnly = false): array
     {
-        $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'";
+        $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed' AND (deleted_by_account_id IS NOT NULL OR payload->>'trashScope' = 'organization')";
         $params = [':org' => $orgId];
         if ($personalOnly || !$this->access->isOrgAdmin($identity)) {
             $where .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
@@ -632,7 +632,8 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                     metadata::text AS "metadataJson", payload::text AS "payloadJson",
                     restore_status AS "restoreStatus"
              FROM workspace.trash_items
-             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)' . ($lock ? ' FOR UPDATE' : ''),
+             WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
+               AND (deleted_by_account_id IS NOT NULL OR payload->>\'trashScope\' = \'organization\')' . ($lock ? ' FOR UPDATE' : ''),
             [':id' => $trashId, ':org' => $orgId],
         )->queryOne();
 

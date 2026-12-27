@@ -2877,6 +2877,38 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryScalar());
     }
 
+    public function testWorkspaceErasureRemovesPersonalTrashDataAndPreservesOwnerModuleDecision(): void
+    {
+        $org = $this->createOrg('trash-privacy');
+        $owner = $this->createMember($org, 'Private Owner', 'education.teacher');
+        $peer = $this->createMember($org, 'Private Peer', 'education.teacher');
+        $asset = $this->reserveBinaryForCleanup(new MediaScope($org, $owner['identity']));
+        $other = $this->reserveBinaryForCleanup(new MediaScope($org, $peer['identity']));
+        $item = $this->trash->moveToTrash($owner['identity'], $org, 'media.asset', $asset['id']);
+        $untouched = $this->trash->moveToTrash($peer['identity'], $org, 'media.asset', $other['id']);
+        $receipt = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+        for ($i = 0; $i < 2; ++$i) {
+            self::assertSame('deleted', $this->erasureHandler->execute($owner['personId'], $owner['personId'], 'delete', $receipt));
+        }
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM workspace.trash_items WHERE id=:id AND deleted_by_account_id IS NULL
+              AND deleted_by_person_id IS NULL AND title='' AND subtitle='' AND metadata='{}' AND payload='{}'
+              AND entity_id=:entity AND restore_status='trashed'",
+            [':id' => $item['id'], ':entity' => $asset['id']],
+        )->queryScalar());
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM workspace.trash_items WHERE id=:id AND deleted_by_account_id=:account',
+            [':id' => $untouched['id'], ':account' => $peer['accountId']],
+        )->queryScalar());
+        self::assertTrue($this->storageAdapter->exists($asset['key']));
+        try {
+            $this->trash->restore($owner['identity'], $org, $item['id'], false);
+            self::fail('Erased personal trash was restored.');
+        } catch (HttpError $error) {
+            self::assertSame(404, $error->status);
+        }
+    }
+
     public function testWorkspaceErasureBlocksActiveTrashWithoutOrphaningIt(): void
     {
         $org = $this->createOrg('trash-erasure');

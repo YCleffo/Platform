@@ -79,16 +79,25 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
                 throw new DomainException('Workspace erasure subject unavailable.');
             }
 
-            // A trash record is the only handle for recovery and eventual provider cleanup.
-            $pending = $this->db->createCommand(
-                "SELECT 1 FROM workspace.trash_items
+            // The module decides whether the content may be destroyed. Keep only its cleanup handle.
+            $rows = $this->db->createCommand(
+                "SELECT id::text, payload = '{}'::jsonb AS incomplete, payload->>'trashScope' AS scope
+                 FROM workspace.trash_items
                  WHERE restore_status = 'trashed' AND (deleted_by_person_id = CAST(:subject AS uuid)
                     OR deleted_by_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)))
-                 LIMIT 1 FOR UPDATE",
+                 ORDER BY id FOR UPDATE",
                 [':subject' => $subject],
-            )->queryScalar();
-            if ($pending !== false && $pending !== null) {
-                throw new DomainException('Unresolved trash blocks workspace erasure.');
+            )->queryAll();
+            foreach ($rows as $row) {
+                if (in_array($row['incomplete'], [true, 't', 1, '1'], true)) {
+                    throw new DomainException('Missing provider data requires reconciliation before detaching trash.');
+                }
+                $clear = $row['scope'] === 'organization' ? '' : ", title='', subtitle='', metadata='{}', payload='{}'";
+                $this->db->createCommand(
+                    'UPDATE workspace.trash_items SET deleted_by_account_id=NULL, deleted_by_person_id=NULL'
+                    . $clear . ' WHERE id=CAST(:id AS uuid)',
+                    [':id' => $row['id']],
+                )->execute();
             }
             $this->folders->erase($subject);
             $this->db->createCommand(

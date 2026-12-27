@@ -30,7 +30,7 @@ final readonly class WorkspaceOperationsDashboardProvider implements DashboardPr
 
     public function provide(DashboardContext $context): array
     {
-        $trashWhere = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'";
+        $trashWhere = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed' AND (deleted_by_account_id IS NOT NULL OR payload->>'trashScope' = 'organization')";
         $trashParams = [':org' => $context->organizationId];
         if (!$context->isOrgAdmin) {
             $trashWhere .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
