@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityPluginAvailability;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Education\Application\ParentReadService;
 use App\Notifications\Application\NotificationsService;
+use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\TrashProviderRegistry;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceSearchService;
+use App\Workspace\Application\WorkspaceTrashService;
+use App\Workspace\Domain\WorkspaceAccess;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/HomeworkFixture.php';
@@ -70,6 +75,41 @@ final class WorkspaceProviderTest extends HomeworkFixture
             [':actor' => $this->teacher->accountId, ':person' => $person, ':org' => $this->org],
         )->execute();
         self::assertSame(1, $count);
+    }
+
+    public function testHomeworkTrashRestoresDraftsAndRejectsPublishedWork(): void
+    {
+        $teacher = $this->teacherIdentity();
+        $draft = $this->draft();
+        $published = $this->publish(['title' => 'Current assignment']);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $this->denied(fn() => $trash->moveToTrash($teacher, $this->org, 'education.homework', $published['id']), 409);
+        $removed = $trash->moveToTrash($teacher, $this->org, 'education.homework', $draft['id']);
+        $this->denied(fn() => $trash->moveToTrash($teacher, $this->org, 'education.homework', $draft['id']), 409);
+        $trash->restore($teacher, $this->org, $removed['id']);
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM education.homework_assignments WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL',
+            [':id' => $draft['id']],
+        )->queryScalar());
+    }
+
+    public function testCoreTrashDoesNotLoadDisabledEducation(): void
+    {
+        $enabled = getenv('EDUCATION_ENABLED');
+        try {
+            putenv('EDUCATION_ENABLED=0');
+            $configuration = require dirname(__DIR__, 2) . '/config/common/di/workspace.php';
+            $registry = $configuration[TrashProviderRegistry::class](
+                $this->db,
+                $this->container->get(WorkspaceAccess::class),
+                $this->container->get(RealtimeService::class),
+                $this->container->get(ActivityPluginAvailability::class),
+            );
+            self::assertContains('activity.definition', $registry->entityTypes());
+            self::assertNotContains('education.homework', $registry->entityTypes());
+        } finally {
+            putenv($enabled === false ? 'EDUCATION_ENABLED' : 'EDUCATION_ENABLED=' . $enabled);
+        }
     }
 
     public function testAdminDoesNotInheritAnotherTeachersDevicesOrGroups(): void

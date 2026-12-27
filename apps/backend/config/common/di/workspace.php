@@ -77,12 +77,12 @@ return [
         WorkspaceAccess $access,
         RealtimeService $realtime,
         ActivityPluginAvailability $activityPlugins,
-    ): TrashProviderRegistry {
+    ) use ($educationEnabled): TrashProviderRegistry {
         return new TrashProviderRegistry([
             new StorageFileTrashProvider($db, $access, $realtime),
             new MediaAssetTrashProvider($db, $access),
             new ActivityItemTrashProvider($db, $access, $activityPlugins),
-            new EducationHomeworkTrashProvider($db, $access),
+            ...($educationEnabled ? [new EducationHomeworkTrashProvider($db, $access)] : []),
         ]);
     },
     WorkspaceStorageTrash::class => Reference::to(WorkspaceTrashService::class),
