@@ -87,6 +87,18 @@ final readonly class ActivityAccess
     }
 
     /**
+     * @param list<array<string,mixed>> $rows
+     * @return array<int,true> Indexes of assignments this caller may revoke on their own.
+     */
+    public function revocableAssignments(AuthenticatedIdentity $identity, string $organization, array $rows): array
+    {
+        $allowed = $this->domainPolicy->revocableAssignments($identity, $organization, $rows);
+        $ids = ActivityPayload::stringList(array_column(array_intersect_key($rows, $allowed), 'id'));
+        $homework = $this->domainPolicy->homeworkAssignments($organization, $ids);
+        return array_filter($allowed, static fn(int $slot): bool => !isset($homework[(string) ($rows[$slot]['id'] ?? '')]), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
      * @param iterable<array<string,mixed>> $rows
      * @return \Generator<int,list<array<string,mixed>>>
      */

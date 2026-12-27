@@ -82,6 +82,14 @@ interface ActivityDomainPolicyInterface
     public function revocableAssignments(AuthenticatedIdentity $identity, string $organizationId, array $rows): array;
 
     /**
+     * Assignments created by homework. The homework owns their lifecycle, so they are not revoked on their own.
+     *
+     * @param list<string> $assignmentIds
+     * @return array<string,true>
+     */
+    public function homeworkAssignments(string $organizationId, array $assignmentIds): array;
+
+    /**
      * Whether the identity may see an assignment row in listAssignments().
      *
      * @param array<string, mixed> $assignmentRow

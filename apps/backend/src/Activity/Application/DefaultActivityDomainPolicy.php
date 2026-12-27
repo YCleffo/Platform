@@ -201,6 +201,11 @@ readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicyInterf
         return $allowed;
     }
 
+    public function homeworkAssignments(string $organizationId, array $assignmentIds): array
+    {
+        return [];
+    }
+
     public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int
     {
         return null;

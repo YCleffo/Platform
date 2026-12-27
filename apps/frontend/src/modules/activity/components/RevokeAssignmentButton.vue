@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
+import { ApiError } from '@/shared/api/errors';
 import { useOrganizationMutation } from '@/shared/composables/useOrganizationResource';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -15,6 +16,13 @@ const { busy, error, uncertain, run } = useOrganizationMutation(
   () => props.organizationId,
   () => props.assignmentId,
 );
+const errorText = computed(() => {
+  const failure = error.value;
+  if (!failure) return null;
+  return failure instanceof ApiError && failure.code === 'assignment_managed_by_homework'
+    ? actT('assignmentManagedByHomework')
+    : resolveErrorMessage(failure);
+});
 watch([() => props.organizationId, () => props.assignmentId, coreAdminSessionEpoch], () => {
   open.value = false;
 });
@@ -46,7 +54,7 @@ async function revoke() {
     :description="actT('revokeAssignmentConfirm')"
     :confirm-label="actT('revokeAssignment')"
     :busy="busy"
-    :action-error="error ? resolveErrorMessage(error) : null"
+    :action-error="errorText"
     :confirm-disabled="disabled"
     danger
     @confirm="revoke"

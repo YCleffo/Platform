@@ -68,6 +68,31 @@ final class ActivityAssignmentTest extends ActivityEngineFixture
         }
     }
 
+    public function testAnAssignmentCreatedByHomeworkIsNotRevokedSeparately(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = $this->teacherIdentity();
+        $homework = $this->publish([
+            'type' => 'typing', 'activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'en'], 'maxAttempts' => 3, 'dueAt' => null,
+        ]);
+        $recipient = $this->detail($homework['id'])['recipient'];
+        $id = $recipient['activityAssignmentId'];
+        $own = $engine->assignActivity($teacher, $org, $recipient['activityId'], ['targetType' => 'group', 'targetId' => $this->group['id']]);
+
+        $flags = array_column($engine->listAssignments($teacher, $org)['items'], 'canRevoke', 'id');
+        self::assertFalse($flags[$id]);
+        self::assertTrue($flags[$own['id']]);
+        $education = $this->education->read('activity_assignments', $this->teacher, ['groupId' => $this->group['id']]);
+        self::assertSame($flags, array_replace($flags, array_column($education['items'], 'canRevoke', 'id')));
+
+        $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->revokeAssignment($this->teacherIdentity($this->colleague), $org, $id));
+        $this->assertActivityError(409, 'assignment_managed_by_homework', fn() => $engine->revokeAssignment($teacher, $org, $id));
+        $started = $engine->startAttempt($this->learner['identity'], $org, $recipient['activityId'], ['assignmentId' => $id]);
+        self::assertSame('IN_PROGRESS', $started['state']);
+        self::assertSame('CANCELLED', $engine->revokeAssignment($teacher, $org, $own['id'])['status']);
+    }
+
     public static function reviewers(): iterable
     {
         yield 'administrator' => [true];

@@ -9,6 +9,8 @@ import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import { activityApi as engineApi } from '@/modules/activity/activityApi';
 import { actT } from '@/modules/activity/activityI18n';
 import AssessmentPolicyFields from '@/modules/activity/components/AssessmentPolicyFields.vue';
+import RevokeAssignmentButton from '@/modules/activity/components/RevokeAssignmentButton.vue';
+import { ApiError } from '@/shared/api/errors';
 import ActivityConfigFields from './ActivityConfigFields.vue';
 import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
@@ -212,6 +214,48 @@ describe('teacher activity assignment and period integration', () => {
     expect(vi.mocked(educationApi.groupStudents).mock.calls.every((call) => call[2] === 0)).toBe(
       true,
     );
+  });
+  it('offers revocation only where the server allows it and explains homework ownership', async () => {
+    const row = {
+      activityId: 'typing',
+      activityName: 'Typing',
+      activityCode: 'platform-typing',
+      groupId: 'group-a',
+      groupName: 'Group A',
+      studentId: null,
+      studentPersonId: null,
+      config: {},
+      completion: null,
+      createdAt: '2026-11-01',
+      opensAt: null,
+      dueAt: null,
+    };
+    vi.mocked(educationApi.activityAssignments).mockResolvedValue({
+      ...page,
+      items: [
+        { ...row, id: 'from-homework', canRevoke: false },
+        { ...row, id: 'own', canRevoke: true },
+      ],
+    });
+    const wrapper = await open();
+    const disclosure = wrapper
+      .findAllComponents(AppDisclosure)
+      .find((el) => el.props('label') === 'education.activityAssignments')!;
+    disclosure.vm.$emit('update:modelValue', true);
+    await flushPromises();
+    const buttons = disclosure.findAllComponents(RevokeAssignmentButton);
+    expect(buttons.map((button) => button.props('assignmentId'))).toEqual(['own']);
+    const revoke = vi
+      .spyOn(engineApi, 'revokeAssignment')
+      .mockRejectedValue(
+        new ApiError(409, 'assignment_managed_by_homework', 'assignment_managed_by_homework'),
+      );
+    await buttons[0]!.get('button').trigger('click');
+    const dialog = buttons[0]!.getComponent(AppConfirmDialog);
+    dialog.vm.$emit('confirm');
+    await flushPromises();
+    expect(dialog.props('actionError')).toBe(actT('assignmentManagedByHomework'));
+    revoke.mockRestore();
   });
   it('pages activity progress independently from attempts and resets it on student selection', async () => {
     vi.mocked(activityApi.groupProgress).mockResolvedValueOnce({

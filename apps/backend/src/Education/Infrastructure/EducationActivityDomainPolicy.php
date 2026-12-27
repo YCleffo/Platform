@@ -187,6 +187,21 @@ final readonly class EducationActivityDomainPolicy extends DefaultActivityDomain
         return $allowed + $this->teachingTargets($identity, $organizationId, $targets);
     }
 
+    public function homeworkAssignments(string $organizationId, array $assignmentIds): array
+    {
+        if ($assignmentIds === []) {
+            return [];
+        }
+        /** @var list<string> $ids */
+        $ids = $this->db->createCommand(
+            'SELECT activity_assignment_id::text FROM education.homework_recipients
+             WHERE organization_id = CAST(:org AS uuid)
+               AND activity_assignment_id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+            [':org' => $organizationId, ':ids' => json_encode($assignmentIds, JSON_THROW_ON_ERROR)],
+        )->queryColumn();
+        return array_fill_keys($ids, true);
+    }
+
     public function assignmentAccess(
         AuthenticatedIdentity $identity,
         string $organizationId,

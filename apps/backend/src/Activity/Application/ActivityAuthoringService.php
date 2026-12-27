@@ -765,7 +765,7 @@ final readonly class ActivityAuthoringService
             }
         }
 
-        $canRevoke = $this->access->policy()->revocableAssignments($identity, $orgId, $visible);
+        $canRevoke = $this->access->revocableAssignments($identity, $orgId, $visible);
         foreach ($visible as $slot => $row) {
             $visible[$slot]['canRevoke'] = $row['status'] === 'ACTIVE' && isset($canRevoke[$slot]);
         }

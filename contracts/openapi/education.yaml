@@ -9363,7 +9363,7 @@
         "properties": {
           "canRevoke": {
             "type": "boolean",
-            "description": "Whether this caller may revoke the assignment through Activity."
+            "description": "Whether this caller may revoke the assignment through Activity. False for assignments created by homework."
           },
           "studentName": {
             "type": "string",

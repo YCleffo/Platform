@@ -125,7 +125,7 @@ Review of saved attempts uses `UnifiedAttemptResultPanel`.
 
 ## API and permissions
 
-`POST /api/activity/assignments/{id}/revoke` is available to the assigner, an organization administrator or a teacher with assignment permission and access to the target group or learner. Assignment lists expose this permission as `canRevoke`. Revocation locks the assignment, sets it and unfinished attempts to `CANCELLED`, preserves answers, history and graded work, and notifies participants without a link to the revoked assignment. The open runner refreshes on `activity.attempt.cancelled`. Repeated requests return the original revocation time without sending duplicate notices.
+`POST /api/activity/assignments/{id}/revoke` is available to the assigner, an organization administrator or a teacher with assignment permission and access to the target group or learner. Assignment lists expose this permission as `canRevoke`. An assignment created by homework is not revoked separately: `canRevoke` is `false` and the request fails with `409 assignment_managed_by_homework`. Revocation locks the assignment, sets it and unfinished attempts to `CANCELLED`, preserves answers, history and graded work, and notifies participants without a link to the revoked assignment. The open runner refreshes on `activity.attempt.cancelled`. Repeated requests return the original revocation time without sending duplicate notices.
 
 `/api/activity` serves plugins, items, versions, assignments, attempts, results, analytics and the question bank. The catalog, editor and runner use the shared organization context from `/api/workspace/context` without requiring `chat.use`. The client ignores late responses after an organization switch.
 

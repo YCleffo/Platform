@@ -342,7 +342,8 @@ paths:
       summary: List assignments visible to the caller
       description: >-
         Returns up to 100 assignments, newest first, after applying access checks.
-        Each active assignment includes canRevoke for this caller.
+        Each active assignment includes canRevoke for this caller. It is false for assignments
+        created by homework.
         Viewing an assignment as a reviewer or a parent does not grant permission to run it.
       parameters:
         - in: query
@@ -376,7 +377,8 @@ paths:
       description: >-
         The assigner, an authorized teacher for this target or an organization administrator
         may revoke. The transaction keeps answers, history and completed results and notifies
-        recipients once. A repeated request returns the same revokedAt.
+        recipients once. A repeated request returns the same revokedAt. An assignment created by
+        homework belongs to that homework and returns 409 assignment_managed_by_homework.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':

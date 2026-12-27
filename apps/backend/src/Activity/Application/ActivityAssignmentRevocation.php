@@ -43,7 +43,7 @@ final readonly class ActivityAssignmentRevocation
             [':org' => $org, ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
         )->queryAll();
         $enabled = $this->access->availability->enabledCodes($org);
-        $allowed = $this->access->policy()->revocableAssignments($identity, $org, $rows);
+        $allowed = $this->access->revocableAssignments($identity, $org, $rows);
         $result = [];
         foreach ($rows as $slot => $row) {
             if (isset($allowed[$slot]) && in_array($row['pluginCode'], $enabled, true)) {
@@ -85,6 +85,9 @@ final readonly class ActivityAssignmentRevocation
             }
             if ($assignment['status'] !== 'ACTIVE' || $assignment['revokedAt'] !== null) {
                 throw new HttpError(409, 'assignment_unavailable');
+            }
+            if ($policy->homeworkAssignments($org, [$id]) !== []) {
+                throw new HttpError(409, 'assignment_managed_by_homework');
             }
             $recipients = $policy->resolveAssignmentRecipients($org, (string) $assignment['targetType'], (string) $assignment['targetId'], $actor);
             $revokedAt = (string) $this->db->createCommand(
