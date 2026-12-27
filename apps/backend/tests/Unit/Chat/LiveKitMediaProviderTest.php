@@ -91,7 +91,9 @@ final class LiveKitMediaProviderTest extends TestCase
             self::assertEquals($grant, $claims['video']);
             self::assertArrayNotHasKey('sub', $claims);
             self::assertSame($room, $data['room'] ?? $data['name']);
-            if ($method === 'CreateRoom') self::assertSame(3, $data['max_participants']);
+            if ($method === 'CreateRoom') {
+                self::assertSame(3, $data['max_participants']);
+            }
             if ($method === 'RemoveParticipant') {
                 self::assertSame(self::PARTICIPANT, $data['identity']);
                 self::assertIsInt($data['revoke_token_ts']);

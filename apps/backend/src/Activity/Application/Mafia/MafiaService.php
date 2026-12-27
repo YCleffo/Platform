@@ -51,7 +51,13 @@ final readonly class MafiaService
         $cursor = 0;
         do {
             $rows = $this->store->summaries(
-                $org, $generation, $actor['person'], $actor['account'], $actor['canCreate'], $actor['online'], $cursor,
+                $org,
+                $generation,
+                $actor['person'],
+                $actor['account'],
+                $actor['canCreate'],
+                $actor['online'],
+                $cursor,
             );
             $cursor += count($rows);
             $lobbyHosts = [];
@@ -197,8 +203,13 @@ final readonly class MafiaService
      * @param array<string,string> $names
      */
     private function apply(
-        MafiaGame $game, array $actor, ?string $me, array $command, string $generation,
-        array $names, DateTimeImmutable $now,
+        MafiaGame $game,
+        array $actor,
+        ?string $me,
+        array $command,
+        string $generation,
+        array $names,
+        DateTimeImmutable $now,
     ): ?MafiaGame {
         switch ($command['type']) {
             case 'join':
@@ -247,7 +258,10 @@ final readonly class MafiaService
             }
         }
         $result = $this->store->create(
-            $game->organizationId, $game->hostPersonId, $game->hostAccountId, $generation,
+            $game->organizationId,
+            $game->hostPersonId,
+            $game->hostAccountId,
+            $generation,
             [
                 'commandId' => $commandId, 'mode' => $game->mode, 'title' => $game->title,
                 'names' => $tableNames, 'settings' => $game->settings,
@@ -371,9 +385,12 @@ final readonly class MafiaService
     {
         if ($game->mode === 'online') {
             $this->realtime->publish(
-                organizationId: $game->organizationId, channel: 'org:' . $game->organizationId,
-                eventType: 'activity.mafia.lobbies.changed', payload: [],
-                aggregateType: 'activity_module', aggregateId: MafiaAccess::CODE,
+                organizationId: $game->organizationId,
+                channel: 'org:' . $game->organizationId,
+                eventType: 'activity.mafia.lobbies.changed',
+                payload: [],
+                aggregateType: 'activity_module',
+                aggregateId: MafiaAccess::CODE,
             );
         }
     }
@@ -382,10 +399,13 @@ final readonly class MafiaService
     private function publish(string $org, string $gameId, int $revision, ?array $targets = null): void
     {
         $this->realtime->publish(
-            organizationId: $org, channel: 'game:' . $gameId, eventType: 'game.updated',
+            organizationId: $org,
+            channel: 'game:' . $gameId,
+            eventType: 'game.updated',
             payload: ['gameId' => $gameId, 'revision' => $revision],
             targetPersonIds: $targets === null ? null : array_values(array_unique($targets)),
-            aggregateType: 'game', aggregateId: $gameId,
+            aggregateType: 'game',
+            aggregateId: $gameId,
         );
     }
 }

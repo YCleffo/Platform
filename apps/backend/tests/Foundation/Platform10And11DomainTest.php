@@ -1070,7 +1070,12 @@ final class Platform10And11DomainTest extends TestCase
             new ActivityQuestionBankService($db, $access),
             new ActivityAnalyticsService($db, $access),
             new ActivityPluginCatalogService(
-                $db, $access, $plugins, $authoring, $realtime, $this->createMock(AuditWriter::class),
+                $db,
+                $access,
+                $plugins,
+                $authoring,
+                $realtime,
+                $this->createMock(AuditWriter::class),
                 static function (string $organization): void {},
             ),
         );

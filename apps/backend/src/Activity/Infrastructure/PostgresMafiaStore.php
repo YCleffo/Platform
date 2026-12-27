@@ -130,16 +130,29 @@ final readonly class PostgresMafiaStore
             }
         }
         return new MafiaGame(
-            $id, $org, $row['host_person_id'], $row['host_account_id'], $row['mode'], $row['title'],
+            $id,
+            $org,
+            $row['host_person_id'],
+            $row['host_account_id'],
+            $row['mode'],
+            $row['title'],
             MafiaGame::iso(new DateTimeImmutable($row['created_at'])),
             [
                 'mafiaCount' => $row['mafia_count'], 'doctor' => (bool) $row['doctor'], 'detective' => (bool) $row['detective'],
                 'nightSeconds' => $row['night_seconds'], 'discussionSeconds' => $row['discussion_seconds'],
                 'voteSeconds' => $row['vote_seconds'],
             ],
-            $row['phase'], $row['step'], $row['revision'], $row['round'],
+            $row['phase'],
+            $row['step'],
+            $row['revision'],
+            $row['round'],
             $row['deadline'] === null ? null : new DateTimeImmutable($row['deadline']),
-            $row['winner'], $row['eliminated_id'], $row['new_game_id'], $players, $votes, (bool) $row['live'],
+            $row['winner'],
+            $row['eliminated_id'],
+            $row['new_game_id'],
+            $players,
+            $votes,
+            (bool) $row['live'],
         );
     }
 
@@ -272,10 +285,12 @@ final readonly class PostgresMafiaStore
             RETURNING organization_id::text, id::text, revision
             SQL, $params)->queryAll();
         $this->db->createCommand(
-            'DELETE FROM activity.mafia_players WHERE person_id = CAST(:person AS uuid)', $params,
+            'DELETE FROM activity.mafia_players WHERE person_id = CAST(:person AS uuid)',
+            $params,
         )->execute();
         $this->db->createCommand(
-            'DELETE FROM activity.mafia_commands WHERE person_id = CAST(:person AS uuid)', $params,
+            'DELETE FROM activity.mafia_commands WHERE person_id = CAST(:person AS uuid)',
+            $params,
         )->execute();
         return $changed;
     }
@@ -307,7 +322,13 @@ final readonly class PostgresMafiaStore
      * @return list<array{id:string,title:string,mode:string,phase:string,round:int,step:int,player_count:int,host_person_id:string,host_account_id:string,is_host:int,joined:int,created_at:string,winner:?string}>
      */
     public function summaries(
-        string $org, string $activation, string $person, string $account, bool $canCreate, bool $online, int $offset,
+        string $org,
+        string $activation,
+        string $person,
+        string $account,
+        bool $canCreate,
+        bool $online,
+        int $offset,
     ): array {
         /** @var list<array{id:string,title:string,mode:string,phase:string,round:int,step:int,player_count:int,host_person_id:string,host_account_id:string,is_host:int,joined:int,created_at:string,winner:?string}> $rows */
         $rows = $this->db->createCommand(<<<'SQL'

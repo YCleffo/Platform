@@ -209,7 +209,12 @@ final readonly class PasskeyConcurrencyCest
         [$account] = $this->createAccount($db, withPassword: true);
         $provider = (string) $db->createCommand("SELECT id FROM core.auth_providers WHERE code = 'google'")->queryScalar();
         $container->get(ExternalIdentityRepository::class)->link($account, $provider, new ExternalIdentityProfile(
-            'disabled-' . bin2hex(random_bytes(8)), 'synthetic@example.test', true, 'Test', null, [],
+            'disabled-' . bin2hex(random_bytes(8)),
+            'synthetic@example.test',
+            true,
+            'Test',
+            null,
+            [],
         ));
         $transaction = $db->beginTransaction();
         try {
@@ -277,7 +282,8 @@ final readonly class PasskeyConcurrencyCest
         $transaction = $db1->beginTransaction();
         try {
             $db1->createCommand(
-                'UPDATE core.auth_providers SET enabled = true, allow_login = true WHERE id = :id', [':id' => $providerId],
+                'UPDATE core.auth_providers SET enabled = true, allow_login = true WHERE id = :id',
+                [':id' => $providerId],
             )->execute();
             // Step 1: Revoke passkey (removes 1 method -> 1 method remains)
             $service1->revoke($passkey->id, $accountId, $sessionId, $ctx1);

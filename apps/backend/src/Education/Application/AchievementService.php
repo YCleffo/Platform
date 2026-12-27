@@ -328,8 +328,10 @@ final readonly class AchievementService
     {
         $events = $this->events($organizationId, $studentId);
         $codes = $this->activityPlugins->enabledCodes($organizationId);
-        $events = array_values(array_filter($events, static fn(array $event): bool =>
-            $event['sourceType'] !== 'attempt' || in_array($event['payload']['activityCode'] ?? null, $codes, true)
+        $events = array_values(array_filter(
+            $events,
+            static fn(array $event): bool =>
+            $event['sourceType'] !== 'attempt' || in_array($event['payload']['activityCode'] ?? null, $codes, true),
         ));
         if ($allowed !== null) {
             $events = array_values(array_filter(

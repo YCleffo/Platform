@@ -42,15 +42,19 @@ final class ParentAccessTest extends HomeworkFixture
 {
     public function testCandidatePagesPreserveOrganizationOrderAfterMembershipAndPersonPrivacy(): void
     {
-        $this->db->createCommand("WITH people AS (
+        $this->db->createCommand(
+            "WITH people AS (
             INSERT INTO core.persons(given_name,family_name)
             SELECT 'Candidate', 'Test ' || n FROM generate_series(1,132) n RETURNING id)
             INSERT INTO core.organization_memberships(organization_id,person_id,joined_at)
             SELECT CAST(:org AS uuid),id,now()-interval '1 day' FROM people",
-            [':org' => $this->teacher->organizationId])->execute();
-        $rows = $this->db->createCommand("SELECT id::text,person_id::text FROM core.organization_memberships
+            [':org' => $this->teacher->organizationId],
+        )->execute();
+        $rows = $this->db->createCommand(
+            "SELECT id::text,person_id::text FROM core.organization_memberships
             WHERE organization_id=CAST(:org AS uuid) AND joined_at<now()-interval '1 hour' ORDER BY joined_at,id",
-            [':org' => $this->teacher->organizationId])->queryAll();
+            [':org' => $this->teacher->organizationId],
+        )->queryAll();
         self::assertCount(132, $rows);
         $this->block($rows[3]['person_id'], 'education.person', $rows[3]['person_id']);
         $this->block($rows[52]['person_id'], 'core.organization_membership', $rows[52]['id']);

@@ -18,7 +18,8 @@ final readonly class LiveKitMediaProvider implements MediaProvider
         private ClientInterface $http,
         private string $origin,
         private string $key,
-        #[SensitiveParameter] private string $secret,
+        #[SensitiveParameter]
+        private string $secret,
     ) {
         if (!preg_match('~\Ahttps?://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z~D', $origin)
             || !preg_match('/\A[a-zA-Z0-9_-]{8,128}\z/D', $key)

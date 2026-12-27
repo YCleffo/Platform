@@ -294,8 +294,10 @@ final readonly class ActivityAccess
             return [];
         }
         $codes = $this->availability->enabledCodes($organizationId);
-        $rows = array_filter($this->assignments->attemptsByIds($organizationId, $ids), static fn(array $row): bool =>
-            $row['participant'] === $personId && in_array($row['pluginCode'], $codes, true)
+        $rows = array_filter(
+            $this->assignments->attemptsByIds($organizationId, $ids),
+            static fn(array $row): bool =>
+            $row['participant'] === $personId && in_array($row['pluginCode'], $codes, true),
         );
         $assignments = [];
         foreach ($rows as $row) {
@@ -304,8 +306,10 @@ final readonly class ActivityAccess
             }
         }
         $visible = $this->visibleAssignments($accountId, $personId, $organizationId, $assignments);
-        return array_column(array_filter($rows, static fn(array $row): bool =>
-            $row['state'] !== 'IN_PROGRESS' || $row['assignmentId'] === null || in_array($row['assignmentId'], $visible, true)
+        return array_column(array_filter(
+            $rows,
+            static fn(array $row): bool =>
+            $row['state'] !== 'IN_PROGRESS' || $row['assignmentId'] === null || in_array($row['assignmentId'], $visible, true),
         ), 'id');
     }
 

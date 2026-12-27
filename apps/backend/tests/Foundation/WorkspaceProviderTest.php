@@ -111,8 +111,11 @@ final class WorkspaceProviderTest extends HomeworkFixture
         $teacher = $this->teacherIdentity();
         $trash = $this->container->get(WorkspaceTrashService::class);
         $create = fn(string $name): string => match ($type) {
-            'activity.definition' => $this->container->get(ActivityEngineService::class)->createActivity($teacher, $this->org,
-                ['title' => $name, 'publish' => true, 'pluginCode' => 'platform-typing'])['id'],
+            'activity.definition' => $this->container->get(ActivityEngineService::class)->createActivity(
+                $teacher,
+                $this->org,
+                ['title' => $name, 'publish' => true, 'pluginCode' => 'platform-typing'],
+            )['id'],
             'education.homework' => $this->draft(['title' => $name])['id'],
             'media.asset' => (string) $this->db->createCommand(
                 "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
@@ -148,12 +151,24 @@ final class WorkspaceProviderTest extends HomeworkFixture
     {
         $path = 'notes/' . str_repeat('я', 1014) . '.txt';
         $conflictId = $this->id();
-        $result = TrashRestoreName::resolve($path, 'path', 1024, true, 'Path conflict',
-            static fn(string $candidate) => $candidate === $path ? $conflictId : false);
+        $result = TrashRestoreName::resolve(
+            $path,
+            'path',
+            1024,
+            true,
+            'Path conflict',
+            static fn(string $candidate) => $candidate === $path ? $conflictId : false,
+        );
         self::assertSame('notes/' . str_repeat('я', 1003) . ' (restored).txt', $result);
         $this->denied(
-            static fn() => TrashRestoreName::resolve('notes/file.txt', 'path', 1024, true, 'Path conflict',
-                static fn(string $candidate): string => $conflictId),
+            static fn() => TrashRestoreName::resolve(
+                'notes/file.txt',
+                'path',
+                1024,
+                true,
+                'Path conflict',
+                static fn(string $candidate): string => $conflictId,
+            ),
             409,
         );
     }

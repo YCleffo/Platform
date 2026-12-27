@@ -124,7 +124,12 @@ return [
         ContainerInterface $container,
     ): ActivityPluginCatalogService {
         return new ActivityPluginCatalogService(
-            $db, $access, $plugins, $authoring, $realtime, $audit,
+            $db,
+            $access,
+            $plugins,
+            $authoring,
+            $realtime,
+            $audit,
             static function (string $organizationId) use ($container): void {
                 $container->get(MafiaService::class)->cancelOrganization($organizationId);
             },

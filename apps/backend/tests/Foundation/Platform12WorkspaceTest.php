@@ -1134,9 +1134,9 @@ final class Platform12WorkspaceTest extends TestCase
             VALUES (:org, :account, :person, 'unknown.entity', uuidv7(), 'unknown', now() - interval '2 days'),
                    (:other, :peerAccount, :peerPerson, 'media.asset', uuidv7(), 'media', now() - interval '1 day')
             SQL, [
-                ':org' => $failed, ':account' => $owner['accountId'], ':person' => $owner['personId'],
-                ':other' => $other, ':peerAccount' => $peer['accountId'], ':peerPerson' => $peer['personId'],
-            ])->execute();
+            ':org' => $failed, ':account' => $owner['accountId'], ':person' => $owner['personId'],
+            ':other' => $other, ':peerAccount' => $peer['accountId'], ':peerPerson' => $peer['personId'],
+        ])->execute();
         try {
             $this->trash->cleanupExpired(2);
             self::fail('The scheduler must observe the failure.');
@@ -2796,10 +2796,12 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertSame([$asset['assetId']], array_column($export->records, 'id'));
         self::assertStringNotContainsString((string) $key, json_encode($export->records, JSON_THROW_ON_ERROR));
         self::assertSame(['Erase this text', 'Keep this text'], $this->db->createCommand(
-            'SELECT body FROM chat.messages WHERE room_id = :room AND body IS NOT NULL ORDER BY seq', [':room' => $room['id']],
+            'SELECT body FROM chat.messages WHERE room_id = :room AND body IS NOT NULL ORDER BY seq',
+            [':room' => $room['id']],
         )->queryColumn());
         self::assertSame(1, (int) $this->db->createCommand(
-            'SELECT count(*) FROM media.assets WHERE storage_key = :key', [':key' => $key],
+            'SELECT count(*) FROM media.assets WHERE storage_key = :key',
+            [':key' => $key],
         )->queryScalar());
     }
 
@@ -2818,7 +2820,8 @@ final class Platform12WorkspaceTest extends TestCase
         } catch (\DomainException) {
             self::assertNull($this->erasureHandler->reconcile($item));
             self::assertSame('trashed', $this->db->createCommand(
-                'SELECT restore_status FROM workspace.trash_items WHERE id = :id', [':id' => $item],
+                'SELECT restore_status FROM workspace.trash_items WHERE id = :id',
+                [':id' => $item],
             )->queryScalar());
         }
     }
@@ -2886,7 +2889,8 @@ final class Platform12WorkspaceTest extends TestCase
             [':person' => $user['personId']],
         )->queryScalar());
         self::assertSame(0, (int) $this->db->createCommand(
-            'SELECT count(*) FROM notifications.items WHERE id = :id', [':id' => $notice['id']],
+            'SELECT count(*) FROM notifications.items WHERE id = :id',
+            [':id' => $notice['id']],
         )->queryScalar());
         self::assertSame('Folder/1', $this->media->asset($scope, $asset['assetId'])['metadata']['folderPath']);
         self::assertSame(['Other private folder'], $this->media->listAssets($peer, ['folder' => '/'])['folders']);

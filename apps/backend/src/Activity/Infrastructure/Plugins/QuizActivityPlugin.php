@@ -144,7 +144,8 @@ final readonly class QuizActivityPlugin implements ActivityPluginInterface
         }
         $exercise = $this->assessment->generateExercise(
             ['shuffleOptions' => $config['shuffleOptions'] ?? true, 'timeLimitSeconds' => $config['timeLimitSeconds'] ?? null],
-            $seed, ['questions' => $source],
+            $seed,
+            ['questions' => $source],
         );
         $exercise['board'] = $board;
         return $exercise;

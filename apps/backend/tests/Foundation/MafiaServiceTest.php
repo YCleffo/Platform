@@ -77,7 +77,11 @@ final class MafiaServiceTest extends TestCase
         $this->rejects('not_found', fn() => $this->games->get($guest, $this->org, $game['id']));
         $this->rejects('not_found', fn() => $this->command($guest, $game, 'join'));
         $this->rejects('channel_forbidden', fn() => $this->realtime->sinceSeq(
-            $guest->accountId, $guest->personId, $this->org, 'game:' . $game['id'], 0,
+            $guest->accountId,
+            $guest->personId,
+            $this->org,
+            'game:' . $game['id'],
+            0,
         ));
         $this->rejects('access_denied', fn() => $this->games->create($guest, $this->org, $input));
         $other = $this->organization();
@@ -90,7 +94,11 @@ final class MafiaServiceTest extends TestCase
         ]));
         self::assertFalse($this->access->canSubscribe($this->host->accountId, $this->host->personId, $other, 'game:' . $game['id']));
         $this->rejects('channel_forbidden', fn() => $this->realtime->sinceSeq(
-            $this->host->accountId, $this->host->personId, $other, 'game:' . $game['id'], 0,
+            $this->host->accountId,
+            $this->host->personId,
+            $other,
+            'game:' . $game['id'],
+            0,
         ));
         $game = $this->command($this->host, $game, 'start');
         self::assertSame('mafia', $game['phase']);
@@ -123,7 +131,11 @@ final class MafiaServiceTest extends TestCase
     {
         [$game, $players] = $this->startOnline();
         $lobbyEvents = $this->realtime->sinceSeq(
-            $this->host->accountId, $this->host->personId, $this->org, 'org:' . $this->org, 0,
+            $this->host->accountId,
+            $this->host->personId,
+            $this->org,
+            'org:' . $this->org,
+            0,
         );
         self::assertCount(8, $lobbyEvents);
         foreach ($lobbyEvents as $event) {
@@ -148,12 +160,19 @@ final class MafiaServiceTest extends TestCase
         $record = $this->games->command($players[$mafia], $this->org, $game['id'], $vote);
         self::assertSame($record['revision'], $this->games->command($players[$mafia], $this->org, $game['id'], $vote)['revision']);
         $this->rejects('command_conflict', fn() => $this->games->command(
-            $players[$mafia], $this->org, $game['id'], [...$vote, 'targetId' => null],
+            $players[$mafia],
+            $this->org,
+            $game['id'],
+            [...$vote, 'targetId' => null],
         ));
         self::assertSame([], $this->games->get($players[$doctor], $this->org, $game['id'])['votes']);
         self::assertSame([], $this->realtime->sinceSeq($players[$doctor]->accountId, $players[$doctor]->personId, $this->org, $channel, $cursor));
         self::assertSame([], $this->realtime->sinceSeq(
-            $this->host->accountId, $this->host->personId, $this->org, 'org:' . $this->org, $cursor,
+            $this->host->accountId,
+            $this->host->personId,
+            $this->org,
+            'org:' . $this->org,
+            $cursor,
         ));
         $events = $this->realtime->sinceSeq($this->host->accountId, $this->host->personId, $this->org, $channel, $cursor);
         self::assertCount(1, $events);
@@ -177,7 +196,11 @@ final class MafiaServiceTest extends TestCase
             SQL, [':org' => $this->org, ':person' => $players[$doctor]->personId])->execute();
         self::assertFalse($this->access->canSubscribe($players[$doctor]->accountId, $players[$doctor]->personId, $this->org, $channel));
         $this->rejects('channel_forbidden', fn() => $this->realtime->sinceSeq(
-            $players[$doctor]->accountId, $players[$doctor]->personId, $this->org, $channel, 0,
+            $players[$doctor]->accountId,
+            $players[$doctor]->personId,
+            $this->org,
+            $channel,
+            0,
         ));
         $this->rejects('organization_access_denied', fn() => $this->command($players[$doctor], $resolved, 'vote', ['targetId' => $doctor]));
         self::assertSame('detective', $this->games->get($this->host, $this->org, $game['id'])['phase']);
@@ -199,7 +222,12 @@ final class MafiaServiceTest extends TestCase
         self::assertCount(2, $this->games->get($this->host, $this->org, $game['id'])['votes']);
         $actor = $players[$first];
         $context = new PersonalDataExportContext(
-            $actor->personId, $this->id(), $actor->personId, $actor->accountId, null, new DateTimeImmutable(),
+            $actor->personId,
+            $this->id(),
+            $actor->personId,
+            $actor->accountId,
+            null,
+            new DateTimeImmutable(),
         );
         $records = $this->privacy->collect($context)->records;
         self::assertCount(1, $records);

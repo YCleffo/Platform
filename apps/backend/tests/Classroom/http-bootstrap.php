@@ -46,7 +46,8 @@ function classroomHttpRuntime(): array
     if (!is_dir($runtime)) {
         throw new RuntimeException('Create the dedicated HTTP harness runtime directory first.');
     }
-    $storageStore = new PostgresStorageStore($db,
+    $storageStore = new PostgresStorageStore(
+        $db,
         deviceSync: $container->get(DeviceSyncAccess::class),
         students: $container->get(App\Education\Application\StudentStorageAccess::class),
     );

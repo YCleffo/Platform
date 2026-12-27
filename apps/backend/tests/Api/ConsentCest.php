@@ -30,7 +30,8 @@ final readonly class ConsentCest
         $actor = (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Actor', 'Fixture') RETURNING id::text")->queryScalar();
         $subject = (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Subject', 'Fixture') RETURNING id::text")->queryScalar();
         $account = (string) $db->createCommand(
-            "INSERT INTO core.accounts (person_id, account_type, status) VALUES (:id, 'human', 'active') RETURNING id::text", [':id' => $actor],
+            "INSERT INTO core.accounts (person_id, account_type, status) VALUES (:id, 'human', 'active') RETURNING id::text",
+            [':id' => $actor],
         )->queryScalar();
         $I->amAuthenticatedAccount($account);
         $I->sendGET('/api/auth/me/consents');
@@ -45,12 +46,26 @@ final readonly class ConsentCest
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $manager = new \App\Core\Auth\Application\AuthenticatedIdentity(
-            $account, $actor, '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', ['core.superadmin'], [], null, null,
+            $account,
+            $actor,
+            '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee',
+            ['core.superadmin'],
+            [],
+            null,
+            null,
         );
         $representations = ApiTester::getTestContainer()->get(\App\Core\Privacy\Application\LegalRepresentationService::class);
         $declare = static fn(string $person, array $scopes): string => $representations->declare(
-            $manager, $subject, $person, 'legal_guardian', '2020-01-01T00:00:00Z', null,
-            'test_proof', 'fixture:evidence', null, $scopes,
+            $manager,
+            $subject,
+            $person,
+            'legal_guardian',
+            '2020-01-01T00:00:00Z',
+            null,
+            'test_proof',
+            'fixture:evidence',
+            null,
+            $scopes,
         );
         $grant = $declare($actor, ['privacy.consent.grant']);
         $path = '/api/auth/me/privacy/representations/' . $grant . '/consents/test.processing';

@@ -10,7 +10,8 @@ use App\Storage\Infrastructure\PostgresStorageStore;
 require dirname(__DIR__) . '/bootstrap.php';
 $db = require __DIR__ . '/isolated-connection.php';
 [, $operation, $device, $organization, $student] = $argv;
-$store = new PostgresStorageStore($db,
+$store = new PostgresStorageStore(
+    $db,
     deviceSync: new PostgresDeviceSyncAccess($db),
     students: new \App\Education\Infrastructure\PostgresStudentStorageAccess($db),
 );

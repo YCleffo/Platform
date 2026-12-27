@@ -19,8 +19,12 @@ use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Activity owns the game records independently of the Education workspace. */
-final readonly class MafiaPrivacy implements ModulePersonalDataContributor, PagedPersonalDataContributor,
-    PersonalDataErasureHandler, RetentionResourceInventory, ProcessingRestrictionContributor
+final readonly class MafiaPrivacy implements
+    ModulePersonalDataContributor,
+    PagedPersonalDataContributor,
+    PersonalDataErasureHandler,
+    RetentionResourceInventory,
+    ProcessingRestrictionContributor
 {
     public const RESOURCE = 'activity.mafia';
 
@@ -148,8 +152,14 @@ final readonly class MafiaPrivacy implements ModulePersonalDataContributor, Page
                 $event = $policy->trigger === 'event_only' && $row['created_at'] !== null
                     ? new DateTimeImmutable($row['created_at']) : null;
                 yield new RetentionCandidate(
-                    $row['person_id'], self::RESOURCE, $row['person_id'], $purposeCode,
-                    $policy->code, $policy->trigger, $event, $this->code(),
+                    $row['person_id'],
+                    self::RESOURCE,
+                    $row['person_id'],
+                    $purposeCode,
+                    $policy->code,
+                    $policy->trigger,
+                    $event,
+                    $this->code(),
                 );
                 if (--$limit === 0) {
                     return;

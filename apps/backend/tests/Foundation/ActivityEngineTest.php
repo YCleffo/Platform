@@ -336,7 +336,8 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $unused = $create('Unused');
         $purge($unused);
         self::assertSame(0, (int) $this->db->createCommand(
-            'SELECT count(*) FROM activity.items WHERE id=CAST(:id AS uuid)', [':id' => $unused],
+            'SELECT count(*) FROM activity.items WHERE id=CAST(:id AS uuid)',
+            [':id' => $unused],
         )->queryScalar());
     }
 
@@ -357,7 +358,10 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $role = $this->grantModuleManagement();
         self::assertTrue($engine->listModules($teacher, $org)['canManage']);
         $this->assertActivityError(403, 'organization_access_denied', fn() => $engine->setModule(
-            $teacher, $this->outsider->organizationId, 'platform-cps', ['enabled' => false],
+            $teacher,
+            $this->outsider->organizationId,
+            'platform-cps',
+            ['enabled' => false],
         ));
         $this->assertActivityError(404, 'module_unavailable', fn() => $engine->setModule($teacher, $org, 'unknown', ['enabled' => false]));
         foreach ([[], ['enabled' => 'false'], ['enabled' => 1], ['enabled' => false, 'organizationId' => $org]] as $body) {
@@ -385,12 +389,15 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $learner = $this->learner['identity'];
         $this->grantModuleManagement();
         $this->container->get(ActivityEngineService::class)->setModule(
-            $this->teacherIdentity(), $org, 'platform-cps', ['enabled' => false],
+            $this->teacherIdentity(),
+            $org,
+            'platform-cps',
+            ['enabled' => false],
         );
         $realtime = $this->container->get(\App\Realtime\Application\RealtimeService::class);
         $changes = static fn(): array => array_values(array_filter(
             $realtime->sinceSeq($learner->accountId, $learner->personId, $org, 'org:' . $org, 0, 500),
-            static fn (array $event): bool => $event['eventType'] === 'activity.modules.changed',
+            static fn(array $event): bool => $event['eventType'] === 'activity.modules.changed',
         ));
         self::assertCount(1, $changes());
         $role = $this->db->createCommand(

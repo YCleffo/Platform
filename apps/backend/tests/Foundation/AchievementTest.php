@@ -31,7 +31,9 @@ final class AchievementTest extends ActivityEngineFixture
             [':id' => $first['attemptId']],
         )->execute();
         $progress = fn(?callable $allowed) => $this->achievements->progressForStudent(
-            $this->teacher->organizationId, $this->learner['id'], allowed: $allowed,
+            $this->teacher->organizationId,
+            $this->learner['id'],
+            allowed: $allowed,
         );
         $all = $progress(null);
         self::assertSame(503, $all['typing']['attempts']);

@@ -150,11 +150,25 @@ final class MafiaGameTest extends TestCase
             ];
         }
         return new MafiaGame(
-            'game', 'org', 'h', 'host', $mode, 'Night', '2026-01-05T18:00:00Z',
+            'game',
+            'org',
+            'h',
+            'host',
+            $mode,
+            'Night',
+            '2026-01-05T18:00:00Z',
             ['mafiaCount' => 1, 'doctor' => $online, 'detective' => $online,
                 'nightSeconds' => 45, 'discussionSeconds' => 90, 'voteSeconds' => 45],
-            'mafia', 1, 2, 1, $online ? new DateTimeImmutable('2026-01-05T19:00:45Z') : null,
-            null, null, null, $players, [],
+            'mafia',
+            1,
+            2,
+            1,
+            $online ? new DateTimeImmutable('2026-01-05T19:00:45Z') : null,
+            null,
+            null,
+            null,
+            $players,
+            [],
         );
     }
 

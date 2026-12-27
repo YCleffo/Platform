@@ -418,7 +418,10 @@ final readonly class EducationLessonService
             throw new EducationError(404, 'not_found');
         }
         return $this->store->moveNote(
-            $scope, $id, Input::instant($input['previousStartsAt'] ?? null), Input::instant($input['startsAt'] ?? null),
+            $scope,
+            $id,
+            Input::instant($input['previousStartsAt'] ?? null),
+            Input::instant($input['startsAt'] ?? null),
         );
     }
 

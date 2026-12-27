@@ -382,7 +382,8 @@ final class StorageTest extends TestCase
         $before = $this->outboxCount('storage.file.changed', $file['id']);
         $restore = fn() => $this->service->write('restore_file', $this->studentScope, ['path' => $path, 'version' => 1]);
         $setQuota = fn(int $size) => $this->db->createCommand(
-            'UPDATE storage.spaces SET max_bytes = :bytes WHERE id = :id', [':bytes' => $size, ':id' => $space['id']],
+            'UPDATE storage.spaces SET max_bytes = :bytes WHERE id = :id',
+            [':bytes' => $size, ':id' => $space['id']],
         )->execute();
         $setQuota(3);
         $this->assertError(409, $restore, 'quota_exceeded');

@@ -64,17 +64,25 @@ abstract readonly class SubjectRetention implements RetentionResourceInventory
                         [...$params, ':purpose' => $purposeCode],
                     )->queryScalar(),
                     'person_archived' => $this->db->createCommand(
-                        'SELECT archived_at::text FROM core.persons WHERE id = CAST(:subject AS uuid)', $params,
+                        'SELECT archived_at::text FROM core.persons WHERE id = CAST(:subject AS uuid)',
+                        $params,
                     )->queryScalar(),
                     'account_archived' => $this->db->createCommand(
                         'SELECT CASE WHEN bool_and(archived_at IS NOT NULL) THEN max(archived_at)::text END
-                         FROM core.accounts WHERE person_id = CAST(:subject AS uuid)', $params,
+                         FROM core.accounts WHERE person_id = CAST(:subject AS uuid)',
+                        $params,
                     )->queryScalar(),
                     default => null,
                 };
                 yield new RetentionCandidate(
-                    $subject, $this->resourceType(), $subject, $purposeCode, $policy->code, $policy->trigger,
-                    is_string($date) ? new DateTimeImmutable($date) : null, $this->code(),
+                    $subject,
+                    $this->resourceType(),
+                    $subject,
+                    $purposeCode,
+                    $policy->code,
+                    $policy->trigger,
+                    is_string($date) ? new DateTimeImmutable($date) : null,
+                    $this->code(),
                 );
                 if (--$limit === 0) {
                     return;

@@ -57,8 +57,10 @@ final class EducationObjectCleanupTest extends TestCase
             )->queryScalar());
         } finally {
             $db->transaction(static function () use ($db, $transfer, $staging, $unused): void {
-                $db->createCommand('DELETE FROM education.object_cleanup WHERE object_key IN (:staging,:unused)',
-                    [':staging' => $staging, ':unused' => $unused])->execute();
+                $db->createCommand(
+                    'DELETE FROM education.object_cleanup WHERE object_key IN (:staging,:unused)',
+                    [':staging' => $staging, ':unused' => $unused],
+                )->execute();
                 foreach (['education.file_transfers' => 'id', 'core.accounts' => 'account_id',
                     'core.persons' => 'person_id', 'core.organizations' => 'organization_id'] as $table => $field) {
                     $db->createCommand("DELETE FROM $table WHERE id=CAST(:id AS uuid)", [':id' => $transfer[$field]])->execute();

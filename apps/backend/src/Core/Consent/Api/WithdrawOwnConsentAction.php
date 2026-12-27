@@ -33,7 +33,10 @@ final readonly class WithdrawOwnConsentAction
             $withdrawn = $representation === null
                 ? $consents->withdraw($accountId, $code)
                 : $consents->withdrawForSubject(
-                    $accountId, $consents->representedSubject($accountId, $representation), $code, $representation,
+                    $accountId,
+                    $consents->representedSubject($accountId, $representation),
+                    $code,
+                    $representation,
                 );
         } catch (DomainException) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);

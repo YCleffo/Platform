@@ -353,7 +353,11 @@ final class Platform12ChatRealtimeTest extends TestCase
         $media = $this->createMock(MediaProvider::class);
         $media->method('open')->willReturnOnConsecutiveCalls(self::throwException(new MediaUnavailable()), null, null, null);
         $media->expects(self::exactly(5))->method('close')->willReturnOnConsecutiveCalls(
-            self::throwException(new MediaUnavailable()), null, null, null, null,
+            self::throwException(new MediaUnavailable()),
+            null,
+            null,
+            null,
+            null,
         );
         $calls = $this->callService($media);
         $input = ['kind' => 'audio', 'clientKey' => $org];
@@ -393,7 +397,8 @@ final class Platform12ChatRealtimeTest extends TestCase
         $calls = $this->callService($media);
         $id = $calls->start($owner['identity'], $org, $room, ['kind' => 'audio', 'clientKey' => $org])['call']['id'];
         $media->expects(self::exactly(2))->method('close')->with($id)->willReturnOnConsecutiveCalls(
-            self::throwException(new MediaUnavailable()), null,
+            self::throwException(new MediaUnavailable()),
+            null,
         );
         $this->db->createCommand('DELETE FROM chat.rooms WHERE id=:room', [':room' => $room])->execute();
         $this->expectCallFailure(404, 'call_not_found', fn() => $calls->get($peer['identity'], $org, $id));
@@ -951,11 +956,21 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertSame(1, $this->realtime->tryPushEvents([$late]));
         $new = $this->realtime->publish($org, $channel, 'test.next', []);
         $replay = $this->realtime->sinceSeq(
-            $member['accountId'], $member['personId'], $org, $channel, 0, resumeSeq: $cursor->seq,
+            $member['accountId'],
+            $member['personId'],
+            $org,
+            $channel,
+            0,
+            resumeSeq: $cursor->seq,
         );
         self::assertSame([$late->eventId, $pending->eventId, $cursor->eventId, $new->eventId], array_column($replay, 'eventId'));
         $next = $this->realtime->sinceSeq(
-            $member['accountId'], $member['personId'], $org, $channel, $pending->seq, resumeSeq: $cursor->seq,
+            $member['accountId'],
+            $member['personId'],
+            $org,
+            $channel,
+            $pending->seq,
+            resumeSeq: $cursor->seq,
         );
         self::assertSame([$cursor->eventId, $new->eventId], array_column($next, 'eventId'));
     }
@@ -1000,7 +1015,12 @@ final class Platform12ChatRealtimeTest extends TestCase
             }
         }
         $replay = $this->realtime->sinceSeq(
-            $member['accountId'], $member['personId'], $org, $channel, 0, resumeSeq: $cursor->seq,
+            $member['accountId'],
+            $member['personId'],
+            $org,
+            $channel,
+            0,
+            resumeSeq: $cursor->seq,
         );
         self::assertSame([$late->eventId, $cursor->eventId], array_column($replay, 'eventId'));
     }
@@ -1013,29 +1033,51 @@ final class Platform12ChatRealtimeTest extends TestCase
         $title = str_repeat('Ж', 265);
         $group = str_repeat('Я', 180);
         $one = $this->notifications->notify(
-            $org, $person,
+            $org,
+            $person,
             new NotificationRequest(
-                'invalid', 'storage_file_conflict', $title, 'body',
-                resourceType: 'storage.file', resourceId: $org, resourcePath: '/drive',
-                eventKey: 'one', priority: 'invalid', payload: ['version' => 2],
-                accountId: $member['accountId'], groupKey: $group,
+                'invalid',
+                'storage_file_conflict',
+                $title,
+                'body',
+                resourceType: 'storage.file',
+                resourceId: $org,
+                resourcePath: '/drive',
+                eventKey: 'one',
+                priority: 'invalid',
+                payload: ['version' => 2],
+                accountId: $member['accountId'],
+                groupKey: $group,
             ),
         );
         self::assertIsArray($one);
         $events = $this->notifications->notifyBatch(
-            $org, [$person, $person],
+            $org,
+            [$person, $person],
             new NotificationRequest(
-                'invalid', 'storage_file_conflict', $title, 'body',
-                resourceType: 'storage.file', resourceId: $org, resourcePath: '/drive',
-                eventKey: 'batch', priority: 'invalid', payload: ['version' => 2],
-                accountId: $member['accountId'], groupKey: $group,
+                'invalid',
+                'storage_file_conflict',
+                $title,
+                'body',
+                resourceType: 'storage.file',
+                resourceId: $org,
+                resourcePath: '/drive',
+                eventKey: 'batch',
+                priority: 'invalid',
+                payload: ['version' => 2],
+                accountId: $member['accountId'],
+                groupKey: $group,
             ),
         );
         self::assertCount(1, $events);
         self::assertNull($this->notifications->notify(
-            $org, $person,
+            $org,
+            $person,
             new NotificationRequest(
-                'storage', 'storage_file_conflict', 'duplicate', eventKey: 'batch',
+                'storage',
+                'storage_file_conflict',
+                'duplicate',
+                eventKey: 'batch',
             ),
         ));
         $rows = $this->db->createCommand(
@@ -1079,10 +1121,14 @@ final class Platform12ChatRealtimeTest extends TestCase
             )->execute();
             $this->db->createCommand("SET LOCAL lock_timeout = '100ms'")->execute();
             $notify = fn(string $key): ?array => $this->notifications->notify(
-                $org, $member['personId'],
+                $org,
+                $member['personId'],
                 new NotificationRequest(
-                    'homework', 'homework_published', 'Algebra',
-                    eventKey: $key, accountId: $member['accountId'],
+                    'homework',
+                    'homework_published',
+                    'Algebra',
+                    eventKey: $key,
+                    accountId: $member['accountId'],
                 ),
             );
             $lock = $other->beginTransaction();

@@ -39,23 +39,29 @@ final class OrganizationMembershipTest extends TestCase
             $rows = $db->createCommand('SELECT id::text,person_id::text FROM core.organization_memberships
                 WHERE organization_id=CAST(:org AS uuid) ORDER BY joined_at,id', [':org' => $org])->queryAll();
             $person = $rows[0]['person_id'];
-            $account = $db->createCommand("INSERT INTO core.accounts(person_id,account_type,status,label)
+            $account = $db->createCommand(
+                "INSERT INTO core.accounts(person_id,account_type,status,label)
                 VALUES(CAST(:person AS uuid),'human','active','Membership reader') RETURNING id::text",
-                [':person' => $person])->queryScalar();
+                [':person' => $person],
+            )->queryScalar();
             $db->createCommand("INSERT INTO core.account_roles(account_id,role_id)
                 SELECT CAST(:account AS uuid),id FROM core.roles WHERE code='core.superadmin'", [':account' => $account])->execute();
-            $db->createCommand("INSERT INTO core.privacy_processing_blocks
+            $db->createCommand(
+                "INSERT INTO core.privacy_processing_blocks
                 (subject_person_id,scope_type,resource_type,resource_id,reason_code,created_by_account_id,started_at)
                 VALUES(CAST(:person AS uuid),'resource','core.organization_membership',CAST(:membership AS uuid),
                 'subject_request',CAST(:account AS uuid),now()-interval '1 minute')",
-                [':person' => $rows[1]['person_id'], ':membership' => $rows[1]['id'], ':account' => $account])->execute();
+                [':person' => $rows[1]['person_id'], ':membership' => $rows[1]['id'], ':account' => $account],
+            )->execute();
             $route = new CurrentRoute();
             $route->setRouteWithArguments(Route::get('/members'), ['operation' => 'members', 'id' => $org]);
             $identity = new AuthenticatedIdentity($account, $person, $account, ['core.superadmin'], [], 'en-US', 'UTC');
             $load = static function (array $query) use ($container, $route, $identity): array {
                 $request = (new ServerRequest(method: 'GET', queryParams: $query))
                     ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity);
-                $response = (new OrganizationAction())($request, $route,
+                $response = (new OrganizationAction())(
+                    $request,
+                    $route,
                     $container->get(OrganizationService::class),
                     $container->get(OrganizationAccessPolicy::class),
                     $container->get(ResponseFactory::class),

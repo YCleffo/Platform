@@ -106,7 +106,9 @@ final readonly class MafiaAccess
     {
         $allowed = $this->privacy->allowedResources(array_combine($people, $people), MafiaPrivacy::RESOURCE, 'activity');
         return $this->organizations->grantedMembers(
-            $org, $online ? [...self::HOST, 'realtime.connect'] : self::HOST, array_values($allowed),
+            $org,
+            $online ? [...self::HOST, 'realtime.connect'] : self::HOST,
+            array_values($allowed),
         );
     }
 }

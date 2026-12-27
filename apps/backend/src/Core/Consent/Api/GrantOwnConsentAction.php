@@ -53,8 +53,14 @@ final readonly class GrantOwnConsentAction
             $result = $representation === null
                 ? $consents->grant($accountId, $code, $locale, $context->requestId, $reviewedVersion, $reviewedHash)
                 : $consents->grantForSubject(
-                    $accountId, $consents->representedSubject($accountId, $representation),
-                    $code, $locale, $context->requestId, $representation, $reviewedVersion, $reviewedHash,
+                    $accountId,
+                    $consents->representedSubject($accountId, $representation),
+                    $code,
+                    $locale,
+                    $context->requestId,
+                    $representation,
+                    $reviewedVersion,
+                    $reviewedHash,
                 );
         } catch (ConsentReviewMismatchException) {
             return $responses->error(ApiMessage::HTTP_CONFLICT, httpCode: Status::CONFLICT);
