@@ -2411,7 +2411,7 @@ const educationRoutes = [
   ['/assessments/' + activityId + '/results', '.edu-results-workspace'],
   [
     '/assessments/' + activityId + '/results/' + educationFixture.assessmentAttemptId,
-    '.edu-attempt-item--active',
+    '.edu-attempt-list button[aria-current="true"] .edu-attempt-item',
   ],
   ['/student/home', 'main .app-page-header'],
   ['/student/schedule', 'main .app-page-header'],
