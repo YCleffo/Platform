@@ -48,24 +48,23 @@ final class PaymentSettlementTest extends PaymentTestCase
         }
     }
 
-    public function testInvalidExplicitKeyCannotFallBackToAutomaticPaymentIdentity(): void
+    public function testUnusableProviderKeysAreRejectedAndGeneratedKeysAreStable(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('invalid-explicit-key');
         $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'invalid-key-create', $this->uuid());
         $provider = $this->providerAccount('invalid-key');
         $attempts = $this->attemptBeginner();
-        foreach (['', 'invalid key', str_repeat('a', 201)] as $invalid) {
-            try {
-                $attempts->beginOrReuse($payment['id'], $provider, 'card', $this->uuid(), providerRequestKey: $invalid);
-                self::fail('Invalid payment request identity was accepted.');
-            } catch (\InvalidArgumentException) {
-                self::assertSame(0, $this->connection->fetchOne(
-                    'SELECT count(*) FROM commercial.payment_attempts WHERE payment_id = ?', [$payment['id']],
-                ));
-            }
+        foreach (['', "invalid\nkey", str_repeat('a', 201)] as $invalid) {
+            $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("INSERT INTO commercial.payment_attempts
+                (payment_id, provider_account_id, method_type, provider_request_key)
+                VALUES (?, ?, 'card', ?)", [$payment['id'], $provider, $invalid]));
+            self::assertSame(0, $this->connection->fetchOne(
+                'SELECT count(*) FROM commercial.payment_attempts WHERE payment_id = ?', [$payment['id']],
+            ));
         }
         $generated = $attempts->beginOrReuse($payment['id'], $provider, 'card', $this->uuid());
         self::assertNotSame('', $generated['provider_request_key']);
+        self::assertTrue(\Symfony\Component\Uid\Uuid::isValid($generated['provider_request_key']));
         self::assertSame($generated, $attempts->beginOrReuse($payment['id'], $provider, 'card', $this->uuid()));
     }
 
@@ -75,12 +74,19 @@ final class PaymentSettlementTest extends PaymentTestCase
         $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'request-key-create', $this->uuid());
         $provider = $this->providerAccount('request-key');
         $beginner = $this->attemptBeginner();
-        $key = $this->uuid();
-        $first = $beginner->beginOrReuse($payment['id'], $provider, 'card', $this->uuid(), providerRequestKey: $key);
+        $key = 'durable-provider-key';
+        $attemptId = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts
+            (payment_id, provider_account_id, method_type, provider_request_key, save_payment_method)
+            VALUES (?, ?, 'card', ?, false) RETURNING id", [$payment['id'], $provider, $key]);
+        $first = $beginner->beginOrReuse($payment['id'], $provider, 'card', $this->uuid());
+        self::assertSame($attemptId, $first['attempt_id']);
         self::assertSame($key, $first['provider_request_key']);
-        self::assertSame($first, $beginner->beginOrReuse($payment['id'], $provider, 'card', $this->uuid(), providerRequestKey: $key));
+        self::assertSame($first, $beginner->beginOrReuse($payment['id'], $provider, 'card', $this->uuid()));
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement(
+            'UPDATE commercial.payment_attempts SET provider_request_key=? WHERE id=?', [$this->uuid(), $attemptId],
+        ));
         try {
-            $beginner->beginOrReuse($payment['id'], $provider, 'card', $this->uuid(), providerRequestKey: $this->uuid());
+            $beginner->beginOrReuse($payment['id'], $provider, 'sbp', $this->uuid());
             self::fail('A retry must not replace the pending provider request.');
         } catch (\DomainException $error) {
             self::assertSame('A payment attempt is already in progress.', $error->getMessage());
