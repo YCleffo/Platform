@@ -14006,6 +14006,18 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "last_attempted_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -14090,6 +14102,20 @@
           "key_count": 2,
           "predicate": "(provider_payment_id IS NOT NULL)",
           "definition": "CREATE UNIQUE INDEX payment_attempts_provider_payment_uidx ON commercial.payment_attempts USING btree (provider_account_id, provider_payment_id) WHERE (provider_payment_id IS NOT NULL)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "COALESCE(last_attempted_at, created_at)",
+            "id"
+          ],
+          "name": "payment_attempts_reconcile_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(((status)::text = 'pending'::text) AND (provider_payment_id IS NOT NULL))",
+          "definition": "CREATE INDEX payment_attempts_reconcile_idx ON commercial.payment_attempts USING btree (COALESCE(last_attempted_at, created_at), id) WHERE (((status)::text = 'pending'::text) AND (provider_payment_id IS NOT NULL))",
           "attribute_count": 2
         }
       ],
@@ -20668,6 +20694,20 @@
         },
         {
           "keys": [
+            "COALESCE(last_attempted_at, created_at)",
+            "id"
+          ],
+          "name": "receipts_reconcile_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "((status)::text = 'pending'::text)",
+          "definition": "CREATE INDEX receipts_reconcile_idx ON commercial.receipts USING btree (COALESCE(last_attempted_at, created_at), id) WHERE ((status)::text = 'pending'::text)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
             "created_at",
             "id"
           ],
@@ -22067,6 +22107,20 @@
           "key_count": 2,
           "predicate": "(provider_refund_id IS NOT NULL)",
           "definition": "CREATE UNIQUE INDEX refunds_provider_refund_uidx ON commercial.refunds USING btree (provider_account_id, provider_refund_id) WHERE (provider_refund_id IS NOT NULL)",
+          "attribute_count": 2
+        },
+        {
+          "keys": [
+            "COALESCE(last_attempted_at, created_at)",
+            "id"
+          ],
+          "name": "refunds_reconcile_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "((status)::text = 'pending'::text)",
+          "definition": "CREATE INDEX refunds_reconcile_idx ON commercial.refunds USING btree (COALESCE(last_attempted_at, created_at), id) WHERE ((status)::text = 'pending'::text)",
           "attribute_count": 2
         },
         {
@@ -28563,7 +28617,8 @@
     "ControlPlane\\Migrations\\Version20261226000100",
     "ControlPlane\\Migrations\\Version20261226000200",
     "ControlPlane\\Migrations\\Version20261226000300",
-    "ControlPlane\\Migrations\\Version20261226000400"
+    "ControlPlane\\Migrations\\Version20261226000400",
+    "ControlPlane\\Migrations\\Version20261227000100"
   ],
   "migration_sources": [
     {
@@ -28773,6 +28828,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261226000400.php",
       "sha256": "13e3c98d20ab00e921980f61f5ed93f53f6f7616537c2180d861a8c7e0806da6"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261227000100.php",
+      "sha256": "9c99915cf94bc1f65d576c71234d9af6451fd06e2e0e9eb5ba4feeacd0c6135c"
     }
   ]
 }

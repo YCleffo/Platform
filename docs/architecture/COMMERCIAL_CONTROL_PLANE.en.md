@@ -49,6 +49,8 @@ For a verified shop, `checkout` requires `offer_version`. Saving a card requires
 
 The customer chooses whether to save a card. For `sbp` the client sends `save_payment_method=false`. To resume checkout, the client loads the payment and continues the open attempt from `attempts` with its existing `method_type`. A `pending` response with `confirmation.url` allows opening the payment page. For `waiting_for_capture` or a pending response without a link, the customer can check the status. A zero-value invoice can settle without contacting the provider.
 
+Payment, refund and receipt reconciliation gives priority to the oldest check, using creation time until the first check. The payment attempt check is recorded before contacting the provider so a timeout does not block the queue.
+
 After 24 hours an attempt without a provider reference can no longer issue a payment creation request, including automatic renewal. If the original merchant dashboard supplies the reference, an operator can run `php bin/console control:payments:reconcile-yookassa --attempt-id=<UUID> --provider-payment-id=<ID>`. The command fetches the payment from the original merchant account and checks the reference, metadata, amount and currency before binding it. The attempt remains open until authoritative confirmation.
 
 After a confirmed attempt cancellation the customer can explicitly start a new payment attempt for the unpaid invoice. If the response is lost, the client checks the current state and reuses the original `Idempotency-Key` for the same request. After a reload, the server resumes the existing attempt with its original payment method and provider key.

@@ -52,6 +52,61 @@ final class SchedulerBatchIsolationTest extends RefundTestCase
         self::assertFalse((bool) $this->connection->fetchOne('SELECT pg_advisory_unlock(hashtextextended(?, 0))', ['renewal-execution:' . $broken]));
     }
 
+    public function testPendingPaymentsRotateAcrossBoundedReconciliationRuns(): void
+    {
+        $gateway = new FakePaymentProviderGateway();
+        $provider = $this->yooKassaProviderAccount('rotate-payments');
+        $references = [];
+        foreach (['rotate-payment-a', 'rotate-payment-b'] as $suffix) {
+            [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext($suffix);
+            $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], $suffix . '-key', $this->uuid());
+            $attempt = $this->attemptBeginner()->begin($payment['id'], $provider, 'sbp', $this->uuid());
+            $reference = 'yk-' . $attempt['attempt_id'];
+            $this->attemptBinder()->bind($attempt['attempt_id'], $reference);
+            $gateway->payments[$reference] = new ProviderPayment($reference, 'pending', false, $invoice['total_minor'], 'RUB',
+                ['payment_id' => $payment['id'], 'attempt_id' => $attempt['attempt_id'], 'invoice_id' => $invoice['id']], null, null);
+            $references[] = $reference;
+        }
+        $service = $this->yooKassaReconciliation($gateway);
+        $count = (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.payment_attempts WHERE status='pending' AND provider_payment_id IS NOT NULL");
+        for ($i = 0; $i < $count; ++$i) {
+            self::assertSame(1, $service->reconcile(1, $this->uuid())['selected']);
+        }
+        self::assertEqualsCanonicalizing($references, array_intersect(array_column($gateway->getCalls, 1), $references));
+    }
+
+    public function testPendingRefundsRotateAcrossBoundedReconciliationRuns(): void
+    {
+        $gateway = new FakeRefundProviderGateway();
+        $refunds = [];
+        foreach (['rotate-refund-a', 'rotate-refund-b'] as $suffix) {
+            [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment($suffix);
+            $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], $suffix . '-key', $this->uuid());
+            $refunds[] = $refund['id'];
+        }
+        $service = new ReconcileRefunds($this->connection, $this->refundSubmission($gateway));
+        $count = (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.refunds WHERE status='pending'");
+        for ($i = 0; $i < $count; ++$i) {
+            self::assertSame(1, $service->reconcile(1, $this->uuid())['selected']);
+        }
+        self::assertEqualsCanonicalizing($refunds, array_intersect(array_column(array_column($gateway->createCalls, 1), 'refundId'), $refunds));
+    }
+
+    public function testPendingReceiptsRotateAcrossBoundedReconciliationRuns(): void
+    {
+        $payments = [];
+        foreach (['rotate-receipt-a', 'rotate-receipt-b'] as $suffix) {
+            [, , , , , , $payments[]] = $this->succeededRefundablePayment($suffix);
+        }
+        $gateway = new \ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway();
+        $service = new ReconcileReceipts($this->connection, $this->receiptSubmission($gateway));
+        $count = (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.receipts WHERE status='pending'");
+        for ($i = 0; $i < $count; ++$i) {
+            self::assertSame(1, $service->reconcile(1, $this->uuid())['selected']);
+        }
+        self::assertEqualsCanonicalizing($payments, array_intersect(array_column(array_column($gateway->createCalls, 1), 'providerPaymentId'), $payments));
+    }
+
     public function testPaymentsAreReconciledIndependently(): void
     {
         $gateway = new FakePaymentProviderGateway();

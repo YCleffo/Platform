@@ -37,7 +37,7 @@ final readonly class ApplyAuthoritativeRefund
 
                 return false;
             }
-            $connection->executeStatement('UPDATE commercial.refunds SET provider_refund_id = COALESCE(provider_refund_id, ?), last_attempted_at = now(), last_error_code = NULL, updated_at = now() WHERE id = ?', [$provider->id, $refundId]);
+            $connection->executeStatement('UPDATE commercial.refunds SET provider_refund_id = COALESCE(provider_refund_id, ?), last_attempted_at = clock_timestamp(), last_error_code = NULL, updated_at = now() WHERE id = ?', [$provider->id, $refundId]);
             if ($provider->status === 'pending') {
                 return false;
             }

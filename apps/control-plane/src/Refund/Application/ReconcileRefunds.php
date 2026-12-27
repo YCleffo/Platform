@@ -24,7 +24,7 @@ final readonly class ReconcileRefunds
         if ($limit < 1 || $limit > 1000 || !Uuid::isValid($correlationId)) {
             throw new \InvalidArgumentException('Invalid refund reconciliation request.');
         }
-        $ids = $this->connection->fetchFirstColumn("SELECT id FROM commercial.refunds WHERE status = 'pending' ORDER BY created_at, id LIMIT ?", [$limit], [ParameterType::INTEGER]);
+        $ids = $this->connection->fetchFirstColumn("SELECT id FROM commercial.refunds WHERE status = 'pending' ORDER BY COALESCE(last_attempted_at, created_at), id LIMIT ?", [$limit], [ParameterType::INTEGER]);
         $result = ['selected' => count($ids), 'completed' => 0, 'pending' => 0, 'failed' => 0];
         $result['failed'] = $this->batch->run('refund.reconcile', $correlationId, $ids, function (string $id) use ($correlationId, &$result): void {
             ++$result[$this->submission->submit($id, $correlationId) ? 'completed' : 'pending'];

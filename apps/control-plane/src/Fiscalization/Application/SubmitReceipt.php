@@ -60,6 +60,6 @@ final readonly class SubmitReceipt
 
     private function recordError(string $receiptId, string $code): void
     {
-        $this->connection->executeStatement("UPDATE commercial.receipts SET last_attempted_at = now(), last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'", [$code, $receiptId]);
+        $this->connection->executeStatement("UPDATE commercial.receipts SET last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'", [$code, $receiptId]);
     }
 }

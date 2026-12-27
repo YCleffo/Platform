@@ -67,7 +67,7 @@ final readonly class SubmitRefund
 
     private function recordError(string $refundId, string $code): void
     {
-        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at = now(), last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'", [$code, $refundId]);
+        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'", [$code, $refundId]);
     }
 
     private function cancelDefinitive(string $refundId, string $code, string $correlationId): void
@@ -77,7 +77,7 @@ final readonly class SubmitRefund
             if ($row === false || $row['status'] !== 'pending') {
                 return;
             }
-            $connection->executeStatement("UPDATE commercial.refunds SET status = 'canceled', completed_at = now(), last_attempted_at = now(), last_error_code = ?, updated_at = now() WHERE id = ?", [$code, $refundId]);
+            $connection->executeStatement("UPDATE commercial.refunds SET status = 'canceled', completed_at = now(), last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now() WHERE id = ?", [$code, $refundId]);
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome, metadata) VALUES ('system', ?, 'refund.canceled', 'refund', ?, ?, 'failure', jsonb_build_object('failure_code', ?::text))", [$row['commercial_account_id'], $refundId, $correlationId, $code]);
             $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('refund.canceled', 'refund', ?, jsonb_build_object('refund_id', ?::text, 'payment_id', ?::text, 'status', 'canceled'))", [$refundId, $refundId, $row['payment_id']]);
         });

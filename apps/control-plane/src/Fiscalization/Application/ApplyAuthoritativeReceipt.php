@@ -38,7 +38,7 @@ final readonly class ApplyAuthoritativeReceipt
 
                 return false;
             }
-            $connection->executeStatement('UPDATE commercial.receipts SET external_receipt_id = COALESCE(external_receipt_id, ?), last_attempted_at = now(), last_error_code = NULL, updated_at = now() WHERE id = ?', [$provider->id, $receiptId]);
+            $connection->executeStatement('UPDATE commercial.receipts SET external_receipt_id = COALESCE(external_receipt_id, ?), last_attempted_at = clock_timestamp(), last_error_code = NULL, updated_at = now() WHERE id = ?', [$provider->id, $receiptId]);
             if ($provider->status === 'pending') {
                 return false;
             }
