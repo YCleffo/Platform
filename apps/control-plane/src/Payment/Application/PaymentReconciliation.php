@@ -40,10 +40,7 @@ final class PaymentReconciliation
             }
             $page = $gateway->lookupAttempts($account, $id, $created, $cursor);
         } catch (PaymentProviderException|\DomainException $error) {
-            // A temporary failure says nothing about the payment, however old the attempt is.
-            if ($error instanceof \DomainException || ($expired && !$error->retryable)) {
-                self::review($db, $id);
-            }
+            self::lookupFailed($db, $id, $error, $attempt['created_at']);
             throw $error;
         }
         $ids = array_values(array_unique([...($match === null ? [] : [$match]), ...$page['ids']]));
@@ -55,7 +52,7 @@ final class PaymentReconciliation
             return $ids[0];
         }
         $db->executeStatement("UPDATE commercial.payment_attempts SET lookup_cursor=?,lookup_match=?
-            WHERE id=? AND status='pending' AND provider_payment_id IS NULL AND reconciliation_status='pending_reconciliation'
+            WHERE id=? AND status='pending' AND provider_payment_id IS NULL AND observed_provider_payment_id IS NULL AND reconciliation_status='pending_reconciliation'
               AND lookup_cursor IS NOT DISTINCT FROM CAST(? AS text)", [$page['cursor'], $ids[0] ?? null, $id, $cursor]);
         return null;
     }
@@ -89,7 +86,7 @@ final class PaymentReconciliation
     /** A rejected repeat says nothing about the first request when its result is unknown. */
     public static function rejectionIsFinal(Connection $db, PaymentProviderGateway $gateway, ProviderAccount $account, string $attemptId): bool
     {
-        $attempt = $db->fetchAssociative("SELECT reconciliation_status, created_at FROM commercial.payment_attempts WHERE id=? AND status='pending' AND provider_payment_id IS NULL", [$attemptId]);
+        $attempt = $db->fetchAssociative("SELECT reconciliation_status, created_at FROM commercial.payment_attempts WHERE id=? AND status='pending' AND provider_payment_id IS NULL AND observed_provider_payment_id IS NULL", [$attemptId]);
         if ($attempt === false) {
             return false;
         }
@@ -103,9 +100,19 @@ final class PaymentReconciliation
         }
     }
 
-    public static function review(Connection $db, string $id): void
+    public static function lookupFailed(Connection $db, string $id, PaymentProviderException|\DomainException $error, string $createdAt, ?string $observedReference = null): void
     {
+        // A temporary failure says nothing about the payment, however old the attempt is.
+        if ($error instanceof \DomainException || (!$error->retryable && ProviderRequestWindow::expired($createdAt))) {
+            self::review($db, $id, $observedReference);
+        }
+    }
+
+    private static function review(Connection $db, string $id, ?string $observedReference = null): void
+    {
+        // A late page must not suppress a newer reference verified by a webhook.
         $db->executeStatement("UPDATE commercial.payment_attempts SET reconciliation_status='manual_review',lookup_cursor=NULL,lookup_match=NULL
-            WHERE id=? AND status='pending' AND provider_payment_id IS NULL", [$id]);
+            WHERE id=? AND status='pending' AND provider_payment_id IS NULL
+              AND observed_provider_payment_id IS NOT DISTINCT FROM CAST(? AS text)", [$id, $observedReference]);
     }
 }

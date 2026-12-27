@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Payment\Application;
 
 use ControlPlane\Billing\Authorization\FinancialOperator;
+use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
@@ -63,7 +64,7 @@ final readonly class ReconcilePayments
 SELECT pa.created_at, ppa.id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.test_mode
 FROM commercial.payment_attempts pa
 JOIN commercial.payment_provider_accounts ppa ON ppa.id = pa.provider_account_id
-WHERE pa.id = ? AND pa.status = 'pending' AND pa.provider_payment_id IS NULL
+WHERE pa.id = ? AND pa.status = 'pending' AND pa.provider_payment_id IS NULL AND pa.observed_provider_payment_id IS NULL
 SQL, [$attemptId]);
         if ($attempt === false) {
             throw new \DomainException('Payment attempt is not awaiting reconciliation.');
@@ -118,7 +119,7 @@ SQL, [$attemptId]);
             if ($attemptId === null || !Uuid::isValid($attemptId) || $providerPaymentId === null) {
                 throw new \InvalidArgumentException('Both payment references are required.');
             }
-            $condition = 'pa.id = ? AND (pa.provider_payment_id IS NULL OR pa.provider_payment_id = ?)';
+            $condition = 'pa.id = ? AND (COALESCE(pa.provider_payment_id, pa.observed_provider_payment_id) IS NULL OR COALESCE(pa.provider_payment_id, pa.observed_provider_payment_id) = ?)';
             $parameters[] = $attemptId;
             $parameters[] = IdentifierPolicy::opaqueKey($providerPaymentId);
             $types[] = \Doctrine\DBAL\ParameterType::STRING;
@@ -127,7 +128,7 @@ SQL, [$attemptId]);
         $parameters[] = $limit;
         $types[] = \Doctrine\DBAL\ParameterType::INTEGER;
         $rows = $this->connection->fetchAllAssociative(<<<SQL
-SELECT pa.id AS attempt_id, pa.provider_payment_id, pa.created_at, pa.lookup_cursor, pa.lookup_match,
+SELECT pa.id AS attempt_id, pa.provider_payment_id, pa.observed_provider_payment_id, pa.created_at, pa.lookup_cursor, pa.lookup_match,
        ppa.id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.test_mode
 FROM commercial.payment_attempts pa
 JOIN commercial.payment_provider_accounts ppa ON ppa.id = pa.provider_account_id
@@ -139,7 +140,7 @@ SQL, $parameters, $types);
         $attempts = array_column($rows, null, 'attempt_id');
         $result['failed'] = $this->batch->run('payment.reconcile', $correlationId, array_keys($attempts), function (string $attemptId) use ($attempts, $providerPaymentId, $correlationId, &$result): void {
             $row = $attempts[$attemptId];
-            $reference = $row['provider_payment_id'] ?? $providerPaymentId;
+            $reference = $row['provider_payment_id'] ?? $row['observed_provider_payment_id'] ?? $providerPaymentId;
             // Mark the check before network I/O, including checks that time out.
             $this->connection->transactional(static function (Connection $db) use ($attemptId): void {
                 $db->executeQuery('SELECT id FROM commercial.payments WHERE id=(SELECT payment_id FROM commercial.payment_attempts WHERE id=?) FOR UPDATE', [$attemptId]);
@@ -153,15 +154,15 @@ SQL, $parameters, $types);
                     return;
                 }
             }
-            $payment = $this->gateway->getPayment($account, $reference);
             try {
+                $payment = $this->gateway->getPayment($account, $reference);
                 if ($payment->id !== $reference || ($payment->metadata['attempt_id'] ?? null) !== $attemptId) {
                     throw new \DomainException('Provider payment does not match the requested attempt.');
                 }
                 $processed = $this->processor->process($account, $payment, $correlationId);
-            } catch (\DomainException $error) {
-                if ($providerPaymentId === null) {
-                    PaymentReconciliation::review($this->connection, $attemptId);
+            } catch (PaymentProviderException|\DomainException $error) {
+                if ($providerPaymentId === null && $row['provider_payment_id'] === null) {
+                    PaymentReconciliation::lookupFailed($this->connection, $attemptId, $error, $row['created_at'], $row['observed_provider_payment_id']);
                 }
                 throw $error;
             }

@@ -123,6 +123,33 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         }
     }
 
+    public function testCheckoutRetryReadsPendingWebhookEvidenceWithoutAnotherCreate(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-webhook-retry');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-webhook-retry', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $checkout = fn() => $this->yooKassaCheckout($gateway)->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'webhook-checkout', $this->uuid());
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        try {
+            $checkout();
+            self::fail('The first response should be lost.');
+        } catch (PaymentProviderException) {
+            $request = $gateway->createCalls[0][1];
+        }
+        $gateway->payments['early'] = new ProviderPayment('early', 'pending', false, 1000, 'RUB',
+            ['invoice_id' => $invoice['id'], 'payment_id' => $payment['id'], 'attempt_id' => $request->attemptId], 'https://yookassa.test/open', null);
+        try {
+            $this->yooKassaWebhook($gateway)->receive('{"type":"notification","event":"payment.succeeded","object":{"id":"early"}}', 'application/json', $this->uuid());
+            self::fail('The pending provider response must not settle the invoice.');
+        } catch (PaymentProviderException $error) {
+            self::assertSame('provider_state_not_final', $error->errorCode);
+        }
+        self::assertSame('https://yookassa.test/open', $checkout()['confirmation']['url']);
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame(['early', 'early'], array_column($gateway->getCalls, 1));
+    }
+
     public function testUncertainCreateRemainsPendingAndRetryUsesSameRequest(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-uncertain');

@@ -85,10 +85,12 @@ final readonly class ReceiveYooKassaWebhook
             if ($providerPayment->id !== $providerObjectId) {
                 throw new \DomainException('Provider returned a different payment.');
             }
+            // The notification alone is never proof. Validate the merchant's GET response
+            // and preserve the reference for reconciliation if the state is still pending.
+            $this->processor->process($account, $providerPayment, $correlationId, deferPendingBinding: true);
             if (in_array($providerPayment->status, ['pending', 'waiting_for_capture'], true)) {
                 throw PaymentProviderException::uncertain('provider_state_not_final');
             }
-            $this->processor->process($account, $providerPayment, $correlationId);
             $this->finish((string) $event['id'], 'processed', null);
 
             return ['status' => 'processed'];

@@ -63,10 +63,10 @@ final readonly class ProviderAccountLocator
     public function forNotification(string $provider, bool $refund, string $objectId): ProviderAccount
     {
         $source = $refund ? 'commercial.refunds' : 'commercial.payment_attempts';
-        $reference = $refund ? 'provider_refund_id' : 'provider_payment_id';
+        $reference = $refund ? 's.provider_refund_id' : 'COALESCE(s.provider_payment_id, s.observed_provider_payment_id)';
         $rows = $this->connection->fetchAllAssociative("SELECT a.* FROM commercial.payment_provider_accounts a
             JOIN $source s ON s.provider_account_id = a.id
-            WHERE a.provider_code = ? AND s.$reference = ? LIMIT 2", [$provider, $objectId]);
+            WHERE a.provider_code = ? AND $reference = ? LIMIT 2", [$provider, $objectId]);
         if (count($rows) > 1) {
             throw new \DomainException('Ambiguous provider object reference.');
         }

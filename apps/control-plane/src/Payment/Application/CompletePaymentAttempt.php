@@ -54,7 +54,7 @@ final readonly class CompletePaymentAttempt
             $connection->executeQuery('SELECT id FROM commercial.subscriptions WHERE id = ? FOR UPDATE', [$identity['subscription_id']]);
             $invoice = $connection->fetchAssociative('SELECT id, subscription_id, commercial_account_id, billing_reason, service_period_start, service_period_end, status, currency, total_minor FROM commercial.invoices WHERE id = ? FOR UPDATE', [$identity['invoice_id']]);
             $payment = $connection->fetchAssociative('SELECT id, invoice_id, commercial_account_id, status, currency, amount_minor, created_at, succeeded_at FROM commercial.payments WHERE id = ? FOR UPDATE', [$identity['payment_id']]);
-            $attempt = $connection->fetchAssociative('SELECT id, payment_id, provider_account_id, provider_payment_id, status, failure_code FROM commercial.payment_attempts WHERE id = ? FOR UPDATE', [$attemptId]);
+            $attempt = $connection->fetchAssociative('SELECT id, payment_id, provider_account_id, provider_payment_id, observed_provider_payment_id, status, failure_code FROM commercial.payment_attempts WHERE id = ? FOR UPDATE', [$attemptId]);
             if ($invoice === false || $payment === false || $attempt === false || !is_string($payment['id'])) {
                 throw new \LogicException('Payment settlement state is unavailable.');
             }
@@ -65,7 +65,7 @@ final readonly class CompletePaymentAttempt
                 throw new \DomainException('A terminal payment attempt cannot be rewritten.');
             }
             // The decision was made without a provider payment; one that arrived meanwhile settles the attempt instead.
-            if ($onlyUnbound && $attempt['provider_payment_id'] !== null) {
+            if (($onlyUnbound && $attempt['provider_payment_id'] !== null) || $attempt['observed_provider_payment_id'] !== null) {
                 throw new \DomainException('The attempt already has a provider payment.');
             }
             $completedAt = $settlementInstant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');

@@ -127,6 +127,26 @@ final class RenewalCollectionTest extends RenewalTestCase
         self::assertSame($account, $this->connection->fetchOne('SELECT commercial_account_id FROM commercial.payments WHERE id=?', [$first['payment_id']]));
     }
 
+    public function testRenewalUsesTheObservedProviderPaymentInsteadOfRepeatingCreate(): void
+    {
+        [, , , $invoice] = $this->activeWithSavedCard('renewal-observed');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        $collector = $this->collector($gateway);
+        $first = $this->collectionIdentity($collector->collect($invoice, $this->uuid()));
+        $gateway->payments['early-renewal'] = new ProviderPayment('early-renewal', 'waiting_for_capture', false, 1000, 'RUB',
+            ['invoice_id' => $invoice, 'payment_id' => $first['payment_id'], 'attempt_id' => $first['attempt_id']], null, null);
+        try {
+            $this->yooKassaWebhook($gateway)->receive('{"type":"notification","event":"payment.succeeded","object":{"id":"early-renewal"}}', 'application/json', $this->uuid());
+            self::fail('The renewal still needs confirmation.');
+        } catch (PaymentProviderException $error) {
+            self::assertSame('provider_state_not_final', $error->errorCode);
+        }
+        self::assertSame('pending', $collector->collect($invoice, $this->uuid())['state']);
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame(['early-renewal', 'early-renewal'], array_column($gateway->getCalls, 1));
+    }
+
     public function testUncertainCreateReusesAttemptAndProviderRequestKey(): void
     {
         [, $account, , $renewal] = $this->activeWithSavedCard('renewal-uncertain');

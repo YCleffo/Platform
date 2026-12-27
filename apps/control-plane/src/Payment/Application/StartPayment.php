@@ -146,7 +146,7 @@ final readonly class StartPayment
                 $existing = $connection->fetchAssociative(<<<'SQL'
 SELECT a.id, a.provider_account_id, a.method_type, a.save_payment_method, c.publication_id
 FROM commercial.payment_attempts a LEFT JOIN commercial.checkout_acceptances c ON c.payment_attempt_id = a.id
-WHERE a.payment_id = ? AND a.status = 'pending' AND a.provider_payment_id IS NOT NULL AND a.renewal_method_id IS NULL
+WHERE a.payment_id = ? AND a.status = 'pending' AND COALESCE(a.provider_payment_id, a.observed_provider_payment_id) IS NOT NULL AND a.renewal_method_id IS NULL
 SQL, [$paymentId]);
                 if ($existing !== false) {
                     if ($existing['method_type'] !== $method || (bool) $existing['save_payment_method'] !== $savePaymentMethod
@@ -160,7 +160,7 @@ SQL, [$paymentId]);
                 }
                 $connection->executeStatement("UPDATE commercial.idempotency_keys SET status = 'completed', result_reference = ? WHERE scope = ? AND idempotency_key = ?", [$attemptId, $scope, $idempotencyKey]);
             }
-            $attempt = $connection->fetchAssociative('SELECT id, payment_id, provider_account_id, method_type, provider_request_key, provider_payment_id, status, reconciliation_status, created_at FROM commercial.payment_attempts WHERE id = ?', [$attemptId]);
+            $attempt = $connection->fetchAssociative('SELECT id, payment_id, provider_account_id, method_type, provider_request_key, COALESCE(provider_payment_id, observed_provider_payment_id) AS provider_payment_id, status, reconciliation_status, created_at FROM commercial.payment_attempts WHERE id = ?', [$attemptId]);
             if ($attempt === false || $attempt['payment_id'] !== $paymentId
                 || $attempt['method_type'] !== $method || (!$replay && $attempt['status'] !== 'pending')) {
                 throw new \DomainException('Idempotent checkout result is unavailable.');

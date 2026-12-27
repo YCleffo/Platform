@@ -25,7 +25,7 @@ final readonly class ProcessAuthoritativeProviderPayment
     }
 
     /** @return array{attempt_id: string, payment_id: string, provider_status: string, changed: bool} */
-    public function process(ProviderAccount $account, ProviderPayment $providerPayment, string $correlationId, ?\DateTimeImmutable $observedAt = null): array
+    public function process(ProviderAccount $account, ProviderPayment $providerPayment, string $correlationId, ?\DateTimeImmutable $observedAt = null, bool $deferPendingBinding = false): array
     {
         $observedAt ??= new \DateTimeImmutable('now');
         if (!Uuid::isValid($correlationId)) {
@@ -58,7 +58,7 @@ SQL, [$attemptId]);
         }
         if ($providerPayment->status === 'pending' || $providerPayment->status === 'waiting_for_capture') {
             if ($local['provider_payment_id'] === null) {
-                $this->binder->bind($attemptId, $providerPayment->id);
+                $this->binder->bind($attemptId, $providerPayment->id, observeOnly: $deferPendingBinding);
             }
             return ['attempt_id' => $attemptId, 'payment_id' => $paymentId, 'provider_status' => $providerPayment->status, 'changed' => false];
         }

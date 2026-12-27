@@ -215,7 +215,7 @@ SQL, [$invoice['commercial_account_id']]);
             $invoice = $db->fetchAssociative('SELECT status FROM commercial.invoices WHERE id=? FOR UPDATE', [$invoiceId]);
             $payment = $db->fetchAssociative('SELECT status FROM commercial.payments WHERE id=? AND invoice_id=? FOR UPDATE', [$paymentId, $invoiceId]);
             $collection = $db->fetchAssociative('SELECT state FROM commercial.renewal_collection_states WHERE invoice_id=? FOR UPDATE', [$invoiceId]);
-            $attempt = $db->fetchAssociative('SELECT status, provider_payment_id, provider_account_id, reconciliation_status, created_at FROM commercial.payment_attempts WHERE id=? AND payment_id=? FOR UPDATE', [$attemptId, $paymentId]);
+            $attempt = $db->fetchAssociative('SELECT status, COALESCE(provider_payment_id, observed_provider_payment_id) AS provider_payment_id, provider_account_id, reconciliation_status, created_at FROM commercial.payment_attempts WHERE id=? AND payment_id=? FOR UPDATE', [$attemptId, $paymentId]);
             if ($subscription === false || $subscription['status'] !== 'active' || !in_array($subscription['auto_renew_enabled'], [true, 't', '1', 1], true) || $invoice === false || $invoice['status'] !== 'issued'
                 || $payment === false || $payment['status'] !== 'pending' || $collection === false || $collection['state'] !== 'collecting'
                 || $attempt === false || $attempt['status'] !== 'pending' || $attempt['provider_account_id'] !== $providerAccountId) return false;

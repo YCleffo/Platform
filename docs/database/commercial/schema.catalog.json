@@ -14054,6 +14054,18 @@
           "generated": "",
           "type_name": "text",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "observed_provider_payment_id",
+          "type": "character varying(200)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -14070,6 +14082,20 @@
           "predicate": "(renewal_method_id IS NOT NULL)",
           "definition": "CREATE INDEX attempt_renewal_method_idx ON commercial.payment_attempts USING btree (renewal_method_id) WHERE (renewal_method_id IS NOT NULL)",
           "attribute_count": 1
+        },
+        {
+          "keys": [
+            "provider_account_id",
+            "COALESCE(provider_payment_id, observed_provider_payment_id)"
+          ],
+          "name": "payment_attempts_merchant_reference_uidx",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "((provider_payment_id IS NOT NULL) OR (observed_provider_payment_id IS NOT NULL))",
+          "definition": "CREATE UNIQUE INDEX payment_attempts_merchant_reference_uidx ON commercial.payment_attempts USING btree (provider_account_id, COALESCE(provider_payment_id, observed_provider_payment_id)) WHERE ((provider_payment_id IS NOT NULL) OR (observed_provider_payment_id IS NOT NULL))",
+          "attribute_count": 2
         },
         {
           "keys": [
@@ -14128,20 +14154,6 @@
         },
         {
           "keys": [
-            "provider_account_id",
-            "provider_payment_id"
-          ],
-          "name": "payment_attempts_provider_payment_uidx",
-          "method": "btree",
-          "unique": true,
-          "primary": false,
-          "key_count": 2,
-          "predicate": "(provider_payment_id IS NOT NULL)",
-          "definition": "CREATE UNIQUE INDEX payment_attempts_provider_payment_uidx ON commercial.payment_attempts USING btree (provider_account_id, provider_payment_id) WHERE (provider_payment_id IS NOT NULL)",
-          "attribute_count": 2
-        },
-        {
-          "keys": [
             "COALESCE(last_attempted_at, created_at)",
             "id"
           ],
@@ -14178,6 +14190,10 @@
         {
           "name": "payment_attempt_contract_guard",
           "definition": "CREATE TRIGGER payment_attempt_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_payment_attempt_contract()"
+        },
+        {
+          "name": "payment_observation_guard",
+          "definition": "CREATE TRIGGER payment_observation_guard BEFORE UPDATE OF observed_provider_payment_id, provider_payment_id ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_observed_payment()"
         },
         {
           "name": "renewal_method_guard",
@@ -14276,6 +14292,26 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL method_type",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "payment_attempts_observation_check",
+          "columns": [
+            "observed_provider_payment_id",
+            "provider_payment_id",
+            "status",
+            "reconciliation_status",
+            "lookup_cursor",
+            "lookup_match"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (observed_provider_payment_id IS NULL OR btrim(observed_provider_payment_id::text) <> ''::text AND observed_provider_payment_id::text !~ '[[:cntrl:]]'::text AND provider_payment_id IS NULL AND status::text = 'pending'::text AND reconciliation_status IS NOT NULL AND lookup_cursor IS NULL AND lookup_match IS NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -28689,6 +28725,11 @@
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_legal_evidence()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n RAISE EXCEPTION 'published legal records are immutable' USING ERRCODE = 'check_violation';\nEND $function$\n"
     },
     {
+      "name": "protect_observed_payment",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.protect_observed_payment()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF OLD.observed_provider_payment_id IS NOT NULL\n    AND COALESCE(NEW.provider_payment_id, NEW.observed_provider_payment_id) IS DISTINCT FROM OLD.observed_provider_payment_id THEN\n   RAISE EXCEPTION 'observed payment must be reconciled with the same provider reference' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
+    },
+    {
       "name": "protect_payment_provider_account",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.protect_payment_provider_account()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP = 'DELETE' THEN\n   RAISE EXCEPTION 'payment provider accounts are historical and cannot be deleted' USING ERRCODE = 'check_violation';\n END IF;\n IF (NEW.provider_code, NEW.external_account_id, NEW.created_at) IS DISTINCT FROM (OLD.provider_code, OLD.external_account_id, OLD.created_at) THEN\n   RAISE EXCEPTION 'payment provider identity is immutable' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
@@ -28815,7 +28856,8 @@
     "ControlPlane\\Migrations\\Version20261226000400",
     "ControlPlane\\Migrations\\Version20261227000100",
     "ControlPlane\\Migrations\\Version20261227000200",
-    "ControlPlane\\Migrations\\Version20261227000300"
+    "ControlPlane\\Migrations\\Version20261227000300",
+    "ControlPlane\\Migrations\\Version20261227000400"
   ],
   "migration_sources": [
     {
@@ -29037,6 +29079,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261227000300.php",
       "sha256": "f065569afa018d4abfe0948b7cc3505f62ba72be8978425e8150593fd6833f0f"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261227000400.php",
+      "sha256": "b10a547ea20c9758547ffc68a1807800ee64431d96e7aadb94991b600bd48a79"
     }
   ]
 }

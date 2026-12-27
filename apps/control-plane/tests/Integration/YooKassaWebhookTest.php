@@ -11,6 +11,81 @@ use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 
 final class YooKassaWebhookTest extends PaymentTestCase
 {
+    public function testPendingWebhookProvidesVerifiedEvidenceForTheScheduledReadEvenAfterManualReview(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-observed');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-observed', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts
+            (payment_id,provider_account_id,method_type,provider_request_key,created_at,reconciliation_status)
+            VALUES (?,?,'sbp','observed-key',now()-interval '25 hours','manual_review') RETURNING id", [$payment['id'], $provider]);
+        self::assertIsString($attempt);
+        $gateway = new FakePaymentProviderGateway();
+        $receiver = $this->yooKassaWebhook($gateway);
+        $service = $this->yooKassaReconciliation($gateway);
+        $receive = function (string $reference, string $expectedError, string $event = 'payment.succeeded') use ($receiver): void {
+            try {
+                $receiver->receive($this->webhookBody($event, $reference), 'application/json', $this->uuid());
+                self::fail('The notice cannot settle this payment.');
+            } catch (PaymentProviderException $error) {
+                self::assertSame($expectedError, $error->errorCode);
+            }
+        };
+        $state = fn() => $this->connection->fetchAssociative('SELECT status,provider_payment_id,reconciliation_status FROM commercial.payment_attempts WHERE id=?', [$attempt]);
+        $gateway->payments['observed'] = $this->providerPayment('observed', 'pending', $payment['id'], $attempt, $invoice['id'], 999);
+        $receive('observed', 'provider_state_mismatch');
+        self::assertSame(0, $service->reconcile(1, $this->uuid())['selected']);
+        $gateway->payments['observed'] = $this->providerPayment('observed', 'pending', $payment['id'], $attempt, $invoice['id'], 1000);
+        $receive('observed', 'provider_state_not_final');
+        $receive('observed', 'provider_state_not_final');
+        self::assertSame(['status' => 'pending', 'provider_payment_id' => null, 'reconciliation_status' => 'pending_reconciliation'], $state());
+        $gateway->payments['conflicting'] = $this->providerPayment('conflicting', 'succeeded', $payment['id'], $attempt, $invoice['id'], 1000);
+        $receive('conflicting', 'provider_state_mismatch');
+        try {
+            $service->closeMissing($this->integrationOperator('payment')->id(), $attempt, $this->uuid());
+            self::fail('A payment observed at the provider cannot be closed as missing.');
+        } catch (\DomainException) {
+            self::assertSame('pending', $state()['status']);
+        }
+        $gateway->payments['observed'] = PaymentProviderException::uncertain();
+        self::assertSame(1, $service->reconcile(1, $this->uuid())['failed']);
+        self::assertSame('pending_reconciliation', $state()['reconciliation_status']);
+        $gateway->payments['observed'] = PaymentProviderException::definitive('provider_rejected');
+        self::assertSame(1, $service->reconcile(1, $this->uuid())['failed']);
+        self::assertSame('manual_review', $state()['reconciliation_status']);
+        self::assertSame(0, $service->reconcile(1, $this->uuid())['selected']);
+        $gateway->payments['observed'] = $this->providerPayment('observed', 'pending', $payment['id'], $attempt, $invoice['id'], 1000);
+        $receive('observed', 'provider_state_not_final');
+        $gateway->payments['observed'] = $this->providerPayment('observed', 'succeeded', $payment['id'], $attempt, $invoice['id'], 1000);
+        self::assertSame(1, $service->reconcile(1, $this->uuid())['completed']);
+        self::assertSame(0, $service->reconcile(1, $this->uuid())['selected']);
+        self::assertSame([], $gateway->lookupCalls);
+        self::assertSame([], $gateway->createCalls);
+        $gateway->payments['observed'] = $this->providerPayment('observed', 'pending', $payment['id'], $attempt, $invoice['id'], 1000);
+        $receive('observed', 'provider_state_not_final', 'payment.canceled');
+        self::assertSame(['status' => 'succeeded', 'provider_payment_id' => 'observed', 'reconciliation_status' => null], $state());
+        self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events WHERE action='payment.succeeded' AND resource_id=?", [$payment['id']]));
+    }
+
+    public function testObservedReferenceCannotBeLostReplacedOrBoundToAnotherAttemptInTheSameShop(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('observed-protected');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'observed-protected', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $attempt = $this->attemptBeginner()->begin($payment['id'], $provider, 'sbp', $this->uuid())['attempt_id'];
+        $this->attemptBinder()->bind($attempt, 'observed', observeOnly: true);
+        $this->expectDatabaseRejection(fn() => $this->connection->executeStatement("UPDATE commercial.payment_attempts SET observed_provider_payment_id='conflicting' WHERE id=?", [$attempt]));
+        $this->expectDatabaseRejection(fn() => $this->connection->executeStatement("UPDATE commercial.payment_attempts SET observed_provider_payment_id=NULL WHERE id=?", [$attempt]));
+        $this->expectDatabaseRejection(fn() => $this->connection->executeStatement("UPDATE commercial.payment_attempts SET observed_provider_payment_id=NULL,provider_payment_id='other',reconciliation_status=NULL WHERE id=?", [$attempt]));
+        [$otherOwner, $otherAccount, , , , , $otherInvoice] = $this->issuedRubInvoiceContext('observed-other');
+        $otherPayment = $this->paymentCreator()->create($otherOwner, $otherAccount, $otherInvoice['id'], 'observed-other', $this->uuid());
+        $other = $this->attemptBeginner()->begin($otherPayment['id'], $provider, 'sbp', $this->uuid())['attempt_id'];
+        $this->expectDatabaseRejection(fn() => $this->attemptBinder()->bind($other, 'observed'));
+        $this->expectDatabaseRejection(fn() => $this->attemptBinder()->bind($other, 'observed', observeOnly: true));
+        self::assertSame('observed', $this->attemptBinder()->bind($attempt, 'observed'));
+        self::assertNull($this->connection->fetchOne('SELECT observed_provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$attempt]));
+    }
+
     public function testOutOfOrderCanceledNoticeUsesAuthoritativeSucceededStateOnce(): void
     {
         [$owner, $account, , , , $subscription, $invoice] = $this->issuedRubInvoiceContext('yk-webhook-reordered');
