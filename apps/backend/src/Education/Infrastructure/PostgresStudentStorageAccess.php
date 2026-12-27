@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Core\Account\Application\AccountReadProjection;
+use App\Core\Organization\Application\OrganizationMembershipProjection;
 use App\Education\Application\StudentStorageAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -29,17 +31,18 @@ final readonly class PostgresStudentStorageAccess implements StudentStorageAcces
 
     public function allowsTransfer(string $organizationId, string $studentId, ?string $accountId): bool
     {
+        $members = OrganizationMembershipProjection::activeForActivePersons($organizationId);
+        $actor = AccountReadProjection::activeAccount($accountId);
         $found = $this->db->createCommand(
             "SELECT 1 FROM education.students s
-            JOIN core.persons p ON p.id=s.person_id AND p.status='active'
-            JOIN core.organization_memberships m ON m.organization_id=s.organization_id AND m.person_id=s.person_id AND m.status='active'
-            WHERE s.id=CAST(:student AS uuid) AND s.organization_id=CAST(:org AS uuid)
-            AND (CAST(:actor AS uuid) IS NULL OR EXISTS (
-                SELECT 1 FROM education.student_accounts sa JOIN core.accounts a ON a.id=sa.account_id AND a.person_id=s.person_id
-                WHERE sa.student_id=s.id AND sa.account_id=CAST(:actor AS uuid) AND sa.revoked_at IS NULL
-                AND a.status='active' AND a.archived_at IS NULL AND a.disabled_at IS NULL
-            ))",
-            [':student' => $studentId, ':org' => $organizationId, ':actor' => $accountId],
+             JOIN ({$members->sql}) m ON m.organization_id=s.organization_id AND m.person_id=s.person_id
+             WHERE s.id=CAST(:student AS uuid)
+               AND (CAST(:actor AS uuid) IS NULL OR EXISTS (
+                   SELECT 1 FROM education.student_accounts sa
+                   JOIN ({$actor->sql}) a ON a.id=sa.account_id AND a.person_id=s.person_id
+                   WHERE sa.student_id=s.id AND sa.revoked_at IS NULL
+               ))",
+            [...$members->params, ...$actor->params, ':student' => $studentId, ':actor' => $accountId],
         )->queryScalar();
         return $found !== false && $found !== null;
     }
