@@ -49,18 +49,7 @@ final readonly class ErasureCaseService
                 return $existing;
             }
         }
-        if (!$this->candidates->available() || !$this->candidates->coversAll($this->purposes->codes())
-            || $this->purposes->codes() === []) {
-            throw new DomainException('Erasure candidate coverage is incomplete.');
-        }
-        $all = $this->candidates->collect(1001, $subjectPersonId);
-        if ($all === [] || count($all) > 1000) {
-            throw new DomainException('Erasure candidate set is missing or exceeds safe batch.');
-        }
-        if ($this->coverage !== null
-            && $this->coverage->missingForSubject($subjectPersonId, $all) !== []) {
-            throw new DomainException('Erasure contributor coverage is incomplete for subject.');
-        }
+        $all = $this->candidates->forErasure($subjectPersonId, $this->purposes->codes(), $this->coverage);
         $groups = [];
         foreach ($all as $candidate) {
             $groups[$candidate->resourceType . ':' . $candidate->resourceId][] = $candidate;

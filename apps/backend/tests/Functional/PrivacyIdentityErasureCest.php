@@ -335,6 +335,9 @@ final readonly class PrivacyIdentityErasureCest
             );
             assertFalse($capabilities->available('erasure'));
             assertTrue($capabilities->availableForSubject('erasure', $subject));
+            assertFalse($capabilities->availableForSubject('export', $subject));
+            $unknown = (string) $db->createCommand('SELECT uuidv7()::text')->queryScalar();
+            assertFalse($capabilities->availableForSubject('erasure', $unknown));
             $clock = $container->get(ClockInterface::class);
             $audit = $container->get(AuditService::class);
             $basis = new LawfulProcessingBasisResolver($purposes, $bases, $db);

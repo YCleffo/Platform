@@ -87,6 +87,28 @@ final readonly class RetentionCandidateContributorRegistry
         return $result;
     }
 
+    /**
+     * Readiness and case planning require the same complete set, independent of the scheduled scan.
+     * @param list<string> $purposeCodes
+     * @return non-empty-list<RetentionCandidate>
+     */
+    public function forErasure(string $subjectPersonId, array $purposeCodes, ?CorePrivacyContributorCoverage $coverage): array
+    {
+        if (!$this->available() || !$this->coversAll($purposeCodes)
+            || $purposeCodes === []) {
+            throw new DomainException('Erasure candidate coverage is incomplete.');
+        }
+        $all = $this->collect(1001, $subjectPersonId);
+        if ($all === [] || count($all) > 1000) {
+            throw new DomainException('Erasure candidate set is missing or exceeds safe batch.');
+        }
+        if ($coverage !== null
+            && $coverage->missingForSubject($subjectPersonId, $all) !== []) {
+            throw new DomainException('Erasure contributor coverage is incomplete for subject.');
+        }
+        return $all;
+    }
+
     /** @return iterable<RetentionResourceInventory> */
     public function inventories(): iterable
     {

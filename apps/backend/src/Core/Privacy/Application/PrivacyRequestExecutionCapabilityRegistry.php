@@ -47,17 +47,13 @@ final readonly class PrivacyRequestExecutionCapabilityRegistry
 
     public function availableForSubject(string $requestType, string $subjectPersonId): bool
     {
-        if ($requestType !== 'erasure' || $this->coverage === null
-            || ($this->purposes?->codes() ?? []) === []
-            || !$this->retentionCandidates?->available()
-            || !($this->destructionEvidence?->available() ?? false)
-            || !$this->retentionCandidates->coversAll($this->purposes?->codes() ?? [])) {
+        if ($requestType !== 'erasure' || $this->coverage === null || $this->retentionCandidates === null
+            || !($this->destructionEvidence?->available() ?? false)) {
             return false;
         }
         try {
-            $candidates = $this->retentionCandidates->collect(1001, $subjectPersonId);
-            return $candidates !== [] && count($candidates) <= 1000
-                && $this->coverage->missingForSubject($subjectPersonId, $candidates) === [];
+            $this->retentionCandidates->forErasure($subjectPersonId, $this->purposes?->codes() ?? [], $this->coverage);
+            return true;
         } catch (\Throwable) {
             return false;
         }
