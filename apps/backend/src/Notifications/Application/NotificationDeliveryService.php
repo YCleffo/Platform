@@ -24,47 +24,28 @@ final readonly class NotificationDeliveryService
 
     /**
      * Emits a persistent notification + real-time push event. Safe inside or outside caller transactions.
-     *
-     * @param array<string, mixed> $payload
      */
     public function notify(
         string $organizationId,
         string $personId,
-        string $category,
-        string $kind,
-        string $title,
-        string $body = '',
-        ?string $roomId = null,
-        ?string $messageId = null,
-        ?string $resourceType = null,
-        ?string $resourceId = null,
-        ?string $resourcePath = null,
-        ?string $parentStudentId = null,
-        ?string $eventKey = null,
-        string $priority = 'normal',
-        array $payload = [],
-        ?string $accountId = null,
-        ?string $groupKey = null,
+        NotificationRequest $request,
         ?string $historyCreatedAt = null,
     ): ?array {
-        if ($historyCreatedAt !== null && ($accountId === null || $parentStudentId === null || $eventKey === null
-            || !in_array($kind, ['parent_family_invited', 'parent_family_confirmed'], true))) {
+        if ($historyCreatedAt !== null && ($request->accountId === null || $request->parentStudentId === null || $request->eventKey === null
+            || !in_array($request->kind, ['parent_family_invited', 'parent_family_confirmed'], true))) {
             throw new \InvalidArgumentException('Only completed family activation events can be recorded as history.');
         }
         if (!$this->access->availability->enabled()) {
             return null;
         }
-        $cat = NotificationTypeRegistry::categoryFor($kind, $category);
-        $prio = in_array($priority, ['low', 'normal', 'high', 'urgent'], true) ? $priority : NotificationTypeRegistry::defaultPriority($kind);
-        $resolvedGroupKey = $groupKey !== null && $groupKey !== '' ? mb_substr($groupKey, 0, 160) : $cat;
 
-        if (($cat === 'message' && $roomId === null)
-            || !$this->access->canDeliverFamilyResource($organizationId, $personId, $accountId, $parentStudentId, $kind, $resourceId)
-            || $this->access->eligibleRecipients($organizationId, [$personId], $accountId, $roomId, $messageId) === []) {
+        if (($request->category === 'message' && $request->roomId === null)
+            || !$this->access->canDeliverFamilyResource($organizationId, $personId, $request->accountId, $request->parentStudentId, $request->kind, $request->resourceId)
+            || $this->access->eligibleRecipients($organizationId, [$personId], $request->accountId, $request->roomId, $request->messageId) === []) {
             return null;
         }
 
-        $prefs = $this->resolveChannelPreferences($organizationId, [$personId], $cat, $accountId);
+        $prefs = $this->resolveChannelPreferences($organizationId, [$personId], $request->category, $request->accountId);
         $personPref = $prefs[$personId] ?? ['inApp' => true, 'realtime' => true, 'email' => false];
         if (!$personPref['inApp']) {
             return null;
@@ -73,21 +54,7 @@ final readonly class NotificationDeliveryService
         return $this->db->transaction(function () use (
             $organizationId,
             $personId,
-            $accountId,
-            $cat,
-            $kind,
-            $title,
-            $body,
-            $roomId,
-            $messageId,
-            $resourceType,
-            $resourceId,
-            $resourcePath,
-            $eventKey,
-            $resolvedGroupKey,
-            $parentStudentId,
-            $prio,
-            $payload,
+            $request,
             $personPref,
             $historyCreatedAt,
         ): ?array {
@@ -99,7 +66,7 @@ final readonly class NotificationDeliveryService
                 ) VALUES (
                     CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), :cat, :kind, :title, :body,
                     CAST(:room AS uuid), CAST(:msg AS uuid), :rtype, CAST(:rid AS uuid), :rpath,
-                    :ek, :gkey, CAST(:parentStudent AS uuid), :prio, CAST(:payload AS jsonb),
+                    :ek, :gkey, CAST(:student AS uuid), :prio, CAST(:payload AS jsonb),
                     COALESCE(CAST(:historyAt AS timestamptz), now()),
                     CASE WHEN CAST(:historyAt AS timestamptz) IS NOT NULL THEN now() END
                 )
@@ -110,25 +77,9 @@ final readonly class NotificationDeliveryService
                     resource_type AS "resourceType", resource_id::text AS "resourceId",
                     resource_path AS "resourcePath", group_key AS "groupKey",
                     priority, created_at::text AS "createdAt"',
-                [
-                    ':org' => $organizationId,
+                self::insertParameters($organizationId, $request) + [
                     ':person' => $personId,
-                    ':account' => $accountId,
-                    ':cat' => $cat,
-                    ':kind' => $kind,
-                    ':title' => mb_substr($title, 0, 255),
-                    ':body' => $body,
-                    ':room' => $roomId,
-                    ':msg' => $messageId,
-                    ':rtype' => $resourceType,
-                    ':rid' => $resourceId,
-                    ':rpath' => $resourcePath,
-                    ':ek' => $eventKey,
-                    ':gkey' => $resolvedGroupKey,
-                    ':parentStudent' => $parentStudentId,
-                    ':prio' => $prio,
                     ':historyAt' => $historyCreatedAt,
-                    ':payload' => $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR),
                 ],
             )->queryOne();
 
@@ -136,7 +87,7 @@ final readonly class NotificationDeliveryService
                 return null;
             }
 
-            $row['payload'] = $payload;
+            $row['payload'] = $request->payload;
             if ($historyCreatedAt !== null) {
                 // The insert trigger enqueues Push even for read items. Close those jobs before commit.
                 $this->db->createCommand(
@@ -147,25 +98,14 @@ final readonly class NotificationDeliveryService
                 return $row;
             }
             if (($personPref['email'] ?? false) && $this->email !== null) {
-                $this->email->queue(
-                    (string) $row['id'],
-                    $organizationId,
-                    $personId,
-                    $accountId,
-                    $cat,
-                    $kind,
-                    (string) $row['title'],
-                    (string) $row['body'],
-                    isset($row['resourcePath']) && is_string($row['resourcePath']) ? $row['resourcePath'] : null,
-                    $payload,
-                );
+                $this->email->queue((string) $row['id'], $organizationId, $personId, $request);
             }
             $this->realtime->publish(
                 organizationId: $organizationId,
                 channel: 'user:' . $personId,
                 eventType: 'notification.created',
-                payload: self::createdPayload($cat, $kind, $prio, $personPref['realtime'], $accountId, $parentStudentId),
-                actorAccountId: $accountId,
+                payload: self::createdPayload($request, $personPref['realtime']),
+                actorAccountId: $request->accountId,
                 actorPersonId: null,
                 targetPersonIds: [$personId],
                 aggregateType: 'notification',
@@ -181,64 +121,40 @@ final readonly class NotificationDeliveryService
      * so callers inside a transaction can publish them in one batch and push after commit.
      *
      * @param list<string> $personIds
-     * @param array<string, mixed> $payload
      * @return list<RealtimeEvent>
      */
-    public function notifyBatch(
-        string $organizationId,
-        array $personIds,
-        string $category,
-        string $kind,
-        string $title,
-        string $body = '',
-        ?string $roomId = null,
-        ?string $messageId = null,
-        ?string $resourceType = null,
-        ?string $resourceId = null,
-        ?string $resourcePath = null,
-        string $priority = 'normal',
-        array $payload = [],
-        ?string $eventKey = null,
-        ?string $accountId = null,
-        ?string $parentStudentId = null,
-        ?string $groupKey = null,
-    ): array {
-        $cat = NotificationTypeRegistry::categoryFor($kind, $category);
+    public function notifyBatch(string $organizationId, array $personIds, NotificationRequest $request): array
+    {
         if (!$this->access->availability->enabled()) {
             // A disabled feed must not acknowledge an event that never reached the inbox.
-            if ($cat === 'billing') {
+            if ($request->category === 'billing') {
                 throw new \DomainException('Billing notification delivery is paused.');
             }
             return [];
         }
-        if ($cat === 'message' && $roomId === null) {
+        if ($request->category === 'message' && $request->roomId === null) {
             return [];
         }
         $cleanPersonIds = array_values(array_unique(array_filter($personIds, static fn(string $p): bool => $p !== '')));
-        if (isset(NotificationTypeRegistry::FAMILY_RESOURCES[$kind])) {
+        if (isset(NotificationTypeRegistry::FAMILY_RESOURCES[$request->kind])) {
             $cleanPersonIds = array_values(array_filter(
                 $cleanPersonIds,
                 fn(string $person): bool => $this->access->canDeliverFamilyResource(
                     $organizationId,
                     $person,
-                    $accountId,
-                    $parentStudentId,
-                    $kind,
-                    $resourceId,
+                    $request->accountId,
+                    $request->parentStudentId,
+                    $request->kind,
+                    $request->resourceId,
                 ),
             ));
         }
-        $cleanPersonIds = $this->access->eligibleRecipients($organizationId, $cleanPersonIds, $accountId, $roomId, $messageId);
+        $cleanPersonIds = $this->access->eligibleRecipients($organizationId, $cleanPersonIds, $request->accountId, $request->roomId, $request->messageId);
         if ($cleanPersonIds === []) {
             return [];
         }
 
-        $prio = in_array($priority, ['low', 'normal', 'high', 'urgent'], true) ? $priority : NotificationTypeRegistry::defaultPriority($kind);
-        $cleanTitle = mb_substr($title, 0, 255);
-        $payloadJson = $payload === [] ? '{}' : json_encode($payload, JSON_THROW_ON_ERROR);
-        $resolvedGroupKey = $groupKey !== null && $groupKey !== '' ? mb_substr($groupKey, 0, 160) : $cat;
-
-        $prefs = $this->resolveChannelPreferences($organizationId, $cleanPersonIds, $cat, $accountId);
+        $prefs = $this->resolveChannelPreferences($organizationId, $cleanPersonIds, $request->category, $request->accountId);
         $allowedInAppIds = array_values(array_filter(
             $cleanPersonIds,
             static fn(string $pid): bool => ($prefs[$pid]['inApp'] ?? true) === true,
@@ -248,24 +164,7 @@ final readonly class NotificationDeliveryService
         }
 
         $valuesSql = [];
-        $params = [
-            ':org' => $organizationId,
-            ':cat' => $cat,
-            ':kind' => $kind,
-            ':title' => $cleanTitle,
-            ':body' => $body,
-            ':room' => $roomId,
-            ':msg' => $messageId,
-            ':rtype' => $resourceType,
-            ':rid' => $resourceId,
-            ':rpath' => $resourcePath,
-            ':prio' => $prio,
-            ':payload' => $payloadJson,
-            ':ek' => $eventKey,
-            ':account' => $accountId,
-            ':student' => $parentStudentId,
-            ':gkey' => $resolvedGroupKey,
-        ];
+        $params = self::insertParameters($organizationId, $request);
         foreach ($allowedInAppIds as $i => $pid) {
             $valuesSql[] = sprintf(
                 '(CAST(:org AS uuid), CAST(:person%d AS uuid), CAST(:account AS uuid), :cat, :kind, :title, :body, CAST(:room AS uuid), CAST(:msg AS uuid), :rtype, CAST(:rid AS uuid), :rpath, :prio, CAST(:payload AS jsonb), :ek, CAST(:student AS uuid), :gkey)',
@@ -293,24 +192,13 @@ final readonly class NotificationDeliveryService
                 continue;
             }
             if ($this->email !== null && ($prefs[$pid]['email'] ?? false)) {
-                $this->email->queue(
-                    (string) $r['id'],
-                    $organizationId,
-                    $pid,
-                    $accountId,
-                    $cat,
-                    $kind,
-                    $cleanTitle,
-                    $body,
-                    $resourcePath,
-                    $payload,
-                );
+                $this->email->queue((string) $r['id'], $organizationId, $pid, $request);
             }
             $eventSpecs[] = [
                 'organizationId' => $organizationId,
                 'channel' => 'user:' . $pid,
                 'eventType' => 'notification.created',
-                'payload' => self::createdPayload($cat, $kind, $prio, $prefs[$pid]['realtime'] ?? true, $accountId, $parentStudentId),
+                'payload' => self::createdPayload($request, $prefs[$pid]['realtime'] ?? true),
                 'actorAccountId' => null,
                 'actorPersonId' => null,
                 'targetPersonIds' => [$pid],
@@ -322,28 +210,45 @@ final readonly class NotificationDeliveryService
         return $this->realtime->publishBatch($eventSpecs);
     }
 
-    /** @return array<string, bool|string|null> */
-    private static function createdPayload(
-        string $category,
-        string $kind,
-        string $priority,
-        bool $present,
-        ?string $accountId,
-        ?string $parentStudentId,
-    ): array {
-        $payload = [
-            'priority' => $priority,
-            'category' => $category,
-            'family' => $parentStudentId !== null,
-            'present' => $present,
-            'targetAccountId' => $accountId,
+    /** @return array<string, string|null> */
+    private static function insertParameters(string $organizationId, NotificationRequest $request): array
+    {
+        return [
+            ':org' => $organizationId,
+            ':account' => $request->accountId,
+            ':cat' => $request->category,
+            ':kind' => $request->kind,
+            ':title' => $request->title,
+            ':body' => $request->body,
+            ':room' => $request->roomId,
+            ':msg' => $request->messageId,
+            ':rtype' => $request->resourceType,
+            ':rid' => $request->resourceId,
+            ':rpath' => $request->resourcePath,
+            ':ek' => $request->eventKey,
+            ':gkey' => $request->groupKey,
+            ':student' => $request->parentStudentId,
+            ':prio' => $request->priority,
+            ':payload' => $request->payload === [] ? '{}' : json_encode($request->payload, JSON_THROW_ON_ERROR),
         ];
-        if ($category === 'media' && $parentStudentId === null) {
+    }
+
+    /** @return array<string, bool|string|null> */
+    private static function createdPayload(NotificationRequest $request, bool $present): array
+    {
+        $payload = [
+            'priority' => $request->priority,
+            'category' => $request->category,
+            'family' => $request->parentStudentId !== null,
+            'present' => $present,
+            'targetAccountId' => $request->accountId,
+        ];
+        if ($request->category === 'media' && $request->parentStudentId === null) {
             // Keep the inbox invalidation for every asset. Drive confirms the upload once per batch.
-            if ($kind === 'media_processing_completed') {
+            if ($request->kind === 'media_processing_completed') {
                 $payload['present'] = false;
-            } elseif ($kind === 'media_processing_failed') {
-                $payload['kind'] = $kind;
+            } elseif ($request->kind === 'media_processing_failed') {
+                $payload['kind'] = $request->kind;
             }
         }
         return $payload;
@@ -422,18 +327,20 @@ final readonly class NotificationDeliveryService
         return $this->notifyBatch(
             organizationId: $organizationId,
             personIds: $recipients,
-            category: 'message',
-            kind: 'message',
-            title: $title,
-            body: $preview,
-            roomId: $roomId,
-            messageId: $messageId,
-            resourceType: 'chat_room',
-            resourceId: $roomId,
-            resourcePath: '/chat/' . $roomId,
-            payload: ['roomId' => $roomId, 'messageId' => $messageId, 'senderPersonId' => $senderPersonId],
-            eventKey: 'chat:message:' . $messageId,
-            groupKey: 'message:' . $roomId,
+            request: new NotificationRequest(
+                category: 'message',
+                kind: 'message',
+                title: $title,
+                body: $preview,
+                roomId: $roomId,
+                messageId: $messageId,
+                resourceType: 'chat_room',
+                resourceId: $roomId,
+                resourcePath: '/chat/' . $roomId,
+                payload: ['roomId' => $roomId, 'messageId' => $messageId, 'senderPersonId' => $senderPersonId],
+                eventKey: 'chat:message:' . $messageId,
+                groupKey: 'message:' . $roomId,
+            ),
         );
     }
 

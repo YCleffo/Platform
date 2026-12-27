@@ -8,6 +8,7 @@ use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatAfterCommit;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
@@ -399,17 +400,19 @@ final readonly class CallService
             $notifications = $this->notifications->notifyBatch(
                 organizationId: $call['organization_id'],
                 personIds: $recipients,
-                category: 'message',
-                kind: 'chat_call_missed',
-                title: $call['title'] ?: $name,
-                body: $name,
-                roomId: $room,
-                resourceType: 'chat_room',
-                resourceId: $room,
-                resourcePath: '/chat/' . $room,
-                payload: ['roomId' => $room, 'callId' => $call['id'], 'kind' => $call['kind']],
-                eventKey: 'chat:call:' . $call['id'],
-                groupKey: 'message:' . $room,
+                request: new NotificationRequest(
+                    category: 'message',
+                    kind: 'chat_call_missed',
+                    title: $call['title'] ?: $name,
+                    body: $name,
+                    roomId: $room,
+                    resourceType: 'chat_room',
+                    resourceId: $room,
+                    resourcePath: '/chat/' . $room,
+                    payload: ['roomId' => $room, 'callId' => $call['id'], 'kind' => $call['kind']],
+                    eventKey: 'chat:call:' . $call['id'],
+                    groupKey: 'message:' . $room,
+                ),
             );
             array_push($events, ...$notifications);
         }

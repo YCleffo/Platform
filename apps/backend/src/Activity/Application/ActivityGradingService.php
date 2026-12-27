@@ -7,6 +7,7 @@ namespace App\Activity\Application;
 use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Settings\Application\SettingsService;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -193,17 +194,19 @@ final readonly class ActivityGradingService
                 $this->notifications->notify(
                     organizationId: $orgId,
                     personId: $recipient,
-                    category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
-                    kind: 'activity_submitted',
-                    title: (string) $row['title'],
-                    body: $eval['feedback'],
-                    payload: $eval['requiresManualReview']
-                        ? ['requiresManualReview' => true]
-                        : ['score' => $eval['rawScore'], 'maxScore' => $eval['maxScore']],
-                    resourceType: 'activity_attempt',
-                    resourceId: $attId,
-                    resourcePath: '/activities/attempts/' . $attId,
-                    eventKey: 'activity:submitted:' . $attId,
+                    request: new NotificationRequest(
+                        category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
+                        kind: 'activity_submitted',
+                        title: (string) $row['title'],
+                        body: $eval['feedback'],
+                        payload: $eval['requiresManualReview']
+                            ? ['requiresManualReview' => true]
+                            : ['score' => $eval['rawScore'], 'maxScore' => $eval['maxScore']],
+                        resourceType: 'activity_attempt',
+                        resourceId: $attId,
+                        resourcePath: '/activities/attempts/' . $attId,
+                        eventKey: 'activity:submitted:' . $attId,
+                    ),
                 );
             }
 
@@ -431,13 +434,15 @@ final readonly class ActivityGradingService
                 $this->notifications->notify(
                     organizationId: $orgId,
                     personId: $participantId,
-                    category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
-                    kind: 'activity_evaluated',
-                    title: (string) $row['title'],
-                    resourceType: 'activity_attempt',
-                    resourceId: $attId,
-                    resourcePath: '/activities/attempts/' . $attId,
-                    eventKey: 'activity:evaluated:' . $attId . ':' . ((int) $row['revision'] + 1),
+                    request: new NotificationRequest(
+                        category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
+                        kind: 'activity_evaluated',
+                        title: (string) $row['title'],
+                        resourceType: 'activity_attempt',
+                        resourceId: $attId,
+                        resourcePath: '/activities/attempts/' . $attId,
+                        eventKey: 'activity:evaluated:' . $attId . ':' . ((int) $row['revision'] + 1),
+                    ),
                 );
             }
             $this->rows->projectResult($orgId, $attId);
@@ -609,14 +614,16 @@ final readonly class ActivityGradingService
                 $this->notifications->notify(
                     organizationId: $orgId,
                     personId: $participantId,
-                    category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
-                    kind: 'activity_regraded',
-                    title: (string) ($row['title'] ?? ''),
-                    resourceType: 'activity_attempt',
-                    resourceId: $attId,
-                    resourcePath: '/activities/attempts/' . $attId,
-                    eventKey: 'activity:regraded:' . $attId . ':' . number_format($eval['percentage'], 2, '.', ''),
-                    groupKey: 'activity:' . $attId,
+                    request: new NotificationRequest(
+                        category: $row['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
+                        kind: 'activity_regraded',
+                        title: (string) ($row['title'] ?? ''),
+                        resourceType: 'activity_attempt',
+                        resourceId: $attId,
+                        resourcePath: '/activities/attempts/' . $attId,
+                        eventKey: 'activity:regraded:' . $attId . ':' . number_format($eval['percentage'], 2, '.', ''),
+                        groupKey: 'activity:' . $attId,
+                    ),
                 );
             }
             $this->rows->projectResult($orgId, $attId);

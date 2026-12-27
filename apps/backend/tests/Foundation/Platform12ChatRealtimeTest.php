@@ -26,6 +26,7 @@ use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Rbac\Application\PermissionService;
 use App\Education\Infrastructure\EducationChatContextPolicy;
 use App\Environment;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
@@ -912,6 +913,54 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testSingleAndBatchNotificationsPreserveTheSameContentAndDeduplicationRules(): void
+    {
+        $org = $this->createOrg('notices');
+        $member = $this->createMember($org, 'Recipient', 'core.admin');
+        $person = $member['personId'];
+        $title = str_repeat('Ж', 265);
+        $group = str_repeat('Я', 180);
+        $one = $this->notifications->notify(
+            $org, $person,
+            new NotificationRequest(
+                'invalid', 'storage_file_conflict', $title, 'body',
+                resourceType: 'storage.file', resourceId: $org, resourcePath: '/drive',
+                eventKey: 'one', priority: 'invalid', payload: ['version' => 2],
+                accountId: $member['accountId'], groupKey: $group,
+            ),
+        );
+        self::assertIsArray($one);
+        $events = $this->notifications->notifyBatch(
+            $org, [$person, $person],
+            new NotificationRequest(
+                'invalid', 'storage_file_conflict', $title, 'body',
+                resourceType: 'storage.file', resourceId: $org, resourcePath: '/drive',
+                eventKey: 'batch', priority: 'invalid', payload: ['version' => 2],
+                accountId: $member['accountId'], groupKey: $group,
+            ),
+        );
+        self::assertCount(1, $events);
+        self::assertNull($this->notifications->notify(
+            $org, $person,
+            new NotificationRequest(
+                'storage', 'storage_file_conflict', 'duplicate', eventKey: 'batch',
+            ),
+        ));
+        $rows = $this->db->createCommand(
+            "SELECT account_id::text AS account, category, kind, title, body, group_key, priority,
+                    resource_type, resource_id::text, resource_path, payload->>'version' AS version
+             FROM notifications.items WHERE organization_id = CAST(:org AS uuid)
+               AND person_id = CAST(:person AS uuid) AND event_key IN ('one', 'batch')",
+            [':org' => $org, ':person' => $person],
+        )->queryAll();
+        self::assertSame(array_fill(0, 2, [
+            'account' => $member['accountId'], 'category' => 'storage', 'kind' => 'storage_file_conflict',
+            'title' => str_repeat('Ж', 255), 'body' => 'body', 'group_key' => str_repeat('Я', 160),
+            'priority' => 'high', 'resource_type' => 'storage.file', 'resource_id' => $org,
+            'resource_path' => '/drive', 'version' => '2',
+        ]), $rows);
+    }
+
     public function testEmailOutboxFailureDoesNotAbortNotificationOrParentTransaction(): void
     {
         $org = $this->createOrg('email');
@@ -938,8 +987,11 @@ final class Platform12ChatRealtimeTest extends TestCase
             )->execute();
             $this->db->createCommand("SET LOCAL lock_timeout = '100ms'")->execute();
             $notify = fn(string $key): ?array => $this->notifications->notify(
-                $org, $member['personId'], 'homework', 'homework_published', 'Algebra',
-                eventKey: $key, accountId: $member['accountId'],
+                $org, $member['personId'],
+                new NotificationRequest(
+                    'homework', 'homework_published', 'Algebra',
+                    eventKey: $key, accountId: $member['accountId'],
+                ),
             );
             $lock = $other->beginTransaction();
             try {
@@ -1702,7 +1754,7 @@ final class Platform12ChatRealtimeTest extends TestCase
         try {
             $this->modules->setEnabled('chat', false);
             self::assertSame(0, $page()['total']);
-            $notice = $this->notifications->notify($org, $reader['personId'], 'system', 'fixture', 'Service update');
+            $notice = $this->notifications->notify($org, $reader['personId'], new NotificationRequest('system', 'fixture', 'Service update'));
             self::assertIsArray($notice);
             $system = $this->notifications->listNotifications($reader['identity'], $org, ['category' => 'system']);
             self::assertContains($notice['id'], array_column($system['items'], 'id'));

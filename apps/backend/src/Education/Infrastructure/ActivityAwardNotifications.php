@@ -6,6 +6,7 @@ namespace App\Education\Infrastructure;
 
 use App\Education\Application\AchievementService;
 use App\Education\Application\Scope;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 
 /** Only persisted, active unlocks generate notices. No client award input. */
@@ -25,14 +26,16 @@ final readonly class ActivityAwardNotifications
             $this->notifications->notify(
                 organizationId: $scope->organizationId,
                 personId: $personId,
-                category: 'activity',
-                kind: 'achievement_unlocked',
-                title: 'achievement_unlocked',
-                body: 'achievement_unlocked',
-                resourceType: 'achievement',
-                resourceId: $awardId,
-                resourcePath: '/student/achievements',
-                eventKey: 'education:achievement:' . $awardId,
+                request: new NotificationRequest(
+                    category: 'activity',
+                    kind: 'achievement_unlocked',
+                    title: 'achievement_unlocked',
+                    body: 'achievement_unlocked',
+                    resourceType: 'achievement',
+                    resourceId: $awardId,
+                    resourcePath: '/student/achievements',
+                    eventKey: 'education:achievement:' . $awardId,
+                ),
             );
             $this->parents->achievement($scope, $student, $awardId);
         }

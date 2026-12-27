@@ -25,17 +25,19 @@ final readonly class BillingNotificationService
         return count($this->delivery->notifyBatch(
             $binding->organizationId,
             [$person],
-            'billing',
-            $event->kind(),
-            $event->title(),
-            $event->body(),
-            priority: $event->priority(),
-            payload: ['billingBindingId' => $binding->id] + $event->payload(),
-            eventKey: 'billing:' . $event->eventId,
-            resourceType: 'billing',
-            resourceId: $event->eventId,
-            accountId: $binding->accountId,
-            groupKey: 'billing',
+            new NotificationRequest(
+                'billing',
+                $event->kind(),
+                $event->title(),
+                $event->body(),
+                priority: $event->priority(),
+                payload: ['billingBindingId' => $binding->id] + $event->payload(),
+                eventKey: 'billing:' . $event->eventId,
+                resourceType: 'billing',
+                resourceId: $event->eventId,
+                accountId: $binding->accountId,
+                groupKey: 'billing',
+            ),
         ));
     }
 }

@@ -6,6 +6,7 @@ use App\Core\Auth\Application\AccountSecurityNotifier;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
 use App\Environment;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
@@ -46,7 +47,7 @@ try {
 
     $identity = new AuthenticatedIdentity($account, $person, '', ['core.admin'], [], 'en-US', 'UTC');
     $service = $container->get(NotificationsService::class);
-    $notice = $service->notify($org, $person, 'system', 'fixture', 'Core only', eventKey: 'core-only-fixture');
+    $notice = $service->notify($org, $person, new NotificationRequest('system', 'fixture', 'Core only', eventKey: 'core-only-fixture'));
     if (!is_array($notice) || $service->unreadCount($org, $person, $account) !== 1) {
         throw new RuntimeException('Canonical notice was not created as unread.');
     }

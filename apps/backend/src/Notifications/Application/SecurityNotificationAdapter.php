@@ -38,13 +38,15 @@ final readonly class SecurityNotificationAdapter implements SecurityNotification
         $this->notifications->notify(
             organizationId: $organizationId,
             personId: $personId,
-            category: 'security',
-            kind: $kind,
-            title: self::TITLES[$eventCode] ?? 'Account security updated',
-            resourcePath: '/settings/security',
-            priority: 'high',
-            accountId: $accountId,
-            payload: ['securityEvent' => $eventCode],
+            request: new NotificationRequest(
+                category: 'security',
+                kind: $kind,
+                title: self::TITLES[$eventCode] ?? 'Account security updated',
+                resourcePath: '/settings/security',
+                priority: 'high',
+                accountId: $accountId,
+                payload: ['securityEvent' => $eventCode],
+            ),
         );
     }
 }

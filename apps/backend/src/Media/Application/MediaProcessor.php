@@ -11,6 +11,7 @@ use App\Media\Infrastructure\Ffmpeg;
 use App\Media\Infrastructure\Ffprobe;
 use App\Media\Infrastructure\MediaRuntimeConfig;
 use App\Media\Infrastructure\MediaTempDirectory;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageCleanup;
@@ -530,16 +531,18 @@ final readonly class MediaProcessor
             $this->notifications->notify(
                 organizationId: $organizationId,
                 personId: $personId,
-                category: 'media',
-                kind: $kind,
-                title: $title,
-                resourceType: 'media.asset',
-                resourceId: (string) ($asset['id'] ?? ''),
-                resourcePath: '/drive',
-                eventKey: 'media:' . $kind . ':' . (string) ($asset['id'] ?? '') . ':' . $profileVersion,
-                priority: $kind === 'media_processing_failed' ? 'high' : 'normal',
-                accountId: (string) ($asset['ownerAccountId'] ?? '') ?: null,
-                groupKey: 'media:' . (string) ($asset['id'] ?? ''),
+                request: new NotificationRequest(
+                    category: 'media',
+                    kind: $kind,
+                    title: $title,
+                    resourceType: 'media.asset',
+                    resourceId: (string) ($asset['id'] ?? ''),
+                    resourcePath: '/drive',
+                    eventKey: 'media:' . $kind . ':' . (string) ($asset['id'] ?? '') . ':' . $profileVersion,
+                    priority: $kind === 'media_processing_failed' ? 'high' : 'normal',
+                    accountId: (string) ($asset['ownerAccountId'] ?? '') ?: null,
+                    groupKey: 'media:' . (string) ($asset['id'] ?? ''),
+                ),
             );
         } catch (Throwable) {
             // Media processing remains authoritative even if notification persistence fails.

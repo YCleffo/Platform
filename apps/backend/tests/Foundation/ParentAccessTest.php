@@ -12,6 +12,7 @@ use App\Core\Module\Application\ModuleRepository;
 use App\Activity\Application\DefaultActivityDomainPolicy;
 use App\Chat\Application\ChatService;
 use App\Shared\Application\HttpError;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Client\Application\ClientContextResolver;
@@ -739,13 +740,15 @@ final class ParentAccessTest extends HomeworkFixture
         $this->notifications->notify(
             organizationId: $scope->organizationId,
             personId: $scope->personId,
-            category: 'homework',
-            kind: 'parent_homework_recipient_added',
-            title: 'Added to homework',
-            resourceType: 'homework',
-            resourceId: $assignment['id'],
-            parentStudentId: $scope->studentId,
-            accountId: $scope->accountId,
+            request: new NotificationRequest(
+                category: 'homework',
+                kind: 'parent_homework_recipient_added',
+                title: 'Added to homework',
+                resourceType: 'homework',
+                resourceId: $assignment['id'],
+                parentStudentId: $scope->studentId,
+                accountId: $scope->accountId,
+            ),
         );
         $inbox = fn() => $this->notifications->listNotifications($parent['identity'], $scope->organizationId, ['includeTotal' => true], $scope->studentId);
         $before = $inbox();
@@ -1031,7 +1034,7 @@ final class ParentAccessTest extends HomeworkFixture
         $start = $realtime->latestSeq($org);
         $message = $chat->sendMessage($teacher, $org, $room, ['body' => 'Original message']);
         $chat->saveDraft($peer, $org, $room, ['draftText' => 'Private reply']);
-        $other = $this->notifications->notify($org, $person, 'system', 'fixture', 'Other notice');
+        $other = $this->notifications->notify($org, $person, new NotificationRequest('system', 'fixture', 'Other notice'));
         self::assertIsArray($other);
         $inbox = fn() => $this->notifications->listNotifications($peer, $org, ['includeTotal' => true]);
         $history = fn() => $realtime->sinceSeq($peer->accountId, $person, $org, 'user:' . $person, $start);
@@ -1058,7 +1061,7 @@ final class ParentAccessTest extends HomeworkFixture
         $this->accessDenied($inbox);
         $this->accessDenied(fn() => $this->notifications->preferences($peer, $org));
         $this->accessDenied(fn() => $this->notifications->markRead($peer, $org, $other['id']));
-        self::assertNull($this->notifications->notify($org, $person, 'system', 'fixture', 'Unavailable'));
+        self::assertNull($this->notifications->notify($org, $person, new NotificationRequest('system', 'fixture', 'Unavailable')));
         self::assertSame(0, $this->notifications->unreadCount($org, $person, $peer->accountId));
         self::assertSame($message['id'], $chat->listMessages($peer, $org, $room)['items'][0]['id']);
         $next = $chat->sendMessage($teacher, $org, $room, ['body' => 'Independent chat']);
@@ -1297,7 +1300,7 @@ final class ParentAccessTest extends HomeworkFixture
         self::assertCount(1, $events);
         self::assertSame($assigned['id'], $events[0]['payload']['assignmentId']);
         $cursor = $events[0]['seq'] - 1;
-        $other = $this->notifications->notify($org, $person, 'activity', 'achievement_unlocked', 'Unrelated achievement');
+        $other = $this->notifications->notify($org, $person, new NotificationRequest('activity', 'achievement_unlocked', 'Unrelated achievement'));
         self::assertNotNull($other);
         self::assertSame(['activity.assigned'], array_column($history($cursor, 1), 'eventType'));
 

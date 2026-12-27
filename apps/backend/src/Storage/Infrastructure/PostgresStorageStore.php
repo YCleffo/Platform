@@ -6,6 +6,7 @@ namespace App\Storage\Infrastructure;
 
 use App\DeviceManagement\Application\DeviceSyncAccess;
 use App\Education\Application\StudentStorageAccess;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageError;
@@ -535,14 +536,16 @@ final readonly class PostgresStorageStore implements StorageStore
                     $this->notifications?->notify(
                         organizationId: $scope->organizationId,
                         personId: $recipient,
-                        category: 'storage',
-                        kind: 'storage_file_conflict',
-                        title: 'File synchronization conflict',
-                        resourceType: 'storage.file',
-                        resourceId: (string) $file['id'],
-                        resourcePath: '/student/documents',
-                        eventKey: 'storage-conflict:' . (string) $versionRow['id'],
-                        priority: 'high',
+                        request: new NotificationRequest(
+                            category: 'storage',
+                            kind: 'storage_file_conflict',
+                            title: 'File synchronization conflict',
+                            resourceType: 'storage.file',
+                            resourceId: (string) $file['id'],
+                            resourcePath: '/student/documents',
+                            eventKey: 'storage-conflict:' . (string) $versionRow['id'],
+                            priority: 'high',
+                        ),
                     );
                 }
             }

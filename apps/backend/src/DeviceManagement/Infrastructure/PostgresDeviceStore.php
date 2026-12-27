@@ -11,6 +11,7 @@ use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Application\Scope;
 use App\DeviceManagement\Application\SessionTransitions;
 use App\DeviceManagement\Application\SessionEvidence;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageStore;
@@ -448,15 +449,17 @@ final readonly class PostgresDeviceStore implements DeviceStore
             $this->notifications?->notify(
                 organizationId: $scope->organizationId,
                 personId: $scope->personId,
-                category: 'devices',
-                kind: 'device_revoked',
-                title: 'Device access revoked',
-                resourceType: 'device',
-                resourceId: $deviceId,
-                resourcePath: '/devices',
-                eventKey: 'device:revoked:' . $deviceId,
-                priority: 'high',
-                accountId: $scope->accountId,
+                request: new NotificationRequest(
+                    category: 'devices',
+                    kind: 'device_revoked',
+                    title: 'Device access revoked',
+                    resourceType: 'device',
+                    resourceId: $deviceId,
+                    resourcePath: '/devices',
+                    eventKey: 'device:revoked:' . $deviceId,
+                    priority: 'high',
+                    accountId: $scope->accountId,
+                ),
             );
         });
     }
@@ -708,15 +711,17 @@ final readonly class PostgresDeviceStore implements DeviceStore
                     $this->notifications?->notify(
                         organizationId: $org,
                         personId: $person,
-                        category: 'devices',
-                        kind: 'classroom_session_needs_attention',
-                        title: 'Classroom session needs attention',
-                        resourceType: 'classroom.session',
-                        resourceId: $sessionId,
-                        resourcePath: '/devices',
-                        eventKey: 'classroom-session:' . $sessionId . ':' . $status,
-                        priority: 'high',
-                        accountId: (string) $device['account'],
+                        request: new NotificationRequest(
+                            category: 'devices',
+                            kind: 'classroom_session_needs_attention',
+                            title: 'Classroom session needs attention',
+                            resourceType: 'classroom.session',
+                            resourceId: $sessionId,
+                            resourcePath: '/devices',
+                            eventKey: 'classroom-session:' . $sessionId . ':' . $status,
+                            priority: 'high',
+                            accountId: (string) $device['account'],
+                        ),
                     );
                 }
             }

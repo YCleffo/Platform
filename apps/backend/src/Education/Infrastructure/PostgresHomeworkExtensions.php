@@ -11,6 +11,7 @@ use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityPayload;
 use App\Core\Account\Application\AccountRepository;
 use App\Education\Application\{AchievementService, ActivityCode, ActivityResultView, EducationAccess, EducationError, EducationStore, HomeworkExtensions, Input, Scope};
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -349,14 +350,16 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         $this->notifications->notify(
             organizationId: $scope->organizationId,
             personId: $person,
-            category: 'homework',
-            kind: $kind,
-            title: $title,
-            body: '',
-            resourceType: 'homework',
-            resourceId: (string) $assignment['id'],
-            resourcePath: $path,
-            eventKey: 'homework:' . $key,
+            request: new NotificationRequest(
+                category: 'homework',
+                kind: $kind,
+                title: $title,
+                body: '',
+                resourceType: 'homework',
+                resourceId: (string) $assignment['id'],
+                resourcePath: $path,
+                eventKey: 'homework:' . $key,
+            ),
         );
     }
 }

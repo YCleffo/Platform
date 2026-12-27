@@ -6,6 +6,8 @@
 
 Canonical types and categories are described in `NotificationTypeRegistry`: `message`, `homework`, `assessment`, `activity`, `schedule`, `family`, `security`, `system`, `storage`, `media`, `devices`, `billing`, `general`. A new type is added to the registry, without creating a separate delivery infrastructure. An unknown category is replaced by a type category, so the controller cannot invent a random category.
 
+The Notifications module owns the inbox tables. Producers call `NotificationsService::notify` or `notifyBatch` with the organization, one or more recipients, and a `NotificationRequest`. It carries the content, audience constraints, resource and event key. Only single deliveries of completed family activation events may specify a historical timestamp.
+
 ## HTTP API
 
 All paths in the table begin with `/api/notifications`. The receiver and scope are determined on the server. [Full contract](../../contracts/openapi/notifications.yaml)

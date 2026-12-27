@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Education\Application\Scope;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -185,14 +186,16 @@ final readonly class ParentNotifications
             $this->notifications->notifyBatch(
                 organizationId: $actor->organizationId,
                 personIds: $batch,
-                category: 'schedule',
-                kind: $event,
-                title: (string) $lesson['title'],
-                resourceType: 'lesson',
-                resourceId: (string) $lesson['id'],
-                resourcePath: '/student/schedule',
-                eventKey: 'student:' . $event . ':' . (string) $lesson['id'] . ':' . $revision,
-                groupKey: 'schedule:' . (string) $lesson['id'],
+                request: new NotificationRequest(
+                    category: 'schedule',
+                    kind: $event,
+                    title: (string) $lesson['title'],
+                    resourceType: 'lesson',
+                    resourceId: (string) $lesson['id'],
+                    resourcePath: '/student/schedule',
+                    eventKey: 'student:' . $event . ':' . (string) $lesson['id'] . ':' . $revision,
+                    groupKey: 'schedule:' . (string) $lesson['id'],
+                ),
             );
         }
         $students = array_values(array_unique([...array_column($rows, 'id'), ...$previousStudents]));
@@ -259,16 +262,18 @@ final readonly class ParentNotifications
         $this->notifications->notify(
             organizationId: $actor->organizationId,
             personId: $guardian,
-            accountId: $account,
-            category: $category,
-            kind: 'parent_' . $event,
-            title: $subject,
-            body: $event,
-            resourceType: $resourceType,
-            resourceId: $resource,
-            resourcePath: '/parent/' . $section . '?child=' . rawurlencode($student) . '&organization=' . rawurlencode($actor->organizationId),
-            parentStudentId: $student,
-            eventKey: $key,
+            request: new NotificationRequest(
+                accountId: $account,
+                category: $category,
+                kind: 'parent_' . $event,
+                title: $subject,
+                body: $event,
+                resourceType: $resourceType,
+                resourceId: $resource,
+                resourcePath: '/parent/' . $section . '?child=' . rawurlencode($student) . '&organization=' . rawurlencode($actor->organizationId),
+                parentStudentId: $student,
+                eventKey: $key,
+            ),
             historyCreatedAt: $historyCreatedAt,
         );
     }

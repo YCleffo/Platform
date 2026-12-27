@@ -22,25 +22,18 @@ final readonly class NotificationEmailDelivery
         private NotificationEmailContent $content,
     ) {}
 
-    /** @param array<string,mixed> $payload */
     public function queue(
         string $notificationId,
         string $organizationId,
         string $personId,
-        ?string $accountId,
-        string $category,
-        string $kind,
-        string $title,
-        string $body,
-        ?string $resourcePath,
-        array $payload,
+        NotificationRequest $request,
     ): void {
         $base = rtrim(trim(getenv('NOTIFICATIONS_EMAIL_LINK_BASE') ?: ''), '/');
         if ($base === '' || !preg_match('#^https?://#i', $base)) {
             return;
         }
-        if ($category === 'security' || NotificationTypeRegistry::isSecurityKind($kind)
-            || !NotificationTypeRegistry::allowsProductEmail($category)) {
+        if ($request->category === 'security' || NotificationTypeRegistry::isSecurityKind($request->kind)
+            || !NotificationTypeRegistry::allowsProductEmail($request->category)) {
             return;
         }
 
@@ -68,8 +61,8 @@ final readonly class NotificationEmailDelivery
             [
                 ':org' => $organizationId,
                 ':person' => $personId,
-                ':account' => $accountId,
-                ':cat' => $category,
+                ':account' => $request->accountId,
+                ':cat' => $request->category,
                 ':zero' => NotificationAccess::ZERO_ORG,
             ],
         )->queryOne();
@@ -77,8 +70,8 @@ final readonly class NotificationEmailDelivery
             return;
         }
 
-        $path = $resourcePath !== null && str_starts_with($resourcePath, '/') && !str_starts_with($resourcePath, '//')
-            ? $resourcePath
+        $path = $request->resourcePath !== null && str_starts_with($request->resourcePath, '/') && !str_starts_with($request->resourcePath, '//')
+            ? $request->resourcePath
             : '/notifications-center';
         $locale = (string) ($row['locale'] ?? 'en-US');
         try {
@@ -90,7 +83,7 @@ final readonly class NotificationEmailDelivery
                 locale: $locale,
                 templateCode: 'notifications.alert',
                 variables: [
-                    ...$this->content->format($kind, $title, $body, $locale, $payload),
+                    ...$this->content->format($request->kind, $request->title, $request->body, $locale, $request->payload),
                     'actionUrl' => $base . $path,
                 ],
                 aggregateType: 'notification',

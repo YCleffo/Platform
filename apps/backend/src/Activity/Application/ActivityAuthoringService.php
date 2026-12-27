@@ -7,6 +7,7 @@ namespace App\Activity\Application;
 use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
 use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -630,15 +631,17 @@ final readonly class ActivityAuthoringService
             $this->notifications->notifyBatch(
                 organizationId: $orgId,
                 personIds: $recipients,
-                category: ($activity['pluginCode'] ?? '') === 'platform-assessment' ? 'assessment' : 'activity',
-                kind: 'activity_assigned',
-                title: $title,
-                body: 'New activity assigned to you.',
-                resourceType: 'activity_assignment',
-                resourceId: $assignmentId,
-                resourcePath: '/activities/' . $aid . '/run?assignmentId=' . $assignmentId,
-                eventKey: 'activity:assigned:' . $assignmentId,
-                groupKey: 'activity:' . $aid,
+                request: new NotificationRequest(
+                    category: ($activity['pluginCode'] ?? '') === 'platform-assessment' ? 'assessment' : 'activity',
+                    kind: 'activity_assigned',
+                    title: $title,
+                    body: 'New activity assigned to you.',
+                    resourceType: 'activity_assignment',
+                    resourceId: $assignmentId,
+                    resourcePath: '/activities/' . $aid . '/run?assignmentId=' . $assignmentId,
+                    eventKey: 'activity:assigned:' . $assignmentId,
+                    groupKey: 'activity:' . $aid,
+                ),
             );
             $events = [];
             foreach ($recipients as $pid) {

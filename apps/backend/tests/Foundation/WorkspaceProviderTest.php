@@ -10,6 +10,7 @@ use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Education\Application\ParentReadService;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -190,9 +191,11 @@ final class WorkspaceProviderTest extends HomeworkFixture
         $this->container->get(NotificationsService::class)->notify(
             $this->org,
             $this->teacher->personId,
-            'homework',
-            'homework_published',
-            'Private teacher notice',
+            new NotificationRequest(
+                'homework',
+                'homework_published',
+                'Private teacher notice',
+            ),
         );
         $personal = $this->dashboard->getDashboard($parent, $this->org);
         self::assertContains('/groups/new', array_column($personal['quickActions'], 'route'));

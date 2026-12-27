@@ -35,6 +35,7 @@ use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaStatus;
+use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\WebPushDelivery;
 use App\Realtime\Application\RealtimeService;
@@ -345,7 +346,7 @@ final class Platform12WorkspaceTest extends TestCase
             [':o' => $orgId, ':a' => $teacher['accountId'], ':p' => $teacher['personId']],
         )->execute();
 
-        $this->notifications->notify($orgId, $student['personId'], 'homework', 'homework_published', 'New Algebra HW');
+        $this->notifications->notify($orgId, $student['personId'], new NotificationRequest('homework', 'homework_published', 'New Algebra HW'));
 
         $teacherDash = $this->dashboard->getDashboard($teacher['identity'], $orgId);
         $teacherWidgetIds = array_column($teacherDash['widgets'], 'id');
@@ -838,8 +839,8 @@ final class Platform12WorkspaceTest extends TestCase
         $org = $this->createOrg('notification-actions');
         $owner = $this->createMember($org, 'Recipient', 'education.teacher');
         $other = $this->createMember($org, 'Another Recipient', 'education.teacher')['identity'];
-        $first = $this->notifications->notify($org, $owner['personId'], 'system', 'sys_info', 'One');
-        $second = $this->notifications->notify($org, $owner['personId'], 'system', 'sys_info', 'Two');
+        $first = $this->notifications->notify($org, $owner['personId'], new NotificationRequest('system', 'sys_info', 'One'));
+        $second = $this->notifications->notify($org, $owner['personId'], new NotificationRequest('system', 'sys_info', 'Two'));
         self::assertNotNull($first);
         self::assertNotNull($second);
         $ids = [$first['id'], $second['id']];
@@ -1465,13 +1466,15 @@ final class Platform12WorkspaceTest extends TestCase
                     $this->notifications->notify(
                         $org,
                         $recipient['personId'],
-                        'devices',
-                        $type === 'device' ? 'device_revoked' : 'classroom_session_needs_attention',
-                        'Device needs attention',
-                        resourceType: $type,
-                        resourceId: $id,
-                        resourcePath: '/devices',
-                        accountId: $recipient['accountId'],
+                        new NotificationRequest(
+                            'devices',
+                            $type === 'device' ? 'device_revoked' : 'classroom_session_needs_attention',
+                            'Device needs attention',
+                            resourceType: $type,
+                            resourceId: $id,
+                            resourcePath: '/devices',
+                            accountId: $recipient['accountId'],
+                        ),
                     );
                 }
             }
@@ -1587,12 +1590,14 @@ final class Platform12WorkspaceTest extends TestCase
         $notif = $this->notifications->notify(
             $orgId,
             $student['personId'],
-            'general',
-            'file_shared',
-            'Essay uploaded',
-            resourceType: 'storage.file',
-            resourceId: $file1Id,
-            resourcePath: '/student/documents?fileId=' . $file1Id,
+            new NotificationRequest(
+                'general',
+                'file_shared',
+                'Essay uploaded',
+                resourceType: 'storage.file',
+                resourceId: $file1Id,
+                resourcePath: '/student/documents?fileId=' . $file1Id,
+            ),
         );
         self::assertNotNull($notif);
         $read = fn(array $member) => $this->notifications->listNotifications($member['identity'], $orgId)['items'][0];
@@ -1611,12 +1616,14 @@ final class Platform12WorkspaceTest extends TestCase
         $this->notifications->notify(
             $orgId,
             $other['personId'],
-            'storage',
-            'storage_file_conflict',
-            'Private essay',
-            resourceType: 'storage.file',
-            resourceId: $file1Id,
-            resourcePath: '/student/documents?fileId=' . $file1Id,
+            new NotificationRequest(
+                'storage',
+                'storage_file_conflict',
+                'Private essay',
+                resourceType: 'storage.file',
+                resourceId: $file1Id,
+                resourcePath: '/student/documents?fileId=' . $file1Id,
+            ),
         );
         $matches = fn(array $member) => $this->notifications->listNotifications(
             $member['identity'],
@@ -2483,9 +2490,9 @@ final class Platform12WorkspaceTest extends TestCase
         $orgId = $this->createOrg('notif');
         $user = $this->createMember($orgId, 'Notif User', 'education.student');
 
-        $n1 = $this->notifications->notify($orgId, $user['personId'], 'homework', 'hw_new', 'HW 1', eventKey: 'ev-1');
-        $dup = $this->notifications->notify($orgId, $user['personId'], 'homework', 'hw_new', 'HW 1 Duplicate', eventKey: 'ev-1');
-        $n2 = $this->notifications->notify($orgId, $user['personId'], 'system', 'sys_info', 'Sys Info', eventKey: 'ev-2');
+        $n1 = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('homework', 'hw_new', 'HW 1', eventKey: 'ev-1'));
+        $dup = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('homework', 'hw_new', 'HW 1 Duplicate', eventKey: 'ev-1'));
+        $n2 = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('system', 'sys_info', 'Sys Info', eventKey: 'ev-2'));
 
         self::assertNotNull($n1);
         self::assertNull($dup);
@@ -2522,10 +2529,10 @@ final class Platform12WorkspaceTest extends TestCase
         $orgId = $this->createOrg('notif-search');
         $user = $this->createMember($orgId, 'Search User', 'education.student');
         $other = $this->createMember($orgId, 'Other Recipient', 'education.student');
-        $first = $this->notifications->notify($orgId, $user['personId'], 'general', 'fixture', 'Search target 100%');
-        $second = $this->notifications->notify($orgId, $user['personId'], 'general', 'fixture', 'Detail', 'Another SEARCH TARGET 100%');
-        $latest = $this->notifications->notify($orgId, $user['personId'], 'media', 'media_processing_completed', 'Processing completed');
-        $this->notifications->notify($orgId, $other['personId'], 'general', 'fixture', 'Search target 100%');
+        $first = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('general', 'fixture', 'Search target 100%'));
+        $second = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('general', 'fixture', 'Detail', 'Another SEARCH TARGET 100%'));
+        $latest = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('media', 'media_processing_completed', 'Processing completed'));
+        $this->notifications->notify($orgId, $other['personId'], new NotificationRequest('general', 'fixture', 'Search target 100%'));
 
         self::assertNotNull($first);
         self::assertNotNull($second);
@@ -2629,10 +2636,10 @@ final class Platform12WorkspaceTest extends TestCase
             ]);
             self::assertTrue($this->notifications->pushStatus($user['identity'], $org)['active']);
             $this->notifications->updatePreference($user['identity'], $org, ['category' => 'assessment', 'webPush' => false]);
-            $this->notifications->notify($org, $user['personId'], 'assessment', 'test', 'Disabled');
-            $this->notifications->notify($org, $user['personId'], 'general', 'test', 'First', eventKey: 'push-repeat');
-            $this->notifications->notify($org, $user['personId'], 'general', 'test', 'Repeat', eventKey: 'push-repeat');
-            $this->notifications->notify($org, $user['personId'], 'general', 'test', 'Expired lease');
+            $this->notifications->notify($org, $user['personId'], new NotificationRequest('assessment', 'test', 'Disabled'));
+            $this->notifications->notify($org, $user['personId'], new NotificationRequest('general', 'test', 'First', eventKey: 'push-repeat'));
+            $this->notifications->notify($org, $user['personId'], new NotificationRequest('general', 'test', 'Repeat', eventKey: 'push-repeat'));
+            $this->notifications->notify($org, $user['personId'], new NotificationRequest('general', 'test', 'Expired lease'));
             $id = [':id' => $subscription['id']];
             $count = $this->db->createCommand('SELECT count(*) FROM notifications.push_deliveries WHERE subscription_id = CAST(:id AS uuid)', $id)->queryScalar();
             self::assertSame(2, (int) $count);
@@ -2793,7 +2800,7 @@ final class Platform12WorkspaceTest extends TestCase
         $user = $this->createMember($orgId, 'Privacy User', 'core.admin');
         $scope = new MediaScope($orgId, $user['identity']);
         $peer = new MediaScope($orgId, $this->createMember($orgId, 'Private Peer', 'education.teacher')['identity']);
-        $notice = $this->notifications->notify($orgId, $user['personId'], 'system', 'sys_info', 'Private');
+        $notice = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('system', 'sys_info', 'Private'));
         $this->media->createFolder($peer, 'Other private folder');
         $asset = $this->media->reserveUpload($scope, 'image', 'retain.png', 'image/png', 1, hash('sha256', 'x'), 'Folder/1');
         $this->db->createCommand(
@@ -2939,14 +2946,16 @@ final class Platform12WorkspaceTest extends TestCase
             $notice = $this->notifications->notify(
                 $org,
                 $owner['personId'],
-                'media',
-                $kind,
-                'Processing status',
-                resourceType: 'media.asset',
-                resourceId: $id,
-                resourcePath: '/drive',
-                accountId: $owner['accountId'],
-                groupKey: 'media:' . $id,
+                new NotificationRequest(
+                    'media',
+                    $kind,
+                    'Processing status',
+                    resourceType: 'media.asset',
+                    resourceId: $id,
+                    resourcePath: '/drive',
+                    accountId: $owner['accountId'],
+                    groupKey: 'media:' . $id,
+                ),
             );
             self::assertNotNull($notice);
             self::assertArrayNotHasKey('fileName', $notice);
@@ -2982,11 +2991,13 @@ final class Platform12WorkspaceTest extends TestCase
         $notice = $this->notifications->notify(
             $org,
             $person,
-            'media',
-            'media_processing_completed',
-            'private.jpg',
-            body: 'Private folder',
-            accountId: $account,
+            new NotificationRequest(
+                'media',
+                'media_processing_completed',
+                'private.jpg',
+                body: 'Private folder',
+                accountId: $account,
+            ),
         );
         self::assertIsArray($notice);
         $saved = $this->db->createCommand(
@@ -3005,11 +3016,13 @@ final class Platform12WorkspaceTest extends TestCase
         $events = $this->notifications->notifyBatch(
             $org,
             [$person],
-            'media',
-            'media_processing_failed',
-            'private.jpg',
-            body: 'Private folder',
-            accountId: $account,
+            new NotificationRequest(
+                'media',
+                'media_processing_failed',
+                'private.jpg',
+                body: 'Private folder',
+                accountId: $account,
+            ),
         );
         self::assertCount(1, $events);
         $client = RealtimeService::clientEvent($events[0]->toArray());
@@ -3029,26 +3042,32 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertNull($this->notifications->notify(
             $org,
             $outsider['personId'],
-            'homework',
-            'homework_published',
-            'Should not be stored',
+            new NotificationRequest(
+                'homework',
+                'homework_published',
+                'Should not be stored',
+            ),
         ));
         self::assertNull($this->notifications->notify(
             $org,
             $member['personId'],
-            'homework',
-            'homework_published',
-            'Wrong account',
-            accountId: $outsider['accountId'],
+            new NotificationRequest(
+                'homework',
+                'homework_published',
+                'Wrong account',
+                accountId: $outsider['accountId'],
+            ),
         ));
 
         $created = $this->notifications->notify(
             $org,
             $member['personId'],
-            'not-a-category',
-            'media_processing_failed',
-            'Media failure',
-            eventKey: 'test:media-failure:' . bin2hex(random_bytes(4)),
+            new NotificationRequest(
+                'not-a-category',
+                'media_processing_failed',
+                'Media failure',
+                eventKey: 'test:media-failure:' . bin2hex(random_bytes(4)),
+            ),
         );
         self::assertIsArray($created);
         self::assertSame('media', $created['category']);
@@ -3056,18 +3075,22 @@ final class Platform12WorkspaceTest extends TestCase
         $duplicate = $this->notifications->notify(
             $org,
             $member['personId'],
-            'media',
-            'media_processing_failed',
-            'Media failure',
-            eventKey: 'test:media-failure-duplicate',
+            new NotificationRequest(
+                'media',
+                'media_processing_failed',
+                'Media failure',
+                eventKey: 'test:media-failure-duplicate',
+            ),
         );
         $sameEvent = $this->notifications->notify(
             $org,
             $member['personId'],
-            'media',
-            'media_processing_failed',
-            'Media failure',
-            eventKey: 'test:media-failure-duplicate',
+            new NotificationRequest(
+                'media',
+                'media_processing_failed',
+                'Media failure',
+                eventKey: 'test:media-failure-duplicate',
+            ),
         );
         self::assertIsArray($duplicate);
         self::assertNull($sameEvent);
@@ -3080,9 +3103,11 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertNull($this->notifications->notify(
             $org,
             $member['personId'],
-            'homework',
-            'homework_published',
-            'Membership ended',
+            new NotificationRequest(
+                'homework',
+                'homework_published',
+                'Membership ended',
+            ),
         ));
 
         $this->db->createCommand(
@@ -3109,12 +3134,14 @@ final class Platform12WorkspaceTest extends TestCase
             $emailed = $this->notifications->notify(
                 $org,
                 $member['personId'],
-                'homework',
-                'homework_published',
-                'Algebra homework',
-                resourcePath: '/student/homework/123',
-                eventKey: 'test:notification-email',
-                accountId: $member['accountId'],
+                new NotificationRequest(
+                    'homework',
+                    'homework_published',
+                    'Algebra homework',
+                    resourcePath: '/student/homework/123',
+                    eventKey: 'test:notification-email',
+                    accountId: $member['accountId'],
+                ),
             );
             self::assertIsArray($emailed);
             $queued = (int) $this->db->createCommand(
@@ -3143,10 +3170,12 @@ final class Platform12WorkspaceTest extends TestCase
         $notification = $this->notifications->notify(
             $org,
             $owner['personId'],
-            'homework',
-            'homework_published',
-            'Private assignment',
-            eventKey: 'test:ownership:' . bin2hex(random_bytes(4)),
+            new NotificationRequest(
+                'homework',
+                'homework_published',
+                'Private assignment',
+                eventKey: 'test:ownership:' . bin2hex(random_bytes(4)),
+            ),
         );
         self::assertIsArray($notification);
 

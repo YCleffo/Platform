@@ -64,55 +64,22 @@ final readonly class NotificationsService
         return $this->inbox->inboxUnreadCount($identity, $organizationId, $studentId);
     }
 
-    /** @param array<string, mixed> $payload */
     public function notify(
         string $organizationId,
         string $personId,
-        string $category,
-        string $kind,
-        string $title,
-        string $body = '',
-        ?string $roomId = null,
-        ?string $messageId = null,
-        ?string $resourceType = null,
-        ?string $resourceId = null,
-        ?string $resourcePath = null,
-        ?string $parentStudentId = null,
-        ?string $eventKey = null,
-        string $priority = 'normal',
-        array $payload = [],
-        ?string $accountId = null,
-        ?string $groupKey = null,
+        NotificationRequest $request,
         ?string $historyCreatedAt = null,
     ): ?array {
-        return $this->delivery->notify($organizationId, $personId, $category, $kind, $title, $body, $roomId, $messageId, $resourceType, $resourceId, $resourcePath, $parentStudentId, $eventKey, $priority, $payload, $accountId, $groupKey, $historyCreatedAt);
+        return $this->delivery->notify($organizationId, $personId, $request, $historyCreatedAt);
     }
 
     /**
      * @param list<string> $personIds
-     * @param array<string, mixed> $payload
      * @return list<RealtimeEvent>
      */
-    public function notifyBatch(
-        string $organizationId,
-        array $personIds,
-        string $category,
-        string $kind,
-        string $title,
-        string $body = '',
-        ?string $roomId = null,
-        ?string $messageId = null,
-        ?string $resourceType = null,
-        ?string $resourceId = null,
-        ?string $resourcePath = null,
-        string $priority = 'normal',
-        array $payload = [],
-        ?string $eventKey = null,
-        ?string $accountId = null,
-        ?string $parentStudentId = null,
-        ?string $groupKey = null,
-    ): array {
-        return $this->delivery->notifyBatch($organizationId, $personIds, $category, $kind, $title, $body, $roomId, $messageId, $resourceType, $resourceId, $resourcePath, $priority, $payload, $eventKey, $accountId, $parentStudentId, $groupKey);
+    public function notifyBatch(string $organizationId, array $personIds, NotificationRequest $request): array
+    {
+        return $this->delivery->notifyBatch($organizationId, $personIds, $request);
     }
 
     /** @return list<RealtimeEvent> */
