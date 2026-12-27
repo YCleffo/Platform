@@ -87,8 +87,10 @@ host, подмена host после подписи запрещена. Публ
 Закрытый ключ — отдельный файл ровно 32 байта вне каталога копии. Не класть ключ
 рядом с архивом и не отправлять его в Git. Ограничьте доступ к файлу ключа учётной записью оператора резервного копирования.
 
+В переменную `$approvedBackupDays` запишите срок в днях из утверждённой политики резервного копирования. Передайте его явно при создании каждой копии. Без параметра утилита использует техническое значение по умолчанию в 30 дней. Для рабочих копий срок утверждается отдельно.
+
 ```powershell
-python scripts/storage/backup.py backup --backend platform-backend --postgres platform-postgres --database platform --user platform_app --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
+python scripts/storage/backup.py backup --backend platform-backend --postgres platform-postgres --database platform --user platform_app --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key --retention-days $approvedBackupDays
 ```
 
 Копия содержит зашифрованный `pg_dump -Fc`, зашифрованные объекты и перечень этих объектов.

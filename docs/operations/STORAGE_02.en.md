@@ -57,8 +57,10 @@ Before release, you need to check the actual DNS/TLS, CORS, the output URL from 
 
 Executable runner: `scripts/storage/backup.py`. Need Docker, Python, and PHP with sodium. The secret key is a separate file exactly 32 bytes outside the copy directory. Do not place the key next to the archive, and do not send it to Git. Limit access to the key file with the backup operator account.
 
+Set `$approvedBackupDays` to the number of days in the approved backup retention policy. Pass it explicitly when creating each snapshot. The utility defaults to 30 days when the option is omitted. Production retention requires separate approval.
+
 ```powershell
-python scripts/storage/backup.py backup --backend platform-backend --postgres platform-postgres --database platform --user platform_app --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key
+python scripts/storage/backup.py backup --backend platform-backend --postgres platform-postgres --database platform --user platform_app --directory C:\secure-backups\snapshot-NEW --key-file C:\private\storage.key --retention-days $approvedBackupDays
 ```
 
 The copy contains encrypted `pg_dump -Fc`, encrypted objects, and a list of these objects. From the DB snapshot take versions of files Storage, files and subdirectories of the homework directory Education, the latest favicon, ready originals and Media variants, including those restored from the basket. The PostgreSQL snapshot is retained until completion. The normal background cleanup considers the overall advisory lock. The size and SHA-256 are verified by the DB metadata. For historical Media variants without SHA-256 in the DB, the size is checked, and the measured SHA-256 is written into the authenticated archive and compared during restoration. `READY` appears only after success. Encryption is authenticated secretstream with a mandatory FINAL tag. Corruption and substitution are rejected.
