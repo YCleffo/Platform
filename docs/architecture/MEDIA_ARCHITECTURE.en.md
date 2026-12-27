@@ -76,6 +76,8 @@ Permanent trash cleanup and approved erasure share `MediaAssetPurger`. Core eras
 
 ## Drive folders
 
+Drive adds a copy suffix before the extension in the caller’s account language. For names over 255 characters, Drive shortens the stem of the copy. If the extension leaves no room for the suffix, Drive preserves the original name. Copying never renames the source.
+
 The [Media API](../../contracts/openapi/media.yaml) derives ownership from the current session and checks active membership in the selected organization. The preferred header is `X-Platform-Organization`. Personal folders are isolated by person and organization. A recipient of a shared file sees only authorized metadata, with `metadata.folderPath` omitted.
 
 - `GET /api/media?folder=/` lists root folders. For a selected path, `folders` combines distinct immediate child names from saved folders and visible file paths. File pagination and filters leave this list unchanged. Omitting `folder` returns a flat feed with an empty `folders` array. A `q` search covers all of the owner's folders.

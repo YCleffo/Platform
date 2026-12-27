@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Media\Application;
 
+use App\Core\Internationalization\Application\TranslationService;
 use App\Media\Domain\MediaKind;
 use App\Media\Domain\MediaStatus;
 use App\Realtime\Application\RealtimeService;
+use App\Shared\Application\FileName;
 use App\Storage\Application\StorageBudget;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageError;
@@ -33,6 +35,7 @@ final readonly class MediaService
     public function __construct(
         private ConnectionInterface $db,
         private StorageBudget $capacity,
+        private TranslationService $translations,
         private ?StorageFileAdapter $storage = null,
         private ?RealtimeService $realtime = null,
         private ?MediaProcessingQueue $processing = null,
@@ -1305,10 +1308,8 @@ final readonly class MediaService
     {
         $newId = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
         $origName = (string) $row['originalName'];
-        $info = pathinfo($origName);
-        $base = $info['filename'] ?? 'file';
-        $ext = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
-        $copyName = mb_substr($base . ' (copy)' . $ext, 0, 255);
+        $suffix = ' (' . $this->translations->forAccount('media.file.copy', $scope->identity->locale) . ')';
+        $copyName = FileName::withSuffix($origName, $suffix, 255) ?? $origName;
 
         $rawCopyMeta = $row['metadata'] ?? null;
         $metadata = is_string($rawCopyMeta)

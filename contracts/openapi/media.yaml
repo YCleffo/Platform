@@ -238,6 +238,7 @@ paths:
     post:
       operationId: media_copy
       summary: Copy an owned asset to the current or a specified folder
+      description: The copy suffix uses the caller's account language. The original name and extension are preserved. If the extension alone leaves no room for a suffix, the copy retains the original name.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }

@@ -239,7 +239,7 @@ final class Platform12WorkspaceTest extends TestCase
     }
 
     /** @return array{personId: string, accountId: string, sessionId: string, identity: AuthenticatedIdentity} */
-    private function createMember(string $orgId, string $name, string $roleCode): array
+    private function createMember(string $orgId, string $name, string $roleCode, string $locale = 'ru-RU'): array
     {
         $personId = (string) $this->db->createCommand(
             "INSERT INTO core.persons (given_name, family_name, display_name) VALUES (:g, 'Test', :d) RETURNING id::text",
@@ -280,7 +280,7 @@ final class Platform12WorkspaceTest extends TestCase
             [':a' => $accountId],
         )->queryColumn();
 
-        $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [$roleCode], $perms, 'ru-RU', 'UTC');
+        $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [$roleCode], $perms, $locale, 'UTC');
         return ['personId' => $personId, 'accountId' => $accountId, 'sessionId' => $sessionId, 'identity' => $identity];
     }
 
@@ -2709,6 +2709,35 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryScalar());
     }
 
+    public function testDriveCopyKeepsTheExtensionAndOriginalWhenLocalizingLongNames(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('copy-name');
+        foreach (['en-US' => ' (copy)', 'ru-RU' => ' (копия)'] as $locale => $suffix) {
+            $owner = $this->createMember($org, 'Owner', 'education.teacher', $locale);
+            $scope = new MediaScope($org, $owner['identity']);
+            $asset = $this->reserveBinaryForCleanup($scope);
+            $this->db->createCommand(
+                "UPDATE media.assets SET status = 'READY' WHERE id = :id",
+                [':id' => $asset['id']],
+            )->execute();
+            $longExtension = 'a.' . str_repeat('b', 253);
+            foreach ([
+                str_repeat('Я', 251) . '.ogg' => str_repeat('Я', 251 - mb_strlen($suffix)) . $suffix . '.ogg',
+                $longExtension => $longExtension,
+            ] as $original => $expected) {
+                $this->media->renameAsset($scope, $asset['id'], $original);
+                $copy = $this->media->copyAsset($scope, $asset['id']);
+                $this->createdStorageKeys[] = (string) $this->db->createCommand(
+                    'SELECT storage_key::text FROM media.assets WHERE id = :id',
+                    [':id' => $copy['id']],
+                )->queryScalar();
+                self::assertSame($expected, $copy['originalName']);
+                self::assertSame($original, $this->media->asset($scope, $asset['id'])['originalName']);
+            }
+        }
+    }
+
     public function testDriveCopyMovesBytesOutsideQuotaTransactionAndProtectsUnpublishedObjects(): void
     {
         $this->enableModule('media');
@@ -2748,6 +2777,7 @@ final class Platform12WorkspaceTest extends TestCase
             $copy = $this->media->copyAsset($scope, $id, 'Folder');
             self::assertSame([[true, true]], $observed);
             self::assertNotSame($id, $copy['id']);
+            self::assertSame('source (копия).png', $copy['originalName']);
             self::assertSame('Folder', $copy['metadata']['folderPath']);
             self::assertFalse($queued($this->cleanupPaths[0]));
             self::assertTrue($this->storageAdapter->exists($this->createdStorageKeys[1]));
