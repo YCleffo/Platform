@@ -86,4 +86,6 @@ Audit uses a permitted list of typed fields and size/layout limits. Arbitrary sn
 
 `privacy/compliance/check` checks the technical configuration: goals, information providers, deadlines, residency, decisions on processors/recipients and security evidence. For destructive actions, a specific subject, supported resources, approved evidence policy and executor authority are required. A green technical check does not imply legal approval of the policy.
 
+Before deployment, check all registered categories, including installed modules with no records. The diagnostic `missingContributor: <resource>:retention_policy` means that no purpose maps the resource to a suitable retention action. Declare the category in `dataCategoryDefinitions` and assign it to a purpose in `processingPurposeDefinitions`. A module can declare a category code without classification. The approved configuration supplies the classification. Conflicting explicit definitions prevent loading. Individual erasure cases continue to check the data actually held for the subject.
+
 [Core inventory](../privacy/CORE_DATA_INVENTORY.en.md) · [Installation policy](../privacy/PRODUCTION_PROCESSING_POLICY.en.md) · [Receivers and transmission](../privacy/PROCESSORS_AND_TRANSFERS.en.md)

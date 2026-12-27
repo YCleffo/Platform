@@ -78,6 +78,32 @@ final class PrivacyProductionConfigurationTest extends TestCase
         (new PrivacyDeploymentConfigLoader())->load('');
     }
 
+    public function testReadinessRejectsMissingInventoryPoliciesEvenWithCompleteCoreIdentityRules(): void
+    {
+        $fixture = dirname(__DIR__, 3) . '/Fixtures/privacy/synthetic-production-policy.json';
+        $configuration = json_decode(file_get_contents($fixture), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($configuration['processingPurposeDefinitions'] as &$purpose) {
+            $purpose['dataCategories'] = array_values(array_intersect($purpose['dataCategories'], ['identity', 'preferences']));
+        }
+        unset($purpose);
+        $path = tempnam(sys_get_temp_dir(), 'policy-gap-');
+        try {
+            file_put_contents($path, json_encode($configuration, JSON_THROW_ON_ERROR));
+            foreach (['0', '1'] as $education) {
+                $process = $this->readiness('prod', $path, ['EDUCATION_ENABLED' => $education]);
+                $output = $process->getOutput();
+                self::assertSame(1, $process->getExitCode(), $process->getErrorOutput() . $output);
+                foreach (['chat.account', 'storage.space', 'media.account', 'workspace.account', 'activity.mafia', 'activity.attempts'] as $type) {
+                    self::assertStringContainsString('missingContributor: ' . $type . ':retention_policy', $output);
+                }
+                self::assertSame($education === '1', str_contains($output, 'education.workspace:retention_policy'));
+                self::assertStringNotContainsString('core.person:retention_policy', $output);
+            }
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function testProductionConsoleReadinessPassesWithSyntheticDeploymentPolicy(): void
     {
         $process = $this->readiness('prod', dirname(__DIR__, 3) . '/Fixtures/privacy/synthetic-production-policy.json');
