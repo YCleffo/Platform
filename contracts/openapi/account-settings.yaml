@@ -231,18 +231,15 @@ paths:
       description: >-
         Браузер и приложение передают версию и хеш просмотренного документа. Сервер сверяет их
         с опубликованным текстом. Несовпадение данных или отсутствие полного текста даёт 409.
-        Для прежних внутренних клиентов допускается пустое тело только при опубликованном документе.
+        Версия и SHA-256 обязательны также для прежнего маршрута. Пустой запрос отклоняется с 422.
       security:
         - BearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              oneOf:
-                - type: object
-                  maxProperties: 0
-                - $ref: "#/components/schemas/ReviewedConsent"
+              $ref: "#/components/schemas/ReviewedConsent"
       responses:
         "200":
           description: Существующее совпавшее или новое действующее согласие

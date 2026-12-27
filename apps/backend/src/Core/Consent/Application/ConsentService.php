@@ -23,6 +23,12 @@ final readonly class ConsentService
         private ClockInterface $clock,
     ) {}
 
+    /** Previous API sources recorded the server default even when the request was empty. */
+    public static function hasReviewEvidence(string $source): bool
+    {
+        return !in_array($source, ['self_api', 'representative_service'], true);
+    }
+
     public function list(string $accountId): array
     {
         $personId = $this->personForAccount($accountId);
@@ -48,7 +54,8 @@ final readonly class ConsentService
             }
             $definition = $this->definitions->get($code);
             $row['current'] = $row['withdrawn_at'] === null
-                && $definition !== null
+                && $definition?->documentText !== null
+                && self::hasReviewEvidence((string) $row['source'])
                 && $row['purpose_code'] === $definition->purposeCode
                 && $row['document_version'] === $definition->currentDocumentVersion
                 && $row['document_sha256'] === $definition->currentDocumentSha256Hex;
@@ -58,7 +65,7 @@ final readonly class ConsentService
     }
 
     /** @return array<string, mixed> */
-    public function grant(string $accountId, string $code, string $locale, string $requestId, ?string $reviewedVersion = null, ?string $reviewedSha256 = null): array
+    public function grant(string $accountId, string $code, string $locale, string $requestId, string $reviewedVersion, string $reviewedSha256): array
     {
         return $this->grantForSubject(
             $accountId,
@@ -66,6 +73,7 @@ final readonly class ConsentService
             $code,
             $locale,
             $requestId,
+            representationId: null,
             reviewedVersion: $reviewedVersion,
             reviewedSha256: $reviewedSha256,
         );
@@ -82,15 +90,14 @@ final readonly class ConsentService
         string $code,
         string $locale,
         string $requestId,
-        ?string $representationId = null,
-        ?string $reviewedVersion = null,
-        ?string $reviewedSha256 = null,
+        ?string $representationId,
+        string $reviewedVersion,
+        string $reviewedSha256,
     ): array {
         $definition = $this->definitions->get($code) ?? throw new UnknownConsentException('Unknown consent code.');
-        $reviewProvided = $reviewedVersion !== null || $reviewedSha256 !== null;
         if ($definition->documentText === null
-            || ($reviewProvided && ($reviewedVersion !== $definition->currentDocumentVersion
-                || $reviewedSha256 !== $definition->currentDocumentSha256Hex))) {
+            || $reviewedVersion !== $definition->currentDocumentVersion
+                || $reviewedSha256 !== $definition->currentDocumentSha256Hex) {
             throw new ConsentReviewMismatchException('The reviewed consent document is no longer available.');
         }
         return $this->db->transaction(function () use ($actorAccountId, $subjectPersonId, $definition, $locale, $requestId, $representationId): array {
@@ -107,7 +114,8 @@ final readonly class ConsentService
             }
             $active = $this->active($subjectPersonId, $definition);
             if ($active !== null) {
-                if ($active['document_version'] === $definition->currentDocumentVersion
+                if (self::hasReviewEvidence((string) $active['source'])
+                    && $active['document_version'] === $definition->currentDocumentVersion
                     && $active['document_sha256'] === $definition->currentDocumentSha256Hex) {
                     $active['current'] = true;
                     return $active;
@@ -134,7 +142,7 @@ final readonly class ConsentService
                 ':version' => $definition->currentDocumentVersion,
                 ':hash' => $definition->currentDocumentSha256Hex,
                 ':locale' => $locale,
-                ':source' => $representative ? 'representative_service' : 'self_api',
+                ':source' => $representative ? 'reviewed_representative' : 'reviewed_self',
                 ':request_id' => $requestId,
                 ':now' => $this->clock->now()->format(DATE_ATOM),
             ])->queryOne();

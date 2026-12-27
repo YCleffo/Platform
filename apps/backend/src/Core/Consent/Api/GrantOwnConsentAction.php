@@ -26,24 +26,18 @@ final readonly class GrantOwnConsentAction
         ResponseFactory $responses,
     ): ResponseInterface {
         $input = $request->getParsedBody();
-        $reviewedVersion = null;
-        $reviewedHash = null;
         $representation = $route->getArgument('representationId');
         if ($representation !== null && !\App\Core\Privacy\Api\PrivacyRequestInput::uuid($representation)) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
-        if ($route->getArgument('review') === 'required' || ($input !== null && $input !== [])) {
-            if (!is_array($input) || count($input) !== 2) {
-                return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-            $version = $input['document_version'] ?? null;
-            $hash = $input['document_sha256'] ?? null;
-            if (!is_string($version) || $version === '' || !is_string($hash)
-                || preg_match('/^[a-f0-9]{64}$/D', $hash) !== 1) {
-                return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-            $reviewedVersion = $version;
-            $reviewedHash = $hash;
+        if (!is_array($input) || count($input) !== 2) {
+            return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        $version = $input['document_version'] ?? null;
+        $hash = $input['document_sha256'] ?? null;
+        if (!is_string($version) || $version === '' || !is_string($hash)
+            || preg_match('/^[a-f0-9]{64}$/D', $hash) !== 1) {
+            return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
         $context = ClientContext::fromRequest($request);
         try {
@@ -51,7 +45,7 @@ final readonly class GrantOwnConsentAction
             $code = (string) $route->getArgument('code');
             $locale = $context->locale->locale->tag;
             $result = $representation === null
-                ? $consents->grant($accountId, $code, $locale, $context->requestId, $reviewedVersion, $reviewedHash)
+                ? $consents->grant($accountId, $code, $locale, $context->requestId, $version, $hash)
                 : $consents->grantForSubject(
                     $accountId,
                     $consents->representedSubject($accountId, $representation),
@@ -59,8 +53,8 @@ final readonly class GrantOwnConsentAction
                     $locale,
                     $context->requestId,
                     $representation,
-                    $reviewedVersion,
-                    $reviewedHash,
+                    $version,
+                    $hash,
                 );
         } catch (ConsentReviewMismatchException) {
             return $responses->error(ApiMessage::HTTP_CONFLICT, httpCode: Status::CONFLICT);

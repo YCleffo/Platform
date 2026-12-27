@@ -114,22 +114,31 @@ final readonly class ConsentCest
             static fn(array $definition): bool => $definition['code'] === 'test.required',
         ))[0];
         assertSame(null, $unpublished['document']);
-        foreach ([[], [
+        $I->sendPOST('/api/auth/me/consents/test.required', []);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPOST('/api/auth/me/consents/test.required', [
             'document_version' => $unpublished['current_document_version'],
             'document_sha256' => $unpublished['current_document_sha256'],
-        ]] as $review) {
-            $I->sendPOST('/api/auth/me/consents/test.required', $review);
-            $I->seeResponseCodeIs(HttpCode::CONFLICT);
-        }
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
         $I->sendGET('/api/auth/me/consents');
         $I->seeResponseCodeIs(HttpCode::OK);
         assertSame([], json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['consents']);
 
-        $I->sendPOST('/api/auth/me/consents/unknown.type', []);
+        $review = [
+            'document_version' => $data['definitions'][0]['current_document_version'],
+            'document_sha256' => $data['definitions'][0]['current_document_sha256'],
+        ];
+        $I->sendPOST('/api/auth/me/consents/unknown.type', $review);
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
         $I->sendPOST('/api/auth/me/consents/test.processing', ['account_id' => '00000000-0000-4000-8000-000000000000']);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
-        $I->sendPOST('/api/auth/me/consents/test.processing', []);
+        foreach ([[], ['document_version' => $review['document_version']], ['document_sha256' => $review['document_sha256']]] as $invalid) {
+            $I->sendPOST('/api/auth/me/consents/test.processing', $invalid);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        }
+        assertSame(0, (int) $db->createCommand('SELECT count(*) FROM core.privacy_consents WHERE subject_person_id = :id', [':id' => $personId])->queryScalar());
+        $I->sendPOST('/api/auth/me/consents/test.processing', $review);
         $I->seeResponseCodeIs(HttpCode::OK);
         $first = json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data'];
         assertTrue($first['current']);
@@ -144,6 +153,8 @@ final readonly class ConsentCest
         $I->seeResponseCodeIs(HttpCode::OK);
         assertSame($first['id'], json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['id']);
         $I->sendPOST('/api/auth/me/consents/test.processing', []);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPOST('/api/auth/me/consents/test.processing', $review);
         $I->seeResponseCodeIs(HttpCode::OK);
         assertSame($first['id'], json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['id']);
         $count = ApiTester::getDb()->createCommand('SELECT count(*) FROM core.privacy_consents WHERE subject_person_id = CAST(:id AS uuid)', [':id' => $personId])->queryScalar();

@@ -130,6 +130,8 @@ final readonly class PrivacyClockConsistencyCest
                 $audit,
                 $clock2030,
             );
+            $review = $container->get(\App\Core\Consent\Application\ConsentDefinitionRegistry::class)->get('test.processing');
+            assert($review !== null);
             $grant = $consents->grantForSubject(
                 $repAccount,
                 $subject,
@@ -137,6 +139,8 @@ final readonly class PrivacyClockConsistencyCest
                 'en-US',
                 '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee',
                 $authority,
+                $review->currentDocumentVersion,
+                $review->currentDocumentSha256Hex,
             );
             assertSame('2030-09-25', (new DateTimeImmutable((string) $grant['granted_at']))->format('Y-m-d'));
         } finally {

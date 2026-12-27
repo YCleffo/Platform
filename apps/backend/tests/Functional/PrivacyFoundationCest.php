@@ -29,6 +29,8 @@ final readonly class PrivacyFoundationCest
         $representations = $container->get(LegalRepresentationService::class);
         $policy = $container->get(RepresentativeAuthorityPolicy::class);
         $consents = $container->get(ConsentService::class);
+        $review = $container->get(\App\Core\Consent\Application\ConsentDefinitionRegistry::class)->get('test.processing');
+        assert($review !== null);
         $transaction = $db->beginTransaction();
         try {
             $subject = (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Subject', 'Scoped') RETURNING id::text")->queryScalar();
@@ -53,7 +55,7 @@ final readonly class PrivacyFoundationCest
             $grantOnly = $declare('2020-01-01T00:00:00Z', null, ['privacy.consent.grant']);
             assertTrue($representations->verify($identity, $grantOnly));
             $policy->assertActiveForAction($grantOnly, $subject, $actor, 'privacy.consent.grant');
-            $consents->grantForSubject($account, $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $grantOnly);
+            $consents->grantForSubject($account, $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $grantOnly, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
             try {
                 $consents->withdrawForSubject($account, $subject, 'test.processing', $grantOnly);
                 \PHPUnit\Framework\Assert::fail('Grant-only authority allowed withdrawal.');
@@ -82,7 +84,7 @@ final readonly class PrivacyFoundationCest
             assertTrue($representations->verify($identity, $withdrawOnly));
             assertTrue($consents->withdrawForSubject($account, $subject, 'test.processing', $withdrawOnly));
             try {
-                $consents->grantForSubject($account, $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $withdrawOnly);
+                $consents->grantForSubject($account, $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $withdrawOnly, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
                 \PHPUnit\Framework\Assert::fail('Withdraw-only authority allowed grant.');
             } catch (DomainException) {
                 assertTrue(true);
@@ -119,6 +121,8 @@ final readonly class PrivacyFoundationCest
         $db = $container->get(ConnectionInterface::class);
         $representations = $container->get(LegalRepresentationService::class);
         $consents = $container->get(ConsentService::class);
+        $review = $container->get(\App\Core\Consent\Application\ConsentDefinitionRegistry::class)->get('test.processing');
+        assert($review !== null);
         $transaction = $db->beginTransaction();
         try {
             $subject = $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Subject', 'Fixture') RETURNING id::text")->queryScalar();
@@ -131,14 +135,14 @@ final readonly class PrivacyFoundationCest
             $id = $representations->declare($identity, (string) $subject, (string) $actor, 'legal_guardian', '2020-01-01T00:00:00Z', null, 'test_proof', 'fixture:evidence', null, ['privacy.consent.grant', 'privacy.consent.withdraw']);
             $rejected = false;
             try {
-                $consents->grantForSubject((string) $account, (string) $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $id);
+                $consents->grantForSubject((string) $account, (string) $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $id, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
             } catch (DomainException) {
                 $rejected = true;
             }
             assertTrue($rejected);
             assertTrue($representations->verify($identity, $id));
             assertFalse($representations->verify($identity, $id));
-            $consent = $consents->grantForSubject((string) $account, (string) $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $id);
+            $consent = $consents->grantForSubject((string) $account, (string) $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $id, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
             $row = $db->createCommand(
                 'SELECT subject_person_id::text AS subject, granted_by_person_id::text AS actor, legal_representation_id::text AS authority FROM core.privacy_consents WHERE id = CAST(:id AS uuid)',
                 [':id' => $consent['id']],
@@ -150,7 +154,7 @@ final readonly class PrivacyFoundationCest
             assertFalse($representations->revoke($identity, $id, 'test_revocation'));
             $rejected = false;
             try {
-                $consents->grantForSubject((string) $account, (string) $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $id);
+                $consents->grantForSubject((string) $account, (string) $subject, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $id, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
             } catch (DomainException) {
                 $rejected = true;
             }

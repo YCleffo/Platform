@@ -19,11 +19,43 @@ use function PHPUnit\Framework\assertTrue;
 
 final readonly class ConsentCest
 {
+    public function ambiguousHistoricalReviewRequiresNewConsentWithoutChangingItsDocument(FunctionalTester $tester): void
+    {
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $db = $container->get(ConnectionInterface::class);
+        $transaction = $db->beginTransaction();
+        try {
+            $subject = (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Review', 'Fixture') RETURNING id::text")->queryScalar();
+            $account = (string) $db->createCommand("INSERT INTO core.accounts (person_id,account_type,status) VALUES (:s,'human','active') RETURNING id::text", [':s' => $subject])->queryScalar();
+            $consents = $container->get(ConsentService::class);
+            $review = $container->get(\App\Core\Consent\Application\ConsentDefinitionRegistry::class)->get('test.processing');
+            assert($review !== null);
+            $legacy = $db->createCommand(<<<'SQL'
+                INSERT INTO core.privacy_consents(granted_by_account_id,subject_person_id,granted_by_person_id,
+                    purpose_code,consent_code,document_version,document_sha256,locale,source,granted_at)
+                VALUES (:a,:s,:s,'test.processing','test.processing',:v,decode(:h,'hex'),'en-US','self_api',now())
+                RETURNING id::text
+                SQL, [':s' => $subject, ':a' => $account, ':v' => $review->currentDocumentVersion, ':h' => $review->currentDocumentSha256Hex])->queryScalar();
+            $candidate = new \App\Core\Privacy\Domain\RetentionCandidate($subject, 'core.person', $subject, 'test.processing', 'test.consent', 'withdrawal', null, 'test.review');
+            $basis = $container->get(\App\Core\Privacy\Application\LawfulProcessingBasisResolver::class);
+            assertSame('unknown', $basis->resolve($candidate));
+            assertFalse($consents->list($account)['consents'][0]['current']);
+            $new = $consents->grant($account, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
+            assertTrue($new['id'] !== $legacy);
+            assertSame('active', $basis->resolve($candidate));
+            assertSame($review->currentDocumentSha256Hex, $db->createCommand("SELECT encode(document_sha256,'hex') FROM core.privacy_consents WHERE id=:id AND source='self_api'", [':id' => $legacy])->queryScalar());
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function grantWithdrawRegrantAndImmutableEvidence(FunctionalTester $tester): void
     {
         $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
         $db = $container->get(ConnectionInterface::class);
         $service = $container->get(ConsentService::class);
+        $review = $container->get(\App\Core\Consent\Application\ConsentDefinitionRegistry::class)->get('test.processing');
+        assert($review !== null);
         $transaction = $db->beginTransaction();
         try {
             $personId = $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Consent', 'Fixture') RETURNING id::text")->queryScalar();
@@ -34,18 +66,18 @@ final readonly class ConsentCest
             assertTrue(is_string($accountId));
             $requestId = '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee';
             try {
-                $service->grantForSubject($accountId, (string) $personId, 'test.required', 'en-US', $requestId);
+                $service->grantForSubject($accountId, (string) $personId, 'test.required', 'en-US', $requestId, null, 'test-v1', str_repeat('b', 64));
                 $tester->fail('A definition without a published text cannot be granted.');
             } catch (ConsentReviewMismatchException) {
                 assertSame([], $service->list($accountId)['consents']);
             }
-            $first = $service->grant($accountId, 'test.processing', 'en-US', $requestId);
-            assertSame($first['id'], $service->grant($accountId, 'test.processing', 'en-US', $requestId)['id']);
+            $first = $service->grant($accountId, 'test.processing', 'en-US', $requestId, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
+            assertSame($first['id'], $service->grant($accountId, 'test.processing', 'en-US', $requestId, $review->currentDocumentVersion, $review->currentDocumentSha256Hex)['id']);
             assertTrue($first['current']);
             assertCount(1, $service->list($accountId)['consents']);
             assertTrue($service->withdraw($accountId, 'test.processing'));
             assertFalse($service->withdraw($accountId, 'test.processing'));
-            $second = $service->grant($accountId, 'test.processing', 'ru-RU', $requestId);
+            $second = $service->grant($accountId, 'test.processing', 'ru-RU', $requestId, $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
             assertTrue($first['id'] !== $second['id']);
             assertSame(2, (int) $db->createCommand('SELECT count(*) FROM core.privacy_consents WHERE subject_person_id = CAST(:id AS uuid)', [':id' => $personId])->queryScalar());
 
