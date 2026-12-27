@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\DeviceManagement\Infrastructure;
 
 use App\Core\Account\Application\AccountRepository;
+use App\Core\Time\Application\DateTimeFormatter;
 use App\DeviceManagement\Application\DeviceDiagnostics;
 use App\DeviceManagement\Application\DeviceError;
 use App\DeviceManagement\Application\DeviceStore;
@@ -94,7 +95,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
     {
         foreach ($row as $key => $value) {
             if (str_ends_with($key, 'At') && is_string($value)) {
-                $row[$key] = (new DateTimeImmutable($value))->format('Y-m-d\TH:i:s.uP');
+                $row[$key] = DateTimeFormatter::rfc3339WithMicroseconds($value);
             }
         }
         foreach (['payload','agent_state','evidence'] as $jsonField) {

@@ -7,6 +7,7 @@ namespace App\Education\Infrastructure;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Chat\Application\ChatService;
 use App\Core\Time\Application\ClockInterface;
+use App\Core\Time\Application\DateTimeFormatter;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationStore;
 use App\Education\Application\Scope;
@@ -1619,7 +1620,7 @@ final readonly class PostgresEducationStore implements EducationStore
 
     private static function attendanceInstant(ClockInterface $clock): string
     {
-        return $clock->now()->format('Y-m-d\TH:i:s.uP');
+        return DateTimeFormatter::rfc3339WithMicroseconds($clock->now());
     }
 
     private function deleteFutureAttendance(Scope $scope, string $studentId, string $groupId, string $now): void
@@ -1740,7 +1741,7 @@ final readonly class PostgresEducationStore implements EducationStore
                 $row[$key] = json_decode($value, true, flags: JSON_THROW_ON_ERROR);
             }
             if (str_ends_with($key, 'At') && is_string($value)) {
-                $row[$key] = (new DateTimeImmutable($value))->format('Y-m-d\TH:i:s.uP');
+                $row[$key] = DateTimeFormatter::rfc3339WithMicroseconds($value);
             }
             if (str_ends_with($key, 'Count') || $key === 'sizeBytes') {
                 $row[$key] = (int) $value;

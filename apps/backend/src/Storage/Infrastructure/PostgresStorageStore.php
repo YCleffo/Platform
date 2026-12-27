@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Storage\Infrastructure;
 
+use App\Core\Time\Application\DateTimeFormatter;
 use App\DeviceManagement\Application\DeviceSyncAccess;
 use App\Education\Application\StudentStorageAccess;
 use App\Notifications\Application\NotificationRequest;
@@ -62,7 +63,7 @@ final readonly class PostgresStorageStore implements StorageStore
     {
         foreach ($row as $key => $value) {
             if (str_ends_with($key, 'At') && is_string($value)) {
-                $row[$key] = (new DateTimeImmutable($value))->format('Y-m-d\TH:i:s.uP');
+                $row[$key] = DateTimeFormatter::rfc3339WithMicroseconds($value);
             }
             if (in_array($key, ['sizeBytes', 'maxFiles', 'maxBytes', 'version', 'serverVersion', 'deviceVersion', 'fileCount', 'totalBytes',
                 'expectedSize', 'verifiedSize', 'baseVersion'], true)) {

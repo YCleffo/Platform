@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Infrastructure;
 
 use App\Activity\Application\Mafia\MafiaGame;
+use App\Core\Time\Application\DateTimeFormatter;
 use App\Shared\Application\HttpError;
 use DateTimeImmutable;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -203,7 +204,8 @@ final readonly class PostgresMafiaStore
             WHERE organization_id = CAST(:org AS uuid) AND id = CAST(:game AS uuid)
             SQL, [
             ...$params, ':phase' => $game->phase, ':step' => $game->step, ':round' => $game->round,
-            ':mafia' => $game->settings['mafiaCount'], ':deadline' => $game->deadline?->format('Y-m-d\TH:i:s.uP'),
+            ':mafia' => $game->settings['mafiaCount'],
+            ':deadline' => $game->deadline === null ? null : DateTimeFormatter::rfc3339WithMicroseconds($game->deadline),
             ':winner' => $game->winner, ':eliminated' => $game->eliminatedId, ':next' => $game->newGameId,
         ])->execute();
         ++$game->revision;

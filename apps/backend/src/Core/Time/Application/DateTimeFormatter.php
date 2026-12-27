@@ -14,16 +14,22 @@ use RuntimeException;
 
 final readonly class DateTimeFormatter
 {
+    /** Keep the source offset and all six fractional digits of a PostgreSQL timestamp. */
+    public static function rfc3339WithMicroseconds(DateTimeInterface | string $value): string
+    {
+        return self::immutable($value)->format('Y-m-d\TH:i:s.uP');
+    }
+
     public function rfc3339Utc(DateTimeInterface | string $value): string
     {
-        return $this->immutable($value)
+        return self::immutable($value)
             ->setTimezone(new DateTimeZone('UTC'))
             ->format('Y-m-d\TH:i:s\Z');
     }
 
     public function inTimeZone(DateTimeInterface | string $value, TimeZone $timezone): DateTimeImmutable
     {
-        return $this->immutable($value)->setTimezone($timezone->native());
+        return self::immutable($value)->setTimezone($timezone->native());
     }
 
     public function display(
@@ -40,7 +46,7 @@ final readonly class DateTimeFormatter
             IntlDateFormatter::GREGORIAN,
             $pattern,
         );
-        $result = $formatter->format($this->immutable($value));
+        $result = $formatter->format(self::immutable($value));
         if ($result === false) {
             throw new RuntimeException('Date and time could not be formatted.');
         }
@@ -48,7 +54,7 @@ final readonly class DateTimeFormatter
         return $result;
     }
 
-    private function immutable(DateTimeInterface | string $value): DateTimeImmutable
+    private static function immutable(DateTimeInterface | string $value): DateTimeImmutable
     {
         return is_string($value)
             ? new DateTimeImmutable($value)

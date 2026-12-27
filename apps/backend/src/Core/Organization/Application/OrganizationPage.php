@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Organization\Application;
 
-use DateTimeImmutable;
+use App\Core\Time\Application\DateTimeFormatter;
 
 final readonly class OrganizationPage
 {
@@ -29,7 +29,7 @@ final readonly class OrganizationPage
         $data = $organization->toArray();
         foreach (['createdAt', 'updatedAt', 'archivedAt'] as $field) {
             if ($data[$field] !== null) {
-                $data[$field] = (new DateTimeImmutable($data[$field]))->format('Y-m-d\TH:i:s.uP');
+                $data[$field] = DateTimeFormatter::rfc3339WithMicroseconds($data[$field]);
             }
         }
         return $data;
