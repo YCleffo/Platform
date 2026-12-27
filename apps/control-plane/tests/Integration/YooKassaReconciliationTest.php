@@ -11,6 +11,51 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class YooKassaReconciliationTest extends PaymentTestCase
 {
+    public function testLostCreateResponseIsRecoveredAcrossSearchPagesByReadOnlyProviderCalls(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-auto-lookup');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-auto-lookup-pay', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, provider_request_key, status, created_at) VALUES (?, ?, 'sbp', ?, 'pending', now()-interval '25 hours') RETURNING id", [$payment['id'], $provider, 'yk-orphan-lookup']);
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->lookupPages = [
+            '' => ['ids' => ['yk-recovered'], 'cursor' => 'page2'],
+            'page2' => ['ids' => [], 'cursor' => null],
+        ];
+        $gateway->payments['yk-recovered'] = new ProviderPayment('yk-recovered', 'succeeded', true, 1000, 'RUB',
+            ['payment_id' => $payment['id'], 'attempt_id' => $attempt, 'invoice_id' => $invoice['id']], null, new \DateTimeImmutable());
+        $service = $this->yooKassaReconciliation($gateway);
+        self::assertSame(1, $service->reconcile(10, $this->uuid())['pending']);
+        self::assertSame([], $gateway->getCalls);
+        self::assertSame(1, $service->reconcile(10, $this->uuid())['completed']);
+        self::assertSame('succeeded', $this->paymentReader()->get($owner, $account, $payment['id'])['status']);
+        self::assertSame(0, $service->reconcile(10, $this->uuid())['selected']);
+        self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testAmbiguousProviderSearchRequiresReviewButLateWebhookCanStillResolveIt(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-manual-review');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'manual-review-pay', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, provider_request_key, status, created_at) VALUES (?, ?, 'sbp', ?, 'pending', now()-interval '25 hours') RETURNING id", [$payment['id'], $provider, 'yk-orphan-review']);
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->lookupPages = ['' => ['ids' => ['provider1', 'provider2'], 'cursor' => null]];
+        $service = $this->yooKassaReconciliation($gateway);
+        self::assertSame(1, $service->reconcile(10, $this->uuid())['pending']);
+        self::assertSame('manual_review', $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['reconciliation_status']);
+        self::assertSame(0, $service->reconcile(10, $this->uuid())['selected']);
+        self::assertSame([], $gateway->getCalls);
+        $gateway->payments['provider1'] = new ProviderPayment('provider1', 'succeeded', true, 1000, 'RUB',
+            ['payment_id' => $payment['id'], 'attempt_id' => $attempt, 'invoice_id' => $invoice['id']], null, new \DateTimeImmutable());
+        $body = json_encode(['type' => 'notification', 'event' => 'payment.succeeded', 'object' => ['id' => 'provider1']], JSON_THROW_ON_ERROR);
+        self::assertSame(['status' => 'processed'], $this->yooKassaWebhook($gateway)->receive($body, 'application/json', $this->uuid()));
+        $result = $this->paymentReader()->get($owner, $account, $payment['id']);
+        self::assertSame('succeeded', $result['status']);
+        self::assertNull($result['attempts'][0]['reconciliation_status']);
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testOperatorCanRecoverAnUnboundAttemptOnlyFromMatchingProviderEvidence(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-recover-unbound');

@@ -42,7 +42,7 @@ final readonly class BindPaymentAttemptProviderReference
             if ($attempt['provider_payment_id'] !== null) {
                 throw new \DomainException('Provider payment reference cannot be rebound.');
             }
-            $connection->executeStatement('UPDATE commercial.payment_attempts SET provider_payment_id = ? WHERE id = ?', [$providerPaymentId, $attemptId]);
+            $connection->executeStatement('UPDATE commercial.payment_attempts SET provider_payment_id = ?, reconciliation_status=NULL, lookup_cursor=NULL, lookup_match=NULL WHERE id = ?', [$providerPaymentId, $attemptId]);
 
             return $providerPaymentId;
         });

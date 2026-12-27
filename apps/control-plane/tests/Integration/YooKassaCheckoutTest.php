@@ -141,9 +141,11 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         self::assertIsArray($attempt);
         self::assertSame('pending', $attempt['status']);
         self::assertNull($attempt['provider_payment_id']);
+        self::assertSame('pending_reconciliation', $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['reconciliation_status']);
 
         $retry = $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'uncertain-key', $this->uuid());
         self::assertSame($attempt['id'], $retry['attempt_id']);
+        self::assertNull($this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['reconciliation_status']);
         self::assertCount(2, $gateway->createCalls);
         self::assertSame($gateway->createCalls[0][1]->providerRequestKey, $gateway->createCalls[1][1]->providerRequestKey);
         self::assertEquals($gateway->createCalls[0][1], $gateway->createCalls[1][1]);

@@ -75,14 +75,17 @@ final readonly class StartPayment
             if ($attempt['status'] !== 'pending') {
                 throw new \DomainException('A terminal checkout attempt has no provider reference.');
             }
-            if (ProviderRequestWindow::expired((string) $attempt['created_at'])) {
+            if ($attempt['reconciliation_status'] === 'manual_review' || ProviderRequestWindow::expired((string) $attempt['created_at'])) {
+                PaymentReconciliation::uncertain($this->connection, (string) $attempt['id']);
                 throw new \DomainException('Payment attempt requires reconciliation.');
             }
             try {
                 $providerPayment = $this->gateway->createPayment($account, $request);
             } catch (PaymentProviderException $exception) {
-                if (!$exception->retryable) {
+                if (!$exception->retryable && $attempt['reconciliation_status'] === null) {
                     $this->completer->complete((string) $attempt['id'], 'failed', $exception->errorCode, new \DateTimeImmutable('now'), $correlationId);
+                } else {
+                    PaymentReconciliation::uncertain($this->connection, (string) $attempt['id']);
                 }
                 throw $exception;
             }
@@ -159,7 +162,7 @@ SQL, [$paymentId]);
                 }
                 $connection->executeStatement("UPDATE commercial.idempotency_keys SET status = 'completed', result_reference = ? WHERE scope = ? AND idempotency_key = ?", [$attemptId, $scope, $idempotencyKey]);
             }
-            $attempt = $connection->fetchAssociative('SELECT id, payment_id, provider_account_id, method_type, provider_request_key, provider_payment_id, status, created_at FROM commercial.payment_attempts WHERE id = ?', [$attemptId]);
+            $attempt = $connection->fetchAssociative('SELECT id, payment_id, provider_account_id, method_type, provider_request_key, provider_payment_id, status, reconciliation_status, created_at FROM commercial.payment_attempts WHERE id = ?', [$attemptId]);
             if ($attempt === false || $attempt['payment_id'] !== $paymentId
                 || $attempt['method_type'] !== $method || (!$replay && $attempt['status'] !== 'pending')) {
                 throw new \DomainException('Idempotent checkout result is unavailable.');

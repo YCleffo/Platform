@@ -79,6 +79,7 @@ SQL, [$paymentId, $controlUserId]);
                 'method_type' => $attempt['method_type'],
                 'provider_payment_id' => $attempt['provider_payment_id'],
                 'status' => $attempt['status'],
+                'reconciliation_status' => $attempt['reconciliation_status'],
                 'failure_code' => $attempt['failure_code'],
                 'created_at' => $attempt['created_at'],
                 'completed_at' => $attempt['completed_at'],

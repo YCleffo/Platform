@@ -11,6 +11,7 @@ use ControlPlane\Payment\Application\BindPaymentAttemptProviderReference;
 use ControlPlane\Payment\Application\CompletePaymentAttempt;
 use ControlPlane\Payment\Application\ProcessAuthoritativeProviderPayment;
 use ControlPlane\Payment\Application\PaymentCreator;
+use ControlPlane\Payment\Application\PaymentReconciliation;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccount;
@@ -68,7 +69,8 @@ final readonly class CollectRenewalInvoice
         try {
             $current = $this->revalidateExecution($invoiceId, $prepared['payment_id'], $attempt['attempt_id'], $prepared['saved_method_id'], $prepared['provider_method_reference'], $prepared['account']->id);
             if ($current === false) return ['state' => 'ineligible', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
-            if ($current['provider_payment_id'] === null && ProviderRequestWindow::expired($current['created_at'], $instant)) {
+            if ($current['provider_payment_id'] === null && ($current['reconciliation_status'] === 'manual_review' || ProviderRequestWindow::expired($current['created_at'], $instant))) {
+                PaymentReconciliation::uncertain($this->connection, $attempt['attempt_id']);
                 $this->lifecycle->defer($invoiceId, $instant, 'reconciliation_required');
                 return ['state' => 'reconciliation_required', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
             }
@@ -78,12 +80,13 @@ final readonly class CollectRenewalInvoice
                 ? $this->gateway->getPayment($prepared['account'], $current['provider_payment_id'])
                 : $this->gateway->createPayment($prepared['account'], $request);
         } catch (PaymentProviderException $exception) {
-            if (!$exception->retryable) {
+            if (!$exception->retryable && ($current['provider_payment_id'] ?? null) === null && ($current['reconciliation_status'] ?? null) === null) {
                 $this->completer->complete(
                     $attempt['attempt_id'], 'failed', $exception->errorCode, $instant, $correlationId,
                     new ProviderPaymentFailure($exception->failureClass, $exception->errorCode),
                 );
             } else {
+                PaymentReconciliation::uncertain($this->connection, $attempt['attempt_id']);
                 $this->lifecycle->defer($invoiceId, $instant, $exception->errorCode);
             }
             return ['state' => $exception->retryable ? 'retryable_failure' : 'non_retryable_failure', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
@@ -212,7 +215,7 @@ SQL, [$invoice['commercial_account_id']]);
             $invoice = $db->fetchAssociative('SELECT status FROM commercial.invoices WHERE id=? FOR UPDATE', [$invoiceId]);
             $payment = $db->fetchAssociative('SELECT status FROM commercial.payments WHERE id=? AND invoice_id=? FOR UPDATE', [$paymentId, $invoiceId]);
             $collection = $db->fetchAssociative('SELECT state FROM commercial.renewal_collection_states WHERE invoice_id=? FOR UPDATE', [$invoiceId]);
-            $attempt = $db->fetchAssociative('SELECT status, provider_payment_id, provider_account_id, created_at FROM commercial.payment_attempts WHERE id=? AND payment_id=? FOR UPDATE', [$attemptId, $paymentId]);
+            $attempt = $db->fetchAssociative('SELECT status, provider_payment_id, provider_account_id, reconciliation_status, created_at FROM commercial.payment_attempts WHERE id=? AND payment_id=? FOR UPDATE', [$attemptId, $paymentId]);
             if ($subscription === false || $subscription['status'] !== 'active' || !in_array($subscription['auto_renew_enabled'], [true, 't', '1', 1], true) || $invoice === false || $invoice['status'] !== 'issued'
                 || $payment === false || $payment['status'] !== 'pending' || $collection === false || $collection['state'] !== 'collecting'
                 || $attempt === false || $attempt['status'] !== 'pending' || $attempt['provider_account_id'] !== $providerAccountId) return false;
