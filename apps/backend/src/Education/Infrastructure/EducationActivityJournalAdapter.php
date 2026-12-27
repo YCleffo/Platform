@@ -266,6 +266,20 @@ final readonly class EducationActivityJournalAdapter implements ActivityResultLi
                 return (string) $existing['id'];
             }
 
+            // The teacher has already corrected the mark this attempt gave. Only the teacher changes it from now on.
+            if (is_array($existing) && $this->db->createCommand(
+                'SELECT latest.source_activity_attempt_id IS NULL AND EXISTS (
+                     SELECT 1 FROM education.result_revisions own
+                     WHERE own.organization_id = latest.organization_id AND own.result_id = latest.result_id
+                       AND own.source_activity_attempt_id = CAST(:att AS uuid))
+                 FROM education.result_revisions latest
+                 WHERE latest.organization_id = CAST(:org AS uuid) AND latest.result_id = CAST(:result AS uuid)
+                 ORDER BY latest.revised_at DESC, latest.id DESC LIMIT 1',
+                [':att' => $attemptId, ':org' => $organizationId, ':result' => (string) $existing['id']],
+            )->queryScalar() === true) {
+                return (string) $existing['id'];
+            }
+
             $resultId = (string) $this->db->createCommand(
                 'INSERT INTO education.lesson_results (organization_id, owner_account_id, lesson_id, student_id, status, comment)
                  VALUES (CAST(:org AS uuid), CAST(:owner AS uuid), CAST(:lid AS uuid), CAST(:sid AS uuid), :status, :comment)

@@ -12,6 +12,7 @@ use App\Workspace\Application\TrashProviderInterface;
 use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Domain\WorkspaceAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Exception\IntegrityException;
 
 final readonly class ActivityItemTrashProvider implements TrashProviderInterface
 {
@@ -142,12 +143,16 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
     public function purge(string $organizationId, array $trashItem): array
     {
         $entityId = (string) ($trashItem['entityId'] ?? '');
-        $this->db->createCommand(
-            'DELETE FROM activity.items i
-             WHERE i.id = CAST(:id AS uuid) AND i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NOT NULL
-               AND NOT EXISTS (SELECT 1 FROM activity.attempts a WHERE a.activity_id = i.id)',
-            [':id' => $entityId, ':org' => $organizationId],
-        )->execute();
+        try {
+            $this->db->transaction(fn() => $this->db->createCommand(
+                'DELETE FROM activity.items i
+                 WHERE i.id = CAST(:id AS uuid) AND i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM activity.attempts a WHERE a.activity_id = i.id)',
+                [':id' => $entityId, ':org' => $organizationId],
+            )->execute());
+        } catch (IntegrityException) {
+            // Another module still refers to an assignment. The activity stays hidden, as one with attempts does.
+        }
 
         return [];
     }

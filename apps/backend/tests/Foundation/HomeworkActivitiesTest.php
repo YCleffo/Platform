@@ -13,6 +13,7 @@ use App\Education\Application\HomeworkActivityService;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\Scope;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\WorkspaceTrashService;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/HomeworkFixture.php';
@@ -272,6 +273,56 @@ SQL)->execute();
         self::assertNotSame('needs_support', $synced['educational_grade']);
         self::assertNotSame($before, $this->education->read('lesson_results', $this->teacher, [], $lesson['id']));
         self::assertSame(1, $this->rowCount('achievement_events', 'source_id', $attempt));
+    }
+
+    public function testRegradeKeepsTheMarkTheTeacherHasCorrectedInTheJournal(): void
+    {
+        $lesson = $this->education->write('create_lesson', $this->teacher, [
+            'groupId' => $this->group['id'], 'title' => 'Corrected by hand',
+            'startsAt' => '2026-01-10T15:00:00Z', 'endsAt' => '2026-01-10T16:00:00Z',
+        ]);
+        $this->education->write('complete_lesson', $this->teacher, [], $lesson['id']);
+        $assignment = $this->typing(['dueAt' => null, 'lessonId' => $lesson['id']]);
+        $attempt = $this->finish($assignment['id'], $this->learner['scope'], 25);
+        $this->education->write('save_lesson_result', $this->teacher, ['status' => 'needs_support', 'comment' => 'By hand'], $lesson['id'], $this->learner['id']);
+        $before = $this->education->read('lesson_results', $this->teacher, [], $lesson['id']);
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, 'test', [], [], 'en-US', 'UTC');
+        $this->container->get(ActivityEngineService::class)->reviewAttempt($teacher, $this->teacher->organizationId, $attempt, ['rawScore' => 0, 'publish' => true]);
+        $result = $this->container->get(ActivityEngineService::class)->regradeAttempt($teacher, $this->teacher->organizationId, $attempt, ['resetManual' => true]);
+        self::assertSame($before, $this->education->read('lesson_results', $this->teacher, [], $lesson['id']));
+        self::assertSame($attempt . ':' . $result['revision'], $this->db->createCommand(
+            'SELECT delivery_key FROM education.activity_journal_sync WHERE attempt_id = CAST(:id AS uuid)',
+            [':id' => $attempt],
+        )->queryScalar());
+    }
+
+    public function testTrashIsEmptiedWhenHomeworkStillRefersToAnEarlierRevokedAssignment(): void
+    {
+        $teacher = new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, 'test', [], [], 'en-US', 'UTC');
+        $org = $this->teacher->organizationId;
+        $engine = $this->container->get(ActivityEngineService::class);
+        $create = fn(string $title): string => (string) $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-assessment', 'title' => $title, 'publish' => true, 'content' => ['questions' => [
+                ['id' => 'one', 'questionType' => 'long_text', 'content' => ['prompt' => 'Explain'], 'points' => 3],
+            ]],
+        ])['id'];
+        [$referenced, $free] = [$create('Referenced'), $create('Free')];
+        $this->publish(['type' => 'activity', 'activityCode' => 'platform-assessment', 'activityConfig' => ['assessmentId' => $referenced], 'dueAt' => null]);
+        // Such revocation is refused now, but it was possible before.
+        self::assertGreaterThan(0, $this->db->createCommand(
+            "UPDATE activity.assignments SET status = 'CANCELLED', revoked_at = now() WHERE activity_id = CAST(:id AS uuid)",
+            [':id' => $referenced],
+        )->execute());
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        foreach ([$referenced, $free] as $id) {
+            $trash->moveToTrash($teacher, $org, 'activity.definition', $id);
+        }
+        $trash->emptyTrash($teacher, $org);
+        self::assertSame([], array_column($trash->listTrash($teacher, $org, [])['items'], 'id'));
+        self::assertSame([$referenced], $this->db->createCommand(
+            'SELECT id::text FROM activity.items WHERE id = ANY(CAST(:ids AS uuid[]))',
+            [':ids' => '{' . $referenced . ',' . $free . '}'],
+        )->queryColumn());
     }
 
     public function testLateReviewOfEarlierAttemptCannotReplaceNewLessonOrHomeworkResult(): void

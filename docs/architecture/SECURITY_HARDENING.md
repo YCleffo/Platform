@@ -62,7 +62,7 @@ SPA получает `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict
 `script-src 'self'` (плюс `wasm-unsafe-eval` для PDF.js), `object-src 'none'`, `frame-ancestors 'none'`,
 `base-uri 'self'` и явными `img-src`/`media-src`/`connect-src` для приложения и публичного S3 origin.
 `style-src 'unsafe-inline'` оставлен только потому, что Vue применяет связанные inline-стили;
-inline-скрипты не разрешены. Caddy ограничивает JSON-тела запросов 6 MB, а потоковые upload
+inline-скрипты не разрешены. Caddy ограничивает JSON-тела запросов 6 MB, multipart-файлы Education 12 MB, а потоковые upload
 endpoints имеют отдельный лимит `MAX_UPLOAD_SIZE` и проверяют фактический размер в приложении.
 Хешированные файлы `/assets/*` кешируются на год как immutable, SPA document — `no-cache`.
 

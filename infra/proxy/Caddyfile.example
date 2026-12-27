@@ -21,7 +21,12 @@
 	request_body @streaming_upload {
 		max_size {$MAX_UPLOAD_SIZE:10GB}
 	}
-	@bounded_request not path /api/storage/files /api/device-agent/storage/file /api/media/upload/*
+	# Multipart files of Education: the same bound as in the backend.
+	@education_upload path /api/education/files /api/education/homework/*/files /api/education/student/homework/*/files
+	request_body @education_upload {
+		max_size 12MB
+	}
+	@bounded_request not path /api/storage/files /api/device-agent/storage/file /api/media/upload/* /api/education/files /api/education/homework/*/files /api/education/student/homework/*/files
 	request_body @bounded_request {
 		max_size 6MB
 	}
