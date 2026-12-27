@@ -122,6 +122,7 @@ final readonly class ActivityGradingService
                 }
                 $submission = ActivityPayload::draftSubmission($plugin->code(), $savedAnswers);
             }
+            $exercise = $this->rows->measuredExercise($attId, $plugin->code(), $exercise);
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($row['pluginCode'] === 'platform-typing') {
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::award(
@@ -509,6 +510,7 @@ final readonly class ActivityGradingService
             if ($prevState === 'EXPIRED' || $plugin instanceof QuizActivityPlugin) {
                 $submission = ActivityPayload::draftSubmission($plugin->code(), $submission);
             }
+            $exercise = $this->rows->measuredExercise($attId, $plugin->code(), $exercise);
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($row['pluginCode'] === 'platform-typing') {
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::fromResult($prevEval);

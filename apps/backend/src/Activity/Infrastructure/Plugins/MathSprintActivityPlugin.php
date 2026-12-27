@@ -141,7 +141,7 @@ final class MathSprintActivityPlugin implements ActivityPluginInterface
         }
 
         $pct = $total > 0 ? round(($correct / $total) * 100.0, 2) : 0.0;
-        $elapsed = max(1.0, (float) ($submission['elapsedSeconds'] ?? $telemetry['elapsedSeconds'] ?? 30.0));
+        $elapsed = max(1.0, (float) ($exercise['_serverElapsedSeconds'] ?? 0), (float) ($submission['elapsedSeconds'] ?? $telemetry['elapsedSeconds'] ?? 30.0));
         $passed = $pct >= 70.0;
 
         return [

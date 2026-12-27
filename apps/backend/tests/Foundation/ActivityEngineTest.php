@@ -845,6 +845,82 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame([], $engine->analytics($this->peer['identity'], $org, ['pluginCode' => 'platform-cps'])['summary']['cpsRecords']);
     }
 
+    public static function speedPlugins(): iterable
+    {
+        yield 'typing' => ['platform-typing'];
+        yield 'math sprint' => ['platform-math-sprint'];
+    }
+
+    #[DataProvider('speedPlugins')]
+    public function testMeasuredElapsedTimeCapsSpeedAndStaysStableAcrossReplayAndRegrade(string $code): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $org = $this->learner['scope']->organizationId;
+        $activity = $engine->bootstrapPluginActivity($identity, $org, $code);
+        $started = $engine->startAttempt($identity, $org, $activity['id'], []);
+        $id = $started['id'];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET started_at = now() - interval '10.75 seconds' WHERE id = CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        $input = [
+            'revision' => $started['revision'],
+            'submission' => $code === 'platform-typing'
+                ? ['typedText' => mb_substr($started['exercise']['promptText'], 0, 25), 'elapsedSeconds' => 1]
+                : ['answers' => []],
+            'telemetry' => ['elapsedSeconds' => 1],
+            'idempotencyKey' => 'measured-speed-' . $code,
+        ];
+        $result = $engine->submitAttempt($identity, $org, $id, $input);
+        self::assertSame(10.0, (float) $result['evaluation']['metrics']['elapsedSeconds']);
+        $replay = $engine->submitAttempt($identity, $org, $id, $input);
+        self::assertSame($result['evaluation']['metrics'], $replay['evaluation']['metrics']);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET started_at = started_at - interval '1 day',
+                submitted_at = submitted_at - interval '1 day' WHERE id = CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        $regraded = $engine->regradeAttempt($this->teacherIdentity(), $org, $id);
+        self::assertSame(10.0, (float) $regraded['evaluation']['metrics']['elapsedSeconds']);
+    }
+
+    public function testUntimedTypingDoesNotCountWaitingForTheFirstKey(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $identity = $this->learner['identity'];
+        $org = $this->learner['scope']->organizationId;
+        $activity = $engine->bootstrapTypingActivity($identity, $org);
+        $started = $engine->startAttempt($identity, $org, $activity['id'], ['config' => ['submode' => 'words']]);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET started_at = now() - interval '10 minutes' WHERE id = CAST(:id AS uuid)",
+            [':id' => $started['id']],
+        )->execute();
+        self::assertNull($this->savedAttempt($started['id'])['expires_at']);
+        $result = $engine->submitAttempt($identity, $org, $started['id'], [
+            'revision' => $started['revision'],
+            'submission' => ['typedText' => mb_substr($started['exercise']['promptText'], 0, 25), 'elapsedSeconds' => 15],
+        ]);
+        self::assertSame(15.0, (float) $result['evaluation']['metrics']['elapsedSeconds']);
+    }
+
+    public function testExpiredTypingCountsOnlyTimeBeforeTheDeadline(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->learner['scope']->organizationId;
+        $id = $this->startActivity()['attempt']['id'];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET started_at = now() - interval '1 hour 15 seconds',
+                expires_at = now() - interval '1 hour' WHERE id = CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        self::assertTrue($this->container->get(ActivityAttemptRows::class)->expireAttemptIfOverdue($org, $id));
+        $expired = $engine->getAttempt($this->teacherIdentity(), $org, $id);
+        self::assertSame(15.0, (float) $expired['evaluation']['metrics']['elapsedSeconds']);
+        $regraded = $engine->regradeAttempt($this->teacherIdentity(), $org, $id);
+        self::assertSame(15.0, (float) $regraded['evaluation']['metrics']['elapsedSeconds']);
+    }
+
     public function testTypingRepeatIsAnOwnedNewAttemptAndRecordsIncludeOlderResults(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

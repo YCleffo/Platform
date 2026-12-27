@@ -23,6 +23,26 @@ final readonly class ActivityAttemptRows
         private ?SettingsService $settings = null,
     ) {}
 
+    /**
+     * Use whole seconds so the fractional part of the request time is not charged.
+     * The original submission stays intact for idempotent retries and manual review.
+     *
+     * @param array<string, mixed> $exercise
+     * @return array<string, mixed>
+     */
+    public function measuredExercise(string $attemptId, string $pluginCode, array $exercise): array
+    {
+        if (in_array($pluginCode, ['platform-typing', 'platform-math-sprint'], true)) {
+            $exercise['_serverElapsedSeconds'] = (int) $this->db->createCommand(
+                'SELECT floor(extract(epoch FROM (least(expires_at, coalesce(submitted_at, now())) - started_at)))
+                 FROM activity.attempts WHERE id = CAST(:id AS uuid) AND expires_at IS NOT NULL',
+                [':id' => $attemptId],
+            )->queryScalar();
+        }
+
+        return $exercise;
+    }
+
     public function processDue(int $limit): int
     {
         if (!$this->availability->activityEnabled()) {
@@ -174,6 +194,7 @@ final readonly class ActivityAttemptRows
             $telemetry = ActivityPayload::decodeObject((string) ($row['telJson'] ?? '{}'));
             $submission = ActivityPayload::draftSubmission($pluginCode, $savedAnswers);
 
+            $exercise = $this->measuredExercise($attemptId, $pluginCode, $exercise);
             $eval = $plugin->evaluate($cfg, $exercise, $submission, $telemetry);
             if ($pluginCode === 'platform-typing') {
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::award(
