@@ -986,6 +986,9 @@ export default {
   coreProfile: {
     collectionNotices: 'Data collection notices',
     noticeVersion: 'Notice version {version}',
+    noticeEvidence: 'Delivery evidence reference',
+    recordNoticeDelivery: 'Record delivery',
+    noticeDeliveryRecorded: 'Delivery recorded',
     acknowledgeNotice: 'Acknowledge receipt',
     chooseName: 'Add a name to your profile',
     displayNameHint:

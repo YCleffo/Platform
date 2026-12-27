@@ -30,6 +30,7 @@ import {
 } from '@/shared/ui/data/collectionPreferences';
 import type { AppDataTableColumn, AppDataTableSort } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import CollectionNotices from '../profile/CollectionNotices.vue';
 import OperationDialog from './OperationDialog.vue';
 import RecordDetailsDialog from './RecordDetailsDialog.vue';
 import { isWorkbenchDate, useWorkbenchPresentation } from './useWorkbenchPresentation';
@@ -205,7 +206,10 @@ const searchingAll = computed(
 const selected = ref<Operation | null>(null);
 const target = ref<Record<string, unknown>>({});
 const open = ref(false);
-const detail = ref<unknown>(null);
+const detail = ref<Record<string, unknown> | null>(null);
+const canIssueNotices = computed(
+  () => props.config.key === 'persons' && canRead.value && auth.can('core.privacy.requests.manage'),
+);
 const detailOpen = ref(false);
 const epoch = computed(() => coreAdminSession.epoch());
 let generation = 0;
@@ -761,12 +765,34 @@ onBeforeUnmount(() => {
         :row="target"
         :session-key="epoch"
         @done="load()"
-      />
+      >
+        <template #result-notice="{ result }">
+          <CollectionNotices
+            v-if="
+              canIssueNotices &&
+              selected?.key === 'person.detail' &&
+              typeof target.id === 'string' &&
+              result &&
+              typeof result === 'object' &&
+              'id' in result &&
+              result.id === target.id
+            "
+            :offline-subject="target.id"
+          />
+        </template>
+      </OperationDialog>
       <RecordDetailsDialog
         v-model="detailOpen"
         :title="t('admin.details')"
         :data="detail"
-      />
+      >
+        <template #notice>
+          <CollectionNotices
+            v-if="canIssueNotices && typeof detail?.id === 'string'"
+            :offline-subject="detail.id"
+          />
+        </template>
+      </RecordDetailsDialog>
     </template>
   </AppCollectionPage>
 </template>

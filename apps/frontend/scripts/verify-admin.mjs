@@ -47,8 +47,15 @@ const role = {
 };
 const persons = [
   { id: 'person-a', displayName: 'Fixture Person A', givenName: 'Fixture', familyName: 'Person' },
-  { id: 'person-b', displayName: 'Fixture Person B', givenName: 'Second', familyName: 'Person' },
+  { id: '01900000-0000-7000-8000-000000001002', displayName: 'Fixture Person B', givenName: 'Second', familyName: 'Person' },
 ];
+const noticePath = '/api/core/persons/' + persons[1].id + '/collection-notices';
+const notice = {
+  id: '01900000-0000-7000-8000-000000001003', version: 'v1', sha256: 'a'.repeat(64),
+  purpose: 'fixture', source: 'administrator', basis: 'test',
+  text: 'Synthetic notice for offline delivery.', collectedAt: '2026-12-01T12:00:00Z',
+};
+let noticeDeliveries = 0;
 const accounts = Array.from({ length: 60 }, (_, index) => ({
   id: `01900000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`,
   label: `Fixture Account ${String(index + 1).padStart(2, '0')}`,
@@ -251,6 +258,16 @@ await context.route('**/api/**', async route => {
     data = { permissions: ['core.organizations.read'] };
   } else if (path === '/api/core/roles/role-a') {
     data = role;
+  } else if (path === noticePath) {
+    assert.equal(route.request().method(), 'GET');
+    data = { items: noticeDeliveries ? [] : [notice] };
+  } else if (path === noticePath + '/' + notice.id + '/issue') {
+    assert.equal(route.request().method(), 'POST');
+    assert.deepEqual(route.request().postDataJSON(), {
+      version: notice.version, sha256: notice.sha256, evidenceReference: 'paper://synthetic',
+    });
+    noticeDeliveries++;
+    data = { issued: true };
   } else if (path === '/api/core/persons') {
     data = { items: persons, pagination: { total: persons.length, limit: 25, offset: 0 } };
   }
@@ -1540,6 +1557,35 @@ try {
   await mobileRecords.getByRole('button', { name: 'Actions for Fixture Person B' }).click();
   await page.getByRole('menuitem', { name: 'View record' }).click();
   await page.getByRole('dialog', { name: 'Details' }).waitFor();
+  const offlineDialog = page.getByRole('dialog', { name: 'Details' });
+  await offlineDialog.getByText(notice.text, { exact: true }).waitFor();
+  const proof = offlineDialog.getByRole('textbox', { name: 'Delivery evidence reference' });
+  const issue = offlineDialog.getByRole('button', { name: 'Record delivery' });
+  assert.equal(await issue.isDisabled(), true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, mode, custom] of [[1440, 'light', false], [393, 'dark', false], [320, 'light', true]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await theme(mode, custom);
+    await page.waitForFunction(({ mode, custom }) => {
+      const root = document.documentElement;
+      return root.dataset.theme === mode && !root.hasAttribute('data-theme-changing') &&
+        (root.dataset.colorMode === 'custom') === custom;
+    }, { mode, custom });
+    assert.equal(await offlineDialog.evaluate(node => node.scrollWidth > node.clientWidth + 1 ||
+      document.documentElement.scrollWidth > innerWidth + 1), false);
+    const access = await new AxeBuilder({page}).include('[role="dialog"]').analyze();
+    assert.deepEqual(access.violations.map(({id}) => id), []);
+    states.push({ path: '/admin/persons', width, mode, custom, offlineNotice: true });
+  }
+  assert.equal(noticeDeliveries, 0);
+  await proof.fill('paper://synthetic');
+  await page.keyboard.press('Tab');
+  assert.equal(await issue.evaluate(node => node.matches(':focus-visible')), true);
+  await page.keyboard.press('Enter');
+  await offlineDialog.getByText('Delivery recorded', { exact: true }).waitFor();
+  assert.equal(noticeDeliveries, 1);
+  assert.equal(await proof.count(), 0);
+  await theme('dark', false);
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: 'Details' }).waitFor({ state: 'hidden' });
   await page.setViewportSize({ width: 320, height: 900 });

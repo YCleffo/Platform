@@ -319,6 +319,11 @@ onBeforeUnmount(clear);
     @update:model-value="closeResult"
   >
     <template #notice>
+      <slot
+        v-if="resultOpen"
+        name="result-notice"
+        :result="result"
+      />
       <AppPagination
         v-if="page"
         v-bind="page"

@@ -988,6 +988,9 @@ export default {
   coreProfile: {
     collectionNotices: 'Уведомления о получении данных',
     noticeVersion: 'Уведомление, версия {version}',
+    noticeEvidence: 'Ссылка на подтверждение выдачи',
+    recordNoticeDelivery: 'Зарегистрировать выдачу',
+    noticeDeliveryRecorded: 'Выдача зарегистрирована',
     acknowledgeNotice: 'Подтвердить получение',
     chooseName: 'Добавить имя в профиль',
     displayNameHint:
