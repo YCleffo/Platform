@@ -9,20 +9,28 @@ use App\Chat\Application\DefaultChatContextPolicy;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Infrastructure\PostgresAuthRepository;
 use App\Core\Client\Application\RequestIdFactory;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Api\PrivacyRequestInput;
+use App\Core\Rbac\Application\PermissionRepository;
+use App\Core\Rbac\Application\PermissionService;
+use App\Core\Rbac\Application\RoleRepository;
 use App\DeviceManagement\Application\DeviceStore;
 use App\Notifications\Application\BillingNotificationBinding;
 use App\Notifications\Application\BillingNotificationEvent;
 use App\PlatformRuntime\EntitlementDocumentV1;
+use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
+use App\Shared\Application\HttpError;
 use App\Storage\Application\Mutation;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageService;
 use App\Storage\Application\StorageStore;
+use App\Workspace\Domain\WorkspaceAccess;
 use PHPUnit\Framework\TestCase;
+use Predis\ClientInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final class UuidTest extends TestCase
@@ -112,6 +120,53 @@ final class UuidTest extends TestCase
         EntitlementDocumentV1::parse($document(self::SHAPE . "\n"));
     }
 
+    public function testRealtimeAndWorkspaceNormalizeBeforeAuthorizationAndRejectInvalidFields(): void
+    {
+        $id = strtolower(self::SHAPE);
+        $identity = new AuthenticatedIdentity('actor', 'person', 'session', [], [], null, null);
+        $db = $this->createStub(ConnectionInterface::class);
+        $channels = $this->createMock(RealtimeChannelAuthorizerInterface::class);
+        $channels->expects(self::once())->method('canSubscribe')->with('actor', 'person', $id, 'org:' . $id)->willReturn(true);
+        $realtime = new RealtimeService($db, $this->createStub(ClientInterface::class), $channels);
+        $organizations = $this->createMock(OrganizationRepository::class);
+        $organizations->expects(self::once())->method('activeMember')->with('person', $id)->willReturn(true);
+        $grants = $this->createStub(PermissionRepository::class);
+        $grants->method('accountHasPermission')->willReturn(true);
+        $workspace = new WorkspaceAccess(
+            $db,
+            $organizations,
+            new PermissionService($this->createStub(RoleRepository::class), $grants),
+            $this->createStub(ModuleRepository::class),
+        );
+
+        self::assertSame($id, $realtime->assertOrganizationAccess($identity, self::SHAPE));
+        self::assertSame('person', $workspace->assertAccess($identity, self::SHAPE));
+        $this->assertInvalidUuid('organizationId', static fn() => $workspace->assertAccess($identity, self::SHAPE . "\n"));
+        $this->assertInvalidUuid('roomId', static fn() => $realtime->setTyping('actor', 'person', self::SHAPE, ' ' . self::SHAPE, true));
+        $this->assertInvalidUuid('personId', static fn() => $realtime->setPresence(self::SHAPE, self::SHAPE . ' ', true));
+    }
+
+    public function testUuidAssertionRejectsWhitespaceWithoutChangingFieldNames(): void
+    {
+        foreach (['', ' ' . self::SHAPE, self::SHAPE . "\n", self::SHAPE . "\r\n", self::SHAPE . "\0"] as $invalid) {
+            $this->assertInvalidUuid('id', static fn() => RealtimeService::assertUuid($invalid));
+            $this->assertInvalidUuid('memberPersonId', static fn() => RealtimeService::assertUuid($invalid, 'memberPersonId'));
+        }
+    }
+
+    private function assertInvalidUuid(string $field, callable $check): void
+    {
+        try {
+            $check();
+            self::fail('Malformed UUID accepted.');
+        } catch (HttpError $error) {
+            self::assertSame(422, $error->status);
+            self::assertSame('invalid_uuid', $error->reason);
+            self::assertSame('Invalid ' . $field, $error->getMessage());
+            self::assertNull($error->meta);
+        }
+    }
+
     public function testUnversionedShapeIsDistinctFromRfcValidation(): void
     {
         foreach ([
@@ -126,7 +181,7 @@ final class UuidTest extends TestCase
             try {
                 self::assertSame(strtolower($value), RealtimeService::assertUuid($value));
                 self::assertTrue($valid);
-            } catch (\App\Shared\Application\HttpError $error) {
+            } catch (HttpError $error) {
                 self::assertFalse($valid);
                 self::assertSame(422, $error->status);
                 self::assertSame('invalid_uuid', $error->reason);
