@@ -128,8 +128,24 @@ final class NotificationDeliveryTest extends ManagedInstallationFixture
 
         $guard = $this->container->get(ProductNotificationEmailGuard::class);
         $event = new OutboxEvent(
-            1, $id, 'core.notifications', 'communication.email.requested', 'notification', $id, [], [],
-            null, null, 'pending', 0, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z', null, null, null, null,
+            1,
+            $id,
+            'core.notifications',
+            'communication.email.requested',
+            'notification',
+            $id,
+            [],
+            [],
+            null,
+            null,
+            'pending',
+            0,
+            '2026-02-01T00:00:00Z',
+            '2026-02-01T00:00:00Z',
+            null,
+            null,
+            null,
+            null,
         );
         self::assertTrue($guard->allowed($event, 'member@example.test'));
         $this->db->createCommand(
