@@ -13,7 +13,7 @@
       },
       "Core": {
         "FULL": 48,
-        "PARTIAL": 214,
+        "PARTIAL": 217,
         "MISSING": 6,
         "INTERNAL": 8,
         "DEPRECATED": 0,
@@ -83,7 +83,7 @@
     },
     "Core": {
       "FULL": 0,
-      "PARTIAL": 262,
+      "PARTIAL": 265,
       "MISSING": 0,
       "NOT_UI_REQUIRED": 6,
       "ALTERNATIVE_VERIFIED": 0,
@@ -124,10 +124,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 601,
-    "hasContract": 601,
-    "hasClient": 533,
-    "hasRoutedConsumer": 528,
+    "registered": 604,
+    "hasContract": 604,
+    "hasClient": 536,
+    "hasRoutedConsumer": 531,
     "hasApplicationConsumer": 5,
     "clientWithoutConsumer": 0,
     "alternateHttp": 21,
@@ -528,7 +528,7 @@
         "name": "passkey_revoke",
         "action": "AuthController::revokePasskey",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 156
+        "line": 166
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -616,7 +616,7 @@
         "name": "session_revoke",
         "action": "AuthController::revokeSession",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 271
+        "line": 281
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -2631,14 +2631,14 @@
         "name": "mfa_status",
         "action": "AuthController::mfaStatus",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 249
+        "line": 259
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          249
+          259
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -2723,7 +2723,7 @@
         "name": "passkeys",
         "action": "AuthController::passkeys",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 103
+        "line": 113
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -2811,7 +2811,7 @@
         "name": "sessions",
         "action": "AuthController::sessions",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 268
+        "line": 278
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -3679,11 +3679,11 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 123
+          "line": 94
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 196,
+          "line": 168,
           "action": "verifyAccess"
         }
       ],
@@ -4887,7 +4887,7 @@
         "name": "passkey_rename",
         "action": "AuthController::renamePasskey",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 145
+        "line": 155
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -5756,7 +5756,7 @@
           },
           {
             "file": "apps/control-plane/src/Payment/Application/StartPayment.php",
-            "line": 116,
+            "line": 114,
             "permissions": [
               "billing.manage"
             ]
@@ -6531,15 +6531,15 @@
         "name": "browser_login",
         "action": "AuthController::login",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 93
+        "line": 103
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          97,
-          99
+          107,
+          109
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -6664,14 +6664,14 @@
         "name": "browser_logout",
         "action": "AuthController::logout",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 173
+        "line": 183
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          180
+          190
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -6796,16 +6796,16 @@
         "name": "browser_mfa_login_verify",
         "action": "AuthController::verifyMfaLogin",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 227
+        "line": 237
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          227,
-          231,
-          232
+          237,
+          241,
+          242
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -6930,15 +6930,15 @@
         "name": "browser_passkey_authentication_complete",
         "action": "AuthController::passkeyComplete",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 126
+        "line": 136
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          140,
-          141
+          150,
+          151
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7058,7 +7058,7 @@
         "name": "browser_passkey_authentication_start",
         "action": "AuthController::passkeyStart",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 111
+        "line": 121
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -7183,15 +7183,15 @@
         "name": "login",
         "action": "AuthController::login",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 93
+        "line": 103
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          97,
-          99
+          107,
+          109
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7209,7 +7209,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 232,
+          "line": 204,
           "action": "loginOperator"
         }
       ],
@@ -7256,14 +7256,14 @@
         "name": "logout",
         "action": "AuthController::logout",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 173
+        "line": 183
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          180
+          190
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7285,7 +7285,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 160,
+          "line": 131,
           "action": "revokeOperatorToken"
         }
       ],
@@ -7339,15 +7339,15 @@
         "name": "mfa_disable",
         "action": "AuthController::mfaDisable",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 264
+        "line": 274
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          264,
-          265
+          274,
+          275
         ],
         "authorization": [
           {
@@ -7478,16 +7478,16 @@
         "name": "mfa_login_verify",
         "action": "AuthController::verifyMfaLogin",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 227
+        "line": 237
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          227,
-          231,
-          232
+          237,
+          241,
+          242
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7505,7 +7505,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 282,
+          "line": 248,
           "action": "verifyOperator"
         }
       ],
@@ -7557,7 +7557,7 @@
         "name": "mfa_recovery_regenerate",
         "action": "AuthController::recoveryRegenerate",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 260
+        "line": 270
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -7693,7 +7693,7 @@
         "name": "mfa_totp_confirm",
         "action": "AuthController::totpConfirm",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 256
+        "line": 266
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -7772,7 +7772,7 @@
         "name": "mfa_totp_setup",
         "action": "AuthController::totpSetup",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 252
+        "line": 262
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -7851,15 +7851,15 @@
         "name": "passkey_authentication_complete",
         "action": "AuthController::passkeyComplete",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 126
+        "line": 136
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          140,
-          141
+          150,
+          151
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7877,7 +7877,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 251,
+          "line": 223,
           "action": "loginOperatorWithPasskey"
         }
       ],
@@ -7924,7 +7924,7 @@
         "name": "passkey_authentication_start",
         "action": "AuthController::passkeyStart",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 111
+        "line": 121
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -7947,7 +7947,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 241,
+          "line": 213,
           "action": "loginOperatorWithPasskey"
         }
       ],
@@ -7994,15 +7994,15 @@
         "name": "passkey_registration_complete",
         "action": "AuthController::passkeyComplete",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 126
+        "line": 136
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          140,
-          141
+          150,
+          151
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8085,7 +8085,7 @@
         "name": "passkey_registration_start",
         "action": "AuthController::passkeyStart",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 111
+        "line": 121
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8173,7 +8173,7 @@
         "name": "password_change",
         "action": "AuthController::passwordChange",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 218
+        "line": 228
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8309,14 +8309,14 @@
         "name": "password_reset_confirm",
         "action": "AuthController::passwordResetConfirm",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 210
+        "line": 220
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          213
+          223
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8432,7 +8432,7 @@
         "name": "password_reset_request",
         "action": "AuthController::passwordResetRequest",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 201
+        "line": 211
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -8553,7 +8553,7 @@
         "name": "reauthenticate",
         "action": "AuthController::reauthenticate",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 222
+        "line": 232
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8636,14 +8636,14 @@
         "name": "refresh",
         "action": "AuthController::refresh",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 163
+        "line": 173
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          166
+          176
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8661,7 +8661,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/session.ts",
-          "line": 85,
+          "line": 52,
           "action": "refreshTokens",
           "owner": "rawOperatorHttp"
         }
@@ -8734,7 +8734,7 @@
         "name": "register",
         "action": "AuthController::register",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 63
+        "line": 64
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -8855,7 +8855,7 @@
         "name": "sessions_revoke_others",
         "action": "AuthController::revokeOtherSessions",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 275
+        "line": 285
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8991,7 +8991,7 @@
         "name": "verification_resend",
         "action": "AuthController::resend",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 73
+        "line": 83
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -9112,14 +9112,14 @@
         "name": "verify",
         "action": "AuthController::verify",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 83
+        "line": 93
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          86
+          96
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -9235,7 +9235,7 @@
         "name": "workspace_exchange",
         "action": "AuthController::exchangeWorkspaceLogin",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 28
+        "line": 29
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -9292,7 +9292,7 @@
         "name": "workspace_status",
         "action": "AuthController::workspaceSessionStatus",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 49
+        "line": 50
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -11672,7 +11672,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 165,
+          "line": 175,
           "action": "withdraw",
           "owner": "coreAccount"
         }
@@ -11693,6 +11693,11 @@
           "type": "Historical scenario reference",
           "file": "apps/frontend/scripts/e2e-core-profile.mjs",
           "scope": "Core profile saves and resets sparse settings, updates locale and timezone, and records and withdraws consent through the browser"
+        },
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/core/account.spec.ts",
+          "scope": "withdraw"
         }
       ],
       "priority": {
@@ -11833,6 +11838,79 @@
           "type": "Unit",
           "file": "apps/frontend/src/shared/api/core/credentials.spec.ts",
           "scope": "revokePasskey"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "DELETE /api/auth/me/privacy/representations/{representationId}/consents/{code}",
+      "backend": {
+        "name": "auth/me/privacy/representations/consents/withdraw",
+        "action": "App\\Core\\Consent\\Api\\WithdrawOwnConsentAction",
+        "source": "apps/backend/src/Core/Consent/Api/WithdrawOwnConsentAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Consent/Api/WithdrawOwnConsentAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "account-settings.yaml",
+          "path": "/api/auth/me/privacy/representations/{representationId}/consents/{code}",
+          "operationId": "withdrawRepresentedConsent",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/account.ts",
+          "line": 175,
+          "action": "withdraw",
+          "owner": "coreAccount"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
+          "line": 127,
+          "routes": [
+            "admin-profile-consents"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/core/account.spec.ts",
+          "scope": "withdraw"
         }
       ],
       "priority": {
@@ -12034,7 +12112,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 54,
+          "line": 47,
           "action": "removeIcon",
           "owner": "brandingApi"
         }
@@ -12201,7 +12279,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 610,
+          "line": 633,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -12279,14 +12357,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 283,
+          "line": 285,
           "action": "role.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 283,
+          "line": 285,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -12363,7 +12441,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 227,
+          "line": 231,
           "action": "removeFlag",
           "owner": "coreConfiguration"
         }
@@ -12439,7 +12517,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 189,
+          "line": 193,
           "action": "removeSetting",
           "owner": "coreConfiguration"
         }
@@ -12515,14 +12593,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 296,
+          "line": 298,
           "action": "role.delete"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 296,
+          "line": 298,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -12599,7 +12677,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 189,
+          "line": 193,
           "action": "removeSetting",
           "owner": "coreConfiguration"
         }
@@ -13139,13 +13217,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 554,
+          "line": 568,
           "action": "analytics",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 554,
+          "line": 568,
           "action": "analytics",
           "owner": "activityApi"
         }
@@ -13160,7 +13238,7 @@
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 665,
+          "line": 704,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -13222,13 +13300,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 589,
+          "line": 603,
           "action": "listAssignments",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 589,
+          "line": 603,
           "action": "listAssignments",
           "owner": "activityApi"
         }
@@ -13296,7 +13374,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 372,
+          "line": 384,
           "action": "getAttempt",
           "owner": "activityApi"
         }
@@ -13304,7 +13382,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 191,
+          "line": 199,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -13313,7 +13391,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 70,
+          "line": 94,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -13380,13 +13458,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 259,
+          "line": 271,
           "action": "listActivities",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 259,
+          "line": 271,
           "action": "listActivities",
           "owner": "activityApi"
         }
@@ -13470,7 +13548,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 271,
+          "line": 283,
           "action": "getActivity",
           "owner": "activityApi"
         }
@@ -13497,7 +13575,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 50,
+          "line": 56,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -13558,13 +13636,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 427,
+          "line": 439,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 427,
+          "line": 439,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         }
@@ -13572,7 +13650,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 51,
+          "line": 72,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -13633,7 +13711,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 329,
+          "line": 341,
           "action": "listVersions",
           "owner": "activityApi"
         }
@@ -13842,7 +13920,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 217,
+          "line": 231,
           "action": "listModules",
           "owner": "activityApi"
         }
@@ -13933,7 +14011,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 240,
+          "line": 254,
           "action": "listPlugins",
           "owner": "activityApi"
         }
@@ -14004,13 +14082,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 502,
+          "line": 516,
           "action": "listQuestionBank",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 502,
+          "line": 516,
           "action": "listQuestionBank",
           "owner": "activityApi"
         }
@@ -14018,7 +14096,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/QuestionBankDrawer.vue",
-          "line": 100,
+          "line": 123,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -14074,7 +14152,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 211,
+          "line": 185,
           "action": "completeExternalLogin",
           "owner": "coreAdminAuth"
         }
@@ -14185,7 +14263,13 @@
       ],
       "coverage": "PARTIAL",
       "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
-      "test": [],
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/core/adminAuth.spec.ts",
+          "scope": "completeExternalLogin"
+        }
+      ],
       "priority": {
         "level": "P1",
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
@@ -14236,7 +14320,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 342,
+          "line": 310,
           "action": "me",
           "owner": "coreAdminAuth"
         }
@@ -14404,7 +14488,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 130,
+          "line": 138,
           "action": "consents",
           "owner": "coreAccount"
         }
@@ -15445,7 +15529,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 115,
+          "line": 123,
           "action": "settings",
           "owner": "coreAccount"
         }
@@ -15587,7 +15671,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 332,
+          "line": 304,
           "action": "completeExternalMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -15648,7 +15732,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 176,
+          "line": 150,
           "action": "providers",
           "owner": "coreAdminAuth"
         },
@@ -15803,7 +15887,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/branding.ts",
-          "line": 85,
+          "line": 90,
           "action": "loadPlatformBranding"
         }
       ],
@@ -16492,7 +16576,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 204,
+          "line": 205,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -16679,14 +16763,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 563,
+          "line": 565,
           "action": "accounts"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 563,
+          "line": 565,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -16763,14 +16847,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 230,
+          "line": 232,
           "action": "credential.list"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 230,
+          "line": 232,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -16846,14 +16930,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 200,
+          "line": 202,
           "action": "account.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 200,
+          "line": 202,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -16929,14 +17013,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 266,
+          "line": 268,
           "action": "account.roles"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 266,
+          "line": 268,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -17011,14 +17095,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 607,
+          "line": 609,
           "action": "audit"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 607,
+          "line": 609,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -17164,7 +17248,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 196,
+          "line": 200,
           "action": "flags",
           "owner": "coreConfiguration"
         }
@@ -17245,7 +17329,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 203,
+          "line": 207,
           "action": "flag",
           "owner": "coreConfiguration"
         }
@@ -17320,7 +17404,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 147,
+          "line": 151,
           "action": "modules",
           "owner": "coreConfiguration"
         }
@@ -17402,7 +17486,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 151,
+          "line": 155,
           "action": "module",
           "owner": "coreConfiguration"
         }
@@ -17478,7 +17562,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 164,
+          "line": 168,
           "action": "settings",
           "owner": "coreConfiguration"
         }
@@ -17555,7 +17639,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 171,
+          "line": 175,
           "action": "setting",
           "owner": "coreConfiguration"
         }
@@ -17780,14 +17864,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 534,
+          "line": 536,
           "action": "organizations"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 534,
+          "line": 536,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -17863,14 +17947,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 598,
+          "line": 600,
           "action": "permissions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 598,
+          "line": 600,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -17946,7 +18030,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 547,
+          "line": 549,
           "action": "persons"
         },
         {
@@ -17959,7 +18043,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 547,
+          "line": 549,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18042,14 +18126,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 156,
+          "line": 158,
           "action": "person.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 156,
+          "line": 158,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18125,7 +18209,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 175,
+          "line": 177,
           "action": "person.contacts"
         },
         {
@@ -18138,7 +18222,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 175,
+          "line": 177,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18227,14 +18311,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 413,
+          "line": 415,
           "action": "erasure.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 413,
+          "line": 415,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18311,14 +18395,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 430,
+          "line": 432,
           "action": "erasure.evidence"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 430,
+          "line": 432,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18395,14 +18479,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 466,
+          "line": 468,
           "action": "incident.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 466,
+          "line": 468,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18479,14 +18563,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 616,
+          "line": 618,
           "action": "legalHolds"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 616,
+          "line": 618,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18563,14 +18647,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 345,
+          "line": 347,
           "action": "hold.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 345,
+          "line": 347,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19086,14 +19170,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 656,
+          "line": 658,
           "action": "distributionConsents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 656,
+          "line": 658,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19169,14 +19253,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 636,
+          "line": 638,
           "action": "erasureCases"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 636,
+          "line": 638,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19252,14 +19336,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 646,
+          "line": 648,
           "action": "privacyIncidents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 646,
+          "line": 648,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19335,14 +19419,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 626,
+          "line": 628,
           "action": "representations"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 626,
+          "line": 628,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19418,14 +19502,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 587,
+          "line": 589,
           "action": "roles"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 587,
+          "line": 589,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19501,7 +19585,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 300,
+          "line": 302,
           "action": "role.permissions"
         },
         {
@@ -19514,7 +19598,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 300,
+          "line": 302,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19603,7 +19687,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 164,
+          "line": 168,
           "action": "settings",
           "owner": "coreConfiguration"
         }
@@ -19680,7 +19764,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 171,
+          "line": 175,
           "action": "setting",
           "owner": "coreConfiguration"
         }
@@ -20367,7 +20451,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 61,
+          "line": 62,
           "routes": [
             "/",
             "/operator",
@@ -20451,7 +20535,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 64,
+          "line": 65,
           "routes": [
             "/",
             "/operator",
@@ -20742,7 +20826,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotifications.ts",
-          "line": 174,
+          "line": 170,
           "routes": [
             "/",
             "/operator",
@@ -20811,7 +20895,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 237,
+          "line": 239,
           "action": "publicSettings",
           "owner": "coreConfiguration"
         }
@@ -20904,7 +20988,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 327,
+          "line": 321,
+          "action": "replayChannel",
+          "owner": "PlatformRealtimeClient"
+        },
+        {
+          "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
+          "line": 321,
           "action": "replayChannel",
           "owner": "PlatformRealtimeClient"
         }
@@ -20972,7 +21062,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 381,
+          "line": 376,
           "action": "fetchPresences",
           "owner": "PlatformRealtimeClient"
         }
@@ -20980,7 +21070,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 488,
+          "line": 511,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -22172,7 +22262,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 108,
+          "line": 116,
           "action": "patchPreferences",
           "owner": "coreAccount"
         }
@@ -22418,7 +22508,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 122,
+          "line": 130,
           "action": "patchSettings",
           "owner": "coreAccount"
         }
@@ -22500,14 +22590,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 157,
+          "line": 159,
           "action": "person.update"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 157,
+          "line": 159,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -22583,14 +22673,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 293,
+          "line": 295,
           "action": "role.update"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 293,
+          "line": 295,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -22665,7 +22755,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 477,
+          "line": 489,
           "action": "publishAttemptResults",
           "owner": "activityApi"
         }
@@ -22734,7 +22824,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 465,
+          "line": 477,
           "action": "regradeAttempt",
           "owner": "activityApi"
         }
@@ -22803,7 +22893,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 453,
+          "line": 465,
           "action": "reviewAttempt",
           "owner": "activityApi"
         }
@@ -22872,7 +22962,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 411,
+          "line": 423,
           "action": "submitAttempt",
           "owner": "activityApi"
         }
@@ -22880,7 +22970,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 592,
+          "line": 626,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -22948,7 +23038,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 282,
+          "line": 294,
           "action": "createActivity",
           "owner": "activityApi"
         }
@@ -23027,7 +23117,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 572,
+          "line": 586,
           "action": "assignActivity",
           "owner": "activityApi"
         }
@@ -23095,7 +23185,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 347,
+          "line": 359,
           "action": "startAttempt",
           "owner": "activityApi"
         }
@@ -23103,7 +23193,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 308,
+          "line": 339,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -23171,7 +23261,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 302,
+          "line": 314,
           "action": "duplicateActivity",
           "owner": "activityApi"
         }
@@ -23387,7 +23477,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 359,
+          "line": 371,
           "action": "bootstrapPlugin",
           "owner": "activityApi"
         }
@@ -23463,7 +23553,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 513,
+          "line": 527,
           "action": "createQuestionBankItem",
           "owner": "activityApi"
         }
@@ -23534,7 +23624,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 538,
+          "line": 552,
           "action": "archiveQuestionBankItem",
           "owner": "activityApi"
         }
@@ -23542,7 +23632,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/QuestionBankDrawer.vue",
-          "line": 70,
+          "line": 90,
           "routes": [
             "education-assessment-create",
             "education-assessment-edit",
@@ -23605,7 +23695,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 525,
+          "line": 539,
           "action": "importQuestionBank",
           "owner": "activityApi"
         }
@@ -23726,7 +23816,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 257,
+          "line": 229,
           "action": "activate",
           "owner": "coreAdminAuth"
         }
@@ -23793,7 +23883,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 197,
+          "line": 171,
           "action": "startExternalLogin",
           "owner": "coreAdminAuth"
         }
@@ -23856,7 +23946,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 227,
+          "line": 200,
           "action": "login",
           "owner": "coreAdminAuth"
         }
@@ -24029,7 +24119,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 373,
+          "line": 341,
           "action": "logout",
           "owner": "coreAdminAuth"
         }
@@ -24191,7 +24281,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/account.ts",
-          "line": 147,
+          "line": 157,
           "action": "grant",
           "owner": "coreAccount"
         }
@@ -24209,11 +24299,6 @@
       "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
       "test": [
         {
-          "type": "Historical scenario reference",
-          "file": "apps/frontend/scripts/e2e-core-profile.mjs",
-          "scope": "Core profile saves and resets sparse settings, updates locale and timezone, and records and withdraws consent through the browser"
-        },
-        {
           "type": "Unit",
           "file": "apps/frontend/src/shared/api/core/account.spec.ts",
           "scope": "grant"
@@ -24223,7 +24308,7 @@
         "level": "P1",
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
-      "previousCoverage": "FULL",
+      "previousCoverage": "PARTIAL",
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -24419,6 +24504,79 @@
       "coverage": "PARTIAL",
       "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
       "test": [],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/auth/me/privacy/representations/{representationId}/consents/{code}",
+      "backend": {
+        "name": "auth/me/privacy/representations/consents/grant",
+        "action": "App\\Core\\Consent\\Api\\GrantOwnConsentAction",
+        "source": "apps/backend/src/Core/Consent/Api/GrantOwnConsentAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Consent/Api/GrantOwnConsentAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "account-settings.yaml",
+          "path": "/api/auth/me/privacy/representations/{representationId}/consents/{code}",
+          "operationId": "grantRepresentedConsent",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/account.ts",
+          "line": 157,
+          "action": "grant",
+          "owner": "coreAccount"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
+          "line": 104,
+          "routes": [
+            "admin-profile-consents"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/core/account.spec.ts",
+          "scope": "grant"
+        }
+      ],
       "priority": {
         "level": "P1",
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
@@ -24745,7 +24903,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 293,
+          "line": 265,
           "action": "confirmMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -24812,7 +24970,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 315,
+          "line": 287,
           "action": "startExternalMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -24873,7 +25031,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 281,
+          "line": 253,
           "action": "requestMfaRecovery",
           "owner": "coreAdminAuth"
         }
@@ -25086,7 +25244,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 238,
+          "line": 210,
           "action": "verifyMfa",
           "owner": "coreAdminAuth"
         }
@@ -25248,7 +25406,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 168,
+          "line": 143,
           "action": "completePasskeyAuthentication",
           "owner": "coreAdminAuth"
         }
@@ -25404,7 +25562,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 159,
+          "line": 137,
           "action": "startPasskeyAuthentication",
           "owner": "coreAdminAuth"
         }
@@ -25694,7 +25852,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 273,
+          "line": 245,
           "action": "confirmPasswordReset",
           "owner": "coreAdminAuth"
         }
@@ -25761,7 +25919,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 265,
+          "line": 237,
           "action": "requestPasswordReset",
           "owner": "coreAdminAuth"
         }
@@ -25828,7 +25986,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 249,
+          "line": 220,
           "action": "completeRequiredPasswordChange",
           "owner": "coreAdminAuth"
         }
@@ -25990,13 +26148,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 349,
+          "line": 316,
           "action": "refresh",
           "owner": "coreAdminAuth"
         },
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 356,
+          "line": 323,
           "action": "restoreBrowserSession",
           "owner": "coreAdminAuth"
         }
@@ -26004,7 +26162,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/shared/api/core/adminHttp.ts",
-          "line": 38,
+          "line": 20,
           "routes": [
             "/",
             "/admin",
@@ -26362,7 +26520,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/adminAuth.ts",
-          "line": 224,
+          "line": 194,
           "action": "workspaceLogin",
           "owner": "coreAdminAuth"
         }
@@ -26590,7 +26748,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 68,
+          "line": 58,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -26666,7 +26824,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 88,
+          "line": 78,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -26742,7 +26900,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 92,
+          "line": 82,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -26818,7 +26976,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 78,
+          "line": 68,
           "action": "uploadIcon",
           "owner": "brandingApi"
         }
@@ -27634,7 +27792,7 @@
         },
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 657,
+          "line": 680,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27719,7 +27877,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 637,
+          "line": 660,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27804,7 +27962,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatSession.ts",
-          "line": 594,
+          "line": 617,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -27967,14 +28125,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 195,
+          "line": 197,
           "action": "account.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 195,
+          "line": 197,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28051,14 +28209,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 239,
+          "line": 241,
           "action": "credential.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 239,
+          "line": 241,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28135,14 +28293,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 257,
+          "line": 259,
           "action": "credential.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 257,
+          "line": 259,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28219,14 +28377,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 248,
+          "line": 250,
           "action": "credential.rotate"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 248,
+          "line": 250,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28303,14 +28461,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28387,14 +28545,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28471,14 +28629,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28555,14 +28713,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 202,
+          "line": 204,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28638,14 +28796,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 222,
+          "line": 224,
           "action": "account.invite"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 222,
+          "line": 224,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28721,14 +28879,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 274,
+          "line": 276,
           "action": "role.assign"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 274,
+          "line": 276,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -28805,7 +28963,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 156,
+          "line": 160,
           "action": "setModule",
           "owner": "coreConfiguration"
         }
@@ -28881,7 +29039,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 156,
+          "line": 160,
           "action": "setModule",
           "owner": "coreConfiguration"
         }
@@ -29041,14 +29199,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 132,
+          "line": 134,
           "action": "organization.add"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 132,
+          "line": 134,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29125,14 +29283,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 140,
+          "line": 142,
           "action": "organization.leave"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 140,
+          "line": 142,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29208,14 +29366,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 155,
+          "line": 157,
           "action": "person.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 155,
+          "line": 157,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29291,14 +29449,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 166,
+          "line": 168,
           "action": "person.archive"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 166,
+          "line": 168,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29374,14 +29532,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 182,
+          "line": 184,
           "action": "person.contact"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 182,
+          "line": 184,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29526,14 +29684,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 495,
+          "line": 497,
           "action": "distribution.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 495,
+          "line": 497,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29608,14 +29766,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 512,
+          "line": 514,
           "action": "distribution.withdraw"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 512,
+          "line": 514,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29692,14 +29850,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 396,
+          "line": 398,
           "action": "erasure.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 396,
+          "line": 398,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29776,14 +29934,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 438,
+          "line": 440,
           "action": "erasure.attest"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 438,
+          "line": 440,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29860,14 +30018,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 421,
+          "line": 423,
           "action": "erasure.execute"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 421,
+          "line": 423,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29944,14 +30102,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 452,
+          "line": 454,
           "action": "incident.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 452,
+          "line": 454,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30028,14 +30186,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 487,
+          "line": 489,
           "action": "incident.notification"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 487,
+          "line": 489,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30112,14 +30270,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 474,
+          "line": 476,
           "action": "incident.transition"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 474,
+          "line": 476,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30196,14 +30354,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 324,
+          "line": 326,
           "action": "hold.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 324,
+          "line": 326,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30280,14 +30438,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 352,
+          "line": 354,
           "action": "hold.release"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 352,
+          "line": 354,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30364,14 +30522,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 361,
+          "line": 363,
           "action": "representation.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 361,
+          "line": 363,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30448,14 +30606,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 387,
+          "line": 389,
           "action": "representation.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 387,
+          "line": 389,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30532,14 +30690,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 379,
+          "line": 381,
           "action": "representation.verify"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 379,
+          "line": 381,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31122,14 +31280,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 292,
+          "line": 294,
           "action": "role.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 292,
+          "line": 294,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32433,7 +32591,7 @@
         "protocol": "WebSocket",
         "client": {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 648,
+          "line": 642,
           "action": "Send heartbeat"
         },
         "server": {
@@ -32497,7 +32655,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 607,
+          "line": 602,
           "action": "establishSocket",
           "owner": "PlatformRealtimeClient"
         }
@@ -32565,7 +32723,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 307,
+          "line": 301,
           "action": "sendTyping",
           "owner": "PlatformRealtimeClient"
         }
@@ -32573,7 +32731,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatComposer.ts",
-          "line": 40,
+          "line": 42,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -32604,6 +32762,84 @@
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
       "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Core",
+      "endpoint": "POST /api/v2/auth/me/consents/{code}",
+      "backend": {
+        "name": "auth/me/consents/grant-reviewed",
+        "action": "App\\Core\\Consent\\Api\\GrantOwnConsentAction",
+        "source": "apps/backend/src/Core/Consent/Api/GrantOwnConsentAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [],
+        "source": "apps/backend/src/Core/Consent/Api/GrantOwnConsentAction.php"
+      },
+      "audience": "Core account user / Admin",
+      "contracts": [
+        {
+          "file": "account-settings.yaml",
+          "path": "/api/v2/auth/me/consents/{code}",
+          "operationId": "grantReviewedOwnConsent",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/account.ts",
+          "line": 157,
+          "action": "grant",
+          "owner": "coreAccount"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CoreConsentsView.vue",
+          "line": 104,
+          "routes": [
+            "admin-profile-consents"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Historical scenario reference",
+          "file": "apps/frontend/scripts/e2e-core-profile.mjs",
+          "scope": "Core profile saves and resets sparse settings, updates locale and timezone, and records and withdraws consent through the browser"
+        },
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/core/account.spec.ts",
+          "scope": "grant"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": "FULL",
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -33548,7 +33784,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 394,
+          "line": 406,
           "action": "saveDraft",
           "owner": "activityApi"
         }
@@ -33556,7 +33792,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 494,
+          "line": 526,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -33624,7 +33860,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 294,
+          "line": 306,
           "action": "updateActivity",
           "owner": "activityApi"
         }
@@ -33710,7 +33946,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 229,
+          "line": 243,
           "action": "setModule",
           "owner": "activityApi"
         }
@@ -33780,7 +34016,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/brandingApi.ts",
-          "line": 51,
+          "line": 44,
           "action": "rename",
           "owner": "brandingApi"
         }
@@ -33941,7 +34177,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/useChatComposer.ts",
-          "line": 69,
+          "line": 71,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -34275,7 +34511,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 218,
+          "line": 222,
           "action": "saveFlag",
           "owner": "coreConfiguration"
         }
@@ -34351,7 +34587,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 181,
+          "line": 185,
           "action": "saveSetting",
           "owner": "coreConfiguration"
         }
@@ -34439,7 +34675,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 307,
+          "line": 309,
           "action": "role.replace"
         },
         {
@@ -34452,7 +34688,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 307,
+          "line": 309,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -34541,7 +34777,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 181,
+          "line": 185,
           "action": "saveSetting",
           "owner": "coreConfiguration"
         }
@@ -36991,7 +37227,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 593,
+          "line": 595,
           "action": "deleteFile",
           "owner": "educationApi"
         }
@@ -37078,7 +37314,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 510,
+          "line": 512,
           "action": "setGroupLink",
           "owner": "educationApi"
         }
@@ -37157,7 +37393,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 518,
+          "line": 520,
           "action": "removeGroupStudent",
           "owner": "educationApi"
         }
@@ -37252,7 +37488,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 400,
+          "line": 396,
           "action": "removeFile",
           "owner": "homeworkApi"
         }
@@ -37260,7 +37496,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 158,
+          "line": 159,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -37411,13 +37647,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 460,
+          "line": 462,
           "action": "activityAssignments",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 460,
+          "line": 462,
           "action": "activityAssignments",
           "owner": "educationApi"
         }
@@ -37877,14 +38113,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/fileTransfer.ts",
-          "line": 283,
+          "line": 71,
           "action": "educationUpload"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 582,
+          "line": 584,
           "routes": [
             "/education",
             "/student",
@@ -37942,7 +38178,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 388,
+          "line": 384,
           "routes": [
             "/education",
             "/parent",
@@ -38206,7 +38442,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 595,
+          "line": 597,
           "action": "download",
           "owner": "educationApi"
         }
@@ -38585,7 +38821,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 493,
+          "line": 495,
           "action": "groupActivityResults",
           "owner": "educationApi"
         }
@@ -38746,7 +38982,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 398,
+          "line": 399,
           "action": "journal",
           "owner": "educationApi"
         }
@@ -38754,7 +38990,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 67,
+          "line": 74,
+          "routes": [
+            "education-group-journal"
+          ]
+        },
+        {
+          "file": "apps/frontend/src/modules/education/useJournalExport.ts",
+          "line": 49,
           "routes": [
             "education-group-journal"
           ]
@@ -38940,7 +39183,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 71,
+          "line": 78,
           "routes": [
             "education-group-journal"
           ]
@@ -39381,7 +39624,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 292,
+          "line": 288,
           "action": "list",
           "owner": "homeworkApi"
         }
@@ -39483,7 +39726,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 301,
+          "line": 297,
           "action": "detail",
           "owner": "homeworkApi"
         }
@@ -39571,7 +39814,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 314,
+          "line": 310,
           "action": "history",
           "owner": "homeworkApi"
         }
@@ -39653,7 +39896,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 323,
+          "line": 319,
           "action": "submissions",
           "owner": "homeworkApi"
         }
@@ -39803,7 +40046,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 408,
+          "line": 404,
           "action": "download",
           "owner": "homeworkApi"
         }
@@ -39811,7 +40054,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 49,
+          "line": 50,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -39903,7 +40146,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 350,
+          "line": 346,
           "action": "progress",
           "owner": "homeworkApi"
         }
@@ -39997,7 +40240,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 332,
+          "line": 328,
           "action": "answer",
           "owner": "homeworkApi"
         }
@@ -42395,7 +42638,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 408,
+          "line": 410,
           "action": "myCurriculumProgress",
           "owner": "educationApi"
         }
@@ -42577,7 +42820,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 363,
+          "line": 359,
           "action": "studentList",
           "owner": "homeworkApi"
         }
@@ -42702,7 +42945,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 372,
+          "line": 368,
           "action": "studentDetail",
           "owner": "homeworkApi"
         }
@@ -42803,7 +43046,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 350,
+          "line": 346,
           "action": "progress",
           "owner": "homeworkApi"
         }
@@ -43354,7 +43597,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 410,
+          "line": 412,
           "action": "student",
           "owner": "educationApi"
         }
@@ -43456,7 +43699,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 419,
+          "line": 421,
           "action": "studentAttendance",
           "owner": "educationApi"
         }
@@ -43538,7 +43781,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 406,
+          "line": 408,
           "action": "studentCurriculumProgress",
           "owner": "educationApi"
         }
@@ -43626,7 +43869,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 436,
+          "line": 438,
           "action": "studentProgress",
           "owner": "educationApi"
         }
@@ -43708,7 +43951,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 429,
+          "line": 431,
           "action": "studentResults",
           "owner": "educationApi"
         }
@@ -44143,7 +44386,7 @@
       "contracts": [
         {
           "file": "education-activities.yaml",
-          "path": "/activities/{code}/assignments",
+          "path": "/activities/{id}/assignments",
           "operationId": "education_activities_assign",
           "security": [
             {
@@ -44167,7 +44410,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 474,
+          "line": 476,
           "action": "assignActivity",
           "owner": "educationApi"
         }
@@ -44332,7 +44575,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 567,
+          "line": 569,
           "action": "createEvent",
           "owner": "educationApi"
         }
@@ -44430,7 +44673,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 582,
+          "line": 584,
           "action": "upload",
           "owner": "educationApi"
         }
@@ -44530,14 +44773,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/fileTransfer.ts",
-          "line": 307,
+          "line": 95,
           "action": "educationUpload"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 582,
+          "line": 584,
           "routes": [
             "/education",
             "/student",
@@ -44595,7 +44838,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 388,
+          "line": 384,
           "routes": [
             "/education",
             "/parent",
@@ -44706,14 +44949,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/fileTransfer.ts",
-          "line": 296,
+          "line": 84,
           "action": "educationUpload"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 582,
+          "line": 584,
           "routes": [
             "/education",
             "/student",
@@ -44771,7 +45014,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 388,
+          "line": 384,
           "routes": [
             "/education",
             "/parent",
@@ -44956,7 +45199,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 504,
+          "line": 506,
           "action": "createGroup",
           "owner": "educationApi"
         }
@@ -45044,7 +45287,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 508,
+          "line": 510,
           "action": "archiveGroup",
           "owner": "educationApi"
         }
@@ -45210,7 +45453,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 520,
+          "line": 522,
           "action": "transferStudent",
           "owner": "educationApi"
         }
@@ -45305,7 +45548,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 303,
+          "line": 299,
           "action": "create",
           "owner": "homeworkApi"
         }
@@ -45399,7 +45642,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 307,
+          "line": 303,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -45487,7 +45730,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 307,
+          "line": 303,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -45564,7 +45807,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 388,
+          "line": 384,
           "action": "upload",
           "owner": "homeworkApi"
         }
@@ -45572,7 +45815,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 115,
+          "line": 116,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -45730,7 +45973,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 307,
+          "line": 303,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -45823,7 +46066,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 309,
+          "line": 305,
           "action": "recipients",
           "owner": "homeworkApi"
         }
@@ -45905,7 +46148,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 343,
+          "line": 339,
           "action": "review",
           "owner": "homeworkApi"
         }
@@ -45987,7 +46230,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 540,
+          "line": 542,
           "action": "createLesson",
           "owner": "educationApi"
         }
@@ -46078,7 +46321,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 556,
+          "line": 558,
           "action": "cancelLesson",
           "owner": "educationApi"
         }
@@ -46159,7 +46402,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 554,
+          "line": 556,
           "action": "completeLesson",
           "owner": "educationApi"
         }
@@ -46629,7 +46872,7 @@
       "contracts": [
         {
           "file": "education-activities.yaml",
-          "path": "/student/activities/{code}/attempts",
+          "path": "/student/activities/{id}/attempts",
           "operationId": "education_student_start_attempt",
           "security": [
             {
@@ -46730,7 +46973,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 410,
+          "line": 406,
           "action": "attachActivity",
           "owner": "homeworkApi"
         }
@@ -46880,7 +47123,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 388,
+          "line": 384,
           "action": "upload",
           "owner": "homeworkApi"
         }
@@ -46888,7 +47131,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 115,
+          "line": 116,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -47051,7 +47294,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 376,
+          "line": 372,
           "action": "submit",
           "owner": "homeworkApi"
         }
@@ -47133,13 +47376,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 527,
+          "line": 529,
           "action": "enroll",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 529,
+          "line": 531,
           "action": "enrollStudent",
           "owner": "educationApi"
         }
@@ -47233,7 +47476,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 443,
+          "line": 445,
           "action": "inviteStudent",
           "owner": "educationApi"
         }
@@ -47315,7 +47558,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 452,
+          "line": 454,
           "action": "revokeStudentAccount",
           "owner": "educationApi"
         }
@@ -48087,7 +48330,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 569,
+          "line": 571,
           "action": "moveNote",
           "owner": "educationApi"
         }
@@ -48169,7 +48412,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 506,
+          "line": 508,
           "action": "updateGroup",
           "owner": "educationApi"
         }
@@ -48258,7 +48501,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 510,
+          "line": 512,
           "action": "setGroupLink",
           "owner": "educationApi"
         }
@@ -48430,7 +48673,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 305,
+          "line": 301,
           "action": "update",
           "owner": "homeworkApi"
         }
@@ -48502,7 +48745,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 552,
+          "line": 554,
           "action": "updateLesson",
           "owner": "educationApi"
         }
@@ -48589,7 +48832,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 571,
+          "line": 573,
           "action": "attendance",
           "owner": "educationApi"
         }
@@ -48852,7 +49095,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 579,
+          "line": 581,
           "action": "saveProfile",
           "owner": "educationApi"
         }
@@ -49166,7 +49409,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 374,
+          "line": 370,
           "action": "draft",
           "owner": "homeworkApi"
         }
