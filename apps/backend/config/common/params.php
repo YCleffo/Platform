@@ -60,6 +60,7 @@ $csvEnv = static function (string $name) use ($envOr): array {
 };
 
 $totpEncryptionKey = $nullableEnv('AUTH_TOTP_ENCRYPTION_KEY');
+$auditRetentionDays = $nullableEnv('SECURITY_AUDIT_RETENTION_DAYS');
 if (Environment::isProd() && $totpEncryptionKey === null) {
     throw new \RuntimeException('AUTH_TOTP_ENCRYPTION_KEY is required in production.');
 }
@@ -286,7 +287,7 @@ return [
     ],
 
     'security' => [
-        'auditRetentionDays' => (int) $envOr('SECURITY_AUDIT_RETENTION_DAYS', '365'),
+        'auditRetentionDays' => $auditRetentionDays === null ? null : (int) $auditRetentionDays,
     ],
 
     'privacyDataResidency' => [
@@ -307,7 +308,7 @@ return [
     ],
     'privacyIncidentDeadlines' => ['initialHours' => 24, 'investigationHours' => 72],
     'privacyCleanup' => [
-        'auditDays' => (int) $envOr('SECURITY_AUDIT_RETENTION_DAYS', '365'),
+        'auditDays' => $auditRetentionDays,
         'outboxDays' => $nullableEnv('PRIVACY_OUTBOX_RETENTION_DAYS'),
         'inboxDays' => $nullableEnv('PRIVACY_INBOX_RETENTION_DAYS'),
         'dsarDays' => $nullableEnv('PRIVACY_DSAR_RETENTION_DAYS'),

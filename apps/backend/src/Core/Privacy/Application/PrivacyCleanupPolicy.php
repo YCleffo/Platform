@@ -17,8 +17,13 @@ final readonly class PrivacyCleanupPolicy
         if ($category === 'destruction_evidence') {
             return null;
         }
+        if ($category === 'consent_audit'
+            && (($this->configuration['consentAuditApproved'] ?? false) !== true || $this->days('audit') === null)) {
+            return null;
+        }
         $key = match ($category) {
             'audit' => 'auditDays',
+            'consent_audit' => 'consentAuditDays',
             'outbox' => 'outboxDays', 'inbox' => 'inboxDays',
             'dsar_events', 'dsar_deadlines', 'dsar_executions' => 'dsarDays',
             'processing_blocks' => 'blockDays', 'legal_holds' => 'holdDays',

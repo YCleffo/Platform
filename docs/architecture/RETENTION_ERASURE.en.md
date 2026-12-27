@@ -58,6 +58,12 @@ The technical error does not cover the deadline for the entity’s request. The 
 
 `privacy/cleanup` processes limited categories per policy: audits, outbound/inbound queues, request history, expired restrictions/banes, storage solutions, old sessions, and destruction evidence. By default, a check without deletion is used. Active destruction bans and unapproved categories are retained. Financial history is not included in the general cleanup.
 
+### Consent events in the audit log
+
+General `audit` cleanup excludes consent events. The separate `consent_audit` category requires approved `auditDays`, `consentAuditDays` and explicit `consentAuditApproved: true` in the deployment's `privacyCleanup` object. The general duration can also be set with `SECURITY_AUDIT_RETENTION_DAYS`. The scheduler skips the category without approval and both durations.
+
+Grant and withdrawal events become eligible only after both the general window since the event and the separate window since withdrawal have elapsed. Individual `retention_until` dates and active legal holds still apply. Active consents, unclassified historical records and events without a verified link are retained. The consent record, actor, original document version and evidence remain unchanged. Before enabling deletion, preview the selection with `php yii privacy/cleanup --category=consent_audit` without the delete flag.
+
 ## Backup copies and access
 
 Remove from main DB does not delete old immutable backup copies immediately. Before servicing the restored copy, it is necessary to compare the deletion log and repeat the data deletion that was performed after creating the copy. If this is not possible, the restored system remains isolated.

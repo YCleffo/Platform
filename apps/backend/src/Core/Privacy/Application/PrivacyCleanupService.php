@@ -14,7 +14,7 @@ final readonly class PrivacyCleanupService
     private const CATEGORIES = [
         'audit', 'outbox', 'inbox', 'dsar_events', 'dsar_deadlines', 'dsar_executions',
         'processing_blocks', 'legal_holds', 'retention_decisions', 'auth_sessions',
-        'destruction_evidence',
+        'destruction_evidence', 'consent_audit',
     ];
 
     public function __construct(
@@ -43,6 +43,10 @@ final readonly class PrivacyCleanupService
         $params = [':now' => $now->format(DATE_ATOM), ':limit' => $limit,
             ':cutoff' => $days === null ? $now->format(DATE_ATOM)
                 : $now->modify('-' . $days . ' days')->format(DATE_ATOM)];
+        if ($category === 'consent_audit') {
+            $auditDays = $this->policy->days('audit') ?? throw new DomainException('Audit retention policy is missing.');
+            $params[':audit_cutoff'] = $now->modify('-' . $auditDays . ' days')->format(DATE_ATOM);
+        }
         [$table, $where] = self::definition($category);
         $select = "SELECT e.id FROM core.{$table} e WHERE {$where} ORDER BY e.id LIMIT CAST(:limit AS integer)";
         if ($dryRun) {
@@ -86,6 +90,16 @@ final readonly class PrivacyCleanupService
                 AND r.completed_at < CAST(:cutoff AS timestamptz))";
         return match ($category) {
             'audit' => ['audit_events', "e.occurred_at < CAST(:cutoff AS timestamptz)
+                AND COALESCE(e.resource_type,'') NOT IN ('core.account_consent','core.privacy_consent','core.privacy_distribution_consent')
+                AND e.action NOT LIKE 'privacy.consent.%'
+                AND {$globalHold}"],
+            'consent_audit' => ['audit_events', "e.occurred_at < CAST(:audit_cutoff AS timestamptz)
+                AND e.success AND e.resource_type='core.privacy_consent'
+                AND e.action IN ('privacy.consent.granted','privacy.consent.withdrawn')
+                AND EXISTS (SELECT 1 FROM core.privacy_consents c
+                    WHERE c.id::text=e.resource_id AND NOT c.legacy_record
+                        AND c.withdrawn_at < CAST(:cutoff AS timestamptz)
+                        AND (c.retention_until IS NULL OR c.retention_until < CAST(:now AS timestamptz)))
                 AND {$globalHold}"],
             'outbox' => ['outbox_events', "e.status IN ('published','dead')
                 AND COALESCE(e.published_at,e.occurred_at) < CAST(:cutoff AS timestamptz)
