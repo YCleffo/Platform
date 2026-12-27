@@ -22,6 +22,12 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway
     public ?PaymentProviderException $createFailure = null;
     public ?ProviderPaymentFailure $createCancellation = null;
 
+    /** @var ?\Closure(ProviderPaymentRequest): void Runs after the call is recorded; may throw to simulate a crash. */
+    public ?\Closure $onCreate = null;
+
+    /** @var ?array<string, bool> Overrides the methods offered by the shop. */
+    public ?array $methods = null;
+
     /** @var array<string, ProviderPayment|PaymentProviderException> */
     public array $payments = [];
 
@@ -32,6 +38,9 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway
 
     public function checkoutMethods(ProviderAccount $account, string $currency): array
     {
+        if ($this->methods !== null) {
+            return $this->methods;
+        }
         if ($account->providerCode === 'yookassa') {
             \ControlPlane\Payment\Provider\YooKassa\YooKassaFiscalPolicy::validate($account);
             return $currency === 'RUB' ? ['sbp' => false, 'bank_card' => true] : [];
@@ -43,6 +52,9 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway
     public function createPayment(ProviderAccount $account, ProviderPaymentRequest $request): ProviderPayment
     {
         $this->createCalls[] = [$account, $request];
+        if ($this->onCreate !== null) {
+            ($this->onCreate)($request);
+        }
         if ($this->createFailure !== null) {
             $failure = $this->createFailure;
             $this->createFailure = null;

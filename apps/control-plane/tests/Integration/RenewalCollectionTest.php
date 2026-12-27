@@ -11,6 +11,7 @@ use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 use ControlPlane\Payment\Provider\ProviderPaymentMethod;
+use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Subscription\Application\ExpireSubscription;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -281,6 +282,154 @@ SQL);
     {
         yield 'normal decline remains usable' => ['decline', new ProviderPaymentFailure(ProviderPaymentFailure::RETRYABLE, 'insufficient_funds'), 'active'];
         yield 'expired card becomes unusable' => ['expired', new ProviderPaymentFailure(ProviderPaymentFailure::PAYMENT_METHOD_INVALID, 'expired_card', true), 'provider_unusable'];
+    }
+
+    public function testUnexpectedFailureOfOneInvoiceDoesNotStopTheBatch(): void
+    {
+        [, , $brokenSubscription, $broken] = $this->activeWithSavedCard('renewal-batch-broken');
+        [, , , $healthy] = $this->activeWithSavedCard('renewal-batch-healthy');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->onCreate = static function (ProviderPaymentRequest $request) use ($broken): void {
+            if ($request->invoiceId === $broken) throw new \RuntimeException('worker crashed after the request was sent');
+        };
+        $collector = $this->collector($gateway);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+
+        $this->expectIncompleteBatch(fn () => $collector->collectDue($now, 10, $this->uuid()), 1);
+
+        self::assertSame([$broken, $healthy], array_map(static fn (array $call): string => $call[1]->invoiceId, $gateway->createCalls));
+        self::assertNotFalse($this->connection->fetchOne('SELECT a.provider_payment_id FROM commercial.payment_attempts a JOIN commercial.payments p ON p.id=a.payment_id WHERE p.invoice_id=? AND a.provider_payment_id IS NOT NULL', [$healthy]));
+        $state = $this->collectionState($broken);
+        self::assertSame('collecting', $state['state']);
+        self::assertSame(0, (int) $state['attempt_count']);
+        self::assertSame(1, (int) $state['network_retry_count']);
+        self::assertSame('collection_interrupted', $state['last_failure_code']);
+        self::assertFalse($this->connection->fetchOne('SELECT pg_advisory_unlock(hashtextextended(?, 0))', ['renewal-execution:' . $brokenSubscription]),
+            'The session lock must be free after the failure.');
+
+        $gateway->onCreate = null;
+        self::assertSame(2, $collector->collectDue($now->modify('+31 seconds'), 10, $this->uuid()));
+        $keys = array_values(array_unique(array_map(static fn (array $call): string => $call[1]->providerRequestKey,
+            array_filter($gateway->createCalls, static fn (array $call): bool => $call[1]->invoiceId === $broken))));
+        self::assertCount(1, $keys, 'An unknown result must be resolved with the original provider key.');
+    }
+
+    public function testFailingInvoiceGivesWayToOthersAndBacksOff(): void
+    {
+        [, , , $broken] = $this->activeWithSavedCard('renewal-starve-broken');
+        [, , , $healthy] = $this->activeWithSavedCard('renewal-starve-healthy');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->onCreate = static function (ProviderPaymentRequest $request) use ($broken): void {
+            if ($request->invoiceId === $broken) throw new \RuntimeException('persistent failure');
+        };
+        $collector = $this->collector($gateway);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+        $this->expectIncompleteBatch(fn () => $collector->collectDue($now, 1, $this->uuid()), 1);
+        self::assertSame(1, $collector->collectDue($now->modify('+1 hour'), 1, $this->uuid()));
+        self::assertSame($healthy, $gateway->createCalls[1][1]->invoiceId);
+
+        $delays = [];
+        for ($i = 0; $i < 9; ++$i) {
+            $due = new \DateTimeImmutable((string) $this->collectionState($broken)['next_attempt_at']);
+            $this->expectIncompleteBatch(fn () => $collector->collectDue($due, 10, $this->uuid()), 1);
+            $delays[] = (new \DateTimeImmutable((string) $this->collectionState($broken)['next_attempt_at']))->getTimestamp() - $due->getTimestamp();
+        }
+        self::assertSame([60, 120, 240, 480, 960, 1920, 3600, 3600, 3600], $delays);
+    }
+
+    public function testFailureBeforeTheProviderCallIsDeferredToo(): void
+    {
+        [, , , $broken] = $this->activeWithSavedCard('renewal-prepare-broken');
+        [, , , $healthy] = $this->activeWithSavedCard('renewal-prepare-healthy');
+        $this->rejectWrites('payments', 'invoice_id', $broken);
+        $gateway = new FakePaymentProviderGateway();
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+
+        $this->expectIncompleteBatch(fn () => $this->collector($gateway)->collectDue($now, 10, $this->uuid()), 1);
+
+        self::assertSame([$healthy], array_map(static fn (array $call): string => $call[1]->invoiceId, $gateway->createCalls));
+        $state = $this->collectionState($broken);
+        self::assertSame('ready', $state['state']);
+        self::assertSame(1, (int) $state['network_retry_count']);
+        self::assertSame($now->getTimestamp() + 30, (new \DateTimeImmutable((string) $state['next_attempt_at']))->getTimestamp());
+        self::assertSame(0, $this->collector($gateway)->collectDue($now->modify('+29 seconds'), 10, $this->uuid()));
+    }
+
+    public function testUnsupportedSavedMethodWaitsForTheCustomerInsteadOfFailing(): void
+    {
+        [, , $subscription, $renewal] = $this->activeWithSavedCard('renewal-unsupported');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->methods = ['sbp' => false];
+        $collector = $this->collector($gateway);
+        $dunning = $this->dunning($collector);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+
+        self::assertSame(1, $collector->collectDue($now, 10, $this->uuid()));
+        self::assertSame('payment_method_required', $this->collectionState($renewal)['state']);
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payments WHERE invoice_id=?', [$renewal]));
+        // The fixture runs in one transaction with a constant now(); move the state past the method's last change.
+        $stateIsNewer = fn () => $this->connection->executeStatement("UPDATE commercial.renewal_collection_states SET updated_at=now() + interval '1 second' WHERE invoice_id=?", [$renewal]);
+        $stateIsNewer();
+        self::assertSame(0, $dunning->process($now->modify('+1 minute'), 10, $this->uuid())['selected']);
+        $this->connection->executeStatement("UPDATE commercial.subscriptions SET grace_until=grace_until + interval '1 day' WHERE id=?", [$subscription]);
+        self::assertSame(1, $dunning->process($now->modify('+1 hour'), 10, $this->uuid())['payment_method_required']);
+        $stateIsNewer();
+        self::assertSame(0, $dunning->process($now->modify('+1 hour 1 minute'), 10, $this->uuid())['selected']);
+        self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE event_type='subscription.payment_method_required' AND aggregate_id=?", [$renewal]));
+
+        $this->connection->executeStatement("UPDATE commercial.saved_payment_methods SET updated_at=now() + interval '2 seconds' WHERE provider_method_reference='card-renewal-unsupported'");
+        $gateway->methods = null;
+        self::assertSame(1, $dunning->process($now->modify('+1 hour 2 minutes'), 10, $this->uuid())['started']);
+        self::assertSame('collecting', $this->collectionState($renewal)['state']);
+        self::assertCount(1, $gateway->createCalls);
+    }
+
+    public function testDunningFailureDoesNotStopOtherRetriesOrExhaustion(): void
+    {
+        [, , , $broken] = $this->activeWithSavedCard('renewal-dunning-broken');
+        [, , , $healthy] = $this->activeWithSavedCard('renewal-dunning-healthy');
+        [, $account, $abandoned] = $this->activeRenewable('renewal-dunning-abandoned', 'RUB');
+        $this->renewalIssuer()->issue($account, $abandoned, $this->uuid());
+        $gateway = new FakePaymentProviderGateway();
+        $collector = $this->collector($gateway);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+        foreach ([$broken, $healthy] as $renewal) {
+            $gateway->createCancellation = new ProviderPaymentFailure(ProviderPaymentFailure::RETRYABLE, 'insufficient_funds');
+            $collector->collect($renewal, $this->uuid(), $now);
+        }
+        $this->dunning($collector)->process($now, 10, $this->uuid());
+        $this->connection->executeStatement("UPDATE commercial.subscriptions SET grace_until=past_due_since WHERE id=?", [$abandoned]);
+        $gateway->onCreate = static function (ProviderPaymentRequest $request) use ($broken): void {
+            if ($request->invoiceId === $broken) throw new \RuntimeException('persistent failure');
+        };
+
+        $this->expectIncompleteBatch(fn () => $this->dunning($collector)->process($now->modify('+61 seconds'), 10, $this->uuid()), 1);
+
+        self::assertSame([$broken, $healthy, $broken, $healthy], array_map(static fn (array $call): string => $call[1]->invoiceId, $gateway->createCalls));
+        self::assertSame(1, (int) $this->collectionState($broken)['attempt_count']);
+        self::assertSame('expired', $this->connection->fetchOne('SELECT status FROM commercial.subscriptions WHERE id=?', [$abandoned]));
+    }
+
+    public function testPendingCollectionIsPolledInTurn(): void
+    {
+        [, , , $pending] = $this->activeWithSavedCard('renewal-poll-pending');
+        [, , , $fresh] = $this->activeWithSavedCard('renewal-poll-fresh');
+        $gateway = new FakePaymentProviderGateway();
+        $collector = $this->collector($gateway);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+        self::assertSame(1, $collector->collectDue($now, 1, $this->uuid()));
+        self::assertSame(1, $collector->collectDue($now->modify('+1 minute'), 1, $this->uuid()));
+        self::assertSame([$pending, $fresh], array_map(static fn (array $call): string => $call[1]->invoiceId, $gateway->createCalls));
+        self::assertSame(1, $collector->collectDue($now->modify('+2 minutes'), 1, $this->uuid()));
+        self::assertCount(1, $gateway->getCalls);
+    }
+
+    /** @return array<string,mixed> */
+    private function collectionState(string $invoiceId): array
+    {
+        $state = $this->connection->fetchAssociative('SELECT * FROM commercial.renewal_collection_states WHERE invoice_id=?', [$invoiceId]);
+        self::assertIsArray($state);
+        return $state;
     }
 
     /** @return array{string,string,string,string} */

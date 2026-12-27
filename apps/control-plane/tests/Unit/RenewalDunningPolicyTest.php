@@ -24,6 +24,15 @@ final class RenewalDunningPolicyTest extends TestCase
         self::assertFalse($policy->mayRetry(ProviderPaymentFailure::PAYMENT_METHOD_INVALID));
     }
 
+    public function testUnresolvedFailuresBackOffUpToAnHour(): void
+    {
+        $policy = new RenewalDunningPolicy(5, '3600,21600,86400,259200', 604800, 300);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+        $delays = array_map(static fn (int $failures): int => $policy->deferredRetryAt($failures, $now)->getTimestamp() - $now->getTimestamp(), [1, 2, 3, 4, 5, 500]);
+        self::assertSame([300, 600, 1200, 2400, 3600, 3600], $delays);
+        self::assertSame(7200, (new RenewalDunningPolicy(1, '', 7200, 7200))->deferredRetryAt(3, $now)->getTimestamp() - $now->getTimestamp());
+    }
+
     public function testInvalidPolicyFailsAtStartupBoundary(): void
     {
         $this->expectException(\InvalidArgumentException::class);

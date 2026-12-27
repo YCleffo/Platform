@@ -17,6 +17,8 @@ use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
+use ControlPlane\Shared\Application\BatchIncomplete;
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
@@ -24,6 +26,8 @@ use Symfony\Component\Uid\Uuid;
 /** Starts (but never locally settles) one saved-card collection for a renewal invoice. */
 final readonly class CollectRenewalInvoice
 {
+    private IsolatedBatch $batch;
+
     public function __construct(
         private Connection $connection,
         private BeginPaymentAttempt $attempts,
@@ -33,7 +37,9 @@ final readonly class CollectRenewalInvoice
         private PaymentProviderGateway $gateway,
         private PaymentCreator $paymentCreator,
         private RenewalCollectionLifecycle $lifecycle,
+        ?IsolatedBatch $batch = null,
     ) {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
     }
 
     /** @return array{state:string,invoice_id:string,payment_id?:string,attempt_id?:string} */
@@ -41,7 +47,7 @@ final readonly class CollectRenewalInvoice
     {
         if (!Uuid::isValid($invoiceId) || !Uuid::isValid($correlationId)) throw new \InvalidArgumentException('Invalid renewal collection identifier.');
         $instant ??= new \DateTimeImmutable('now');
-        $prepared = $this->prepare($invoiceId, $correlationId);
+        $prepared = $this->prepare($invoiceId, $correlationId, $instant);
         if ($prepared['state'] !== 'ready') return $prepared;
         if (!isset($prepared['payment_id'], $prepared['subscription_id'], $prepared['amount_minor'], $prepared['currency'], $prepared['provider_method_reference'], $prepared['saved_method_id'], $prepared['method_type'], $prepared['account'])) {
             throw new \LogicException('Renewal collection preparation is incomplete.');
@@ -73,7 +79,7 @@ final readonly class CollectRenewalInvoice
                     new ProviderPaymentFailure($exception->failureClass, $exception->errorCode),
                 );
             } else {
-                $this->lifecycle->uncertain($invoiceId, $instant, $exception->errorCode);
+                $this->lifecycle->defer($invoiceId, $instant, $exception->errorCode);
             }
             return ['state' => $exception->retryable ? 'retryable_failure' : 'non_retryable_failure', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
         } finally {
@@ -90,6 +96,21 @@ final readonly class CollectRenewalInvoice
         return ['state' => $state, 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
     }
 
+    /**
+     * Collects the invoices one by one. An unexpected failure leaves its invoice for a later run.
+     *
+     * @param list<string> $invoiceIds
+     * @param null|callable(array{state:string,invoice_id:string,payment_id?:string,attempt_id?:string}): void $onResult
+     * @return int number of failed invoices
+     */
+    public function collectEach(array $invoiceIds, string $correlationId, \DateTimeImmutable $instant, ?callable $onResult = null): int
+    {
+        return $this->batch->run('renewal.collect', $correlationId, $invoiceIds, function (string $invoiceId) use ($correlationId, $instant, $onResult): void {
+            $result = $this->collect($invoiceId, $correlationId, $instant);
+            if ($onResult !== null) $onResult($result);
+        }, fn (string $invoiceId) => $this->lifecycle->defer($invoiceId, $instant, 'collection_interrupted'));
+    }
+
     /** Select a bounded, locked batch. Network calls deliberately happen after locks are released. */
     public function collectDue(\DateTimeImmutable $instant, int $limit, string $correlationId): int
     {
@@ -103,20 +124,20 @@ JOIN commercial.subscriptions s ON s.id = i.subscription_id AND s.commercial_acc
 LEFT JOIN commercial.renewal_collection_states r ON r.invoice_id = i.id
 WHERE i.billing_reason = 'subscription_renewal' AND i.status = 'issued' AND i.total_minor > 0
   AND i.service_period_start <= ?::timestamptz AND s.status = 'active' AND s.auto_renew_enabled
-  AND (r.id IS NULL OR r.state = 'ready'
-       OR (r.state = 'collecting' AND r.next_attempt_at <= ?::timestamptz))
-ORDER BY i.service_period_start, i.id
+  AND (r.id IS NULL OR (r.state IN ('ready','collecting') AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= ?::timestamptz)))
+ORDER BY COALESCE(r.next_attempt_at, i.service_period_start), i.id
 LIMIT ? FOR UPDATE OF i SKIP LOCKED
 SQL, [$until, $until, $limit], [ParameterType::STRING, ParameterType::STRING, ParameterType::INTEGER]);
         });
-        foreach ($ids as $id) if (is_string($id)) $this->collect($id, $correlationId);
+        $failed = $this->collectEach(array_values(array_filter($ids, 'is_string')), $correlationId, $instant);
+        if ($failed > 0) throw new BatchIncomplete('renewal.collect', $failed);
         return count($ids);
     }
 
     /** @return array{state:string,invoice_id:string,payment_id?:string,subscription_id?:string,amount_minor?:int,currency?:string,provider_method_reference?:string,saved_method_id?:string,method_type?:string,account?:ProviderAccount} */
-    private function prepare(string $invoiceId, string $correlationId): array
+    private function prepare(string $invoiceId, string $correlationId, \DateTimeImmutable $instant): array
     {
-        return $this->connection->transactional(function (Connection $db) use ($invoiceId, $correlationId): array {
+        return $this->connection->transactional(function (Connection $db) use ($invoiceId, $correlationId, $instant): array {
             $identity = $db->fetchAssociative('SELECT subscription_id FROM commercial.invoices WHERE id=?', [$invoiceId]);
             if ($identity === false) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $subscription = $db->fetchAssociative('SELECT status, auto_renew_enabled FROM commercial.subscriptions WHERE id=? FOR UPDATE', [$identity['subscription_id']]);
@@ -129,6 +150,7 @@ SQL, [$until, $until, $limit], [ParameterType::STRING, ParameterType::STRING, Pa
             if (in_array($invoice['collection_state'], ['succeeded','exhausted'], true)) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
             $amount = Money::nonNegativeBigInt($invoice['total_minor']);
             if ($amount <= 0 || !is_string($invoice['commercial_account_id']) || !is_string($invoice['subscription_id'])) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
+            $this->lifecycle->claimInTransaction($db, $invoice, $instant);
             $method = $db->fetchAssociative(<<<'SQL'
 SELECT m.id, m.provider_method_reference, m.method_type, pa.id AS provider_account_id, pa.provider_code, pa.external_account_id, pa.secret_ref, pa.receipt_mode, pa.receipt_vat_code, pa.receipt_payment_subject, pa.receipt_payment_mode, pa.enabled_methods, pa.tax_system_code, pa.test_mode
 FROM commercial.saved_payment_methods m JOIN commercial.payment_provider_accounts pa ON pa.id=m.provider_account_id
@@ -139,12 +161,10 @@ WHERE m.commercial_account_id=? AND m.status='active' AND m.is_default AND pa.st
   ))
 ORDER BY m.id LIMIT 1 FOR UPDATE OF m,pa
 SQL, [$invoice['commercial_account_id']]);
-            if ($method === false) {
-                $changed = $db->executeStatement("INSERT INTO commercial.renewal_collection_states (invoice_id, commercial_account_id, subscription_id, state, next_attempt_at) VALUES (?, ?, ?, 'payment_method_required', NULL) ON CONFLICT (invoice_id) DO UPDATE SET state = 'payment_method_required', next_attempt_at=NULL, updated_at = now() WHERE commercial.renewal_collection_states.state IN ('ready','collecting','retry_wait')", [$invoiceId, $invoice['commercial_account_id'], $invoice['subscription_id']]);
-                if ($changed > 0) {
-                    $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.payment_method_required', 'invoice', ?, ?, 'success')", [$invoice['commercial_account_id'], $invoiceId, $correlationId]);
-                    $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.payment_method_required', 'invoice', ?, jsonb_build_object('invoice_id', ?::text, 'commercial_account_id', ?::text))", [$invoiceId, $invoiceId, $invoice['commercial_account_id']]);
-                }
+            $account = $method === false ? null : ProviderAccountLocator::fromRow($method);
+            // An unsupported method stays unusable until the customer or the shop changes it, like a missing one.
+            if ($method === false || $account === null || !($this->gateway->checkoutMethods($account, $invoice['currency'])[$method['method_type']] ?? false)) {
+                $this->lifecycle->methodRequiredInTransaction($db, $invoice, $instant, $correlationId);
                 return ['state' => 'no_payment_method', 'invoice_id' => $invoiceId];
             }
             if (!is_string($invoice['bill_to_contact_email'])) return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
@@ -154,14 +174,9 @@ SQL, [$invoice['commercial_account_id']]);
                 $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.payment_method_restored', 'invoice', ?, ?, 'success')", [$invoice['commercial_account_id'], $invoiceId, $correlationId]);
                 $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.payment_method_restored', 'invoice', ?, jsonb_build_object('invoice_id', ?::text, 'commercial_account_id', ?::text))", [$invoiceId, $invoiceId, $invoice['commercial_account_id']]);
             }
-            $db->executeStatement("INSERT INTO commercial.renewal_collection_states (invoice_id, commercial_account_id, subscription_id, state, next_attempt_at) VALUES (?, ?, ?, 'ready', now()) ON CONFLICT (invoice_id) DO NOTHING", [$invoiceId, $invoice['commercial_account_id'], $invoice['subscription_id']]);
             $payment = $this->paymentCreator->createInTransaction($db, $invoice, $correlationId, 'system');
             if (!is_string($payment['id'] ?? null) || ($payment['status'] ?? null) !== 'pending') return ['state' => 'ineligible', 'invoice_id' => $invoiceId];
-            $started = $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', next_attempt_at=now(), updated_at=now() WHERE invoice_id=? AND state IN ('ready','retry_wait')", [$invoiceId]);
-            $account = ProviderAccountLocator::fromRow($method);
-            if (!($this->gateway->checkoutMethods($account, $invoice['currency'])[$method['method_type']] ?? false)) {
-                throw new \DomainException('Saved payment method is not supported by this provider.');
-            }
+            $started = $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='collecting', updated_at=now() WHERE invoice_id=? AND state IN ('ready','retry_wait')", [$invoiceId]);
             if ($started > 0) {
                 $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.collection.started', 'payment', ?, ?, 'success')", [$invoice['commercial_account_id'], $payment['id'], $correlationId]);
                 $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.renewal_collection_started', 'subscription', ?, jsonb_build_object('subscription_id', ?::text, 'invoice_id', ?::text, 'payment_id', ?::text, 'commercial_account_id', ?::text))", [$invoice['subscription_id'], $invoice['subscription_id'], $invoiceId, $payment['id'], $invoice['commercial_account_id']]);

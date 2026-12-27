@@ -7,6 +7,7 @@ namespace ControlPlane\Tests\Integration;
 use ControlPlane\Identity\Application\AuthService;
 use ControlPlane\Identity\Application\AuthSecurityService;
 use ControlPlane\Tests\Support\IdentityServices;
+use ControlPlane\Shared\Application\BatchIncomplete;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -108,5 +109,25 @@ abstract class DatabaseTestCase extends TestCase
                 $this->connection->rollBack();
             }
         }
+    }
+
+    /** Makes PostgreSQL reject every write of one row, as a corrupted or unexpected record would. */
+    protected function rejectWrites(string $table, string $column, string $id): void
+    {
+        $name = 'reject_' . $table . '_' . str_replace('-', '', $id);
+        $this->connection->executeStatement("CREATE FUNCTION pg_temp.$name() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN IF NEW.$column = '$id' THEN RAISE EXCEPTION 'fixture rejects this row'; END IF; RETURN NEW; END; \$\$");
+        $this->connection->executeStatement("CREATE TRIGGER $name BEFORE INSERT OR UPDATE ON commercial.$table FOR EACH ROW EXECUTE FUNCTION pg_temp.$name()");
+    }
+
+    /** @param callable(): mixed $batch */
+    protected function expectIncompleteBatch(callable $batch, int $failed): void
+    {
+        try {
+            $batch();
+        } catch (BatchIncomplete $incomplete) {
+            self::assertSame($failed, $incomplete->failed);
+            return;
+        }
+        self::fail('The batch must report its failed items.');
     }
 }
