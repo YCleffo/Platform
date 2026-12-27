@@ -6,13 +6,18 @@ import { canOpenWorkspacePage } from './workspaceAccess';
 import { useWorkspaceAccess } from './workspaceNavigation';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
+import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
+import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
+import { formatNumber } from '@/shared/formatting/number';
+import { formatFileSize } from '@/shared/formatting/fileSize';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon, RotateCw } from '@/shared/ui/icons';
 import { useOperationsCenter } from './useOperationsCenter';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const access = useWorkspaceAccess();
 const operations = useOperationsCenter();
@@ -37,6 +42,22 @@ const cards = computed(() =>
     ({ route }) => router.hasRoute(route) && canOpenWorkspacePage(route, access.value),
   ),
 );
+const limits = computed(() => {
+  const values = operations.capabilities?.limits;
+  if (!values) return [];
+  const labels = {
+    users: t('workspace.limitUsers'),
+    organizations: t('workspace.limitOrganizations'),
+    devices: t('workspace.limitDevices'),
+    storage_bytes: t('workspace.limitStorage'),
+  };
+  return Object.entries(labels).flatMap(([key, label]) => {
+    const limit = values[key];
+    if (limit === undefined) return [];
+    const display = key === 'storage_bytes' ? formatFileSize : formatNumber;
+    return [{ key, label, value: display(limit, locale.value) }];
+  });
+});
 
 async function load(refresh = false): Promise<void> {
   busy.value = true;
@@ -61,7 +82,7 @@ onMounted(() => void load());
     loading-variant="card"
     :loading-lines="4"
     :error="error"
-    :empty="cards.length ? undefined : t('workspace.noModules')"
+    :empty="cards.length || limits.length ? undefined : t('workspace.noModules')"
     :show-pagination="false"
     @retry="load(true)"
   >
@@ -77,6 +98,20 @@ onMounted(() => void load());
         />
       </AppIconButton>
     </template>
+    <AppPageSection
+      v-if="limits.length"
+      :title="t('workspace.installationLimits')"
+      data-testid="workspace-limits"
+    >
+      <AppMetricGrid density="compact">
+        <AppMetricCard
+          v-for="limit in limits"
+          :key="limit.key"
+          :label="limit.label"
+          :value="limit.value"
+        />
+      </AppMetricGrid>
+    </AppPageSection>
     <div
       class="app-card-grid"
       data-testid="workspace-modules"

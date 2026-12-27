@@ -5,7 +5,7 @@ describe('commandRegistry', () => {
   const baseCtx = {
     isAdminAuthenticated: true,
     can: (perm: string) => ['core.organizations.read', 'workspace.use'].includes(perm),
-    availableModules: ['workspace'],
+    availableModules: ['workspace', 'media'],
     hasOrganization: true,
     educationEnabled: false,
     t: (k: string) => k,
@@ -35,7 +35,7 @@ describe('commandRegistry', () => {
     const member = {
       ...baseCtx,
       isCommercialAuthenticated: true,
-      availableModules: ['workspace', 'chat', 'notifications', 'education', 'activity'],
+      availableModules: ['workspace', 'chat', 'notifications', 'education', 'activity', 'media'],
       educationEnabled: true,
       can: (key: string) => ['workspace.use', 'chat.use', 'notifications.use'].includes(key),
     };
@@ -46,6 +46,8 @@ describe('commandRegistry', () => {
     for (const id of ['nav-admin', 'nav-activities', 'nav-education'])
       expect(ids).not.toContain(id);
     expect(ids).not.toContain('nav-operator');
+    const noFiles = buildStaticCommands({ ...member, availableModules: ['workspace'] });
+    expect(noFiles.map((cmd) => cmd.id)).not.toContain('nav-drive');
     const noService = buildStaticCommands({ ...member, notificationsAvailable: false });
     expect(noService.map((cmd) => cmd.id)).not.toContain('nav-notifications');
     expect(noService.map((cmd) => cmd.id)).toContain('nav-chat');

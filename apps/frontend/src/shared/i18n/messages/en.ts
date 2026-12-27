@@ -2392,6 +2392,11 @@ export default {
     title: 'Workspace',
     noOrganization: 'This Core account has no active organization membership.',
     moduleDirectory: 'Module directory',
+    installationLimits: 'Installation limits',
+    limitUsers: 'Users',
+    limitOrganizations: 'Organizations',
+    limitDevices: 'Devices',
+    limitStorage: 'Storage capacity',
     counters: {
       organizationMembers: 'Organization members',
       unreadChatMessages: 'Unread messages',

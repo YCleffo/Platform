@@ -92,6 +92,50 @@ async function openTool(path: string) {
 }
 
 describe('workspace access on direct URLs', () => {
+  it('blocks the Drive route and menu if the installation does not grant Media', async () => {
+    vi.mocked(workspaceApi.getContext).mockResolvedValueOnce({
+      ...context,
+      availableModules: ['media'],
+    });
+    vi.mocked(workspaceApi.getCapabilities).mockResolvedValueOnce({
+      modules: { media: false },
+      features: {},
+      limits: {},
+    });
+    await useOperationsCenter().ensureOrganization();
+    const { wrapper } = await openTool('/drive');
+    try {
+      expect(wrapper.get('nav').text()).not.toContain('drive');
+      expect(wrapper.text()).toContain(i18n.global.t('common.accessDeniedTitle'));
+      expect(wrapper.find('.cloud-drive').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('displays only declared installation limits, includes zero, and clears them on session reset', async () => {
+    vi.mocked(workspaceApi.getCapabilities).mockResolvedValueOnce({
+      modules: { activity: true },
+      features: {},
+      limits: { users: 0, organizations: 15, storage_bytes: 2 ** 30 },
+    });
+    const operations = useOperationsCenter();
+    await operations.ensureOrganization();
+    const { wrapper } = await openTool('/modules');
+    try {
+      const limits = wrapper.get('[data-testid="workspace-limits"]');
+      expect(limits.text()).toContain(i18n.global.t('workspace.installationLimits'));
+      expect(limits.text()).toContain(i18n.global.t('workspace.limitUsers'));
+      expect(limits.text()).not.toContain(i18n.global.t('workspace.limitDevices'));
+      expect(limits.findAll('strong').map((item) => item.text())).toEqual(['0', '15', '1 GB']);
+      operations.reset();
+      await flushPromises();
+      expect(wrapper.find('[data-testid="workspace-limits"]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps local search and commands available but exposes global search only with workspace.use', async () => {
     const definition = createAppRouter(createMemoryHistory(), []);
     const router = createRouter({

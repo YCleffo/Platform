@@ -78,7 +78,7 @@ export function canOpenWorkspacePage(name: string, context: WorkspaceAccess): bo
       return workspaceNotificationAccess(context) === 'available';
     case 'drive':
       // Personal files use the Media API and a workspace membership.
-      return !!context.hasOrganization;
+      return !!context.hasOrganization && enabled('media');
     case 'workspace':
     case 'search':
     case 'trash':

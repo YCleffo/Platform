@@ -239,7 +239,7 @@ export function createAppRouter(
                 path: '/drive',
                 name: 'drive',
                 component: () => import('@/modules/storage/CloudDriveView.vue'),
-                meta: { primaryNavigation: 'drive' },
+                meta: { primaryNavigation: 'drive', workspaceTool: true },
               },
               {
                 path: '/chat',

@@ -2399,6 +2399,11 @@ export default {
     title: 'Рабочее пространство',
     noOrganization: 'У этой учётной записи Core нет активного членства в организации.',
     moduleDirectory: 'Каталог модулей',
+    installationLimits: 'Лимиты установки',
+    limitUsers: 'Пользователи',
+    limitOrganizations: 'Организации',
+    limitDevices: 'Устройства',
+    limitStorage: 'Объём хранилища',
     counters: {
       organizationMembers: 'Участники организации',
       unreadChatMessages: 'Непрочитанные сообщения',
