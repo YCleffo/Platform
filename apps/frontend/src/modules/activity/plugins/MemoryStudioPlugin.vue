@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { actT } from '../activityI18n';
 
 interface MemoryRound {
   id: string;
+  sequence?: number;
   gridSize: number;
   previewMs: number;
   pattern: number[];
@@ -34,18 +35,37 @@ watch(
   },
   { immediate: true },
 );
-let previewTimer: ReturnType<typeof setTimeout> | null = null;
-
 const currentRound = computed(() => rounds.value[roundIdx.value] ?? null);
-
-function startPreview(): void {
-  if (!currentRound.value || props.readonly) return;
-  phase.value = 'preview';
-  if (previewTimer) clearTimeout(previewTimer);
-  previewTimer = setTimeout(() => {
-    phase.value = 'recall';
-  }, currentRound.value.previewMs || 1800);
-}
+const previewIndex = ref(0);
+const highlighted = computed(() => {
+  const round = currentRound.value;
+  if (!round) return [];
+  if (phase.value === 'recall') return answers.value[round.id] ?? [];
+  return round.sequence ? [round.pattern[previewIndex.value]] : round.pattern;
+});
+watch(
+  [currentRound, () => props.readonly],
+  ([round, readonly], _, onCleanup) => {
+    if (!round || readonly) {
+      phase.value = 'recall';
+      return;
+    }
+    phase.value = 'preview';
+    previewIndex.value = 0;
+    const steps = round.sequence ? Math.max(1, round.pattern.length) : 1;
+    const timer = setInterval(
+      () => {
+        if (++previewIndex.value >= steps) {
+          clearInterval(timer);
+          phase.value = 'recall';
+        }
+      },
+      (round.previewMs || 1800) / steps,
+    );
+    onCleanup(() => clearInterval(timer));
+  },
+  { immediate: true },
+);
 
 function toggleCell(idx: number): void {
   if (!currentRound.value || phase.value !== 'recall' || props.readonly) return;
@@ -61,16 +81,10 @@ function toggleCell(idx: number): void {
 function nextRoundOrFinish(): void {
   if (roundIdx.value + 1 < rounds.value.length) {
     roundIdx.value += 1;
-    startPreview();
   } else {
     emit('submit', { answers: answers.value }, {});
   }
 }
-
-onMounted(() => startPreview());
-onBeforeUnmount(() => {
-  if (previewTimer) clearTimeout(previewTimer);
-});
 </script>
 
 <template>
@@ -79,7 +93,10 @@ onBeforeUnmount(() => {
     class="uact-mem"
   >
     <header class="uact-mem__top">
-      <strong>{{ roundIdx + 1 }} / {{ rounds.length }}</strong>
+      <strong v-if="currentRound.sequence">
+        {{ actT('memoryRound', { number: currentRound.sequence }) }}
+      </strong>
+      <strong v-else>{{ roundIdx + 1 }} / {{ rounds.length }}</strong>
       <span>{{ phase === 'preview' ? actT('memorizeHint') : actT('recallHint') }}</span>
     </header>
 
@@ -103,11 +120,7 @@ onBeforeUnmount(() => {
           })
         "
         :aria-pressed="phase === 'recall' && !!answers[currentRound.id]?.includes(idx - 1)"
-        :variant="
-          (phase === 'preview' ? currentRound.pattern : answers[currentRound.id])?.includes(idx - 1)
-            ? 'primary'
-            : 'secondary'
-        "
+        :variant="highlighted.includes(idx - 1) ? 'primary' : 'secondary'"
         :disabled="phase === 'preview' || readonly"
         @click="toggleCell(idx - 1)"
       />

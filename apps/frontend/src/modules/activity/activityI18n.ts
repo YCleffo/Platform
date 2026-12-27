@@ -106,6 +106,7 @@ const dict = {
     telemetryClientNote:
       'Скорость и ритм печати измеряет ваше устройство. Сервер проверяет только длительность тренировки и введённый текст.',
     memoryCell: 'Строка {row}, столбец {column}',
+    memoryRound: 'Раунд {number}',
     memorizeHint: 'Запомните подсвеченные ячейки...',
     recallHint: 'Выберите клетки по памяти',
     checkRound: 'Следующий раунд',
@@ -518,6 +519,7 @@ const dict = {
     telemetryClientNote:
       'Your device measures typing speed and rhythm. The server verifies only the duration and typed text.',
     memoryCell: 'Row {row}, column {column}',
+    memoryRound: 'Round {number}',
     memorizeHint: 'Memorize the highlighted cells...',
     recallHint: 'Select the recalled cells',
     checkRound: 'Next round',
