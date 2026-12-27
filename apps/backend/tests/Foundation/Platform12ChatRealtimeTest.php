@@ -411,11 +411,25 @@ final class Platform12ChatRealtimeTest extends TestCase
 
     public function testGate04EducationChatIsolationAndMembershipRevocation(): void
     {
-        $enabled = (bool) $this->db->createCommand("SELECT enabled FROM core.modules WHERE code = 'education'")->queryScalar();
-        if (!$enabled) {
+        if (getenv('EDUCATION_ENABLED') !== '1' && !$this->db->createCommand(
+            "SELECT enabled FROM core.modules WHERE code = 'education'",
+        )->queryScalar()) {
             $this->markTestSkipped('Education module is disabled in this environment.');
         }
 
+        $transaction = $this->db->beginTransaction();
+        try {
+            self::assertSame(1, $this->db->createCommand(
+                "UPDATE core.modules SET enabled = true, enabled_at = now(), disabled_at = NULL WHERE code = 'education'",
+            )->execute());
+            $this->assertEducationChatIsolationAndMembershipRevocation();
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
+    private function assertEducationChatIsolationAndMembershipRevocation(): void
+    {
         $orgId = $this->createOrg('gate04');
         $teacher1 = $this->createMember($orgId, 'Teacher One', 'education.teacher');
         $teacher2 = $this->createMember($orgId, 'Teacher Two', 'education.teacher');
