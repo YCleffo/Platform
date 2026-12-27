@@ -13,6 +13,9 @@ export const operatorEn = {
   rejectRefund: 'Decline refund request',
   reconcilePayment: 'Verify payment with provider',
   reconcileRefund: 'Verify refund with provider',
+  closeMissingRefund: 'Check for a missing refund and release the reservation',
+  closeMissingRefundHint:
+    'The server checks all refunds again. If the request is missing and the records agree, it closes the request and releases the reserved amount. No money is sent.',
   closeMissingPayment: 'Close: provider has no payment',
   paymentId: 'Payment ID',
   refundMarkerNotFound:
@@ -195,6 +198,9 @@ export const operatorRu = {
   rejectRefund: 'Отклонить запрос на возврат',
   reconcilePayment: 'Сверить платёж с провайдером',
   reconcileRefund: 'Сверить возврат с провайдером',
+  closeMissingRefund: 'Проверить отсутствие возврата и освободить резерв',
+  closeMissingRefundHint:
+    'Сервер заново проверит все возвраты. Если возврата нет и данные совпадают, заявка закроется, а сумма освободится. Деньги не отправляются.',
   closeMissingPayment: 'Закрыть: платежа у провайдера нет',
   paymentId: 'Идентификатор платежа',
   refundMarkerNotFound:

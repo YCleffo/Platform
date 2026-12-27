@@ -73,13 +73,13 @@ const details = ref<OperatorRow | null>(null);
 const recordDetails = computed(() => {
   const row = details.value;
   if (!row || tab.value !== 'refundRequests') return { data: row, notice: '' };
-  const { marker_not_found_at: checkedAt, ...data } = row;
+  const { marker_not_found_at: checkedAt, can_close_missing: eligible, ...data } = row;
   if (row.status !== 'manual_review') return { data, notice: '' };
   const notice =
     typeof checkedAt === 'string' && Number.isFinite(Date.parse(checkedAt))
       ? t('operator.refundMarkerNotFound', { date: formatDateTime(checkedAt, locale.value) })
       : t('operator.refundSearchUnconfirmed');
-  return { data, notice };
+  return { data, notice, allowCheck: eligible === true };
 });
 const detailsOpen = ref(false);
 const offset = ref(0);
@@ -233,6 +233,14 @@ function rowMenu(row: OperatorRow): ContextMenuItem[] {
   }
   if (tab.value === 'refundRequests' && row.status === 'manual_review') {
     items.push({ id: 'reconcileRefund', label: t('operator.reconcileRefund'), icon: 'restart' });
+    if (row.can_close_missing === true) {
+      items.push({
+        id: 'closeMissingRefund',
+        label: t('operator.closeMissingRefund'),
+        icon: 'close',
+        danger: true,
+      });
+    }
   }
   if (
     tab.value === 'paymentReconciliations' &&
@@ -593,6 +601,7 @@ onBeforeUnmount(() => {
           #notice
         >
           <p v-if="recordDetails.notice">{{ recordDetails.notice }}</p>
+          <p v-if="recordDetails.allowCheck">{{ t('operator.closeMissingRefundHint') }}</p>
           <p
             v-if="
               tab === 'compensations' &&

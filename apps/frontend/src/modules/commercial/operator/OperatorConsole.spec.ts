@@ -112,6 +112,27 @@ describe('Commercial registers', () => {
         const table = wrapper.getComponent({ name: 'AppDataTable' });
         const menu = table.props('rowMenu') as (item: Record<string, unknown>) => { id: string }[];
         expect(menu({ ...row, status }).map((item) => item.id)).toEqual(['details', ...actions]);
+        if (tab === 'refundRequests' && status === 'manual_review') {
+          const eligible = { ...row, status, can_close_missing: true };
+          expect(menu(eligible).map((item) => item.id)).toEqual([
+            'details',
+            'reconcileRefund',
+            'closeMissingRefund',
+          ]);
+          expect(menu({ ...eligible, can_close_missing: 'true' }).map((item) => item.id)).toEqual([
+            'details',
+            'reconcileRefund',
+          ]);
+          expect(
+            operatorOperations.find((entry) => entry.key === 'commercial.closeMissingRefund'),
+          ).toMatchObject({
+            permission: 'finance',
+            method: 'POST',
+            danger: true,
+            path: '/finance/refund-requests/{id}/close-missing',
+            fields: [],
+          });
+        }
         for (const action of actions) {
           const op = operatorOperations.find((entry) => entry.key === 'commercial.' + action)!;
           expect(op).toMatchObject({ permission: 'finance', method: 'POST', danger: true });

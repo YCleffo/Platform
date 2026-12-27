@@ -38,6 +38,15 @@ export const operatorOperations: Operation[] = [
     danger: true,
   },
   {
+    key: 'commercial.closeMissingRefund',
+    label: 'operator.closeMissingRefund',
+    permission: 'finance',
+    method: 'POST',
+    path: '/finance/refund-requests/{id}/close-missing',
+    fields: [],
+    danger: true,
+  },
+  {
     key: 'commercial.reconcilePayment',
     label: 'operator.reconcilePayment',
     permission: 'finance',
