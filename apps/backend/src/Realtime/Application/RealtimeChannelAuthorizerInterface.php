@@ -33,12 +33,12 @@ interface RealtimeChannelAuthorizerInterface
      */
     public function visiblePresence(array $personIds): array;
 
-    public function canReceiveChatEvents(string $accountId): bool;
+    public function canReceiveChatEvents(string $accountId, string $organizationId): bool;
 
-    public function canReceiveNotificationEvents(string $accountId): bool;
+    public function canReceiveNotificationEvents(string $accountId, string $organizationId): bool;
 
     /** Additional permission for private Workspace updates on a shared channel. */
-    public function canReceiveWorkspaceEvents(string $accountId): bool;
+    public function canReceiveWorkspaceEvents(string $accountId, string $organizationId): bool;
 
-    public function canReceiveActivityOrganizationEvents(string $accountId): bool;
+    public function canReceiveActivityOrganizationEvents(string $accountId, string $organizationId): bool;
 }

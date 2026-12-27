@@ -188,7 +188,8 @@ final readonly class ChatRoomVisibility
         bool $includePeers = false,
         bool $requireWrite = false,
     ): array {
-        if ($organizations === [] || $person === '' || !$this->enabled()) {
+        $available = $this->modules->accountFilter('chat');
+        if ($organizations === [] || $person === '' || $available === null) {
             return ['accounts' => [], 'names' => []];
         }
         $sql = <<<'SQL'
@@ -232,6 +233,14 @@ final readonly class ChatRoomVisibility
         foreach ($byOrganization as $organization => $rows) {
             $people = array_values(array_unique(array_column($rows, 'person')));
             $directory = $this->organizations->grantedMembers($organization, ['chat.use', ...$permissions], $people);
+            foreach ($directory as $id => $member) {
+                $accounts = array_values(array_filter($member['accountIds'], static fn(string $account): bool => $available($account, $organization)));
+                if ($accounts === []) {
+                    unset($directory[$id]);
+                } else {
+                    $directory[$id]['accountIds'] = $accounts;
+                }
+            }
             $members = [];
             foreach ($rows as $item) {
                 if (isset($directory[$item['person']])) {

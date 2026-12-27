@@ -14,7 +14,7 @@ use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Presence\Application\PresenceVisibilityPolicy;
 use App\Core\Rbac\Application\PermissionService;
 use App\DeviceManagement\Application\DeviceAccess;
-use App\Notifications\Application\NotificationsAvailability;
+use App\Core\Module\Application\ModuleRepository;
 use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Storage\Application\StorageAccess;
 use Closure;
@@ -32,7 +32,7 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         private PermissionService $permissions,
         private ActivityAccess $activities,
         private AuthenticationService $authentication,
-        private NotificationsAvailability $notifications,
+        private ModuleRepository $modules,
         private PresenceVisibilityPolicy $presence,
         private ?Closure $devices,
         private ?Closure $storage,
@@ -51,7 +51,8 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         if (!$this->organizations->activeMember($personId, $organizationId)) {
             return false;
         }
-        if (!$this->permissions->hasPermission($accountId, 'realtime.connect')) {
+        if (!$this->modules->findByCode('realtime', $accountId, $organizationId)?->enabled
+            || !$this->permissions->hasPermission($accountId, 'realtime.connect')) {
             return false;
         }
 
@@ -80,30 +81,42 @@ final readonly class DefaultRealtimeChannelAuthorizer implements RealtimeChannel
         return $this->presence->visiblePeople($personIds);
     }
 
-    public function canReceiveChatEvents(string $accountId): bool
+    public function canReceiveChatEvents(string $accountId, string $organizationId): bool
     {
-        return $this->chat->enabled() && $this->permissions->hasPermission($accountId, 'chat.use');
+        return $this->modules->findByCode('chat', $accountId, $organizationId)?->enabled && $this->permissions->hasPermission($accountId, 'chat.use');
     }
 
-    public function canReceiveNotificationEvents(string $accountId): bool
+    public function canReceiveNotificationEvents(string $accountId, string $organizationId): bool
     {
-        return $this->notifications->enabled() && $this->permissions->hasPermission($accountId, 'notifications.use');
+        return $this->modules->findByCode('notifications', $accountId, $organizationId)?->enabled && $this->permissions->hasPermission($accountId, 'notifications.use');
     }
 
-    public function canReceiveWorkspaceEvents(string $accountId): bool
+    public function canReceiveWorkspaceEvents(string $accountId, string $organizationId): bool
     {
-        return $this->permissions->hasPermission($accountId, 'workspace.use');
+        return $this->modules->findByCode('workspace', $accountId, $organizationId)?->enabled
+            && $this->permissions->hasPermission($accountId, 'workspace.use');
     }
 
-    public function canReceiveActivityOrganizationEvents(string $accountId): bool
+    public function canReceiveActivityOrganizationEvents(string $accountId, string $organizationId): bool
     {
-        return $this->activities->availability->activityEnabled()
+        return $this->modules->findByCode('activity', $accountId, $organizationId)?->enabled
             && $this->permissions->hasPermission($accountId, 'activity.use');
     }
 
     public function roomEventRecipients(string $organization, string $room, ?string $message): array
     {
-        return $this->chat->participants($organization, $room, ['realtime.connect'], $message);
+        $available = $this->modules->accountFilter('realtime');
+        if ($available === null) {
+            return [];
+        }
+        $eligible = [];
+        foreach ($this->chat->participants($organization, $room, ['realtime.connect'], $message) as $person => $accounts) {
+            $allowed = array_values(array_filter($accounts, static fn(string $account): bool => $available($account, $organization)));
+            if ($allowed !== []) {
+                $eligible[$person] = $allowed;
+            }
+        }
+        return $eligible;
     }
 
     public function visibleResourceIds(string $accountId, string $personId, string $organizationId, string $type, array $ids): array

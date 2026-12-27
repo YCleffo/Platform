@@ -146,7 +146,7 @@ return [
             $container->get(PermissionService::class),
             $container->get(ActivityAccess::class),
             $container->get(AuthenticationService::class),
-            $container->get(NotificationsAvailability::class),
+            $container->get(ModuleRepository::class),
             $container->get(PresenceVisibilityPolicy::class),
             $deviceAccess($container),
             $storageAccess($container),

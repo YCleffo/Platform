@@ -479,7 +479,7 @@ final readonly class RealtimeService
         $limit = max(1, min(500, $limit));
         $private = str_starts_with($channel, 'user:');
         $room = str_starts_with($channel, 'room:') ? substr($channel, 5) : null;
-        $chat = $room !== null || ($private && $this->authorizer->canReceiveChatEvents($accountId));
+        $chat = $room !== null || ($private && $this->authorizer->canReceiveChatEvents($accountId, $organizationId));
         $params = [
             ':org' => $organizationId,
             ':channel' => $channel,
@@ -487,12 +487,12 @@ final readonly class RealtimeService
             ':resumeSeq' => max(0, $resumeSeq ?? 0),
             ':personJson' => json_encode([$personId], JSON_THROW_ON_ERROR),
             ':viewerAccount' => $accountId,
-            ':workspaceAllowed' => (int) $this->authorizer->canReceiveWorkspaceEvents($accountId),
+            ':workspaceAllowed' => (int) $this->authorizer->canReceiveWorkspaceEvents($accountId, $organizationId),
             ':activityAllowed' => (int) (str_starts_with($channel, 'org:')
-                && $this->authorizer->canReceiveActivityOrganizationEvents($accountId)),
+                && $this->authorizer->canReceiveActivityOrganizationEvents($accountId, $organizationId)),
             ':chatAllowed' => (int) $chat,
             ':roomEvents' => json_encode(self::ROOM_SCOPED_EVENTS, JSON_THROW_ON_ERROR),
-            ':notificationsAllowed' => (int) ($private && $this->authorizer->canReceiveNotificationEvents($accountId)),
+            ':notificationsAllowed' => (int) ($private && $this->authorizer->canReceiveNotificationEvents($accountId, $organizationId)),
             ':visibleRooms' => $private && $chat ? $this->authorizer->visibleRoomList($accountId, $personId, $organizationId) : '{}',
             ':limit' => $limit,
         ];

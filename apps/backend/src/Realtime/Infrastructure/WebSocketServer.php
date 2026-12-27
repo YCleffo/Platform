@@ -737,10 +737,10 @@ final class WebSocketServer
                         }
                     }
                     if ($authorized[$accessKey] && ($workspaceEvent || $notificationEvent || $chatEvent || $activityModuleEvent)) {
-                        $moduleAllowed[$accessKey] ??= (!$workspaceEvent || $this->authorizer->canReceiveWorkspaceEvents($client['accountId']))
-                            && (!$activityModuleEvent || $this->authorizer->canReceiveActivityOrganizationEvents($client['accountId']))
-                            && (!$notificationEvent || $this->authorizer->canReceiveNotificationEvents($client['accountId']))
-                            && (!$chatEvent || $this->authorizer->canReceiveChatEvents($client['accountId']));
+                        $moduleAllowed[$accessKey] ??= (!$workspaceEvent || $this->authorizer->canReceiveWorkspaceEvents($client['accountId'], $org))
+                            && (!$activityModuleEvent || $this->authorizer->canReceiveActivityOrganizationEvents($client['accountId'], $org))
+                            && (!$notificationEvent || $this->authorizer->canReceiveNotificationEvents($client['accountId'], $org))
+                            && (!$chatEvent || $this->authorizer->canReceiveChatEvents($client['accountId'], $org));
                         if (!$moduleAllowed[$accessKey]) {
                             // Keep the user's other authorized events on the same connection.
                             continue;

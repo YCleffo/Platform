@@ -7,6 +7,8 @@ namespace App\Core\Module\Infrastructure;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Module\Application\ModuleStateChange;
 use App\Core\Module\Application\ModuleView;
+use App\Core\Settings\Application\FeatureFlag;
+use Closure;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class PostgresModuleRepository implements ModuleRepository
@@ -32,7 +34,20 @@ final readonly class PostgresModuleRepository implements ModuleRepository
         private \Yiisoft\RequestProvider\RequestProviderInterface $requests,
     ) {}
 
-    private function available(string $code, ?string $accountId = null, ?string $organizationId = null): bool
+    public function accountFilter(string $code): ?Closure
+    {
+        if ($this->db->createCommand('SELECT enabled FROM core.modules WHERE code=:code', [':code' => $code])->queryScalar() !== true) {
+            return null;
+        }
+        $rule = $this->rule($code);
+        if (is_bool($rule)) {
+            return $rule ? static fn(string $account, string $organization): bool => true : null;
+        }
+
+        return $rule->enabled ? $rule->matches(...) : null;
+    }
+
+    private function rule(string $code): bool|FeatureFlag
     {
         if ($code === 'core') {
             return true;
@@ -49,6 +64,15 @@ final readonly class PostgresModuleRepository implements ModuleRepository
             return false;
         }
 
+        return $flag;
+    }
+
+    private function available(string $code, ?string $accountId = null, ?string $organizationId = null): bool
+    {
+        $flag = $this->rule($code);
+        if (is_bool($flag)) {
+            return $flag;
+        }
         if ($accountId !== null) {
             return $flag->matches($accountId, $organizationId);
         }

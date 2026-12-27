@@ -2224,6 +2224,51 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testScopedModulesApplyToSubscriptionsOpenSocketsAndReplay(): void
+    {
+        $org = $this->createOrg('scoped-switches');
+        $member = $this->createMember($org, 'Subscriber', 'core.admin');
+        $account = $member['accountId'];
+        $person = $member['personId'];
+        $channel = 'user:' . $person;
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $room = $this->chat->createRoom($member['identity'], $org, ['roomType' => 'group', 'title' => 'Scoped']);
+            self::assertTrue($this->authorizer->canSubscribe($account, $person, $org, 'room:' . $room['id']));
+            $start = $this->realtime->latestSeq($org);
+            $dispatch = new ReflectionMethod(WebSocketServer::class, 'dispatchEventToClients');
+            $draft = $this->realtime->publish($org, $channel, 'chat.draft.updated', ['roomId' => $room['id'], 'draftText' => 'Private draft'], targetPersonIds: [$person]);
+            $other = $this->realtime->publish($org, $channel, 'notification.created', ['category' => 'system'], targetPersonIds: [$person]);
+            $disable = fn(string $code, array $config) => $this->db->createCommand(
+                "INSERT INTO core.feature_flags (code, enabled, rollout_percent, config)
+                 VALUES (:code, true, 100, CAST(:config AS jsonb))",
+                [':code' => 'module.' . $code, ':config' => json_encode($config, JSON_THROW_ON_ERROR)],
+            )->execute();
+            $disable('chat', ['users' => [$account => false]]);
+            self::assertFalse($this->authorizer->canSubscribe($account, $person, $org, 'room:' . $room['id']));
+            self::assertNotContains($account, $this->authorizer->roomEventRecipients($org, $room['id'], null)[$person] ?? []);
+            foreach ([$draft, $other] as $event) {
+                $dispatch->invoke($server, $event->toArray());
+            }
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringNotContainsString($draft->eventId, $raw);
+            self::assertStringContainsString($other->eventId, $raw);
+            $history = fn() => $this->realtime->sinceSeq($account, $person, $org, $channel, $start, 10);
+            self::assertSame([$other->eventId], array_column($history(), 'eventId'));
+            $disable('notifications', ['organizations' => [$org => false]]);
+            self::assertSame([], $history());
+            $disable('realtime', ['users' => [$account => false]]);
+            self::assertFalse($this->authorizer->canSubscribe($account, $person, $org, $channel));
+        } finally {
+            $transaction->rollBack();
+            if (is_resource($serverSock)) {
+                fclose($serverSock);
+            }
+            fclose($clientSock);
+        }
+    }
+
     public function testOpenUserChannelSuppressesDisabledModulesButKeepsOtherEvents(): void
     {
         $org = $this->createOrg('module-switches');
@@ -2431,7 +2476,7 @@ final class Platform12ChatRealtimeTest extends TestCase
                 'UPDATE core.account_roles SET role_id=CAST(:role AS uuid) WHERE account_id=CAST(:account AS uuid)',
                 [':role' => $role, ':account' => $account],
             )->execute();
-            self::assertFalse($this->authorizer->canReceiveWorkspaceEvents($account));
+            self::assertFalse($this->authorizer->canReceiveWorkspaceEvents($account, $org));
             self::assertTrue($this->authorizer->canSubscribe($account, $person, $org, $channel));
             self::assertSame(['chat.room.updated'], array_column($history(1), 'eventType'));
             $dispatch->invoke($server, $trash->toArray());
