@@ -37,7 +37,8 @@ final class PaymentReconciliation
             }
             $page = $gateway->lookupAttempts($account, $id, $created, $cursor);
         } catch (PaymentProviderException|\DomainException $error) {
-            if ($expired || $error instanceof \DomainException) {
+            // A temporary failure says nothing about the payment, however old the attempt is.
+            if ($error instanceof \DomainException || ($expired && !$error->retryable)) {
                 self::review($db, $id);
             }
             throw $error;

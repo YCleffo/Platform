@@ -17,8 +17,18 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway, Paymen
     /** @var array<string,array{ids:list<string>,cursor:?string}> */
     public array $lookupPages = [];
 
+    public ?PaymentProviderException $lookupFailure = null;
+
+    /** @var list<?string> Cursors of the requested pages. */
+    public array $lookupCalls = [];
+
     public function lookupAttempts(ProviderAccount $account, string $attemptId, \DateTimeImmutable $createdAt, ?string $cursor): array
     {
+        $this->lookupCalls[] = $cursor;
+        if ($this->lookupFailure !== null) {
+            throw $this->lookupFailure;
+        }
+
         return $this->lookupPages[$cursor ?? ''] ?? ['ids' => [], 'cursor' => null];
     }
 

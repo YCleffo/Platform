@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Infrastructure\Console\ReconcilePaymentsCommand;
+use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -54,6 +55,26 @@ final class YooKassaReconciliationTest extends PaymentTestCase
         self::assertSame('succeeded', $result['status']);
         self::assertNull($result['attempts'][0]['reconciliation_status']);
         self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testTemporaryProviderFailureKeepsAnOldAttemptInAutomaticReconciliation(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-late-outage');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-late-outage-pay', $this->uuid());
+        $attempt = $this->unboundAttempt($payment['id'], '25 hours');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->lookupFailure = PaymentProviderException::uncertain();
+        $service = $this->yooKassaReconciliation($gateway);
+
+        self::assertSame(1, $service->reconcile(10, $this->uuid())['failed']);
+        self::assertSame('pending_reconciliation', $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['reconciliation_status']);
+
+        $gateway->lookupFailure = null;
+        $gateway->lookupPages = ['' => ['ids' => ['yk-after-outage'], 'cursor' => null]];
+        $gateway->payments['yk-after-outage'] = new ProviderPayment('yk-after-outage', 'succeeded', true, 1000, 'RUB',
+            ['payment_id' => $payment['id'], 'attempt_id' => $attempt, 'invoice_id' => $invoice['id']], null, new \DateTimeImmutable());
+        self::assertSame(1, $service->reconcile(10, $this->uuid())['completed']);
+        self::assertSame('succeeded', $this->paymentReader()->get($owner, $account, $payment['id'])['status']);
     }
 
     public function testOperatorCanRecoverAnUnboundAttemptOnlyFromMatchingProviderEvidence(): void
@@ -135,5 +156,14 @@ final class YooKassaReconciliationTest extends PaymentTestCase
         self::assertSame(['selected' => 1, 'completed' => 0, 'pending' => 1, 'failed' => 0], $pendingResult);
         self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.payment_attempts WHERE id = ?', [$pendingAttempt['attempt_id']]));
         self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.payments WHERE id = ?', [$pendingPayment['id']]));
+    }
+
+    private function unboundAttempt(string $paymentId, string $age, ?string $reconciliation = null): string
+    {
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, provider_request_key, status, reconciliation_status, created_at)
+            VALUES (?, ?, 'sbp', ?, 'pending', ?, now()-?::interval) RETURNING id", [$paymentId, $this->yooKassaProviderAccount(), 'key-' . $paymentId, $reconciliation, $age]);
+        self::assertIsString($attempt);
+
+        return $attempt;
     }
 }
