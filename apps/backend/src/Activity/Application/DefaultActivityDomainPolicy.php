@@ -185,6 +185,22 @@ readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicyInterf
         return $allowed;
     }
 
+    public function revocableAssignments(AuthenticatedIdentity $identity, string $organizationId, array $rows): array
+    {
+        if ($identity->personId === null || $identity->personId === '') {
+            return [];
+        }
+        $admin = $this->isOrgAdmin($identity->accountId);
+        $allowed = [];
+        foreach ($rows as $slot => $row) {
+            if ($admin || ($row['assignedByPersonId'] ?? null) === $identity->personId) {
+                $allowed[$slot] = true;
+            }
+        }
+
+        return $allowed;
+    }
+
     public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int
     {
         return null;

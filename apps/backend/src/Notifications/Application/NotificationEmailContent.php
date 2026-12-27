@@ -45,7 +45,8 @@ final readonly class NotificationEmailContent
                     $detail = $translate('billing.amount', ['amount' => $amount]);
                 }
             }
-        } elseif (!$family && $kind !== 'achievement_unlocked' && in_array($category, ['homework', 'schedule', 'activity'], true)) {
+        } elseif (!$family && !in_array($kind, ['achievement_unlocked', 'activity_assignment_revoked'], true)
+            && in_array($category, ['homework', 'schedule', 'activity'], true)) {
             // Keep the author's subject. Family notices only contain machine keys and must not include names.
             $detail = $title;
             if ($kind === 'activity_submitted') {

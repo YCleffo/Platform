@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Activity\Application;
+
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Notifications\Application\NotificationRequest;
+use App\Notifications\Application\NotificationsService;
+use App\Realtime\Application\RealtimeService;
+use App\Shared\Application\HttpError;
+use Yiisoft\Db\Connection\ConnectionInterface;
+
+final readonly class ActivityAssignmentRevocation
+{
+    public function __construct(
+        private ConnectionInterface $db,
+        private ActivityAccess $access,
+        private ActivityAttemptRows $rows,
+        private NotificationsService $notifications,
+        private RealtimeService $realtime,
+    ) {}
+
+    /** @return array{id:string,status:string,revokedAt:string} */
+    public function revoke(AuthenticatedIdentity $identity, string $organizationId, string $assignmentId): array
+    {
+        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $id = RealtimeService::assertUuid($assignmentId, 'assignmentId');
+        $result = $this->db->transaction(function () use ($identity, $org, $id): array {
+            $actor = $this->access->assertAccess($identity, $org, 'activity.use');
+            $params = [':org' => $org, ':id' => $id];
+            // startAttempt locks this same row before it accepts any new participant.
+            $assignment = $this->db->createCommand(
+                'SELECT a.target_type AS "targetType", a.target_id::text AS "targetId",
+                        a.assigned_by_person_id::text AS "assignedByPersonId", a.status,
+                        a.revoked_at::text AS "revokedAt", i.plugin_code AS "pluginCode"
+                 FROM activity.assignments a JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+                 WHERE a.id=CAST(:id AS uuid) AND a.organization_id=CAST(:org AS uuid)
+                 FOR UPDATE OF a',
+                $params,
+            )->queryOne();
+            if (!is_array($assignment)) {
+                throw new HttpError(404, 'assignment_not_found');
+            }
+            $this->access->availability->lockEnabled($org, (string) $assignment['pluginCode']);
+            $policy = $this->access->policy();
+            if (!isset($policy->revocableAssignments($identity, $org, [ActivityPayload::assoc($assignment)])[0])) {
+                throw new HttpError(403, 'assignment_forbidden');
+            }
+            if ($assignment['status'] === 'CANCELLED' && is_string($assignment['revokedAt'])) {
+                return ['id' => $id, 'status' => 'CANCELLED', 'revokedAt' => $assignment['revokedAt']];
+            }
+            if ($assignment['status'] !== 'ACTIVE' || $assignment['revokedAt'] !== null) {
+                throw new HttpError(409, 'assignment_unavailable');
+            }
+            $recipients = $policy->resolveAssignmentRecipients($org, (string) $assignment['targetType'], (string) $assignment['targetId'], $actor);
+            $revokedAt = (string) $this->db->createCommand(
+                "UPDATE activity.assignments SET status='CANCELLED', revoked_at=clock_timestamp()
+                 WHERE id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid) RETURNING revoked_at::text",
+                $params,
+            )->queryScalar();
+            // The lock serializes a concurrent grading or expiry. Completed attempts are immutable here.
+            $attempts = $this->db->createCommand(
+                "SELECT id::text, state, participant_person_id::text AS participant FROM activity.attempts
+                 WHERE assignment_id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid)
+                   AND state IN ('CREATED','IN_PROGRESS') ORDER BY id FOR UPDATE",
+                $params,
+            )->queryAll();
+            foreach ($attempts as $attempt) {
+                $attemptId = (string) $attempt['id'];
+                $participant = (string) $attempt['participant'];
+                $this->db->createCommand(
+                    "UPDATE activity.attempts SET state='CANCELLED', revision=revision+1, updated_at=clock_timestamp()
+                     WHERE id=CAST(:attempt AS uuid)",
+                    [':attempt' => $attemptId],
+                )->execute();
+                $this->rows->recordTransition($attemptId, (string) $attempt['state'], 'CANCELLED', $actor, 'assignment_revoked');
+                $this->realtime->publish(
+                    organizationId: $org,
+                    channel: 'user:' . $participant,
+                    eventType: 'activity.attempt.cancelled',
+                    payload: ['attemptId' => $attemptId],
+                    actorAccountId: $identity->accountId,
+                    actorPersonId: $actor,
+                    targetPersonIds: [$participant],
+                    aggregateType: 'activity_attempt',
+                    aggregateId: $attemptId,
+                );
+            }
+            foreach (array_chunk($recipients, 250) as $batch) {
+                $this->notifications->notifyBatch(
+                    organizationId: $org,
+                    personIds: $batch,
+                    request: new NotificationRequest(
+                        category: $assignment['pluginCode'] === 'platform-assessment' ? 'assessment' : 'activity',
+                        kind: 'activity_assignment_revoked',
+                        title: 'Activity assignment revoked',
+                        eventKey: 'activity:assignment:revoked:' . $id,
+                    ),
+                );
+            }
+            return ['id' => $id, 'status' => 'CANCELLED', 'revokedAt' => $revokedAt];
+        });
+        $this->realtime->relayCommittedPending(50);
+
+        return $result;
+    }
+}

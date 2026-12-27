@@ -342,6 +342,7 @@ paths:
       summary: List assignments visible to the caller
       description: >-
         Returns up to 100 assignments, newest first, after applying access checks.
+        Each active assignment includes canRevoke for this caller.
         Viewing an assignment as a reviewer or a parent does not grant permission to run it.
       parameters:
         - in: query
@@ -363,6 +364,37 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ActivityList'
+        default:
+          $ref: '#/components/responses/ActivityError'
+  /api/activity/assignments/{id}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Id'
+    post:
+      operationId: revokeActivityAssignment
+      summary: Revoke an assignment and cancel its unfinished attempts
+      description: >-
+        The assigner, an authorized teacher for this target or an organization administrator
+        may revoke. The transaction keeps answers, history and completed results and notifies
+        recipients once. A repeated request returns the same revokedAt.
+      responses:
+        '400': { $ref: '#/components/responses/ActivityError' }
+        '200':
+          description: Revoked assignment
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Success'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [id, status, revokedAt]
+                        properties:
+                          id: { type: string, format: uuid }
+                          status: { type: string, enum: [CANCELLED] }
+                          revokedAt: { type: string, format: date-time }
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/items/{id}/attempts:

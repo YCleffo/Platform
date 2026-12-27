@@ -9,6 +9,7 @@ return [
     'notifications.email.homework_reviewed' => 'Домашнее задание проверено',
     'notifications.email.homework_returned' => 'Домашнее задание возвращено на доработку',
     'notifications.email.activity_assigned' => 'Вам назначена активность',
+    'notifications.email.activity_assignment_revoked' => 'Назначение активности отозвано',
     'notifications.email.activity_submitted' => 'Получен ответ на задание',
     'notifications.email.activity_evaluated' => 'Задание проверено',
     'notifications.email.activity_regraded' => 'Оценка за задание пересчитана',

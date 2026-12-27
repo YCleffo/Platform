@@ -52,6 +52,8 @@ final class NotificationEmailContentTest extends TestCase
     {
         $content = $this->content();
         $assigned = $content->format('activity_assigned', 'Algebra', 'New activity assigned to you.', 'ru', []);
+        $revoked = $content->format('activity_assignment_revoked', 'Activity assignment revoked', '', 'ru', []);
+        self::assertSame(['title' => 'Назначение активности отозвано', 'body' => ''], $revoked);
         self::assertSame('Algebra', $assigned['body']);
         $graded = $content->format('activity_submitted', 'Algebra', 'Scored', 'ru-RU', ['score' => 6, 'maxScore' => 9]);
         self::assertSame("Algebra\nРезультат 6 из 9.", $graded['body']);

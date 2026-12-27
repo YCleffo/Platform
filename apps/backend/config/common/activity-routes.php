@@ -84,6 +84,11 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ActivityAction::class)
         ->name('activity/list_assignments'),
+    Route::post('/api/activity/assignments/{id}/revoke')
+        ->defaults(['operation' => 'revoke_assignment'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ActivityAction::class)
+        ->name('activity/revoke_assignment'),
     Route::post('/api/activity/items/{id}/attempts')
         ->defaults(['operation' => 'start_attempt'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

@@ -168,6 +168,25 @@ final readonly class EducationActivityDomainPolicy extends DefaultActivityDomain
         return array_keys($recipients);
     }
 
+    public function revocableAssignments(AuthenticatedIdentity $identity, string $organizationId, array $rows): array
+    {
+        $allowed = parent::revocableAssignments($identity, $organizationId, $rows);
+        if ($identity->personId === null || count($allowed) === count($rows) || !($this->education)()->enabled()
+            || !$this->permissions->hasPermission($identity->accountId, 'activity.assign')) {
+            return $allowed;
+        }
+
+        $targets = [];
+        foreach (array_diff_key($rows, $allowed) as $slot => $row) {
+            $kind = $row['targetType'] ?? null;
+            $target = $row['targetId'] ?? null;
+            if (is_string($kind) && is_string($target)) {
+                $targets[] = ['slot' => $slot, 'kind' => $kind, 'target' => $target];
+            }
+        }
+        return $allowed + $this->teachingTargets($identity, $organizationId, $targets);
+    }
+
     public function assignmentAccess(
         AuthenticatedIdentity $identity,
         string $organizationId,

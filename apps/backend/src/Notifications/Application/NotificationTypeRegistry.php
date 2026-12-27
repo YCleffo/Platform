@@ -49,6 +49,7 @@ final readonly class NotificationTypeRegistry
         'homework_reviewed' => 'homework',
         'homework_returned' => 'homework',
         'activity_assigned' => 'activity',
+        'activity_assignment_revoked' => 'activity',
         'activity_submitted' => 'activity',
         'activity_evaluated' => 'activity',
         'activity_regraded' => 'activity',

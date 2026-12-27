@@ -48,6 +48,7 @@ final readonly class ActivityAction
                 'duplicate_activity' => $engine->duplicateActivity($identity, $orgId, $id),
                 'assign_activity' => $engine->assignActivity($identity, $orgId, $id, $body),
                 'list_assignments' => $engine->listAssignments($identity, $orgId, $query),
+                'revoke_assignment' => $engine->revokeAssignment($identity, $orgId, $id),
                 'start_attempt' => $engine->startAttempt($identity, $orgId, $id, $body),
                 'get_attempt' => $engine->getAttempt($identity, $orgId, $id),
                 'save_draft' => $engine->saveDraft($identity, $orgId, $id, $body),

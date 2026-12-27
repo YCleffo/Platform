@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityAnalyticsService;
 use App\Activity\Application\ActivityAssignmentLookup;
+use App\Activity\Application\ActivityAssignmentRevocation;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityAttemptService;
 use App\Activity\Application\ActivityAuthoringService;
@@ -142,7 +143,8 @@ return [
         ActivityQuestionBankService $questionBank,
         ActivityAnalyticsService $analytics,
         ActivityPluginCatalogService $pluginCatalog,
+        ActivityAssignmentRevocation $revocation,
     ): ActivityEngineService {
-        return new ActivityEngineService($authoring, $attempts, $grading, $questionBank, $analytics, $pluginCatalog);
+        return new ActivityEngineService($authoring, $attempts, $grading, $questionBank, $analytics, $pluginCatalog, $revocation);
     },
 ];

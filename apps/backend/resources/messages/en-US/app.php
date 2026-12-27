@@ -9,6 +9,7 @@ return [
     'notifications.email.homework_reviewed' => 'Homework reviewed',
     'notifications.email.homework_returned' => 'Homework returned for revision',
     'notifications.email.activity_assigned' => 'New activity assigned to you',
+    'notifications.email.activity_assignment_revoked' => 'Activity assignment revoked',
     'notifications.email.activity_submitted' => 'Activity submitted',
     'notifications.email.activity_evaluated' => 'Activity graded',
     'notifications.email.activity_regraded' => 'Activity regraded',

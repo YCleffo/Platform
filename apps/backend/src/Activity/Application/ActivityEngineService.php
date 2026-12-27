@@ -21,6 +21,7 @@ final readonly class ActivityEngineService
         private ActivityQuestionBankService $questionBank,
         private ActivityAnalyticsService $analytics,
         private ActivityPluginCatalogService $pluginCatalog,
+        private ActivityAssignmentRevocation $revocation,
     ) {}
     /** @return array{items: list<array<string, mixed>>} */
     public function listPlugins(AuthenticatedIdentity $identity, string $organizationId): array
@@ -117,7 +118,13 @@ final readonly class ActivityEngineService
     {
         return $this->authoring->assignActivity($identity, $organizationId, $activityId, $input);
     }
-    /** @param array<string, mixed> $query @return array<string, mixed> */
+    /** @return array{id:string,status:string,revokedAt:string} */
+    public function revokeAssignment(AuthenticatedIdentity $identity, string $organizationId, string $assignmentId): array
+    {
+        return $this->revocation->revoke($identity, $organizationId, $assignmentId);
+    }
+
+    /** @param array<string, mixed> $query @return array{items:list<array<string,mixed>>} */
     public function listAssignments(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
     {
         return $this->authoring->listAssignments($identity, $organizationId, $query);

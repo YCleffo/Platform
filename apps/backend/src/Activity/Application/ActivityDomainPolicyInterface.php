@@ -76,6 +76,12 @@ interface ActivityDomainPolicyInterface
     public function assignmentAttemptLimit(string $organizationId, string $assignmentId): ?int;
 
     /**
+     * @param list<array<string,mixed>> $rows
+     * @return array<int,true> Authorized assignment indexes, independent of participation.
+     */
+    public function revocableAssignments(AuthenticatedIdentity $identity, string $organizationId, array $rows): array;
+
+    /**
      * Whether the identity may see an assignment row in listAssignments().
      *
      * @param array<string, mixed> $assignmentRow

@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Foundation;
+
+use App\Activity\Application\ActivityEngineService;
+use App\Notifications\Application\NotificationsService;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+require_once __DIR__ . '/ActivityEngineFixture.php';
+
+final class ActivityAssignmentTest extends ActivityEngineFixture
+{
+    public function testRevocationCancelsOnlyOpenAttemptsAndKeepsProgressAndNoticesOnce(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = $this->teacherIdentity();
+        $learner = $this->learner['identity'];
+        $peer = $this->peer['identity'];
+        $activity = $engine->bootstrapTypingActivity($teacher, $org);
+        $assignment = $engine->assignActivity($teacher, $org, $activity['id'], [
+            'targetType' => 'group', 'targetId' => $this->group['id'],
+        ]);
+        $id = $assignment['id'];
+        $params = ['assignmentId' => $id];
+        $open = $engine->startAttempt($learner, $org, $activity['id'], $params);
+        $answer = ['typedText' => 'abc', 'elapsedSeconds' => 12];
+        $saved = $engine->saveDraft($learner, $org, $open['id'], ['answers' => $answer, 'revision' => $open['revision']]);
+        $completed = $engine->startAttempt($peer, $org, $activity['id'], $params);
+        $engine->submitAttempt($peer, $org, $completed['id'], ['submission' => $answer, 'revision' => $completed['revision']]);
+        $before = $this->savedAttempt($completed['id']);
+        self::assertTrue($engine->listAssignments($teacher, $org)['items'][0]['canRevoke']);
+        self::assertFalse($engine->listAssignments($learner, $org)['items'][0]['canRevoke']);
+        $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->revokeAssignment($learner, $org, $id));
+        $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->revokeAssignment($this->teacherIdentity($this->colleague), $org, $id));
+        $this->assertActivityError(404, 'assignment_not_found', fn() => $engine->revokeAssignment(
+            $this->teacherIdentity($this->outsider),
+            $this->outsider->organizationId,
+            $id,
+        ));
+        $revoked = $engine->revokeAssignment($teacher, $org, $id);
+        self::assertSame('CANCELLED', $revoked['status']);
+        self::assertNotEmpty($revoked['revokedAt']);
+        self::assertSame($revoked, $engine->revokeAssignment($teacher, $org, $id));
+        self::assertSame([], $engine->listAssignments($learner, $org)['items']);
+        self::assertSame($before, $this->savedAttempt($completed['id']));
+        $cancelled = $engine->getAttempt($learner, $org, $open['id']);
+        self::assertSame('CANCELLED', $cancelled['state']);
+        self::assertSame($saved['revision'] + 1, $cancelled['revision']);
+        self::assertEquals($answer, $cancelled['answers']);
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM activity.attempt_events WHERE attempt_id = CAST(:id AS uuid) AND reason='assignment_revoked'",
+            [':id' => $open['id']],
+        )->queryScalar());
+        $this->assertActivityError(409, 'assignment_unavailable', fn() => $engine->startAttempt($learner, $org, $activity['id'], $params));
+        $this->assertActivityError(409, 'attempt_not_editable', fn() => $engine->saveDraft($learner, $org, $open['id'], ['revision' => $saved['revision']]));
+        $this->assertActivityError(409, 'attempt_already_finalized', fn() => $engine->submitAttempt($learner, $org, $open['id'], ['revision' => $saved['revision']]));
+        foreach ([$learner, $peer] as $recipient) {
+            $notices = $this->container->get(NotificationsService::class)->listNotifications($recipient, $org);
+            $kinds = array_column($notices['items'], 'kind');
+            self::assertSame(1, count(array_keys($kinds, 'activity_assignment_revoked', true)));
+            self::assertNotContains('activity_assigned', $kinds);
+        }
+    }
+
+    public static function reviewers(): iterable
+    {
+        yield 'administrator' => [true];
+        yield 'responsible teacher' => [false];
+    }
+
+    #[DataProvider('reviewers')]
+    public function testAdministratorAndResponsibleTeacherMayRevokeAnotherUsersAssignment(bool $adminRevokes): void
+    {
+        $this->db->createCommand(
+            "INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:id AS uuid),id FROM core.roles WHERE code='core.admin'",
+            [':id' => $this->colleague->accountId],
+        )->execute();
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $admin = $this->teacherIdentity($this->colleague);
+        $teacher = $this->teacherIdentity();
+        $assigner = $adminRevokes ? $teacher : $admin;
+        $actor = $adminRevokes ? $admin : $teacher;
+        $activity = $engine->bootstrapTypingActivity($teacher, $org);
+        $assignment = $engine->assignActivity($assigner, $org, $activity['id'], [
+            'targetType' => 'group', 'targetId' => $this->group['id'],
+        ]);
+        self::assertTrue($engine->listAssignments($actor, $org)['items'][0]['canRevoke']);
+        self::assertSame('CANCELLED', $engine->revokeAssignment($actor, $org, $assignment['id'])['status']);
+    }
+}

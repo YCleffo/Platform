@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\ActivityAssignmentRevocation;
 use App\Activity\Application\ActivityAnalyticsService;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityAttemptService;
@@ -1078,6 +1079,7 @@ final class Platform10And11DomainTest extends TestCase
                 $this->createMock(AuditWriter::class),
                 static function (string $organization): void {},
             ),
+            new ActivityAssignmentRevocation($db, $access, $rows, $notifications, $realtime),
         );
     }
 
