@@ -88,7 +88,7 @@ final readonly class WorkspacePrivacyContributor implements PagedPersonalDataCon
                 }
             }
             $anyYielded = true;
-            yield new PersonalDataSection($this->code(), $this->categories(), $records);
+            yield new PersonalDataSection($this->code(), $this->categories(), array_values($records));
         }
 
         foreach ($this->notifications->pages($context->subjectPersonId) as $records) {
