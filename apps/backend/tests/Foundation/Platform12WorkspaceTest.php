@@ -2830,6 +2830,7 @@ final class Platform12WorkspaceTest extends TestCase
         $scope = new MediaScope($orgId, $user['identity']);
         $peer = new MediaScope($orgId, $this->createMember($orgId, 'Private Peer', 'education.teacher')['identity']);
         $notice = $this->notifications->notify($orgId, $user['personId'], new NotificationRequest('system', 'sys_info', 'Private'));
+        $otherNotice = $this->notifications->notify($orgId, $peer->personId, new NotificationRequest('system', 'sys_info', 'Other private notification'));
         $this->media->createFolder($peer, 'Other private folder');
         $asset = $this->media->reserveUpload($scope, 'image', 'retain.png', 'image/png', 1, hash('sha256', 'x'), 'Folder/1');
         $this->db->createCommand(
@@ -2864,6 +2865,9 @@ final class Platform12WorkspaceTest extends TestCase
         $workspaceRecords = array_merge(...$workspacePages);
         self::assertNotEmpty($workspaceRecords);
         self::assertContains($notice['id'], array_column($workspaceRecords, 'id'));
+        self::assertNotContains($otherNotice['id'], array_column($workspaceRecords, 'id'));
+        $ownNotifications = array_filter($workspaceRecords, static fn(array $row): bool => $row['type'] === 'notification');
+        self::assertSame([$notice['id']], array_column($ownNotifications, 'id'));
         self::assertContains('preference', array_column($workspaceRecords, 'type'));
         $folders = array_filter(
             $workspaceRecords,
