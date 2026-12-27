@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ControlPlane\Refund\Application;
+
+use ControlPlane\Billing\Authorization\FinancialOperator;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Uid\Uuid;
+
+final readonly class ReviewRefund
+{
+    public function __construct(private Connection $connection)
+    {
+    }
+
+    /** @return array{id:string,review_status:string} */
+    public function decide(string $actorId, string $refundId, bool $approve, string $correlationId): array
+    {
+        if (!Uuid::isValid($actorId) || !Uuid::isValid($refundId) || !Uuid::isValid($correlationId)) {
+            throw new \InvalidArgumentException('Invalid refund review identifier.');
+        }
+
+        return $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $approve, $correlationId): array {
+            if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
+                throw new AccessDeniedException('Active financial operator authorization required.');
+            }
+            // Use the same lock order as customer reservations, including idempotent replays.
+            $db->executeQuery('SELECT id FROM commercial.payments WHERE id=(SELECT payment_id FROM commercial.refunds WHERE id=?) FOR UPDATE', [$refundId]);
+            $row = $db->fetchAssociative('SELECT * FROM commercial.refunds WHERE id=? AND review_status IS NOT NULL FOR UPDATE', [$refundId]);
+            if ($row === false || $row['requested_by'] === strtolower($actorId)) {
+                throw new AccessDeniedException('Independent financial review required.');
+            }
+            $decision = $approve ? 'approved' : 'rejected';
+            $result = ['id' => (string) $row['id'], 'review_status' => $decision];
+            if ($row['review_status'] === $decision && $row['reviewed_by'] === strtolower($actorId)) {
+                return $result;
+            }
+            if ($row['review_status'] !== 'requested') {
+                throw new \DomainException('Refund request already reviewed.');
+            }
+            if ($approve) {
+                $payment = RefundAvailability::providerPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id'], forUpdate: true);
+                if ($payment === null || RefundAvailability::balance($db, $payment)['blocked'] !== null) {
+                    throw new \DomainException('Refund payment is no longer eligible.');
+                }
+            }
+            $status = $approve ? 'pending' : 'canceled';
+            $db->executeStatement(<<<'SQL'
+UPDATE commercial.refunds SET reviewed_by=?, reviewed_at=clock_timestamp(), review_status=?, status=?,
+ completed_at=CASE WHEN ?='rejected' THEN clock_timestamp() END, last_error_code=?, updated_at=now()
+WHERE id=?
+SQL, [$actorId, $decision, $status, $decision, $approve ? null : 'review_rejected', $refundId]);
+            $db->executeStatement("INSERT INTO commercial.audit_events (actor_type,actor_id,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
+                VALUES ('control_user',?,?,?,'refund',?,?,'success')", [$actorId, $row['commercial_account_id'], 'refund.' . $decision, $refundId, $correlationId]);
+            $db->executeStatement("INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload)
+                VALUES (?,'refund',?,jsonb_build_object('refund_id',?::text,'payment_id',?::text,'commercial_account_id',?::text,
+                  'amount_minor',?::bigint,'currency',?::text,'status',?::text))",
+                [$approve ? 'refund.created' : 'refund.canceled', $refundId, $row['id'], $row['payment_id'], $row['commercial_account_id'], $row['amount_minor'], $row['currency'], $status]);
+
+            return $result;
+        });
+    }
+}

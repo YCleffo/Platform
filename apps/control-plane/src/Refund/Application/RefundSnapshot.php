@@ -21,7 +21,7 @@ SELECT r.*, pa.provider_payment_id, ppa.provider_code, ppa.external_account_id, 
 FROM commercial.refunds r
 JOIN commercial.payment_attempts pa ON pa.payment_id = r.payment_id AND pa.provider_account_id = r.provider_account_id AND pa.status = 'succeeded'
 JOIN commercial.payment_provider_accounts ppa ON ppa.id = r.provider_account_id
-WHERE r.id = ?
+WHERE r.id = ? AND (r.review_status IS NULL OR r.review_status='approved')
 SQL, [$refundId]);
         if ($row === false || !is_string($row['provider_payment_id'])) {
             throw new \DomainException('Refund was not found.');

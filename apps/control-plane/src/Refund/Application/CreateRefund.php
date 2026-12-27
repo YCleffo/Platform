@@ -85,10 +85,10 @@ final readonly class CreateRefund
             $providerKey = Uuid::v7()->toRfc4122();
             $row = $connection->fetchAssociative(<<<'SQL'
 INSERT INTO commercial.refunds
- (id, payment_id, commercial_account_id, provider_account_id, amount_minor, currency, client_request_key, request_sha256, provider_request_key)
-VALUES (?, ?, ?, ?, ?, ?, ?, decode(?, 'hex'), ?)
+ (id, payment_id, commercial_account_id, provider_account_id, amount_minor, currency, client_request_key, request_sha256, provider_request_key, requested_by, review_status)
+VALUES (?, ?, ?, ?, ?, ?, ?, decode(?, 'hex'), ?, ?, 'requested')
 RETURNING *
-SQL, [$refundId, $paymentId, $accountId, $payment['provider_account_id'], $total, $payment['currency'], $idempotencyKey, $hash, $providerKey]);
+SQL, [$refundId, $paymentId, $accountId, $payment['provider_account_id'], $total, $payment['currency'], $idempotencyKey, $hash, $providerKey, $userId]);
             if ($row === false) {
                 throw new \LogicException('Created refund state is unavailable.');
             }
@@ -99,8 +99,7 @@ INSERT INTO commercial.refund_items
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 SQL, [$refundId, $line['id'], $line['description'], $quantity, $unit, $lineTotal, $payment['currency'], $payment['receipt_vat_code'], $payment['receipt_payment_subject'], $payment['receipt_payment_mode']]);
             }
-            $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, ?, 'refund.created', 'refund', ?, ?, 'success')", [$userId, $accountId, $refundId, $correlationId]);
-            $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('refund.created', 'refund', ?, jsonb_build_object('refund_id', ?::text, 'payment_id', ?::text, 'commercial_account_id', ?::text, 'amount_minor', ?::bigint, 'currency', ?::text))", [$refundId, $refundId, $paymentId, $accountId, $total, $payment['currency']]);
+            $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, ?, 'refund.requested', 'refund', ?, ?, 'success')", [$userId, $accountId, $refundId, $correlationId]);
 
             return self::normalize($row);
         });
@@ -111,6 +110,6 @@ SQL, [$refundId, $line['id'], $line['description'], $quantity, $unit, $lineTotal
      */
     public static function normalize(array $row): array
     {
-        return ['id' => $row['id'], 'payment_id' => $row['payment_id'], 'amount_minor' => Money::nonNegativeBigInt($row['amount_minor']), 'currency' => $row['currency'], 'status' => $row['status'], 'provider_refund_id' => $row['provider_refund_id'], 'created_at' => $row['created_at'], 'completed_at' => $row['completed_at']];
+        return ['id' => $row['id'], 'payment_id' => $row['payment_id'], 'amount_minor' => Money::nonNegativeBigInt($row['amount_minor']), 'currency' => $row['currency'], 'status' => $row['status'], 'review_status' => $row['review_status'], 'provider_refund_id' => $row['provider_refund_id'], 'created_at' => $row['created_at'], 'last_attempted_at' => $row['last_attempted_at'], 'completed_at' => $row['completed_at']];
     }
 }

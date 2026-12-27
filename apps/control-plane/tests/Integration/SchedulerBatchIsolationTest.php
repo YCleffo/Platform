@@ -86,6 +86,7 @@ SQL);
         foreach (['rotate-refund-a', 'rotate-refund-b'] as $suffix) {
             [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment($suffix);
             $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], $suffix . '-key', $this->uuid());
+            $this->approveRefund($refund['id']);
             $refunds[] = $refund['id'];
         }
         $service = new ReconcileRefunds($this->connection, $this->refundSubmission($gateway));
@@ -142,6 +143,7 @@ SQL);
         foreach (['isolated-refund-a', 'isolated-refund-b'] as $suffix) {
             [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment($suffix);
             $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], $suffix . '-key', $this->uuid());
+            $this->approveRefund($refund['id']);
             $reference = 'refund-' . $refund['id'];
             $this->connection->executeStatement('UPDATE commercial.refunds SET provider_refund_id=? WHERE id=?', [$reference, $refund['id']]);
             $gateway->refunds[$reference] = new ProviderRefund($reference, $providerPayment, 'canceled', 1000, 'RUB', null, $refund['id']);

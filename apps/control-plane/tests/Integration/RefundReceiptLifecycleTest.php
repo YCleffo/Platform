@@ -20,6 +20,7 @@ final class RefundReceiptLifecycleTest extends RefundTestCase
     {
         [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment('refund-receipt');
         $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], 'refund-receipt-key', $this->uuid());
+        $this->approveRefund($refund['id']);
         $refundGateway = new FakeRefundProviderGateway();
         $receiptGateway = new FakeFiscalReceiptProviderGateway();
         $submission = $this->refundSubmission($refundGateway, $receiptGateway);

@@ -14,6 +14,7 @@ final class YooKassaRefundReconciliationTest extends RefundTestCase
     {
         [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('refund-reconcile');
         $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], 'refund-reconcile-key', $this->uuid());
+        $this->approveRefund($refund['id']);
         $gateway = new FakeRefundProviderGateway();
         $gateway->createFailure = PaymentProviderException::uncertain('refund_timeout');
         $submission = $this->refundSubmission($gateway);

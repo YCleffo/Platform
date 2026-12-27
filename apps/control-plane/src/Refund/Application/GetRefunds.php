@@ -24,7 +24,7 @@ final readonly class GetRefunds
             throw new \DomainException('Payment was not found.');
         }
 
-        return array_map([self::class, 'normalize'], $this->connection->fetchAllAssociative('SELECT * FROM commercial.refunds WHERE payment_id = ? AND commercial_account_id = ? ORDER BY created_at, id', [$paymentId, $accountId]));
+        return array_map([CreateRefund::class, 'normalize'], $this->connection->fetchAllAssociative('SELECT * FROM commercial.refunds WHERE payment_id = ? AND commercial_account_id = ? ORDER BY created_at, id', [$paymentId, $accountId]));
     }
 
     /** @return array<string, mixed> */
@@ -36,7 +36,7 @@ final readonly class GetRefunds
         if ($refund === false) {
             throw new \DomainException('Refund was not found.');
         }
-        $result = self::normalize($refund);
+        $result = CreateRefund::normalize($refund);
         $result['items'] = array_map(static fn (array $item): array => [
             'invoice_line_id' => $item['invoice_line_id'], 'description' => $item['description'], 'quantity' => (int) $item['quantity'],
             'unit_amount_minor' => Money::nonNegativeBigInt($item['unit_amount_minor']), 'total_minor' => Money::nonNegativeBigInt($item['total_minor']),
@@ -55,13 +55,5 @@ final readonly class GetRefunds
                 throw new \InvalidArgumentException('Invalid public identifier.');
             }
         }
-    }
-
-    /** @param array<string, mixed> $row
-     * @return array<string, mixed>
-     */
-    private static function normalize(array $row): array
-    {
-        return ['id' => $row['id'], 'payment_id' => $row['payment_id'], 'amount_minor' => Money::nonNegativeBigInt($row['amount_minor']), 'currency' => $row['currency'], 'status' => $row['status'], 'provider_refund_id' => $row['provider_refund_id'], 'created_at' => $row['created_at'], 'last_attempted_at' => $row['last_attempted_at'], 'completed_at' => $row['completed_at']];
     }
 }

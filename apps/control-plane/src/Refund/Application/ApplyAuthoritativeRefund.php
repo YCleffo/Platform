@@ -24,7 +24,7 @@ final readonly class ApplyAuthoritativeRefund
 
         return $this->connection->transactional(function (Connection $connection) use ($refundId, $provider, $correlationId): bool {
             $row = $connection->fetchAssociative('SELECT * FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
-            if ($row === false) {
+            if ($row === false || !in_array($row['review_status'], [null, 'approved'], true)) {
                 throw new \DomainException('Refund was not found.');
             }
             if (is_string($row['provider_refund_id']) && $row['provider_refund_id'] !== $provider->id) {

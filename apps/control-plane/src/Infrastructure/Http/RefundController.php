@@ -8,7 +8,6 @@ use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Identity\Application\AuthSecurityService;
 use ControlPlane\Refund\Application\CreateRefund;
 use ControlPlane\Refund\Application\GetRefunds;
-use ControlPlane\Refund\Application\SubmitRefund;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,7 +16,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class RefundController extends AbstractController
 {
-    public function __construct(private readonly CreateRefund $creator, private readonly GetRefunds $reader, private readonly SubmitRefund $submission, private readonly AuthSecurityService $authSecurity)
+    public function __construct(private readonly CreateRefund $creator, private readonly GetRefunds $reader, private readonly AuthSecurityService $authSecurity)
     {
     }
 
@@ -47,7 +46,6 @@ final class RefundController extends AbstractController
         }
         $correlationId = ApiRequest::correlationId($request);
         $refund = $this->creator->create($this->user()->id(), $accountId, $paymentId, $items, $key, $correlationId);
-        $this->submission->submit((string) $refund['id'], $correlationId);
 
         return new JsonResponse($this->reader->one($this->user()->id(), $accountId, (string) $refund['id']), Response::HTTP_CREATED);
     }

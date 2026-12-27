@@ -16,6 +16,7 @@ final class YooKassaRefundWebhookTest extends RefundTestCase
     {
         [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment('refund-webhook');
         $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], 'refund-webhook-key', $this->uuid());
+        $this->approveRefund($refund['id']);
         $gateway = new FakeRefundProviderGateway();
         $submission = $this->refundSubmission($gateway);
         self::assertFalse($submission->submit($refund['id'], $this->uuid()));

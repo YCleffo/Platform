@@ -13,6 +13,7 @@ use ControlPlane\Refund\Application\ApplyAuthoritativeRefund;
 use ControlPlane\Refund\Application\CreateRefund;
 use ControlPlane\Refund\Application\GetRefunds;
 use ControlPlane\Refund\Application\RefundSnapshot;
+use ControlPlane\Refund\Application\ReviewRefund;
 use ControlPlane\Refund\Application\SubmitRefund;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
@@ -40,6 +41,12 @@ abstract class RefundTestCase extends PaymentTestCase
     protected function refundCreator(): CreateRefund
     {
         return new CreateRefund($this->connection, new AccountAuthorization($this->connection));
+    }
+
+    protected function approveRefund(string $id): void
+    {
+        $review = new ReviewRefund($this->connection);
+        self::assertSame('approved', $review->decide($this->integrationOperator('payment')->id(), $id, true, $this->uuid())['review_status']);
     }
 
     protected function refundReader(): GetRefunds
