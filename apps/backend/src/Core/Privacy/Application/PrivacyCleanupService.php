@@ -21,6 +21,7 @@ final readonly class PrivacyCleanupService
         private ConnectionInterface $db,
         private ClockInterface $clock,
         private PrivacyCleanupPolicy $policy,
+        private ?DestructionEvidencePolicy $evidence = null,
     ) {}
 
     /** @return list<string> */
@@ -40,9 +41,10 @@ final readonly class PrivacyCleanupService
             throw new DomainException('Privacy cleanup retention policy is missing.');
         }
         $now = $this->clock->now();
-        $params = [':now' => $now->format(DATE_ATOM), ':limit' => $limit,
-            ':cutoff' => $days === null ? $now->format(DATE_ATOM)
-                : $now->modify('-' . $days . ' days')->format(DATE_ATOM)];
+        $params = [':now' => $now->format(DATE_ATOM), ':limit' => $limit];
+        if ($days !== null) {
+            $params[':cutoff'] = $now->modify('-' . $days . ' days')->format(DATE_ATOM);
+        }
         if ($category === 'consent_audit') {
             $auditDays = $this->policy->days('audit') ?? throw new DomainException('Audit retention policy is missing.');
             $params[':audit_cutoff'] = $now->modify('-' . $auditDays . ' days')->format(DATE_ATOM);
@@ -66,7 +68,9 @@ final readonly class PrivacyCleanupService
                 DELETE FROM core.{$table} d USING selected s WHERE d.id = s.id
                 SQL;
             $this->db->createCommand("SET LOCAL app.privacy_lifecycle = 'on'")->execute();
-            $deleted = $this->db->createCommand($sql, $params)->execute();
+            $deleted = $category === 'destruction_evidence'
+                ? $this->retireEvidence($where, $params)
+                : $this->db->createCommand($sql, $params)->execute();
             $this->db->createCommand("SET LOCAL app.privacy_lifecycle = 'off'")->execute();
             $this->db->createCommand(<<<'SQL'
                 INSERT INTO core.privacy_cleanup_runs (category_code, deleted_count, policy_days)
@@ -75,6 +79,44 @@ final readonly class PrivacyCleanupService
             return ['category' => $category, 'selected' => $deleted,
                 'deleted' => $deleted, 'dryRun' => false];
         });
+    }
+
+    /** @param array<non-empty-string,int|string> $params */
+    private function retireEvidence(string $where, array $params): int
+    {
+        $evidence = $this->evidence ?? throw new DomainException('Destruction evidence policy is missing.');
+        $rows = $this->db->createCommand(<<<SQL
+            WITH selected AS (
+                SELECT e.* FROM core.privacy_destruction_evidence e WHERE {$where}
+                ORDER BY e.id FOR UPDATE SKIP LOCKED LIMIT CAST(:limit AS integer)
+            )
+            UPDATE core.privacy_erasure_items i SET evidence_retired = true
+            FROM selected s WHERE i.id = s.item_id
+            RETURNING s.id::text, i.resource_type, i.resource_id::text, s.resource_reference_hash, s.reference_key_id
+            SQL, $params)->queryAll();
+        $ids = [];
+        foreach ($rows as $row) {
+            if (!$evidence->matchesReference(
+                (string) $row['resource_type'],
+                (string) $row['resource_id'],
+                (string) $row['resource_reference_hash'],
+                $row['reference_key_id'] === null ? null : (string) $row['reference_key_id'],
+            )) {
+                throw new DomainException('Invalid destruction evidence.');
+            }
+            $ids[] = (string) $row['id'];
+        }
+        if ($ids === []) {
+            return 0;
+        }
+        $deleted = $this->db->createCommand(
+            'DELETE FROM core.privacy_destruction_evidence WHERE id = ANY(CAST(:ids AS uuid[]))',
+            [':ids' => '{' . implode(',', $ids) . '}'],
+        )->execute();
+        if ($deleted !== count($ids)) {
+            throw new DomainException('Incomplete destruction evidence cleanup.');
+        }
+        return $deleted;
     }
 
     /** @return array{string,string} */

@@ -25,7 +25,8 @@ final readonly class ErasureRestoreJournal
     {
         $items = $this->db->createCommand(<<<'SQL'
             SELECT i.case_id::text, i.id::text, c.subject_person_id::text, c.reason_code,
-                i.status, i.resource_type, i.resource_id::text, i.planned_action, i.policy_code, e.resource_reference_hash,
+                i.status, i.resource_type, i.resource_id::text, i.planned_action, i.policy_code,
+                i.evidence_retired, e.resource_reference_hash, e.reference_key_id,
                 (SELECT jsonb_agg(to_jsonb(p) - 'item_id' ORDER BY p.purpose_code, p.contributor_code)::text
                  FROM core.privacy_erasure_item_purposes p WHERE p.item_id=i.id) AS purposes
             FROM core.privacy_erasure_items i
@@ -40,15 +41,25 @@ final readonly class ErasureRestoreJournal
             if ($item['status'] !== 'completed') {
                 continue;
             }
-            if (!is_string($item['purposes']) || !is_string($item['resource_reference_hash'])
-                || !hash_equals(
-                    $this->policy->referenceHash((string) $item['resource_type'], (string) $item['resource_id']),
-                    $item['resource_reference_hash'],
-                )) {
+            if (!is_string($item['purposes']) || !$this->verifiedEvidence($item)) {
                 throw new DomainException('Cannot export an incomplete destruction journal.');
             }
         }
         return $this->policy->sealJournal($installationId, json_encode($items, JSON_THROW_ON_ERROR));
+    }
+
+    /** @param array<array-key,mixed> $row */
+    private function verifiedEvidence(array $row): bool
+    {
+        if ($row['evidence_retired'] === true) {
+            return $row['resource_reference_hash'] === null;
+        }
+        return is_string($row['resource_reference_hash']) && $this->policy->matchesReference(
+            (string) $row['resource_type'],
+            (string) $row['resource_id'],
+            $row['resource_reference_hash'],
+            $row['reference_key_id'] === null ? null : (string) $row['reference_key_id'],
+        );
     }
 
     /** @return list<array<array-key,mixed>> */
@@ -211,15 +222,18 @@ final readonly class ErasureRestoreJournal
                 AND resource_type=:type AND resource_id=CAST(:resource AS uuid)
             SQL, $params)->execute();
         $row = $this->db->createCommand(<<<'SQL'
-            SELECT i.status, e.resource_reference_hash FROM core.privacy_erasure_items i
+            SELECT i.status, i.resource_type, i.resource_id::text, i.evidence_retired,
+                e.resource_reference_hash, e.reference_key_id
+            FROM core.privacy_erasure_items i
             JOIN core.privacy_erasure_cases c ON c.id=i.case_id
-            LEFT JOIN core.privacy_destruction_evidence e ON e.item_id=i.id
+            LEFT JOIN core.privacy_destruction_evidence e ON e.item_id=i.id AND e.case_id=i.case_id
+                AND e.resource_type=i.resource_type AND e.policy_code=i.policy_code AND e.action=i.planned_action
             WHERE i.id=CAST(:id AS uuid) AND i.case_id=CAST(:case AS uuid) AND c.subject_person_id=CAST(:subject AS uuid)
                 AND i.resource_type=:type AND i.resource_id=CAST(:resource AS uuid)
                 AND i.planned_action=:action AND i.policy_code=:policy
             FOR UPDATE OF c,i
             SQL, $params + [':subject' => $item['subject_person_id']])->queryOne();
-        if (!is_array($row) || ($row['status'] === 'completed' && $row['resource_reference_hash'] !== $item['resource_reference_hash'])) {
+        if (!is_array($row) || ($row['status'] === 'completed' && !$this->verifiedEvidence($row))) {
             throw new DomainException('evidence_mismatch');
         }
         return $row['status'] !== 'completed';

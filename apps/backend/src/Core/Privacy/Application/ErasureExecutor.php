@@ -312,14 +312,15 @@ final readonly class ErasureExecutor
         ));
         $evidenceId = $this->db->createCommand(<<<'SQL'
             INSERT INTO core.privacy_destruction_evidence
-                (case_id, item_id, resource_type, resource_reference_hash, policy_code,
+                (case_id, item_id, resource_type, resource_reference_hash, reference_key_id, policy_code,
                     evidence_policy_code, evidence_retain_until, action, result, executed_at,
                     executor_account_id, journal_event_id)
-            VALUES (CAST(:case AS uuid), CAST(:item AS uuid), :type, :hash, :policy,
+            VALUES (CAST(:case AS uuid), CAST(:item AS uuid), :type, :hash, :key, :policy,
                 :evidence_policy, CAST(:retain_until AS timestamptz), :action, :result,
                 CAST(:now AS timestamptz), CAST(:actor AS uuid), CAST(:event AS uuid))
             RETURNING id::text
             SQL, [':case' => $caseId, ':item' => $itemId, ':type' => $item['resource_type'],
+            ':key' => $this->evidencePolicy->referenceKeyId(),
             ':hash' => $this->evidencePolicy->referenceHash(
                 (string) $item['resource_type'],
                 (string) $item['resource_id'],

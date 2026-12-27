@@ -70,6 +70,12 @@ Run `php yii privacy/erasure/residuals --limit=100` to compare completed cases w
 
 The output contains only case identifiers, resource types and counts. It excludes retained anonymized person and account rows. Review the findings since some resources may have been created later. The command leaves the cases untouched and never schedules erasure.
 
+### Key rotation and evidence cleanup
+
+New records use `hmacKey` in the protected `privacyDestructionEvidence` configuration. Add the old key to `previousHmacKeys` when rotating. Keep this configuration in a secret store. Test export and verification before removing a key. Account for backups, older journals and retained evidence. New evidence records identify the signing key. Only the configured keys are checked for older records without an identifier.
+
+Lifecycle cleanup verifies the reference and marks the original case item in the same transaction that removes the evidence. The marker stores no text, key or reference digest. Missing evidence without this marker requires investigation. Historical cases are never reclassified automatically. Restore snapshots predating migration 042 in isolation and upgrade the schema before replaying erasures.
+
 ## Backup copies and access
 
 Remove from main DB does not delete old immutable backup copies immediately. Before servicing the restored copy, it is necessary to compare the deletion log and repeat the data deletion that was performed after creating the copy. If this is not possible, the restored system remains isolated.

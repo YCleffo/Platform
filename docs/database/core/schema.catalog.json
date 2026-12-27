@@ -13967,6 +13967,18 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "reference_key_id",
+          "type": "character(64)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "bpchar",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -14265,6 +14277,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL policy_code",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "privacy_destruction_evidence_reference_key_id_check",
+          "columns": [
+            "reference_key_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (reference_key_id ~ '^[a-f0-9]{64}$'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -15802,6 +15829,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "evidence_retired",
+          "type": "boolean",
+          "comment": null,
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -15851,9 +15890,30 @@
         }
       ],
       "policies": [],
-      "triggers": [],
+      "triggers": [
+        {
+          "name": "trg_protect_erasure_retirement",
+          "definition": "CREATE TRIGGER trg_protect_erasure_retirement BEFORE INSERT OR UPDATE ON core.privacy_erasure_items FOR EACH ROW EXECUTE FUNCTION core.protect_erasure_retirement()"
+        }
+      ],
       "force_rls": false,
       "constraints": [
+        {
+          "kind": "c",
+          "name": "chk_erasure_evidence_retired",
+          "columns": [
+            "evidence_retired",
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (NOT evidence_retired OR status::text = 'completed'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
         {
           "kind": "c",
           "name": "chk_erasure_item_complete",
@@ -15991,6 +16051,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL created_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "privacy_erasure_items_evidence_retired_not_null",
+          "columns": [
+            "evidence_retired"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL evidence_retired",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -22308,6 +22383,11 @@
       "definition": "CREATE OR REPLACE FUNCTION core.protect_dsar_execution()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    IF TG_OP = 'DELETE' THEN\n        IF current_setting('app.privacy_lifecycle', true) = 'on' THEN RETURN OLD; END IF;\n        RAISE EXCEPTION 'Execution evidence cannot be deleted' USING ERRCODE = 'check_violation';\n    END IF;\n    IF OLD.status <> 'started' THEN\n        RAISE EXCEPTION 'Terminal execution evidence is immutable' USING ERRCODE = 'check_violation';\n    END IF;\n    IF (NEW.id, NEW.request_id, NEW.execution_code, NEW.actor_account_id, NEW.contributor_code,\n        NEW.resource_type, NEW.resource_id, NEW.started_at, NEW.created_at)\n       IS DISTINCT FROM\n       (OLD.id, OLD.request_id, OLD.execution_code, OLD.actor_account_id, OLD.contributor_code,\n        OLD.resource_type, OLD.resource_id, OLD.started_at, OLD.created_at) THEN\n        RAISE EXCEPTION 'Execution identity is immutable' USING ERRCODE = 'check_violation';\n    END IF;\n    IF NEW.status = 'started' THEN\n        RAISE EXCEPTION 'Execution may only move to a terminal result' USING ERRCODE = 'check_violation';\n    END IF;\n    RETURN NEW;\nEND;\n$function$\n"
     },
     {
+      "name": "protect_erasure_retirement",
+      "schema": "core",
+      "definition": "CREATE OR REPLACE FUNCTION core.protect_erasure_retirement()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    IF TG_OP = 'UPDATE' AND OLD.evidence_retired THEN\n        IF OLD IS DISTINCT FROM NEW THEN\n            RAISE EXCEPTION 'Retired erasure item is immutable' USING ERRCODE = 'check_violation';\n        END IF;\n    ELSIF NEW.evidence_retired AND (\n        TG_OP = 'INSERT' OR current_setting('app.privacy_lifecycle', true) IS DISTINCT FROM 'on'\n        OR NOT EXISTS (\n            SELECT 1 FROM core.privacy_destruction_evidence e\n            WHERE e.item_id = NEW.id AND e.case_id = NEW.case_id AND e.resource_type = NEW.resource_type\n                AND e.policy_code = NEW.policy_code AND e.action = NEW.planned_action\n        )\n    ) THEN\n        RAISE EXCEPTION 'Unverified evidence retirement' USING ERRCODE = 'check_violation';\n    END IF;\n    RETURN NEW;\nEND;\n$function$\n"
+    },
+    {
       "name": "protect_legal_representation",
       "schema": "core",
       "definition": "CREATE OR REPLACE FUNCTION core.protect_legal_representation()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    IF TG_OP = 'DELETE' THEN\n        RAISE EXCEPTION 'Legal representation evidence cannot be deleted outside privacy erasure' USING ERRCODE = 'check_violation';\n    END IF;\n    IF (NEW.id, NEW.subject_person_id, NEW.representative_person_id, NEW.authority_type,\n        NEW.valid_from, NEW.valid_until, NEW.evidence_type, NEW.evidence_reference,\n        NEW.evidence_sha256, NEW.created_at)\n       IS DISTINCT FROM\n       (OLD.id, OLD.subject_person_id, OLD.representative_person_id, OLD.authority_type,\n        OLD.valid_from, OLD.valid_until, OLD.evidence_type, OLD.evidence_reference,\n        OLD.evidence_sha256, OLD.created_at) THEN\n        RAISE EXCEPTION 'Legal representation evidence is immutable' USING ERRCODE = 'check_violation';\n    END IF;\n    IF OLD.status IN ('revoked', 'rejected', 'expired') OR\n       (OLD.status = 'verified' AND NEW.status NOT IN ('verified', 'revoked', 'expired')) THEN\n        RAISE EXCEPTION 'Legal representation cannot be reactivated' USING ERRCODE = 'check_violation';\n    END IF;\n    RETURN NEW;\nEND;\n$function$\n"
@@ -22425,7 +22505,8 @@
     "038_external_session.sql",
     "039_personal_registration_name.sql",
     "040_collection_notice_documents.sql",
-    "041_subject_erasure_receipt.sql"
+    "041_subject_erasure_receipt.sql",
+    "042_privacy_evidence_lifecycle.sql"
   ],
   "migration_sources": [
     {
@@ -22591,6 +22672,10 @@
     {
       "path": "apps/backend/migrations/sql/041_subject_erasure_receipt.sql",
       "sha256": "9b46894e97cb4efff85e1014e758c2e4fb0172004e0823ef61d949ba10c9fbd1"
+    },
+    {
+      "path": "apps/backend/migrations/sql/042_privacy_evidence_lifecycle.sql",
+      "sha256": "a3036bfa635ac3f25dae6e9b7632d5414bbb900419fd08bbe5801256ceb00185"
     }
   ]
 }

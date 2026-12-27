@@ -37,6 +37,7 @@ use App\Core\Privacy\Application\DataResidencyEvidence;
 use App\Core\Privacy\Application\ComplianceReadinessChecker;
 use App\Core\Privacy\Application\ProcessingInformationRegistry;
 use App\Core\Privacy\Application\PrivacyCleanupPolicy;
+use App\Core\Privacy\Application\PrivacyCleanupService;
 use App\Core\Privacy\Application\PrivacyCollectionNoticeService;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Privacy\Infrastructure\CoreErasureHandlerProvider;
@@ -243,6 +244,9 @@ return [
             'personalData' => Reference::to(PersonalDataExporter::class),
             'operatorIdentity' => $params['privacyOperatorIdentity'] ?? [],
         ],
+    ],
+    PrivacyCleanupService::class => [
+        '__construct()' => ['evidence' => Reference::to(DestructionEvidencePolicy::class)],
     ],
     PrivacyCleanupPolicy::class => [
         '__construct()' => ['configuration' => $params['privacyCleanup'] ?? []],

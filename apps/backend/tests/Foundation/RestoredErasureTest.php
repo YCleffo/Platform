@@ -20,6 +20,8 @@ use App\Core\Privacy\Application\LegalDestructionPackageService;
 use App\Core\Privacy\Application\LegalHoldService;
 use App\Core\Privacy\Application\PendingErasureProcessor;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
+use App\Core\Privacy\Application\PrivacyCleanupPolicy;
+use App\Core\Privacy\Application\PrivacyCleanupService;
 use App\Core\Privacy\Application\PrivacyDeadlinePolicy;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionCandidateContributor;
@@ -41,6 +43,7 @@ use DomainException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Exception\Exception as DatabaseException;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 final class RestoredErasureTest extends TestCase
@@ -192,6 +195,78 @@ final class RestoredErasureTest extends TestCase
             self::assertFalse($exists());
             self::assertSame(0, $journal->replay($installation, $actor, $sealed)->replayed);
             self::assertSame(1, (int) $db->createCommand('SELECT count(*) FROM core.privacy_destruction_evidence WHERE case_id=CAST(:case AS uuid)', [':case' => $case])->queryScalar());
+
+            $newConfiguration = [
+                'code' => 'test.destruction_evidence', 'unit' => 'hours', 'duration' => 26304,
+                'hmacKey' => str_repeat('n', 32),
+            ];
+            $retired = new DestructionEvidencePolicy($calendar, $newConfiguration);
+            $rotated = new DestructionEvidencePolicy($calendar, $newConfiguration + ['previousHmacKeys' => [str_repeat('x', 32)]]);
+            $rotatedJournal = new ErasureRestoreJournal($db, $rotated, $executor, $holds);
+            $currentJournal = new ErasureRestoreJournal($db, $retired, $executor, $holds);
+            self::assertCount(1, $rotatedJournal->verify($installation, $sealed));
+            $resealed = $rotatedJournal->export($installation);
+            self::assertCount(1, $currentJournal->verify($installation, $resealed));
+            self::assertSame($policy->referenceKeyId(), $db->createCommand(
+                'SELECT reference_key_id FROM core.privacy_destruction_evidence WHERE case_id=CAST(:id AS uuid)',
+                [':id' => $case],
+            )->queryScalar());
+            try {
+                $currentJournal->export($installation);
+                self::fail('A missing verification key was ignored.');
+            } catch (DomainException $error) {
+                self::assertStringContainsString('incomplete', $error->getMessage());
+            }
+
+            $future = $this->createStub(ClockInterface::class);
+            $future->method('now')->willReturn($clock->now()->modify('+5 years'));
+            $cleanup = new PrivacyCleanupService($db, $future, new PrivacyCleanupPolicy(), $rotated);
+            $unauthorized = $db->beginTransaction();
+            try {
+                $db->createCommand('UPDATE core.privacy_erasure_items SET evidence_retired=true WHERE case_id=CAST(:case AS uuid)', [':case' => $case])->execute();
+                self::fail('Unapproved retirement was accepted.');
+            } catch (DatabaseException $error) {
+                self::assertStringContainsString('Unverified evidence retirement', $error->getMessage());
+            } finally {
+                $unauthorized->rollBack();
+            }
+            $cleanupSnapshot = $db->beginTransaction();
+            self::assertSame(0, (new PrivacyCleanupService($db, $clock, new PrivacyCleanupPolicy(), $rotated))
+                ->execute('destruction_evidence', 10, false)['deleted']);
+            $hold = $holds->create($actor, $subject, 'subject', null, null, null, 'review');
+            self::assertSame(0, $cleanup->execute('destruction_evidence', 10, false)['deleted']);
+            $holds->release($actor, $hold, 'review_complete');
+            self::assertSame(1, $cleanup->execute('destruction_evidence')['selected']);
+            try {
+                (new PrivacyCleanupService($db, $future, new PrivacyCleanupPolicy(), $retired))
+                    ->execute('destruction_evidence', 10, false);
+                self::fail('Cleanup accepted unverified evidence.');
+            } catch (DomainException $error) {
+                self::assertStringContainsString('evidence', $error->getMessage());
+            }
+            self::assertSame(1, $cleanup->execute('destruction_evidence', 10, false)['deleted']);
+            self::assertSame(0, $cleanup->execute('destruction_evidence')['selected']);
+            $afterRetirement = $currentJournal->export($installation);
+            $retiredEntries = $currentJournal->verify($installation, $afterRetirement);
+            self::assertCount(1, $retiredEntries);
+            self::assertNull($retiredEntries[0]['resource_reference_hash']);
+            self::assertTrue($retiredEntries[0]['evidence_retired']);
+            self::assertSame([], $currentJournal->replay($installation, $actor, $resealed)->unresolved);
+            $cleanupSnapshot->rollBack();
+            self::assertSame([], $rotatedJournal->replay($installation, $actor, $afterRetirement)->unresolved);
+
+            // A historical gap must not be treated as approved lifecycle cleanup.
+            $gap = $db->beginTransaction();
+            $db->createCommand("SET LOCAL app.privacy_lifecycle = 'on'")->execute();
+            $db->createCommand('DELETE FROM core.privacy_destruction_evidence WHERE case_id=CAST(:case AS uuid)', [':case' => $case])->execute();
+            try {
+                $journal->export($installation);
+                self::fail('Missing evidence was treated as retired.');
+            } catch (DomainException $error) {
+                self::assertStringContainsString('incomplete', $error->getMessage());
+            }
+            self::assertSame(['evidence_mismatch'], array_column($journal->replay($installation, $actor, $sealed)->unresolved, 'reason'));
+            $gap->rollBack();
 
             // The source goes on after this snapshot: facts, resources and cases appear that the snapshot has never seen.
             $person = fn(string $name): string => (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name)

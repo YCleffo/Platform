@@ -54,7 +54,7 @@
     "processorContractsReference": ""
   },
   "privacyDataResidency": {},
-  "privacyDestructionEvidence": {"code": "", "duration": null, "unit": "hours", "hmacKey": ""},
+  "privacyDestructionEvidence": {"code": "", "duration": null, "unit": "hours", "hmacKey": "", "previousHmacKeys": []},
   "privacyLegalEvidence": {"informationSystemName": "", "informationSystemCode": "", "destructionMethod": ""},
   "privacyIncidentDeadlines": {"initialHours": 24, "investigationHours": 72},
   "privacyCleanup": {}
