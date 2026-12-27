@@ -56,7 +56,8 @@ final readonly class ChatErasureHandler extends SubjectErasureHandler
         $this->messages->eraseAuthor($subject);
         $this->db->createCommand(
             'UPDATE chat.rooms SET created_by_person_id = NULL, created_by_account_id = NULL, client_key = NULL
-             WHERE created_by_person_id = :subject', $params,
+             WHERE created_by_person_id = :subject',
+            $params,
         )->execute();
         /** @var list<string> $calls */
         $calls = $this->db->createCommand(

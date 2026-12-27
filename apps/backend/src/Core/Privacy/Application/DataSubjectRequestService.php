@@ -346,10 +346,10 @@ final readonly class DataSubjectRequestService
             GROUP BY a.id, p.id
             ORDER BY a.valid_until NULLS LAST, a.id
             SQL, [
-                ':person' => $actor->personId,
-                ':now' => $this->clock->now()->format(DATE_ATOM),
-                ':childTypes' => $childConsent ? implode(',', LegalRepresentationService::CHILD_CONSENT_AUTHORITIES) : null,
-            ])->queryAll();
+            ':person' => $actor->personId,
+            ':now' => $this->clock->now()->format(DATE_ATOM),
+            ':childTypes' => $childConsent ? implode(',', LegalRepresentationService::CHILD_CONSENT_AUTHORITIES) : null,
+        ])->queryAll();
         $result = [];
         foreach ($rows as $row) {
             $decoded = json_decode((string) $row['scopes'], true, 32, JSON_THROW_ON_ERROR);

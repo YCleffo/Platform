@@ -613,8 +613,12 @@ final readonly class ChatRoomService
             $this->changeRole($identity, $org, $room, $target, 'owner');
             $this->changeRole($identity, $org, $room, $person, 'member');
             $this->audit->write(new WriteAuditEventCommand(
-                actorType: 'account', actorAccountId: $identity->accountId, action: 'chat.room.ownership_transferred',
-                resourceType: 'chat.room', resourceId: $room, metadata: ['organizationId' => $org, 'personId' => $target],
+                actorType: 'account',
+                actorAccountId: $identity->accountId,
+                action: 'chat.room.ownership_transferred',
+                resourceType: 'chat.room',
+                resourceId: $room,
+                metadata: ['organizationId' => $org, 'personId' => $target],
             ));
         });
         return ['roomId' => $room, 'ownerPersonId' => $target];
@@ -769,8 +773,12 @@ final readonly class ChatRoomService
                     [':org' => $organizationId, ':room' => $roomId],
                 )->execute();
                 $this->audit->write(new WriteAuditEventCommand(
-                    actorType: 'account', actorAccountId: $actorAccountId, action: 'chat.room.deleted',
-                    resourceType: 'chat.room', resourceId: $roomId, metadata: ['organizationId' => $organizationId],
+                    actorType: 'account',
+                    actorAccountId: $actorAccountId,
+                    action: 'chat.room.deleted',
+                    resourceType: 'chat.room',
+                    resourceId: $roomId,
+                    metadata: ['organizationId' => $organizationId],
                 ));
             } elseif ($actor !== null && $member !== null && $personId !== $actorPersonId) {
                 $target = $this->access->memberState($organizationId, $roomId, $personId);

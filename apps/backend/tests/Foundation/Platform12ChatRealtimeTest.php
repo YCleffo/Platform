@@ -255,7 +255,10 @@ final class Platform12ChatRealtimeTest extends TestCase
             self::assertSame(['enabled' => false, 'items' => []], $calls->list($alice['identity'], $org));
             foreach (['video', 'audio'] as $kind) {
                 $this->expectCallFailure(404, 'calls_disabled', fn() => $calls->start(
-                    $alice['identity'], $org, $org, ['kind' => $kind, 'clientKey' => $alice['sessionId']],
+                    $alice['identity'],
+                    $org,
+                    $org,
+                    ['kind' => $kind, 'clientKey' => $alice['sessionId']],
                 ));
             }
             $container = $this->container;
@@ -883,7 +886,8 @@ final class Platform12ChatRealtimeTest extends TestCase
             $other = $seed($peer);
             $variant = $this->db->createCommand(
                 "INSERT INTO media.variants (asset_id, variant_key, storage_key, mime_type, size_bytes)
-                 VALUES (:asset, 'thumb', uuidv7(), 'image/png', 1) RETURNING storage_key::text", [':asset' => $mine['id']],
+                 VALUES (:asset, 'thumb', uuidv7(), 'image/png', 1) RETURNING storage_key::text",
+                [':asset' => $mine['id']],
             )->queryScalar();
             $source = $this->chat->sendMessage($user['identity'], $org, $room, [
                 'kind' => 'image', 'mediaAssetId' => $mine['id'],
@@ -902,7 +906,8 @@ final class Platform12ChatRealtimeTest extends TestCase
             $stage = $this->db->createCommand(
                 "INSERT INTO media.upload_sessions(asset_id, staging_key, token_hash, expires_at)
                  VALUES (:asset, 'staging/' || uuidv7(), encode(sha256(uuid_send(uuidv7())), 'hex'), now())
-                 RETURNING staging_key", [':asset' => $mine['id']],
+                 RETURNING staging_key",
+                [':asset' => $mine['id']],
             )->queryScalar();
             $keys = fn(): array => $this->db->createCommand(
                 'SELECT object_key FROM storage.object_cleanup WHERE object_key IN (:original, :variant, :stage, :peer)
@@ -922,7 +927,8 @@ final class Platform12ChatRealtimeTest extends TestCase
             self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
             self::assertEqualsCanonicalizing([$originalKey, $variantKey, $stage], $keys());
             self::assertEqualsCanonicalizing([$later['id'], $other['id']], $this->db->createCommand(
-                'SELECT id::text FROM media.assets WHERE organization_id = :org', [':org' => $org],
+                'SELECT id::text FROM media.assets WHERE organization_id = :org',
+                [':org' => $org],
             )->queryColumn());
             self::assertSame([$other['id']], $this->db->createCommand(
                 'SELECT media_asset_id::text FROM chat.messages WHERE room_id = :room AND media_asset_id IS NOT NULL',
@@ -1023,7 +1029,8 @@ final class Platform12ChatRealtimeTest extends TestCase
                 }
             }
             self::assertSame($user['personId'], $this->db->createCommand(
-                "SELECT person_id::text FROM chat.members WHERE room_id = :room AND role = 'owner'", [':room' => $room],
+                "SELECT person_id::text FROM chat.members WHERE room_id = :room AND role = 'owner'",
+                [':room' => $room],
             )->queryScalar());
             $this->chat->transferOwnership($user['identity'], $org, $room, $peer['personId']);
             self::assertSame('deleted', $handler->execute($user['personId'], $user['personId'], 'delete', $item));
@@ -1100,12 +1107,21 @@ final class Platform12ChatRealtimeTest extends TestCase
         $room = (string) $this->chat->createRoom($owner['identity'], $org, [
             'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
         ])['id'];
-        $this->expectCallFailure(409, 'room_owner_required',
-            fn() => $this->chat->leaveRoom($owner['identity'], $org, $room));
-        $this->expectCallFailure(409, 'room_owner_required',
-            fn() => $this->chat->removeMember($owner['identity'], $org, $room, $owner['personId']));
-        $this->expectCallFailure(409, 'room_not_empty',
-            fn() => $this->chat->deleteRoom($owner['identity'], $org, $room, true));
+        $this->expectCallFailure(
+            409,
+            'room_owner_required',
+            fn() => $this->chat->leaveRoom($owner['identity'], $org, $room),
+        );
+        $this->expectCallFailure(
+            409,
+            'room_owner_required',
+            fn() => $this->chat->removeMember($owner['identity'], $org, $room, $owner['personId']),
+        );
+        $this->expectCallFailure(
+            409,
+            'room_not_empty',
+            fn() => $this->chat->deleteRoom($owner['identity'], $org, $room, true),
+        );
         $transfer = fn(array $actor, string $target) => $this->chat->transferOwnership($actor['identity'], $org, $room, $target);
         $this->expectCallFailure(422, 'invalid_uuid', fn() => $transfer($owner, ''));
         $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($peer, $owner['personId']));
@@ -1121,8 +1137,11 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertTrue($this->chat->leaveRoom($owner['identity'], $org, $room)['left']);
         $this->expectCallFailure(404, 'member_not_found', fn() => $transfer($peer, $owner['personId']));
         $this->expectCallFailure(409, 'room_owner_required', fn() => $this->chat->leaveRoom($peer['identity'], $org, $room));
-        $this->expectCallFailure(422, 'confirmation_required',
-            fn() => $this->chat->deleteRoom($peer['identity'], $org, $room, false));
+        $this->expectCallFailure(
+            422,
+            'confirmation_required',
+            fn() => $this->chat->deleteRoom($peer['identity'], $org, $room, false),
+        );
         self::assertTrue($this->chat->deleteRoom($peer['identity'], $org, $room, true)['deleted']);
         self::assertSame(2, (int) $this->db->createCommand(
             "SELECT count(*) FROM core.audit_events WHERE resource_id = :id

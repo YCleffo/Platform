@@ -29,8 +29,12 @@ $params = [
     'retentionPolicyDefinitions' => [new RetentionPolicyDefinition('test.consent', 'withdrawal', null, 'custom_handler')],
     'privacyProcessingInformationDefinitions' => [
         new \App\Core\Privacy\Application\ProcessingInformationDefinition(
-            'test.processing', ['automated'], ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
-            'test://rights', ['test'], collectionNotices: array_fill_keys(
+            'test.processing',
+            ['automated'],
+            ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
+            'test://rights',
+            ['test'],
+            collectionNotices: array_fill_keys(
                 ['administrator', 'teacher', 'administrator_contact', 'administrator_update'],
                 ['categories' => ['identity'], 'version' => 'test-notice-v1', 'text' => 'Synthetic notice fixture.'],
             ),

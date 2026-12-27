@@ -88,8 +88,12 @@ final readonly class DestructionEvidencePolicy
         if ($installationId === '') {
             throw new DomainException('Local installation is unavailable.');
         }
-        return hash_hkdf('sha256', $this->configured()['hmacKey'], SODIUM_CRYPTO_SECRETBOX_KEYBYTES,
-            'platform.privacy.erasure-restore.v1:' . $installationId);
+        return hash_hkdf(
+            'sha256',
+            $this->configured()['hmacKey'],
+            SODIUM_CRYPTO_SECRETBOX_KEYBYTES,
+            'platform.privacy.erasure-restore.v1:' . $installationId,
+        );
     }
 
     /** @return array{code:string, duration:int, unit:string, hmacKey:string} */

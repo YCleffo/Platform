@@ -871,7 +871,13 @@ final class WorkspaceTest extends TestCase
         $this->member($learner);
         $student = $this->service->write('enroll_student', $this->scope, ['groupId' => $group['id'], 'personId' => $learner]);
         $this->container->get(\App\Core\Privacy\Application\LegalHoldService::class)->create(
-            $this->actor, $learner, 'subject', null, null, null, 'test.hold',
+            $this->actor,
+            $learner,
+            'subject',
+            null,
+            null,
+            null,
+            'test.hold',
         );
         $handler = $this->container->get(WorkspaceErasureHandler::class);
         $receipt = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
@@ -881,7 +887,8 @@ final class WorkspaceTest extends TestCase
         } catch (\DomainException) {
             self::assertNull($handler->reconcile($receipt));
             self::assertSame(1, (int) $this->db->createCommand(
-                'SELECT count(*) FROM education.students WHERE id=:student', [':student' => $student['id']],
+                'SELECT count(*) FROM education.students WHERE id=:student',
+                [':student' => $student['id']],
             )->queryScalar());
         }
     }

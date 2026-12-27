@@ -1179,7 +1179,8 @@ final class Platform12WorkspaceTest extends TestCase
             $adminShared = $seed($admin, $org, true);
             $foreign = $seed($outsider, $outside, true);
             $status = fn(string $item): mixed => $this->db->createCommand(
-                'SELECT restore_status FROM workspace.trash_items WHERE id = CAST(:id AS uuid)', [':id' => $item],
+                'SELECT restore_status FROM workspace.trash_items WHERE id = CAST(:id AS uuid)',
+                [':id' => $item],
             )->queryScalar();
             self::assertSame(1, $this->trash->emptyTrash($admin['identity'], $org)['purgedCount']);
             self::assertSame('purged', $status($mine));

@@ -96,7 +96,9 @@ final readonly class WorkspaceAction
                 'delete_trash' => $trash->deletePermanent($identity, $orgId, $id),
                 'empty_trash' => $trash->emptyTrash($identity, $orgId),
                 'empty_organization_trash' => $trash->emptyOrganizationTrash(
-                    $identity, $orgId, ($body['confirmed'] ?? null) === true,
+                    $identity,
+                    $orgId,
+                    ($body['confirmed'] ?? null) === true,
                 ),
                 default => throw new HttpError(404, 'not_found'),
             };

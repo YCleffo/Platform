@@ -80,38 +80,75 @@ final class RestoredErasureTest extends TestCase
             $candidates = new RetentionCandidateContributorRegistry([
                 new class ($subject, $contact) implements RetentionCandidateContributor {
                     public function __construct(private string $subject, private string $contact) {}
-                    public function code(): string { return 'restore.contact'; }
-                    public function supportsPurpose(string $purposeCode): bool { return $purposeCode === $this->code(); }
+                    public function code(): string
+                    {
+                        return 'restore.contact';
+                    }
+                    public function supportsPurpose(string $purposeCode): bool
+                    {
+                        return $purposeCode === $this->code();
+                    }
                     public function candidates(int $limit, ?string $subjectPersonId = null): iterable
                     {
                         if ($subjectPersonId === $this->subject) {
-                            yield new RetentionCandidate($this->subject, 'core.person_contact', $this->contact,
-                                $this->code(), $this->code(), 'purpose_completed', new DateTimeImmutable('2026-01-01T00:00:00Z'), $this->code());
+                            yield new RetentionCandidate(
+                                $this->subject,
+                                'core.person_contact',
+                                $this->contact,
+                                $this->code(),
+                                $this->code(),
+                                'purpose_completed',
+                                new DateTimeImmutable('2026-01-01T00:00:00Z'),
+                                $this->code(),
+                            );
                         }
                     }
                 },
             ]);
             $calendar = $container->get(PrivacyDeadlinePolicy::class);
             self::assertInstanceOf(PrivacyDeadlinePolicy::class, $calendar);
-            $evaluator = new RetentionEvaluator($purposes, $policies, $calendar, $holds,
+            $evaluator = new RetentionEvaluator(
+                $purposes,
+                $policies,
+                $calendar,
+                $holds,
                 new LawfulProcessingBasisResolver($purposes, new LawfulProcessingBasisContributorRegistry(), $db),
-                new RetentionDependencyContributorRegistry(), $clock);
+                new RetentionDependencyContributorRegistry(),
+                $clock,
+            );
             $decisions = new RetentionDecisionService($db, $evaluator, $clock, $audit);
             $handlers = new PersonalDataErasureHandlerRegistry([new CorePersonContactErasureHandler($db)]);
             $cases = new ErasureCaseService($db, $clock, $candidates, $purposes, $decisions, $handlers, $audit);
             $policy = $container->get(DestructionEvidencePolicy::class);
             self::assertInstanceOf(DestructionEvidencePolicy::class, $policy);
-            $legal = new LegalDestructionPackageService($db, $purposes, ['name' => 'Test', 'address' => 'Test'],
-                ['informationSystemName' => 'Core', 'informationSystemCode' => 'core', 'destructionMethod' => 'transactional_delete']);
-            $executor = new ErasureExecutor($db, $clock, $candidates, $purposes, $decisions, $handlers, $policy,
-                new ErasureCaseStateMachine(), $audit, $completion, $legal);
+            $legal = new LegalDestructionPackageService(
+                $db,
+                $purposes,
+                ['name' => 'Test', 'address' => 'Test'],
+                ['informationSystemName' => 'Core', 'informationSystemCode' => 'core', 'destructionMethod' => 'transactional_delete'],
+            );
+            $executor = new ErasureExecutor(
+                $db,
+                $clock,
+                $candidates,
+                $purposes,
+                $decisions,
+                $handlers,
+                $policy,
+                new ErasureCaseStateMachine(),
+                $audit,
+                $completion,
+                $legal,
+            );
             $journal = new ErasureRestoreJournal($db, $policy, $executor);
             $system = (string) $db->createCommand("INSERT INTO core.accounts (account_type, status, label)
                 VALUES ('system', 'active', 'Privacy automation') RETURNING id::text")->queryScalar();
             $local = $this->createStub(InstallationRepository::class);
             $local->method('localId')->willReturn($installation);
             $command = new CommandTester(new ErasureJournalCommand(
-                $journal, $local, new PendingErasureProcessor($db, $executor, $policy, $legal),
+                $journal,
+                $local,
+                new PendingErasureProcessor($db, $executor, $policy, $legal),
             ));
             self::assertSame(1, $command->execute(['operation' => 'export', '--executor-account' => $account]));
             $stale = $journal->export($installation);
@@ -126,7 +163,7 @@ final class RestoredErasureTest extends TestCase
             self::assertStringNotContainsString('restore@example.test', $sealed);
             self::assertStringNotContainsString($subject, $sealed);
             $snapshot->rollBack();
-            $exists = static fn (): bool => (bool) $db->createCommand('SELECT 1 FROM core.person_contacts WHERE id=CAST(:id AS uuid)', [':id' => $contact])->queryScalar();
+            $exists = static fn(): bool => (bool) $db->createCommand('SELECT 1 FROM core.person_contacts WHERE id=CAST(:id AS uuid)', [':id' => $contact])->queryScalar();
             self::assertTrue($exists());
             foreach ([[$installation, substr($sealed, 8)], [$subject, $sealed]] as [$id, $data]) {
                 try {

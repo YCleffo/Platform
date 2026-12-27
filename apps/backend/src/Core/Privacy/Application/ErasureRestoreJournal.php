@@ -37,8 +37,10 @@ final readonly class ErasureRestoreJournal
             SQL)->queryAll();
         foreach ($items as $item) {
             if (!is_string($item['purposes']) || !is_string($item['resource_reference_hash'])
-                || !hash_equals($this->policy->referenceHash((string) $item['resource_type'], (string) $item['resource_id']),
-                    $item['resource_reference_hash'])) {
+                || !hash_equals(
+                    $this->policy->referenceHash((string) $item['resource_type'], (string) $item['resource_id']),
+                    $item['resource_reference_hash'],
+                )) {
                 throw new DomainException('Cannot export an incomplete destruction journal.');
             }
         }

@@ -34,8 +34,18 @@ final readonly class PrivacyCollectionNoticeService
                 continue;
             }
             /** @var array{categories:list<string>,version?:string,text?:string,exemption?:string} $policy */
-            $this->record($operator, $subject, $purpose, $policy['categories'], $source, $this->clock->now(),
-                !isset($policy['exemption']), $policy['exemption'] ?? null, $policy['version'] ?? null, $policy['text'] ?? null);
+            $this->record(
+                $operator,
+                $subject,
+                $purpose,
+                $policy['categories'],
+                $source,
+                $this->clock->now(),
+                !isset($policy['exemption']),
+                $policy['exemption'] ?? null,
+                $policy['version'] ?? null,
+                $policy['text'] ?? null,
+            );
             $recorded = true;
         }
         if (!$recorded) {
