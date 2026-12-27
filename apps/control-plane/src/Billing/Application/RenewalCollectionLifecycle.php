@@ -12,14 +12,60 @@ final readonly class RenewalCollectionLifecycle
 {
     public function __construct(private Connection $connection, private RenewalDunningPolicy $policy) {}
 
-    public function uncertain(string $invoiceId, \DateTimeImmutable $now, string $code): void
+    /**
+     * Moves a selected invoice behind the others before any step that can leave it unresolved.
+     *
+     * @param array<string,mixed> $invoice
+     */
+    public function claimInTransaction(Connection $db, array $invoice, \DateTimeImmutable $now): void
     {
-        $this->connection->executeStatement(<<<'SQL'
+        $db->executeStatement(<<<'SQL'
+INSERT INTO commercial.renewal_collection_states (invoice_id, commercial_account_id, subscription_id, state, next_attempt_at)
+VALUES (?, ?, ?, 'ready', ?::timestamptz)
+ON CONFLICT (invoice_id) DO UPDATE SET next_attempt_at=EXCLUDED.next_attempt_at, updated_at=now()
+WHERE commercial.renewal_collection_states.state NOT IN ('succeeded','exhausted')
+SQL, [$invoice['id'], $invoice['commercial_account_id'], $invoice['subscription_id'], $this->timestamp($this->policy->uncertainRetryAt($now))]);
+    }
+
+    /**
+     * Waits for a usable saved method: none is stored, or the shop cannot charge the stored one.
+     *
+     * @param array<string,mixed> $invoice
+     */
+    public function methodRequiredInTransaction(Connection $db, array $invoice, \DateTimeImmutable $now, string $correlationId): void
+    {
+        $recheckAt = $this->timestamp($this->policy->methodRecheckAt($now));
+        $changed = $db->executeStatement("UPDATE commercial.renewal_collection_states SET state='payment_method_required', next_attempt_at=?::timestamptz, updated_at=now() WHERE invoice_id=? AND state IN ('ready','collecting','retry_wait')", [$recheckAt, $invoice['id']]);
+        if ($changed === 0) {
+            $db->executeStatement("UPDATE commercial.renewal_collection_states SET next_attempt_at=?::timestamptz, updated_at=now() WHERE invoice_id=? AND state='payment_method_required'", [$recheckAt, $invoice['id']]);
+            return;
+        }
+        $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'renewal.payment_method_required', 'invoice', ?, ?, 'success')", [$invoice['commercial_account_id'], $invoice['id'], $correlationId]);
+        $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('subscription.payment_method_required', 'invoice', ?, jsonb_build_object('invoice_id', ?::text, 'commercial_account_id', ?::text))", [$invoice['id'], $invoice['id'], $invoice['commercial_account_id']]);
+    }
+
+    /**
+     * Puts back a collection whose result is unknown. The pending attempt and its provider key stay,
+     * so the next run resolves the same charge instead of starting another one.
+     */
+    public function defer(string $invoiceId, \DateTimeImmutable $now, string $code): void
+    {
+        $this->connection->transactional(function (Connection $db) use ($invoiceId, $now, $code): void {
+            $invoice = $db->fetchAssociative('SELECT id, subscription_id, commercial_account_id FROM commercial.invoices WHERE id=?', [$invoiceId]);
+            if ($invoice === false) return;
+            // Same lock order as settlement: subscription, invoice, collection.
+            $db->executeQuery('SELECT id FROM commercial.subscriptions WHERE id=? FOR UPDATE', [$invoice['subscription_id']]);
+            $db->executeQuery('SELECT id FROM commercial.invoices WHERE id=? FOR UPDATE', [$invoiceId]);
+            $db->executeStatement("INSERT INTO commercial.renewal_collection_states (invoice_id, commercial_account_id, subscription_id, state) VALUES (?, ?, ?, 'ready') ON CONFLICT (invoice_id) DO NOTHING", [$invoiceId, $invoice['commercial_account_id'], $invoice['subscription_id']]);
+            $failures = $db->fetchOne("SELECT network_retry_count FROM commercial.renewal_collection_states WHERE invoice_id=? AND state NOT IN ('succeeded','exhausted') FOR UPDATE", [$invoiceId]);
+            if ($failures === false) return;
+            $db->executeStatement(<<<'SQL'
 UPDATE commercial.renewal_collection_states
-SET state='collecting', network_retry_count=network_retry_count+1, next_attempt_at=?::timestamptz,
+SET network_retry_count=network_retry_count+1, next_attempt_at=?::timestamptz,
     last_failure_class='unknown', last_failure_code=?, updated_at=now()
-WHERE invoice_id=? AND state IN ('ready','collecting')
-SQL, [$this->timestamp($this->policy->uncertainRetryAt($now)), $code, $invoiceId]);
+WHERE invoice_id=?
+SQL, [$this->timestamp($this->policy->deferredRetryAt((int) $failures + 1, $now)), $code, $invoiceId]);
+        });
     }
 
     /**

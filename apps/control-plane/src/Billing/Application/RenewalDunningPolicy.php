@@ -8,6 +8,8 @@ use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 
 final readonly class RenewalDunningPolicy
 {
+    private const MAX_DEFERRAL_SECONDS = 3600;
+
     /** @var list<int> */
     private array $retryDelays;
 
@@ -42,6 +44,16 @@ final readonly class RenewalDunningPolicy
     public function maximumAttempts(): int { return $this->maxAttempts; }
     public function graceDeadline(\DateTimeImmutable $periodEnd): \DateTimeImmutable { return $periodEnd->modify('+' . $this->graceSeconds . ' seconds'); }
     public function uncertainRetryAt(\DateTimeImmutable $now): \DateTimeImmutable { return $now->modify('+' . $this->uncertainRetrySeconds . ' seconds'); }
+    /** Technical failures consume no attempt; the growing pause keeps one invoice from occupying every batch. */
+    public function deferredRetryAt(int $failures, \DateTimeImmutable $now): \DateTimeImmutable
+    {
+        $limit = max(self::MAX_DEFERRAL_SECONDS, $this->uncertainRetrySeconds);
+        $delay = $this->uncertainRetrySeconds;
+        for ($i = 1; $i < $failures && $delay < $limit; ++$i) $delay *= 2;
+        return $now->modify('+' . min($delay, $limit) . ' seconds');
+    }
+    /** A method the shop cannot charge is checked again without waiting for the customer to change it. */
+    public function methodRecheckAt(\DateTimeImmutable $now): \DateTimeImmutable { return $now->modify('+' . self::MAX_DEFERRAL_SECONDS . ' seconds'); }
     public function retryAt(int $completedAttempts, \DateTimeImmutable $now): ?\DateTimeImmutable
     {
         if ($completedAttempts >= $this->maxAttempts) return null;
