@@ -343,6 +343,12 @@ function installRoutes(target) {
     return core({ permissions: ['core.persons.read'] });
   if (path === `/api/core/accounts/${row.id}/service-credentials` && method === 'GET')
     return core([serviceCredential]);
+  const memberQuery = new URL(req.url()).searchParams;
+  if (path.endsWith('/members') && method === 'GET' && memberQuery.has('limit')) {
+    const [limit, offset] = ['limit', 'offset'].map((key) => Number(memberQuery.get(key)));
+    const rows = [row, { ...row, id: id(2), personId: id(2), name: 'Second record' }];
+    return core({ items: rows.slice(offset, offset + limit), pagination: { limit, offset, total: rows.length } });
+  }
   if (
     (path.endsWith('/members') ||
       path.endsWith('/contacts') ||
