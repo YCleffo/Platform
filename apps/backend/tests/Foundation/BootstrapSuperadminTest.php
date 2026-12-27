@@ -6,6 +6,7 @@ namespace App\Tests\Foundation;
 
 use App\Console\BootstrapSuperadminCommand;
 use App\Core\Auth\Application\PasswordHasherInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -20,7 +21,7 @@ final class BootstrapSuperadminTest extends ManagedInstallationFixture
         $password = bin2hex(random_bytes(24));
         $this->bootstrap('owner@example.test', $password, Command::SUCCESS);
         $row = $this->db->createCommand(<<<'SQL'
-            SELECT a.id::text, a.status, a.locale, a.timezone, a.approved_at, a.label, c.password_hash,
+            SELECT a.id::text, a.status, a.locale, a.timezone, a.approved_at, a.label, c.password_hash, c.must_change_password,
                    p.given_name, p.family_name, i.verified_at, r.code
             FROM core.accounts a
             JOIN core.persons p ON p.id=a.person_id
@@ -40,6 +41,7 @@ final class BootstrapSuperadminTest extends ManagedInstallationFixture
         self::assertSame('Asia/Yekaterinburg', $row['timezone']);
         self::assertNotNull($row['approved_at']);
         self::assertNotNull($row['verified_at']);
+        self::assertFalse($row['must_change_password']);
         self::assertTrue($this->container->get(PasswordHasherInterface::class)->verify($password, $row['password_hash']));
         self::assertSame(1, (int) $this->db->createCommand(
             "SELECT count(*) FROM core.audit_events WHERE action='core.bootstrap.superadmin_created' AND resource_id=:id",
@@ -47,6 +49,33 @@ final class BootstrapSuperadminTest extends ManagedInstallationFixture
         )->queryScalar());
         self::assertStringContainsString('already exists', $this->bootstrap('other@example.test', $password, Command::FAILURE));
         self::assertSame($before + 1, $this->humanCount());
+    }
+
+    /** @return iterable<string, array{string, array<string, string>, string}> */
+    public static function invalidInput(): iterable
+    {
+        yield 'incomplete name' => ['owner@example.test', ['--given-name' => ' '], 'required'];
+        yield 'invalid email' => ['invalid', [], 'invalid'];
+        yield 'unknown locale' => ['owner@example.test', ['--locale' => 'zz-ZZ'], 'invalid'];
+        yield 'unknown timezone' => ['owner@example.test', ['--timezone' => 'Example/Unknown'], 'invalid'];
+    }
+
+    /** @param array<string, string> $options */
+    #[DataProvider('invalidInput')]
+    public function testInvalidIdentityReturnsUsageErrorBeforeCreatingAnything(string $email, array $options, string $message): void
+    {
+        $before = $this->humanCount();
+        $this->applyEntitlements(['limit.users' => $before + 1]);
+        self::assertStringContainsString($message, $this->bootstrap($email, bin2hex(random_bytes(24)), Command::INVALID, $options));
+        self::assertSame($before, $this->humanCount());
+    }
+
+    public function testWeakPasswordIsRejectedWithoutDisclosure(): void
+    {
+        $before = $this->humanCount();
+        $this->applyEntitlements(['limit.users' => $before + 1]);
+        self::assertStringContainsString('Password must', $this->bootstrap('owner@example.test', bin2hex(random_bytes(4)), Command::INVALID));
+        self::assertSame($before, $this->humanCount());
     }
 
     public function testBootstrapRefusesGrowthAtLimitWithoutLeavingPersonOrCredentials(): void
@@ -79,13 +108,14 @@ final class BootstrapSuperadminTest extends ManagedInstallationFixture
         )->queryScalar();
     }
 
-    private function bootstrap(string $email, string $password, int $expected): string
+    /** @param array<string, string> $options */
+    private function bootstrap(string $email, string $password, int $expected, array $options = []): string
     {
         $command = new CommandTester($this->container->get(BootstrapSuperadminCommand::class));
         $previous = getenv('CORE_BOOTSTRAP_PASSWORD');
         try {
             putenv('CORE_BOOTSTRAP_PASSWORD=' . $password);
-            $status = $command->execute([
+            $status = $command->execute($options + [
                 '--email' => $email, '--given-name' => 'Bootstrap', '--family-name' => 'Owner',
                 '--locale' => 'en-US', '--timezone' => 'Asia/Yekaterinburg',
             ], ['interactive' => false]);
