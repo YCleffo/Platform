@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Outbox;
 
 use ControlPlane\Identity\Security\TokenCodec;
+use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
@@ -13,7 +14,6 @@ abstract readonly class AccountLinkEmailProcessor implements EmailEventProcessor
     private const MAX_ATTEMPTS = 5;
     private const LEASE_SECONDS = 60;
 
-    /** @param list<string> $categories */
     public function __construct(
         protected Connection $connection,
         protected TokenCodec $tokens,
@@ -21,8 +21,7 @@ abstract readonly class AccountLinkEmailProcessor implements EmailEventProcessor
         protected string $linkUrl,
         private string $messageIdDomain,
         private string $event,
-        private string $purpose,
-        private array $categories,
+        private ControlEmailPurpose $purpose,
     ) {
         if (!str_starts_with($linkUrl, 'https://') && !str_starts_with($linkUrl, 'http://localhost:')) {
             throw new \InvalidArgumentException('Account link URL must use HTTPS outside localhost.');
@@ -47,8 +46,7 @@ abstract readonly class AccountLinkEmailProcessor implements EmailEventProcessor
                 $message['text'],
                 $message['html'],
                 $message['message_id'],
-                $this->purpose,
-                $this->categories,
+                ...$this->purpose->transfer(),
             );
             $this->connection->executeStatement(<<<'SQL'
 UPDATE commercial.outbox_events

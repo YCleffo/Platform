@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Outbox;
 
 use ControlPlane\Identity\Security\TokenCodec;
+use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
@@ -13,7 +14,7 @@ final readonly class InvitationEmailProcessor extends AccountLinkEmailProcessor
     public function __construct(Connection $connection, TokenCodec $tokens, EmailTransport $transport, string $invitationUrl, string $messageIdDomain)
     {
         parent::__construct($connection, $tokens, $transport, $invitationUrl, $messageIdDomain,
-            'commercial_account.invitation_requested', 'control_account_invitation', ['contact_email', 'invitation_link', 'organization_name']);
+            'commercial_account.invitation_requested', ControlEmailPurpose::Invitation);
     }
 
     protected function render(array $payload): array

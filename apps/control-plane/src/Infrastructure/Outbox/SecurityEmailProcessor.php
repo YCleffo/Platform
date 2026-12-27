@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Outbox;
 
 use ControlPlane\Identity\Security\TokenCodec;
+use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
@@ -95,12 +96,13 @@ final readonly class SecurityEmailProcessor implements EmailEventProcessor
         if ($body === '') {
             $body = '<p>' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</p>';
         }
-        $reset = $type === 'control_user.password_reset_requested';
+        $purpose = $type === 'control_user.password_reset_requested'
+            ? ControlEmailPurpose::PasswordReset
+            : ControlEmailPurpose::SecurityNotification;
         return [
             $email, $subject, $text, ControlEmailLayout::render($subject, $body, $locale),
             (string) $row['event_id'] . '@' . $this->messageIdDomain,
-            $reset ? 'control_password_reset' : 'control_security_notification',
-            ['contact_email', $reset ? 'reset_link' : 'security_notification'],
+            ...$purpose->transfer(),
         ];
     }
 }

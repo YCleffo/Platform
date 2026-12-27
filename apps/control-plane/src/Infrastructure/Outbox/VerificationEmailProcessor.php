@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Outbox;
 
 use ControlPlane\Identity\Security\TokenCodec;
+use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
@@ -13,7 +14,7 @@ final readonly class VerificationEmailProcessor extends AccountLinkEmailProcesso
     public function __construct(Connection $connection, TokenCodec $tokens, EmailTransport $transport, string $verificationUrl, string $messageIdDomain)
     {
         parent::__construct($connection, $tokens, $transport, $verificationUrl, $messageIdDomain,
-            'control_user.email_verification_requested', 'control_email_verification', ['contact_email', 'verification_link']);
+            'control_user.email_verification_requested', ControlEmailPurpose::Verification);
     }
 
     protected function render(array $payload): array

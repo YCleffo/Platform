@@ -6,6 +6,7 @@ namespace ControlPlane\Infrastructure\Console;
 
 use ControlPlane\Infrastructure\Outbox\ControlEmailLayout;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
+use ControlPlane\Privacy\ControlEmailPurpose;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -77,8 +78,7 @@ final class ControlPreviewEmailsCommand extends Command
                 '<p>Confirm your email address to finish setting up your Platform customer account.</p>'
                 . '<p><a href="' . htmlspecialchars($verifyUrl, ENT_QUOTES, 'UTF-8') . '">Verify email</a></p>'
                 . '<p>If you did not create this account, you can ignore this email.</p>',
-                'control_email_verification',
-                ['contact_email', 'verification_link'],
+                ...ControlEmailPurpose::Verification->transfer(),
             ],
             [
                 'Invitation to join Acme Demo on Platform',
@@ -86,8 +86,7 @@ final class ControlPreviewEmailsCommand extends Command
                 '<p>You have been invited to join <strong>Acme Demo</strong> on Platform as <strong>Administrator</strong>.</p>'
                 . '<p><a href="' . htmlspecialchars($inviteUrl, ENT_QUOTES, 'UTF-8') . '">Accept invitation</a></p>'
                 . '<p>This invitation expires in 7 days. If you were not expecting it, you can ignore this email.</p>',
-                'control_account_invitation',
-                ['contact_email', 'invitation_link', 'organization_name'],
+                ...ControlEmailPurpose::Invitation->transfer(),
             ],
             [
                 '[Platform Cabinet] Reset your password',
@@ -95,43 +94,37 @@ final class ControlPreviewEmailsCommand extends Command
                 '<p>We received a request to reset the password for your Platform customer account.</p>'
                 . '<p><a href="' . htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') . '">Choose a new password</a></p>'
                 . '<p>If you did not request this, you can ignore this email.</p>',
-                'control_password_reset',
-                ['contact_email', 'reset_link'],
+                ...ControlEmailPurpose::PasswordReset->transfer(),
             ],
             [
                 '[Platform Cabinet] Your password changed',
                 'Your Platform customer account password was changed. If this was not you, contact support immediately.',
                 '<p>Your Platform customer account password was changed. If this was not you, contact support immediately.</p>',
-                'control_security_notification',
-                ['contact_email', 'security_notification'],
+                ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
                 'Two-factor authentication enabled',
                 'Two-factor authentication was enabled for your Platform customer account.',
                 '<p>Two-factor authentication was enabled for your Platform customer account.</p>',
-                'control_security_notification',
-                ['contact_email', 'security_notification'],
+                ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
                 'Two-factor authentication disabled',
                 'Two-factor authentication was disabled for your Platform customer account.',
                 '<p>Two-factor authentication was disabled for your Platform customer account.</p>',
-                'control_security_notification',
-                ['contact_email', 'security_notification'],
+                ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
                 'Recovery codes regenerated',
                 'Your Platform recovery codes were regenerated. Previous codes no longer work.',
                 '<p>Your Platform recovery codes were regenerated. Previous codes no longer work.</p>',
-                'control_security_notification',
-                ['contact_email', 'security_notification'],
+                ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
             [
                 'Platform security notice',
                 'A security setting for your Platform account changed.',
                 '<p>A security setting for your Platform account changed. If this was not you, contact support immediately.</p>',
-                'control_security_notification',
-                ['contact_email', 'security_notification'],
+                ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
         ];
     }

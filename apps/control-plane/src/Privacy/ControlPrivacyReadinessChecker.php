@@ -52,10 +52,7 @@ final readonly class ControlPrivacyReadinessChecker
             }
             if ($decision['status'] === 'allowed') {
                 $uses = $provider === 'smtp'
-                    ? [['control_email_verification', ['contact_email', 'verification_link']],
-                       ['control_account_invitation', ['contact_email', 'invitation_link', 'organization_name']],
-                       ['control_password_reset', ['contact_email', 'reset_link']],
-                       ['control_security_notification', ['contact_email', 'security_notification']]]
+                    ? array_map(static fn(ControlEmailPurpose $purpose): array => $purpose->transfer(), ControlEmailPurpose::cases())
                     : [['payment', ['payment_reference','billing_contact']],
                        ['refund', ['payment_reference','billing_contact']],
                        ['fiscal_receipt', ['billing_contact','fiscal_details']]];

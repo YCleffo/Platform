@@ -27,8 +27,8 @@ final readonly class SmtpEmailTransport implements EmailTransport
         string $text,
         string $html,
         string $messageId,
-        string $purpose = 'control_email_verification',
-        array $categories = ['contact_email', 'verification_link'],
+        string $purpose,
+        array $categories,
     ): void {
         $this->egress->assertAllowed('smtp', $purpose, $categories);
         if (filter_var($recipient, FILTER_VALIDATE_EMAIL) === false

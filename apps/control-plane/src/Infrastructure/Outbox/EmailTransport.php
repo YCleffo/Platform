@@ -13,7 +13,7 @@ interface EmailTransport
         string $text,
         string $html,
         string $messageId,
-        string $purpose = 'control_email_verification',
-        array $categories = ['contact_email', 'verification_link'],
+        string $purpose,
+        array $categories,
     ): void;
 }
