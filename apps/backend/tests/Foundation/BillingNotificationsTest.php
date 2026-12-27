@@ -14,7 +14,7 @@ use App\Core\Communication\Application\TemplateRendererInterface;
 use App\Core\Communication\Domain\EmailDeliveryResult;
 use App\Core\Communication\Domain\EmailMessage;
 use App\Core\Internationalization\Application\SupportedLocales;
-use App\Core\Messaging\Application\OutboxRepository;
+use App\Core\Messaging\Application\OutboxPublisher;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\Notifications\Application\BillingNotificationBinding;
@@ -286,7 +286,7 @@ SQL, [':id' => $noticeId])->queryColumn();
                 }
             };
             $emails = new EmailOutboxProcessor(
-                $this->container->get(OutboxRepository::class),
+                $this->container->get(OutboxPublisher::class),
                 $this->container->get(TemplateRendererInterface::class),
                 $sender,
                 $this->container->get(EmailOutboxPolicy::class),

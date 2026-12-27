@@ -65,7 +65,10 @@ final readonly class AuditMessagingPersistenceCest
             assertSame(1, count($claimedEvent));
             assertSame('processing', $claimedEvent[0]->status);
             assertSame(1, $claimedEvent[0]->attempts);
-            assertTrue($publisher->published($event->id));
+            assertFalse($publisher->published($event->id, 'other-worker-' . $suffix));
+            assertFalse($publisher->failed($event->id, 'wrong-worker', worker: 'other-worker-' . $suffix));
+            assertTrue($publisher->published($event->id, 'functional-worker-' . $suffix));
+            assertFalse($publisher->published($event->id, 'functional-worker-' . $suffix));
 
             $inbox = $container->get(InboxConsumerGuard::class);
             $first = $inbox->register($event->eventId, 'functional-consumer-' . $suffix);

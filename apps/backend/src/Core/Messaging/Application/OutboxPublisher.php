@@ -33,17 +33,18 @@ final readonly class OutboxPublisher
         );
     }
 
-    public function published(int $id): bool
+    public function published(int $id, string $worker): bool
     {
-        return $this->repository->markPublished($id);
+        return $this->repository->markPublished($id, $worker);
     }
 
     public function failed(
         int $id,
         string $error,
+        string $worker,
         bool $dead = false,
         ?string $availableAt = null,
     ): bool {
-        return $this->repository->markFailed($id, $error, $dead, $availableAt);
+        return $this->repository->markFailed($id, $error, $dead, $availableAt, $worker);
     }
 }

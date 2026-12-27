@@ -9,14 +9,14 @@ use App\Core\Communication\Domain\EmailDeliveryResult;
 use App\Core\Communication\Domain\EmailMessage;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Messaging\Application\OutboxEvent;
-use App\Core\Messaging\Application\OutboxRepository;
+use App\Core\Messaging\Application\OutboxPublisher;
 use InvalidArgumentException;
 use Throwable;
 
 final readonly class EmailOutboxProcessor
 {
     public function __construct(
-        private OutboxRepository $outbox,
+        private OutboxPublisher $outbox,
         private TemplateRendererInterface $renderer,
         private EmailSenderInterface $sender,
         private EmailOutboxPolicy $policy,
@@ -31,7 +31,7 @@ final readonly class EmailOutboxProcessor
             throw new InvalidArgumentException('Email worker name must not be blank.');
         }
 
-        $events = $this->outbox->claimPendingByTypes(
+        $events = $this->outbox->claimTypes(
             $worker,
             EmailEventType::supported(),
             max(1, min(100, $limit)),
@@ -46,7 +46,7 @@ final readonly class EmailOutboxProcessor
             try {
                 $message = $this->message($event);
             } catch (TemplateRenderingException | InvalidArgumentException $exception) {
-                $updated = $this->outbox->markFailed(
+                $updated = $this->outbox->failed(
                     id: $event->id,
                     error: 'email_payload_invalid',
                     dead: true,
@@ -59,7 +59,7 @@ final readonly class EmailOutboxProcessor
             try {
                 if ($event->producerModule === 'core.notifications'
                     && $this->notificationGuard?->allowed($event, $message->recipientAddress) !== true) {
-                    $updated = $this->outbox->markFailed(
+                    $updated = $this->outbox->failed(
                         id: $event->id,
                         error: 'notification_recipient_unavailable',
                         dead: true,
@@ -74,13 +74,13 @@ final readonly class EmailOutboxProcessor
             }
 
             if ($result->successful) {
-                $updated = $this->outbox->markPublished($event->id, $worker);
+                $updated = $this->outbox->published($event->id, $worker);
                 $updated ? ++$sent : ++$stateConflicts;
                 continue;
             }
 
             $isDead = $event->attempts >= $this->policy->maxAttempts;
-            $updated = $this->outbox->markFailed(
+            $updated = $this->outbox->failed(
                 id: $event->id,
                 error: 'email_delivery_failed',
                 dead: $isDead,

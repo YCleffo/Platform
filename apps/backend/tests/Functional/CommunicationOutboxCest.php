@@ -15,6 +15,7 @@ use App\Core\Communication\Infrastructure\FileEmailTemplateRenderer;
 use App\Core\Internationalization\Application\LocaleNormalizer;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Messaging\Application\OutboxEventCommand;
+use App\Core\Messaging\Application\OutboxPublisher;
 use App\Core\Messaging\Application\OutboxRepository;
 use App\Environment;
 use App\Tests\Support\FunctionalTester;
@@ -257,7 +258,7 @@ final readonly class CommunicationOutboxCest
         $locales = new SupportedLocales(new LocaleNormalizer(), ['ru-RU', 'en-US'], 'ru-RU');
 
         return new EmailOutboxProcessor(
-            $outbox,
+            new OutboxPublisher($outbox),
             new FileEmailTemplateRenderer(
                 dirname(__DIR__, 2) . '/resources/email',
                 $locales,

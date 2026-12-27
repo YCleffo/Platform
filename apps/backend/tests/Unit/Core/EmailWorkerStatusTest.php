@@ -11,6 +11,7 @@ use App\Core\Communication\Application\EmailSenderInterface;
 use App\Core\Communication\Application\TemplateRendererInterface;
 use App\Core\Internationalization\Application\LocaleNormalizer;
 use App\Core\Internationalization\Application\SupportedLocales;
+use App\Core\Messaging\Application\OutboxPublisher;
 use App\Core\Messaging\Application\OutboxRepository;
 use App\PlatformRuntime\Scheduler\BackgroundJobStatusRecorder;
 use PHPUnit\Framework\TestCase;
@@ -25,7 +26,7 @@ final class EmailWorkerStatusTest extends TestCase
         $outbox = $this->createMock(OutboxRepository::class);
         $outbox->method('claimPendingByTypes')->willReturn([]);
         $processor = new EmailOutboxProcessor(
-            $outbox,
+            new OutboxPublisher($outbox),
             $this->createMock(TemplateRendererInterface::class),
             $this->createMock(EmailSenderInterface::class),
             new EmailOutboxPolicy(30, 3, 5, 60, 'platform.example'),
