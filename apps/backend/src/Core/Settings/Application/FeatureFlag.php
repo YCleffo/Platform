@@ -46,7 +46,8 @@ final readonly class FeatureFlag
             return false;
         }
         foreach (['users' => $subjectKey, 'organizations' => $organizationId] as $scope => $id) {
-            $override = $id === null ? null : ($this->config[$scope][strtolower($id)] ?? null);
+            $values = $this->config[$scope] ?? null;
+            $override = $id === null || !is_array($values) ? null : ($values[strtolower($id)] ?? null);
             if (is_bool($override)) {
                 return $override;
             }

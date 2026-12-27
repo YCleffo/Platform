@@ -306,6 +306,11 @@ return [
         ->action(PatchAccountSettingsAction::class)
         ->name('auth/me/settings/patch'),
 
+    Route::get('/api/auth/me/capabilities')
+        ->middleware(RequireAuthentication::class)
+        ->action(\App\Core\Settings\Api\OwnCapabilitiesAction::class)
+        ->name('auth/me/capabilities'),
+
     Route::get('/api/auth/me/consents')
         ->middleware(RequireAuthentication::class)
         ->action(ListOwnConsentsAction::class)

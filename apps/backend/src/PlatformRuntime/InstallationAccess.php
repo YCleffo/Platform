@@ -25,6 +25,18 @@ final readonly class InstallationAccess
         return $features !== [] && ($features[$code] ?? str_starts_with($code, 'feature.')) === true;
     }
 
+    /** @return array<string, int> */
+    public function limits(): array
+    {
+        $result = [];
+        foreach ($this->features() ?? [] as $key => $value) {
+            if (str_starts_with($key, 'limit.') && is_int($value)) {
+                $result[substr($key, 6)] = $value;
+            }
+        }
+        return $result;
+    }
+
     /** @param Closure(): int $usage Count only after acquiring the same lock as the entitlement applier. */
     public function assertGrowth(string $metric, int $delta, Closure $usage): void
     {

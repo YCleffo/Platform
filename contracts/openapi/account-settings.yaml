@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API пользовательских настроек и приватности Platform
-  version: 2.1.0
+  version: 2.2.0
   description: Аутентифицированное самообслуживание настроек аккаунта версии 2, предпочтений и согласий.
 paths:
   /api/auth/me/profile:
@@ -179,6 +179,40 @@ paths:
           $ref: "#/components/responses/Unavailable"
         "422":
           description: Неверные или неподдерживаемые язык/часовой пояс
+  /api/auth/me/capabilities:
+    get:
+      operationId: getOwnCapabilities
+      summary: Получить доступность модулей, флаги и квоты без конфигурации и списков пользователей
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: X-Platform-Organization
+          in: header
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Ограничения установки и настройки показа. Права на операцию проверяются отдельно.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { const: success }
+                  data:
+                    type: object
+                    required: [modules, features, limits]
+                    properties:
+                      modules: { type: object, additionalProperties: { type: boolean } }
+                      features:
+                        type: object
+                        required: [chat.calls.audio, chat.calls.video, activity.platform-typing]
+                        additionalProperties: { type: boolean }
+                      limits: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        "400":
+          description: Противоречивые идентификаторы организации
+        "401":
+          description: Требуется аутентификация
   /api/auth/me/consents:
     get:
       operationId: getOwnConsents

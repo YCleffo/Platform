@@ -62,7 +62,9 @@ return [
     MafiaPrivacy::class => MafiaPrivacy::class,
     MafiaService::class => MafiaService::class,
     PostgresMafiaStore::class => PostgresMafiaStore::class,
-    ActivityPluginAvailability::class => ActivityPluginAvailability::class,
+    ActivityPluginAvailability::class => ['__construct()' => [
+        'features' => \Yiisoft\Definitions\Reference::to(\App\Core\Settings\Application\OptionalFeatureAccess::class),
+    ]],
     ActivityAuthoringService::class => static function (
         ConnectionInterface $db,
         ActivityAccess $access,

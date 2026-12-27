@@ -33,7 +33,7 @@ final readonly class FeatureFlagService
         return $this->evaluate($code, $subjectKey)->enabled;
     }
 
-    public function allowsWhenConfigured(string $code, string $accountId, ?string $organizationId): bool
+    public function allowsWhenConfigured(string $code, ?string $accountId, ?string $organizationId): bool
     {
         $flag = $this->repository->findByCode($code);
         return $flag === null || ($this->isEffectivelyAvailable($flag) && $flag->matches($accountId, $organizationId));

@@ -126,7 +126,7 @@ final class ConfigurationInput
         $config = $data['config'] ?? null;
         if (!is_array($config) || ($config !== [] && array_is_list($config))) {
             $result->addError(ApiMessage::VALIDATION_JSON_OBJECT, valuePath: ['config']);
-        } elseif (!\App\Core\Settings\Application\FeatureFlag::validScopes($config)) {
+        } elseif (is_array($config) && !\App\Core\Settings\Application\FeatureFlag::validScopes($config)) {
             $result->addError(ApiMessage::VALIDATION_JSON_OBJECT, valuePath: ['config']);
         } elseif (!self::jsonFits($config)) {
             $result->addError(ApiMessage::VALIDATION_JSON_TOO_LARGE, valuePath: ['config']);

@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core\Settings\Api;
+
+use App\Api\Shared\OrganizationInput;
+use App\Api\Shared\ResponseFactory;
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Module\Application\ModuleRepository;
+use App\Core\Settings\Application\OptionalFeatureAccess;
+use App\PlatformRuntime\InstallationAccess;
+use App\Shared\Application\HttpError;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+final readonly class OwnCapabilitiesAction
+{
+    public function __invoke(
+        ServerRequestInterface $request,
+        ModuleRepository $modules,
+        InstallationAccess $installation,
+        OptionalFeatureAccess $features,
+        ResponseFactory $responses,
+    ): ResponseInterface {
+        $account = AuthenticatedIdentity::fromRequest($request)->accountId;
+        try {
+            $org = OrganizationInput::Request->resolve($request, false);
+            $enabled = [];
+            foreach ($modules->findAll() as $module) {
+                $enabled[$module->code] = $module->enabled;
+            }
+            $calls = ($enabled['chat'] ?? false) && $features->allows('chat.calls', $org, $account);
+            return $responses->success([
+                'modules' => (object) $enabled,
+                'limits' => (object) $installation->limits(),
+                'features' => [
+                    'chat.calls.audio' => $calls && $features->allows('chat.calls.audio', $org, $account),
+                    'chat.calls.video' => $calls && $features->allows('chat.calls.video', $org, $account),
+                    'activity.platform-typing' => ($enabled['activity'] ?? false)
+                        && $features->allows('activity.platform-typing', $org, $account),
+                ],
+            ])->withHeader('Cache-Control', 'private, no-store');
+        } catch (HttpError $error) {
+            return $responses->forStatus($error->status);
+        }
+    }
+}

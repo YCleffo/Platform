@@ -43,6 +43,7 @@ use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 final class Platform12ChatRealtimeTest extends TestCase
 {
+    private \Psr\Container\ContainerInterface $container;
     private ConnectionInterface $db;
     private ClientInterface $redis;
     private ModuleRepository $modules;
@@ -69,7 +70,7 @@ final class Platform12ChatRealtimeTest extends TestCase
         require_once dirname(__DIR__) . '/bootstrap.php';
         Environment::prepare();
         $runner = new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv());
-        $container = $runner->getContainer();
+        $container = $this->container = $runner->getContainer();
 
         $this->db = $container->get(ConnectionInterface::class);
         $this->redis = $container->get(ClientInterface::class);
@@ -209,7 +210,7 @@ final class Platform12ChatRealtimeTest extends TestCase
 
     private function callService(?MediaProvider $media): CallService
     {
-        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $container = $this->container;
         return new CallService(
             $this->db,
             new CallStore($this->db),
@@ -219,6 +220,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             $this->notifications,
             new ChatAfterCommit($this->db, $this->realtime),
             $media,
+            $container->get(\App\Core\Settings\Application\OptionalFeatureAccess::class),
         );
     }
 
@@ -230,6 +232,37 @@ final class Platform12ChatRealtimeTest extends TestCase
         } catch (HttpError $e) {
             self::assertSame($status, $e->status);
             self::assertSame($reason, $e->reason);
+        }
+    }
+
+    public function testScopedAvailabilityBlocksProviderCallsAndTyping(): void
+    {
+        $org = $this->createOrg('calls-gated');
+        $alice = $this->createMember($org, 'Alice', 'core.admin');
+        $media = $this->createMock(MediaProvider::class);
+        $media->expects(self::never())->method('open');
+        $calls = $this->callService($media);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "INSERT INTO core.feature_flags(code, enabled, rollout_percent, config) VALUES
+                 ('chat.calls.video', true, 100, CAST(:config AS jsonb)),
+                 ('chat.calls.audio', false, 100, '{}'), ('activity.platform-typing', false, 100, '{}')",
+                [':config' => json_encode(['users' => [$alice['identity']->accountId => false]], JSON_THROW_ON_ERROR)],
+            )->execute();
+            self::assertSame(['enabled' => false, 'items' => []], $calls->list($alice['identity'], $org));
+            foreach (['video', 'audio'] as $kind) {
+                $this->expectCallFailure(404, 'calls_disabled', fn() => $calls->start(
+                    $alice['identity'], $org, $org, ['kind' => $kind, 'clientKey' => $alice['sessionId']],
+                ));
+            }
+            $container = $this->container;
+            $this->db->createCommand("UPDATE core.modules SET enabled=true, enabled_at=now(), disabled_at=NULL WHERE code='activity'")->execute();
+            $plugins = $container->get(\App\Activity\Application\ActivityPluginAvailability::class);
+            self::assertTrue($plugins->isEnabled($org, 'platform-memory'));
+            self::assertFalse($plugins->isEnabled($org, 'platform-typing'));
+        } finally {
+            $transaction->rollBack();
         }
     }
 
@@ -887,6 +920,7 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->expectCallFailure(409, 'room_not_empty',
             fn() => $this->chat->deleteRoom($owner['identity'], $org, $room, true));
         $transfer = fn(array $actor, string $target) => $this->chat->transferOwnership($actor['identity'], $org, $room, $target);
+        $this->expectCallFailure(422, 'invalid_uuid', fn() => $transfer($owner, ''));
         $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($peer, $owner['personId']));
         $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($owner, $owner['personId']));
         $this->expectCallFailure(404, 'member_not_found', fn() => $transfer($owner, $other['personId']));

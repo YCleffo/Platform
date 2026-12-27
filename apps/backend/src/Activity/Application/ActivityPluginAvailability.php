@@ -14,6 +14,7 @@ final readonly class ActivityPluginAvailability
     public function __construct(
         private ConnectionInterface $db,
         private ModuleRepository $modules,
+        private ?\App\Core\Settings\Application\OptionalFeatureAccess $features = null,
     ) {}
 
     public function activityEnabled(): bool
@@ -35,11 +36,17 @@ final readonly class ActivityPluginAvailability
             [':org' => $organizationId],
         )->queryAll();
 
-        return array_map(static fn(array $row): array => [
-            'code' => (string) $row['code'],
-            'enabled' => (int) $row['enabled'] === 1,
-            'available' => (int) $row['available'] === 1,
-        ], $rows);
+        $result = [];
+        foreach ($rows as $row) {
+            $code = (string) $row['code'];
+            $available = (int) $row['available'] === 1 && ($this->features?->allows('activity.' . $code, $organizationId) ?? true);
+            $result[] = [
+                'code' => $code,
+                'enabled' => $available && (int) $row['enabled'] === 1,
+                'available' => $available,
+            ];
+        }
+        return $result;
     }
 
     /** @return list<string> */

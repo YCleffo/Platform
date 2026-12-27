@@ -34,11 +34,25 @@ final readonly class CallService
         private NotificationsService $notifications,
         private ChatAfterCommit $afterCommit,
         private ?MediaProvider $media,
+        private \App\Core\Settings\Application\OptionalFeatureAccess $features,
     ) {}
 
     public function enabled(): bool
     {
         return $this->media !== null;
+    }
+
+    private function allows(AuthenticatedIdentity $identity, string $org, string $kind): bool
+    {
+        return $this->enabled() && $this->features->allows('chat.calls', $org, $identity->accountId)
+            && $this->features->allows('chat.calls.' . $kind, $org, $identity->accountId);
+    }
+
+    private function assertAvailable(AuthenticatedIdentity $identity, string $org, string $kind): void
+    {
+        if (!$this->allows($identity, $org, $kind)) {
+            throw new HttpError(404, 'calls_disabled');
+        }
     }
 
     /**
@@ -49,7 +63,8 @@ final readonly class CallService
     {
         $person = $this->authorize($identity, $org);
         $items = [];
-        if ($this->enabled()) {
+        $enabled = $this->allows($identity, $org, 'audio') || $this->allows($identity, $org, 'video');
+        if ($enabled) {
             foreach ($this->store->currentIds($org, $person) as $id) {
                 $call = null;
                 try {
@@ -65,7 +80,7 @@ final readonly class CallService
                 }
             }
         }
-        return ['enabled' => $this->enabled(), 'items' => $items];
+        return ['enabled' => $enabled, 'items' => $items];
     }
 
     /**
@@ -76,6 +91,7 @@ final readonly class CallService
     {
         $person = $this->authorize($identity, $org);
         $call = $this->load($org, $id);
+        $this->assertAvailable($identity, $org, $call['kind']);
         $directory = $this->directory($identity, $person, $call, $context);
         return $this->snapshot($call, $person, $directory);
     }
@@ -94,6 +110,7 @@ final readonly class CallService
         if (!in_array($kind, ['audio', 'video'], true)) {
             throw new HttpError(422, 'invalid_call_kind');
         }
+        $this->assertAvailable($identity, $org, $kind);
         /** @var CallRow $call */
         $call = $this->db->transaction(function () use ($identity, $org, $room, $person, $key, $kind, $input): array {
             $r = $this->store->lockRoom($org, $room);
@@ -145,6 +162,7 @@ final readonly class CallService
         $this->change(function () use ($identity, $org, $id, $person, $key, $input): array {
             $call = $this->load($org, $id, true);
             $directory = $this->directory($identity, $person, $call, $input);
+            $this->assertAvailable($identity, $org, $call['kind']);
             $member = $call['members'][$person];
             if ($call['state'] === 'ended' || ($call['state'] === 'ringing' && $call['expired'])) {
                 throw new HttpError(409, 'call_ended');
@@ -463,6 +481,7 @@ final readonly class CallService
         return $this->db->transaction(function () use ($identity, $person, $org, $id, $key, $context): array {
             $call = $this->load($org, $id, true);
             $directory = $this->directory($identity, $person, $call, $context);
+            $this->assertAvailable($identity, $org, $call['kind']);
             $this->assertClaim($call, $person, $identity, $key);
             if ($call['state'] === 'opening' || ($call['state'] === 'ringing' && $call['expired'])) {
                 throw new HttpError(409, 'call_not_ready');
