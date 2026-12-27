@@ -507,6 +507,7 @@ paths:
     post:
       operationId: reviewActivityAttempt
       summary: Record a manual review and optionally publish its result
+      description: A partial question review keeps the attempt in PENDING_REVIEW and unpublished while any question still awaits grading.
       requestBody:
         required: true
         content:
@@ -535,6 +536,7 @@ paths:
     post:
       operationId: regradeActivityAttempt
       summary: Recalculate the attempt result from persisted answers
+      description: Preserves manual scores unless resetManual is true. Every successful regrade advances the attempt revision.
       requestBody:
         content:
           application/json:

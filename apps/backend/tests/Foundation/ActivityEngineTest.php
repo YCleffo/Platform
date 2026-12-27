@@ -21,6 +21,61 @@ require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityEngineTest extends ActivityEngineFixture
 {
+    public function testPartialManualReviewKeepsUnmarkedAnswersPrivateUntilTheLastQuestionIsReviewed(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $player = $this->learner['identity'];
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-assessment', 'title' => 'Two essays', 'publish' => true,
+            'content' => ['questions' => [
+                ['id' => 'one', 'questionType' => 'long_text', 'content' => ['prompt' => 'Explain'], 'points' => 3],
+                ['id' => 'two', 'questionType' => 'long_text', 'content' => ['prompt' => 'Summarize'], 'points' => 1],
+            ]],
+        ]);
+        $assigned = $engine->assignActivity($teacher, $org, $activity['id'], [
+            'targetType' => 'student', 'targetId' => $this->learner['id'],
+        ]);
+        $start = $engine->startAttempt($player, $org, $activity['id'], ['assignmentId' => $assigned['id']]);
+        $id = $start['id'];
+        $engine->submitAttempt($player, $org, $id, [
+            'revision' => $start['revision'], 'answers' => ['one' => 'First', 'two' => 'Second'],
+        ]);
+        $review = fn(string $qid, int $points) => $engine->reviewAttempt($teacher, $org, $id, [
+            'questionReviews' => [['questionId' => $qid, 'pointsEarned' => $points]], 'publish' => true,
+        ]);
+        $partial = $review('one', 3);
+        self::assertSame('PENDING_REVIEW', $partial['state']);
+        self::assertTrue($partial['evaluation']['requiresManualReview']);
+        self::assertNull($partial['evaluatedAt']);
+        self::assertFalse($partial['resultsPublished']);
+        self::assertNull($engine->getAttempt($player, $org, $id)['rawScore']);
+        self::assertSame('PENDING_REVIEW', $engine->regradeAttempt($teacher, $org, $id)['state']);
+        $final = $review('two', 1);
+        self::assertSame('EVALUATED', $final['state']);
+        self::assertTrue($final['resultsPublished']);
+        self::assertSame(4.0, (float) $final['rawScore']);
+        self::assertSame(4.0, (float) $engine->regradeAttempt($teacher, $org, $id)['rawScore']);
+    }
+
+    public function testRegradePreservesWholeManualScoreUntilExplicitlyReset(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $result = $this->finishTyping(25);
+        $id = $result['attemptId'];
+        $before = (float) $this->savedAttempt($id)['raw_score'];
+        self::assertGreaterThan(0, $before);
+        $engine->reviewAttempt($teacher, $org, $id, ['rawScore' => 0]);
+        $kept = $engine->regradeAttempt($teacher, $org, $id);
+        self::assertSame(0.0, (float) $kept['rawScore']);
+        self::assertFalse($kept['passed']);
+        self::assertSame($before, (float) $engine->regradeAttempt($teacher, $org, $id, ['resetManual' => true])['rawScore']);
+        self::assertSame($before, (float) $engine->regradeAttempt($teacher, $org, $id)['rawScore']);
+    }
+
     public function testImportPreservesAllConstructorQuestionTypes(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

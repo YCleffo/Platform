@@ -305,6 +305,7 @@ final readonly class ActivityGradingService
             $max = max(1.0, (float) ($row['maxScore'] ?? $eval['maxScore'] ?? 100));
 
             $questionOverrides = [];
+            $pending = false;
             if ($qReviewMap !== [] && isset($eval['breakdown']) && is_array($eval['breakdown'])) {
                 $sumEarned = 0.0;
                 $sumMax = 0.0;
@@ -337,6 +338,7 @@ final readonly class ActivityGradingService
                         ];
                     }
                     $sumEarned += (float) ($b['pointsEarned'] ?? 0.0);
+                    $pending = $pending || !empty($b['pendingReview']);
                     $updatedBreakdown[] = $b;
                 }
                 $eval['breakdown'] = $updatedBreakdown;
@@ -355,18 +357,21 @@ final readonly class ActivityGradingService
             $score = round($rawScore, 2);
             $pct = round(($score / $max) * 100.0, 2);
             $passingScore = (float) ($row['passingScorePercent'] ?? 60);
-            $passed = $pct >= $passingScore;
+            $passed = !$pending && $pct >= $passingScore;
+            $nextState = $pending ? 'PENDING_REVIEW' : 'EVALUATED';
+            $publish = !$pending && $publish;
 
             $eval['rawScore'] = $score;
             $eval['maxScore'] = round($max, 2);
             $eval['percentage'] = $pct;
             $eval['passed'] = $passed;
-            $eval['requiresManualReview'] = false;
+            $eval['requiresManualReview'] = $pending;
+            $eval['manualTotal'] = !$pending && $explicitRawScore !== null;
             $eval['feedback'] = $notes !== '' ? $notes : "Reviewed: {$score} / {$max} ({$pct}%).";
 
             $this->db->createCommand(
                 "UPDATE activity.attempts SET
-                    state = 'EVALUATED',
+                    state = :state,
                     revision = revision + 1,
                     raw_score = :raw,
                     max_score = :max,
@@ -375,12 +380,14 @@ final readonly class ActivityGradingService
                     evaluation = CAST(:ev AS jsonb),
                     reviewer_person_id = CAST(:rev AS uuid),
                     review_notes = :notes,
-                    evaluated_at = now(),
-                    results_published_at = CASE WHEN :publish THEN COALESCE(results_published_at, now()) ELSE results_published_at END,
-                    results_published_by_person_id = CASE WHEN :publish THEN COALESCE(results_published_by_person_id, CAST(:rev AS uuid)) ELSE results_published_by_person_id END,
+                    evaluated_at = CASE WHEN :pending THEN NULL ELSE now() END,
+                    results_published_at = CASE WHEN :pending THEN NULL WHEN :publish THEN COALESCE(results_published_at, now()) ELSE results_published_at END,
+                    results_published_by_person_id = CASE WHEN :pending THEN NULL WHEN :publish THEN COALESCE(results_published_by_person_id, CAST(:rev AS uuid)) ELSE results_published_by_person_id END,
                     updated_at = now()
                  WHERE id = CAST(:id AS uuid)",
                 [
+                    ':state' => $nextState,
+                    ':pending' => $pending,
                     ':raw' => $score,
                     ':max' => round($max, 2),
                     ':pct' => $pct,
@@ -393,7 +400,7 @@ final readonly class ActivityGradingService
                 ],
             )->execute();
 
-            $this->rows->recordTransition($attId, $prevState, 'EVALUATED', $reviewerId, 'manual_review', [
+            $this->rows->recordTransition($attId, $prevState, $nextState, $reviewerId, 'manual_review', [
                 'previousScore' => isset($row['prevScore']) ? (float) $row['prevScore'] : null,
                 'newScore' => $score,
                 'previousPercentage' => $row['prevPct'] !== null ? (float) $row['prevPct'] : null,
@@ -408,7 +415,7 @@ final readonly class ActivityGradingService
             $this->realtime->publish(
                 organizationId: $orgId,
                 channel: 'user:' . $participantId,
-                eventType: 'activity.attempt.evaluated',
+                eventType: 'activity.attempt.' . strtolower($nextState),
                 payload: ['attemptId' => $attId, 'published' => $publish],
                 actorAccountId: $identity->accountId,
                 actorPersonId: $reviewerId,
@@ -456,6 +463,7 @@ final readonly class ActivityGradingService
                 'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson", a.evaluation::text AS "evJson",
+                        a.reviewer_person_id IS NOT NULL AS "reviewed",
                         a.raw_score AS "prevScore", a.percentage AS "prevPct", a.passed AS "prevPassed",
                         CASE WHEN a.results_published_at IS NOT NULL THEN 1 ELSE 0 END AS "resultsPublished",
                         i.title, i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId",
@@ -503,8 +511,8 @@ final readonly class ActivityGradingService
                 $eval['metrics']['incentiveCurrency'] = TypingIncentive::fromResult($prevEval);
             }
 
+            $manualByQid = [];
             if (!$resetManual && isset($prevEval['breakdown']) && is_array($prevEval['breakdown'])) {
-                $manualByQid = [];
                 foreach ($prevEval['breakdown'] as $pb) {
                     if (is_array($pb) && !empty($pb['manuallyReviewed']) && isset($pb['questionId'])) {
                         $manualByQid[(string) $pb['questionId']] = $pb;
@@ -540,6 +548,17 @@ final readonly class ActivityGradingService
                 }
             }
 
+            // Older evaluations only identified a whole-attempt override by the
+            // reviewer and the absence of individual question overrides.
+            $manualTotal = $prevEval['manualTotal'] ?? (!empty($row['reviewed']) && $manualByQid === [] && $prevState === 'EVALUATED');
+            $eval['manualTotal'] = !$resetManual && $manualTotal && is_numeric($row['prevScore']);
+            if ($eval['manualTotal']) {
+                $eval['rawScore'] = (float) $row['prevScore'];
+                $eval['percentage'] = $eval['maxScore'] > 0 ? round($eval['rawScore'] * 100 / $eval['maxScore'], 2) : 0.0;
+                $eval['passed'] = $eval['percentage'] >= $cfg['passingScorePercent'];
+                $eval['requiresManualReview'] = false;
+                $eval['feedback'] = (string) ($prevEval['feedback'] ?? $eval['feedback']);
+            }
             $nextState = $eval['requiresManualReview'] ? 'PENDING_REVIEW' : 'EVALUATED';
 
             $this->db->createCommand(

@@ -559,6 +559,7 @@ final readonly class ActivityAttemptService
 
         $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));
         $evaluation = ActivityPayload::decodeObject((string) ($row['evJson'] ?? '{}'));
+        unset($evaluation['manualTotal']);
         if ($row['pluginCode'] === QuizActivityPlugin::CODE
             && ($state === 'IN_PROGRESS' || $resultsPublishedAt !== null || $isAuthorOrReviewer)) {
             $plugin = $this->plugins->get(QuizActivityPlugin::CODE);
