@@ -145,138 +145,15 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         ] as $sql) {
             $this->db->createCommand($sql, $scope->params)->execute();
         }
-        $keys = $this->db->createCommand(<<<'SQL'
-            SELECT storage_key::text FROM education.files
-            WHERE owner_person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
+        $keys = $this->db->createCommand(<<<SQL
+            SELECT storage_key::text FROM education.files WHERE {$scope->owned}
             UNION
             SELECT f.storage_key::text FROM education.files f
             JOIN education.profiles p ON p.avatar_file_id = f.id
             WHERE p.person_id = CAST(:subject AS uuid)
-            SQL, [':subject' => $subject])->queryAll();
+            SQL, $scope->params)->queryAll();
 
-        $this->db->createCommand(
-            'DELETE FROM education.profiles WHERE person_id = CAST(:subject AS uuid)'
-            . ' OR account_id IN (' . $scope->accounts . ')',
-            [':subject' => $subject],
-        )->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.attendance
-            WHERE student_id IN (
-                SELECT id FROM education.students
-                WHERE person_id = CAST(:subject AS uuid)
-                    OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            )
-                OR lesson_id IN (
-                    SELECT id FROM education.lessons
-                    WHERE owner_person_id = CAST(:subject AS uuid)
-                        OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.group_students
-            WHERE student_id IN (
-                SELECT id FROM education.students
-                WHERE person_id = CAST(:subject AS uuid)
-                    OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            )
-                OR group_id IN (
-                    SELECT id FROM education.groups
-                    WHERE owner_person_id = CAST(:subject AS uuid)
-                        OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                )
-            SQL, [':subject' => $subject])->execute();
-        $this->notifications->eraseItems($subject, RetentionCandidateContributor::NOTIFICATION_CATEGORIES);
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.files
-            WHERE owner_person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            UPDATE education.files SET lesson_id = NULL
-            WHERE lesson_id IN (
-                SELECT id FROM education.lessons
-                WHERE owner_person_id = CAST(:subject AS uuid)
-                    OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            )
-                AND owner_person_id <> CAST(:subject AS uuid)
-                AND owner_account_id NOT IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.result_revisions
-            WHERE result_id IN (
-                SELECT id FROM education.lesson_results
-                WHERE student_id IN (
-                    SELECT id FROM education.students
-                    WHERE person_id = CAST(:subject AS uuid)
-                        OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                )
-                    OR lesson_id IN (
-                        SELECT id FROM education.lessons
-                        WHERE owner_person_id = CAST(:subject AS uuid)
-                            OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                    )
-            )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.lesson_results
-            WHERE student_id IN (
-                SELECT id FROM education.students
-                WHERE person_id = CAST(:subject AS uuid)
-                    OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            )
-                OR lesson_id IN (
-                    SELECT id FROM education.lessons
-                    WHERE owner_person_id = CAST(:subject AS uuid)
-                        OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.lesson_reports
-            WHERE owner_person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                OR lesson_id IN (
-                    SELECT id FROM education.lessons
-                    WHERE owner_person_id = CAST(:subject AS uuid)
-                        OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-                )
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.lessons
-            WHERE owner_person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.group_programs
-            WHERE group_id IN (SELECT id FROM education.groups WHERE owner_person_id=CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.group_teachers
-            WHERE group_id IN (SELECT id FROM education.groups WHERE owner_person_id=CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))
-                OR account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.groups
-            WHERE owner_person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.events
-            WHERE owner_person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.students
-            WHERE person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
-        $this->db->createCommand(<<<'SQL'
-            DELETE FROM education.teachers
-            WHERE person_id = CAST(:subject AS uuid)
-                OR account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, [':subject' => $subject])->execute();
+        $this->eraseLearningRecords($scope);
 
         foreach ([...$keys, ...$homework['files']] as $key) {
             $this->files->remove((string) $key['storage_key']);
@@ -288,5 +165,40 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
             ON CONFLICT (item_id) DO NOTHING
             SQL, [':item' => $item])->execute();
         return 'deleted';
+    }
+
+    private function eraseLearningRecords(WorkspaceErasureScope $scope): void
+    {
+        $identity = "person_id = CAST(:subject AS uuid) OR account_id IN ({$scope->accounts})";
+        $participation = "student_id IN ({$scope->students}) OR lesson_id IN ({$scope->lessons})";
+        foreach ([
+            "DELETE FROM education.profiles WHERE {$identity}",
+            "DELETE FROM education.attendance WHERE {$participation}",
+            "DELETE FROM education.group_students WHERE student_id IN ({$scope->students}) OR group_id IN ({$scope->groups})",
+        ] as $sql) {
+            $this->db->createCommand($sql, $scope->params)->execute();
+        }
+        $this->notifications->eraseItems($scope->personId, RetentionCandidateContributor::NOTIFICATION_CATEGORIES);
+
+        // Keep peer files and release dependent records before removing their lessons, groups and students.
+        foreach ([
+            "DELETE FROM education.files WHERE {$scope->owned}",
+            "UPDATE education.files SET lesson_id = NULL WHERE lesson_id IN ({$scope->lessons})
+                AND owner_person_id <> CAST(:subject AS uuid) AND owner_account_id NOT IN ({$scope->accounts})",
+            "DELETE FROM education.result_revisions WHERE result_id IN (
+                SELECT id FROM education.lesson_results WHERE {$participation}
+            )",
+            "DELETE FROM education.lesson_results WHERE {$participation}",
+            "DELETE FROM education.lesson_reports WHERE {$scope->owned} OR lesson_id IN ({$scope->lessons})",
+            "DELETE FROM education.lessons WHERE {$scope->owned}",
+            "DELETE FROM education.group_programs WHERE group_id IN ({$scope->groups})",
+            "DELETE FROM education.group_teachers WHERE group_id IN ({$scope->groups}) OR account_id IN ({$scope->accounts})",
+            "DELETE FROM education.groups WHERE {$scope->owned}",
+            "DELETE FROM education.events WHERE {$scope->owned}",
+            "DELETE FROM education.students WHERE person_id = CAST(:subject AS uuid) OR owner_account_id IN ({$scope->accounts})",
+            "DELETE FROM education.teachers WHERE {$identity}",
+        ] as $sql) {
+            $this->db->createCommand($sql, $scope->params)->execute();
+        }
     }
 }

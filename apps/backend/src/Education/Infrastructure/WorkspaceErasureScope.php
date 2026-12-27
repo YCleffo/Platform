@@ -12,6 +12,9 @@ final readonly class WorkspaceErasureScope
     /** @var array{':subject':string} */
     public array $params;
     public string $accounts;
+    public string $owned;
+    public string $groups;
+    public string $lessons;
     public string $students;
     public string $assignments;
 
@@ -20,6 +23,9 @@ final readonly class WorkspaceErasureScope
         $subject = new SubjectAccountScope($personId);
         $this->accounts = $subject->sql;
         $this->params = $subject->params;
+        $this->owned = "(owner_person_id = CAST(:subject AS uuid) OR owner_account_id IN ({$this->accounts}))";
+        $this->groups = "SELECT id FROM education.groups WHERE {$this->owned}";
+        $this->lessons = "SELECT id FROM education.lessons WHERE {$this->owned}";
         $this->students = "SELECT id FROM education.students WHERE person_id = CAST(:subject AS uuid)
             OR owner_account_id IN ({$this->accounts})";
         $this->assignments = 'SELECT id FROM education.homework_assignments WHERE author_person_id = CAST(:subject AS uuid)
