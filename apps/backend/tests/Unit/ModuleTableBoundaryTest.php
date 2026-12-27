@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
@@ -22,7 +23,7 @@ final class ModuleTableBoundaryTest extends TestCase
         ];
     }
 
-    #[DataProvider('boundaries')]
+    #[DataProvider('boundaries'), CodeceptionDataProvider('boundaries')]
     public function testModuleDoesNotQueryAnotherOwnersTablesDirectly(string $consumer, string $schema): void
     {
         $root = dirname(__DIR__, 2) . '/src/' . $consumer;

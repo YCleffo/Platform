@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Contracts;
 
 use App\Core\Privacy\Application\PrivacyCollectionNoticeService;
 use App\Core\Privacy\Application\ProcessingInformationRegistry;
+use Codeception\Attribute\DataProvider as CodeceptionDataProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Yiisoft\Db\Command\CommandInterface;
@@ -65,7 +66,7 @@ final class CorePrivacyBrowserConfigurationTest extends TestCase
             yield $key => [$key, $value];
         }
     }
-    #[DataProvider('unsafeRuntime')]
+    #[DataProvider('unsafeRuntime'), CodeceptionDataProvider('unsafeRuntime')]
     public function testUnsafeRuntimeIsRejected(string $key, string $value): void
     {
         putenv($key . '=' . $value);
