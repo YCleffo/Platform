@@ -7,6 +7,7 @@ namespace App\Tests\Foundation;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Application\CorePrivacyContributorCoverage;
+use App\Core\Privacy\Application\ErasureCaseService;
 use App\Core\Privacy\Application\LegalHoldService;
 use App\Core\Privacy\Application\PersonalDataContributorRegistry;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
@@ -183,6 +184,8 @@ final class DeviceManagementTest extends TestCase
         self::assertNotNull($handler);
         self::assertTrue($handler->owns($subject, $subject));
         $item = $this->approvedItem($subject);
+        $checks = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+        self::assertSame(['device.command.pending_review'], $checks->blockers($subject));
         try {
             $handler->execute($subject, $subject, 'delete', $item);
             self::fail('A live command must retain its author.');
@@ -190,6 +193,7 @@ final class DeviceManagementTest extends TestCase
             self::assertTrue($handler->owns($subject, $subject));
         }
         $this->db->createCommand("UPDATE device_management.device_commands SET state = 'expired' WHERE id = :id", [':id' => $id])->execute();
+        self::assertSame([], $checks->blockers($subject));
         self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
         self::assertSame($device['id'], $this->db->createCommand(
             'SELECT device_id::text FROM device_management.device_commands WHERE id = :id AND authorized_by_account_id IS NULL',
@@ -200,6 +204,8 @@ final class DeviceManagementTest extends TestCase
             [':person' => $subject, ':id' => $id],
         )->execute();
         self::assertTrue($handler->owns($subject, $subject));
+        self::assertSame(['device.student.command'], $checks->blockers($subject));
+        self::assertSame(['device.teacher.command'], $checks->blockers($this->scope->personId));
     }
 
     public function testEverySessionStateAndCommandHistoryProtectTheStudentLink(): void
@@ -236,6 +242,73 @@ final class DeviceManagementTest extends TestCase
         } catch (\DomainException $error) {
             self::assertSame('Device session history requires separate retention review.', $error->getMessage());
         }
+    }
+
+    public function testErasurePreflightSeparatesSharedHistoryWithoutModifyingTheCaseOrTheRoster(): void
+    {
+        $person = $this->person('Learner');
+        $this->member($person);
+        $group = $this->education->write('create_group', $this->educationScope(), ['name' => 'Shared']);
+        $student = $this->education->write('enroll_student', $this->educationScope(), ['groupId' => $group['id'], 'personId' => $person]);
+        $device = $this->service->write('create_device', $this->scope, ['name' => 'Private', 'number' => '19']);
+        $item = $this->approvedItem($person);
+        $case = (string) $this->db->createCommand(
+            'SELECT case_id::text FROM core.privacy_erasure_items WHERE id = :id',
+            [':id' => $item],
+        )->queryScalar();
+        $cases = $this->container->get(ErasureCaseService::class);
+        $checks = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+        $before = $cases->get($case);
+        self::assertSame([], $cases->preflight($case));
+        $this->db->createCommand(<<<'SQL'
+            INSERT INTO device_management.device_sessions(device_id, student_id, organization_id, owner_account_id, status)
+            SELECT :device, :student, :org, :account, state FROM (VALUES ('CLOSED'), ('CLOSED'), ('FAILED'), ('SYNC_PENDING')) s(state)
+            SQL, [':device' => $device['id'], ':student' => $student['id'], ':org' => $this->organization,
+            ':account' => $this->teacher->accountId])->execute();
+        $this->db->createCommand(
+            "INSERT INTO device_management.device_commands(device_id, kind, state, payload, expires_at)
+             VALUES (:device, 'history', 'expired', jsonb_build_object('studentId', upper(CAST(:id AS text))), now())",
+            [':device' => $device['id'], ':id' => $student['id']],
+        )->execute();
+        $this->db->createCommand("UPDATE core.modules SET enabled=false, disabled_at=now() WHERE code IN ('education','device_management')")->execute();
+        $expected = ['device.student.command', 'device.student.session_closed', 'device.student.session_failed', 'device.student.session_open'];
+        self::assertSame($expected, $cases->preflight($case));
+        self::assertSame($expected, $cases->preflight($case));
+        self::assertSame(str_replace('.student.', '.teacher.', $expected), $checks->blockers($this->scope->personId));
+        self::assertSame([], $checks->blockers($this->person('Unrelated')));
+        self::assertSame($before, $cases->get($case));
+        self::assertSame(4, (int) $this->db->createCommand(
+            'SELECT count(*) FROM device_management.device_sessions WHERE student_id = :id',
+            [':id' => $student['id']],
+        )->queryScalar());
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM device_management.device_commands WHERE device_id = :id',
+            [':id' => $device['id']],
+        )->queryScalar());
+        $this->assertStudentReviewRequired($this->container->get(DeviceSessionPrivacy::class), $student['id']);
+    }
+
+    public function testPreflightFindsTeacherRosterReferencesOnAnotherTeachersComputer(): void
+    {
+        $person = $this->person('Roster');
+        $this->member($person);
+        $group = $this->education->write('create_group', $this->educationScope(), ['name' => 'Roster']);
+        $student = $this->education->write('enroll_student', $this->educationScope(), ['groupId' => $group['id'], 'personId' => $person]);
+        $other = $this->person('Computer owner');
+        $this->member($other);
+        $owner = $this->account($other, 'Owner', 'education.teacher');
+        $this->db->createCommand(<<<'SQL'
+            WITH device AS (
+                INSERT INTO device_management.devices(organization_id, owner_account_id, owner_person_id)
+                VALUES (:org, :owner, :other) RETURNING id, organization_id, owner_account_id
+            )
+            INSERT INTO device_management.device_sessions(device_id, student_id, organization_id, owner_account_id, status)
+            SELECT id, :student, organization_id, owner_account_id, 'CLOSED' FROM device
+            SQL, [':org' => $this->organization, ':owner' => $owner, ':other' => $other, ':student' => $student['id']])->execute();
+        $checks = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+        self::assertSame(['device.student.session_closed'], $checks->blockers($person));
+        self::assertSame(['device.teacher.session_closed'], $checks->blockers($other));
+        self::assertSame(['device.teacher.session_closed'], $checks->blockers($this->scope->personId));
     }
 
     public function testSharedSessionsRemainInBothInventoriesAndBlockPartialErasure(): void

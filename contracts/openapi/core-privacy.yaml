@@ -288,8 +288,8 @@ paths:
       operationId: preflightErasureCase
       summary: Проверить препятствия перед выполнением дела
       description: >-
-        Требуется core.privacy.erasure.manage. Проверяет владение комнатами чата по субъекту
-        существующего дела. Возвращает только коды препятствий. Пустой список не разрешает
+        Требуется core.privacy.erasure.manage. Проверяет владение комнатами чата, сеансы и команды
+        устройств по субъекту существующего дела. Возвращает только коды препятствий. Пустой список не разрешает
         уничтожение и не заменяет проверки при выполнении.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
@@ -1466,6 +1466,15 @@ components:
                     type: string
                     enum:
                       - chat.room.sole_owner
+                      - device.command.pending_review
+                      - device.student.command
+                      - device.student.session_closed
+                      - device.student.session_failed
+                      - device.student.session_open
+                      - device.teacher.command
+                      - device.teacher.session_closed
+                      - device.teacher.session_failed
+                      - device.teacher.session_open
     ExecutionInput:
       type: object
       additionalProperties: false

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityPrivacyService;
+use App\Core\Privacy\Application\ErasurePreflight;
 use App\Core\Privacy\Application\ReleasesErasureReferences;
 use App\Core\Privacy\Application\SubjectLifecycle;
 use App\Education\Application\FileStore;
@@ -17,7 +18,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
  * Deletes one subject-owned Education workspace, including external file bytes.
  * The receipt is written last so a retry can prove completion by item ID.
  */
-final readonly class WorkspaceErasureHandler implements ReleasesErasureReferences
+final readonly class WorkspaceErasureHandler implements ReleasesErasureReferences, ErasurePreflight
 {
     public function __construct(
         private ConnectionInterface $db,
@@ -68,14 +69,28 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         return is_string($result) ? $result : null;
     }
 
+    public function erasureBlockers(string $subjectPersonId): array
+    {
+        if ($this->devices === null || !$this->db->createCommand(
+            "SELECT to_regclass('education.students') IS NOT NULL",
+        )->queryScalar()) {
+            return [];
+        }
+        // The computer and the roster may belong to different teachers.
+        $scope = new WorkspaceErasureScope($subjectPersonId);
+        /** @var list<string> $students */
+        $students = $this->db->createCommand(
+            'SELECT id::text FROM education.students WHERE ' . $scope->otherLearners,
+            $scope->params,
+        )->queryColumn();
+        return $this->devices->studentBlockers($students, teacherRoster: true);
+    }
+
     private function assertLearnerHistoryCanBeRemoved(WorkspaceErasureScope $scope): void
     {
         // A teacher owns the roster, but each learner has independent purposes and legal holds.
         $learners = $this->db->createCommand(
-            'SELECT person_id::text FROM education.students
-             WHERE owner_account_id IN (' . $scope->accounts . ')
-               AND person_id <> CAST(:subject AS uuid)
-             ORDER BY person_id FOR UPDATE',
+            'SELECT person_id::text FROM education.students WHERE ' . $scope->otherLearners . ' ORDER BY person_id FOR UPDATE',
             $scope->params,
         )->queryColumn();
         foreach (array_unique($learners) as $person) {
