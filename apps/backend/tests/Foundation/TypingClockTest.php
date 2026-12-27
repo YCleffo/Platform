@@ -267,6 +267,82 @@ final class TypingClockTest extends ActivityEngineFixture
         self::assertEquals(60, $summary['typingAverageWpm']);
     }
 
+    public function testHistoricalRegradeDiagnosticCountsAttemptsWithoutChangingResults(): void
+    {
+        // A fresh install records both migrations in the same transaction. Model
+        // separate deployments only within this isolated, rolled-back fixture.
+        $this->db->createCommand(
+            "UPDATE activity.module_migrations SET applied_at=CASE name
+                WHEN '013_observed_typing_start.sql' THEN now()+interval '1 hour'
+                ELSE now()+interval '2 hours' END
+             WHERE name IN ('013_observed_typing_start.sql', '014_typing_observation_history.sql')",
+        )->execute();
+        $legacy = function (int $score, ?string $id = null): string {
+            $id ??= $this->speedGoal()['id'];
+            $this->db->createCommand(
+                "UPDATE activity.attempts SET created_at=now()-interval '4 hours', submitted_at=now()-interval '3 hours',
+                    state='EVALUATED', typing_first_key_observed=NULL, raw_score=:score WHERE id=CAST(:id AS uuid)",
+                [':id' => $id, ':score' => $score],
+            )->execute();
+
+            return $id;
+        };
+        $event = function (string $id, array $metadata, int $minutes = 90, string $reason = 'regrade'): void {
+            $this->db->createCommand(
+                "INSERT INTO activity.attempt_events (attempt_id, from_state, to_state, reason, metadata, created_at)
+                 VALUES (CAST(:id AS uuid), 'EVALUATED', 'EVALUATED', :reason, CAST(:meta AS jsonb),
+                         now()+make_interval(mins => :minutes))",
+                [':id' => $id, ':meta' => json_encode($metadata, JSON_THROW_ON_ERROR), ':reason' => $reason, ':minutes' => $minutes],
+            )->execute();
+        };
+        $zero = $legacy(0);
+        $changed = $legacy(60);
+        $reset = $legacy(0);
+        $outside = $legacy(0);
+        $loss = ['previousScore' => 60, 'newScore' => 0, 'previousPassed' => true, 'newPassed' => false, 'resetManual' => false];
+        $event($outside, $loss, 59);
+        $event($outside, $loss, 120);
+        $event($outside, $loss, reason: 'manual_review');
+        $event($this->speedGoal()['id'], $loss);
+        $event($legacy(0, $this->startActivity('platform-logic')['attempt']['id']), $loss);
+
+        $file = dirname(__DIR__, 2) . '/resources/diagnostics/typing_regrades.sql';
+        self::assertFileExists($file);
+        $sql = file_get_contents($file);
+        self::assertIsString($sql);
+        $diagnose = function () use ($sql): array {
+            $rows = $this->db->createCommand($sql)->queryAll();
+            self::assertCount(1, $rows);
+
+            return array_map('intval', $rows[0]);
+        };
+        self::assertSame([
+            'regraded' => 0, 'positive_to_zero' => 0, 'still_zero' => 0, 'pass_lost' => 0, 'reset_to_zero' => 0,
+        ], $diagnose());
+        $event($zero, $loss, 60);
+        $event($zero, ['previousScore' => 0] + $loss);
+        $event($changed, ['previousPassed' => false] + $loss);
+        $event($reset, ['resetManual' => true] + $loss);
+        $event($outside, ['previousScore' => 'unknown'] + $loss);
+        $before = $this->savedAttempt($zero);
+        $summary = $diagnose();
+        self::assertSame([
+            'regraded' => 4, 'positive_to_zero' => 2, 'still_zero' => 1, 'pass_lost' => 1, 'reset_to_zero' => 1,
+        ], $summary);
+        self::assertSame($summary, $diagnose());
+        self::assertSame($before, $this->savedAttempt($zero));
+
+        $this->db->createCommand(
+            "UPDATE activity.module_migrations SET applied_at=now()+interval '1 hour'
+             WHERE name='014_typing_observation_history.sql'",
+        )->execute();
+        self::assertSame(0, $diagnose()['regraded']);
+        $this->db->createCommand(
+            "UPDATE activity.module_migrations SET applied_at=now() WHERE name='014_typing_observation_history.sql'",
+        )->execute();
+        self::assertSame([], $this->db->createCommand($sql)->queryAll());
+    }
+
     #[DataProvider('modes')]
     public function testStartedDraftUsesItsExistingServerClockAcrossUpgrade(string $mode): void
     {
