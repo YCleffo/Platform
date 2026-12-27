@@ -124,9 +124,10 @@ final class ConfigurationInput
         }
 
         $config = $data['config'] ?? null;
+        $safeConfig = is_array($config) ? $config : [];
         if (!is_array($config) || ($config !== [] && array_is_list($config))) {
             $result->addError(ApiMessage::VALIDATION_JSON_OBJECT, valuePath: ['config']);
-        } elseif (is_array($config) && !\App\Core\Settings\Application\FeatureFlag::validScopes($config)) {
+        } elseif (!\App\Core\Settings\Application\FeatureFlag::validScopes($safeConfig)) {
             $result->addError(ApiMessage::VALIDATION_JSON_OBJECT, valuePath: ['config']);
         } elseif (!self::jsonFits($config)) {
             $result->addError(ApiMessage::VALIDATION_JSON_TOO_LARGE, valuePath: ['config']);
@@ -137,7 +138,6 @@ final class ConfigurationInput
         $description = self::description($data, $result);
         self::throwIfInvalid($result);
 
-        $safeConfig = is_array($config) ? $config : [];
         return [
             'moduleCode' => $moduleCode === null ? null : (string) $moduleCode,
             'enabled' => (bool) $enabled,

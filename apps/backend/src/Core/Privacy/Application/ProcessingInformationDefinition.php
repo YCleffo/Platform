@@ -33,12 +33,15 @@ final readonly class ProcessingInformationDefinition
             throw new InvalidArgumentException('Incomplete processing information definition.');
         }
         foreach ($collectionNotices as $source => $notice) {
+            $categories = is_array($notice) ? ($notice['categories'] ?? null) : null;
+            $version = is_array($notice) ? ($notice['version'] ?? null) : null;
+            $text = is_array($notice) ? ($notice['text'] ?? null) : null;
             if (!is_string($source) || !in_array($source, $sourceCodes, true) || !is_array($notice)
                 || array_diff(array_keys($notice), ['categories', 'version', 'text', 'exemption']) !== []
-                || !is_array($notice['categories'] ?? null) || !array_is_list($notice['categories']) || $notice['categories'] === []) {
+                || !is_array($categories) || !array_is_list($categories) || $categories === []) {
                 throw new InvalidArgumentException('Invalid collection source or categories.');
             }
-            foreach ($notice['categories'] as $category) {
+            foreach ($categories as $category) {
                 if (!is_string($category)) {
                     throw new InvalidArgumentException('Invalid collection category.');
                 }
@@ -49,8 +52,8 @@ final readonly class ProcessingInformationDefinition
                     throw new InvalidArgumentException('Ambiguous collection exemption.');
                 }
                 MachineCode::assert($notice['exemption']);
-            } elseif (!is_string($notice['version'] ?? null) || trim($notice['version']) === '' || strlen($notice['version']) > 120
-                || !is_string($notice['text'] ?? null) || trim($notice['text']) === '') {
+            } elseif (!is_string($version) || trim($version) === '' || strlen($version) > 120
+                || !is_string($text) || trim($text) === '') {
                 throw new InvalidArgumentException('Missing approved collection notice.');
             }
         }

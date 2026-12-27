@@ -28,11 +28,12 @@ final readonly class OwnCollectionNoticesAction
                 ->withHeader('Cache-Control', 'private, no-store');
         }
         $input = $request->getParsedBody();
-        if (!is_array($input) || !is_string($input['version'] ?? null) || !is_string($input['sha256'] ?? null)
-            || count($input) !== 2) {
+        $version = is_array($input) ? ($input['version'] ?? null) : null;
+        $digest = is_array($input) ? ($input['sha256'] ?? null) : null;
+        if (!is_string($version) || !is_string($digest) || !is_array($input) || count($input) !== 2) {
             return $responses->forStatus(422);
         }
-        return $service->acknowledge($actor, (string) $route->getArgument('id'), $input['version'], $input['sha256'])
+        return $service->acknowledge($actor, (string) $route->getArgument('id'), $version, $digest)
             ? $responses->success(['acknowledged' => true])
             : $responses->forStatus(404);
     }

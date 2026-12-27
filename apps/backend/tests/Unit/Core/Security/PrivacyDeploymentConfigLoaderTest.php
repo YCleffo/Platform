@@ -9,6 +9,36 @@ use PHPUnit\Framework\TestCase;
 
 final class PrivacyDeploymentConfigLoaderTest extends TestCase
 {
+    public function testCannotPublishAnAmbiguousCollectionNotice(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new \App\Core\Privacy\Application\ProcessingInformationDefinition(
+            'test.processing',
+            ['automated'],
+            ['teacher'],
+            'test://rights',
+            ['test'],
+            collectionNotices: ['teacher' => ['categories' => ['identity'], 'text' => 'Test', 'version' => 'v1', 'exemption' => 'test']],
+        );
+    }
+
+    public function testApprovedExceptionAndNoticeUseIndividualSources(): void
+    {
+        $policy = new \App\Core\Privacy\Application\ProcessingInformationDefinition(
+            'test.processing',
+            ['automated'],
+            ['teacher', 'administrator'],
+            'test://rights',
+            ['test'],
+            collectionNotices: [
+                'teacher' => ['categories' => ['identity'], 'text' => 'Test', 'version' => 'v1'],
+                'administrator' => ['categories' => ['identity'], 'exemption' => 'test'],
+            ],
+        );
+        self::assertSame('test', $policy->collectionNotices['administrator']['exemption']);
+        self::assertSame('v1', $policy->collectionNotices['teacher']['version']);
+    }
+
     public function testDeploymentDefinitionsAreTypedAndUnknownFieldsFail(): void
     {
         $config = [
