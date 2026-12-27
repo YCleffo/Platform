@@ -254,13 +254,11 @@ final readonly class ActivityAttemptService
             } else {
                 $exercise = $plugin->generateExercise($mergedCfg, $seed, $cnt);
             }
-            if ($assignmentId !== null) {
+            if ($pluginCode === 'platform-typing') {
+                // The first accepted character starts the timer.
+                $timeLimit = null;
+            } elseif ($assignmentId !== null) {
                 $timeLimit = $mergedCfg['timeLimitSeconds'] ?? $versionRow['timeLimitSeconds'] ?? null;
-            } elseif ($pluginCode === 'platform-typing') {
-                $submode = (string) ($mergedCfg['submode'] ?? 'time');
-                $timeLimit = $submode === 'time'
-                    ? ($mergedCfg['timeLimitSeconds'] ?? $versionRow['timeLimitSeconds'] ?? 60)
-                    : null;
             } else {
                 $timeLimit = $versionRow['timeLimitSeconds'] ?? $mergedCfg['timeLimitSeconds'] ?? null;
             }
@@ -319,7 +317,7 @@ final readonly class ActivityAttemptService
 
     /**
      * @param array<string, mixed> $input
-     * @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int, quiz?:array<string,mixed>}
+     * @return array{saved: bool, revision: int, serverNow: string, remainingSeconds: ?int, quiz?:array<string,mixed>,typingClock?:array{state:string,elapsedMs:int},expiresAt?:?string}
      */
     public function saveDraft(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, array $input): array
     {
@@ -332,15 +330,20 @@ final readonly class ActivityAttemptService
             throw new HttpError(422, 'revision_required');
         }
         $expectedRev = (int) $rawRev;
+        $action = $input['typingAction'] ?? null;
+        if ($action !== null && (!in_array($action, ['pause', 'resume'], true)
+            || isset($input['answers']) || isset($input['telemetry']))) {
+            throw new HttpError(422, 'invalid_input');
+        }
         $rawAnswers = $input['answers'] ?? null;
         $rawTelemetry = $input['telemetry'] ?? null;
         $answers = is_array($rawAnswers) ? $rawAnswers : [];
         $telemetry = is_array($rawTelemetry) ? $rawTelemetry : [];
 
-        /** @var array{expired: bool, revision: int, remainingSeconds: int|null, quiz?: array<string,mixed>} $draftTx */
-        $draftTx = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $answers, $telemetry): array {
+        /** @var array{expired: bool, revision: int, remainingSeconds: int|null, quiz?: array<string,mixed>,typingClock?:array{state:string,elapsedMs:int},expiresAt?:?string} $draftTx */
+        $draftTx = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $answers, $telemetry, $action): array {
             $row = $this->db->createCommand(
-                'SELECT a.state, a.revision, a.expires_at, a.assignment_id::text AS "assignmentId",
+                'SELECT a.state, a.revision, a.expires_at, a.typing_started_at, a.typing_paused_at, a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson",
                         i.plugin_code AS "pluginCode", v.passing_score_percent AS "passingScorePercent",
@@ -372,6 +375,14 @@ final readonly class ActivityAttemptService
             if ($expectedRev !== $currentRev) {
                 throw new HttpError(409, 'revision_conflict');
             }
+            $timing = [];
+            if ($plugin->code() === 'platform-typing') {
+                $this->rows->typingClock->update($attId, ActivityPayload::assoc($row), $answers, $action);
+                $timing = $this->rows->typingClock->snapshot($attId);
+                $row['expires_at'] = $timing['expiresAt'];
+            } elseif ($action !== null) {
+                throw new HttpError(422, 'invalid_input');
+            }
             $progress = $plugin instanceof QuizActivityPlugin
                 ? $plugin->checkpoint(
                     ActivityPayload::decodeObject((string) $row['exJson']),
@@ -384,15 +395,15 @@ final readonly class ActivityAttemptService
                 'UPDATE activity.attempts SET answers = CAST(:ans AS jsonb), telemetry = CAST(:tel AS jsonb), revision = :rev, updated_at = now()
                  WHERE id = CAST(:id AS uuid)',
                 [
-                    ':ans' => $answers === [] ? '{}' : json_encode($answers, JSON_THROW_ON_ERROR),
-                    ':tel' => $telemetry === [] ? '{}' : json_encode($telemetry, JSON_THROW_ON_ERROR),
+                    ':ans' => $action === null ? ($answers === [] ? '{}' : json_encode($answers, JSON_THROW_ON_ERROR)) : $row['ansJson'],
+                    ':tel' => $action === null ? ($telemetry === [] ? '{}' : json_encode($telemetry, JSON_THROW_ON_ERROR)) : $row['telJson'],
                     ':rev' => $newRev,
                     ':id' => $attId,
                 ],
             )->execute();
             $remaining = ActivityAttemptDeadline::fromStorage($row['expires_at'] ?? null)->remainingSeconds(time());
             return ['expired' => false, 'revision' => $newRev, 'remainingSeconds' => $remaining,
-                ...($progress === null ? [] : ['quiz' => $progress])];
+                ...$timing, ...($progress === null ? [] : ['quiz' => $progress])];
         });
 
         if ($draftTx['expired']) {
@@ -405,6 +416,10 @@ final readonly class ActivityAttemptService
             'serverNow' => gmdate(DATE_ATOM, time()),
             'remainingSeconds' => $draftTx['remainingSeconds'],
         ];
+        if (isset($draftTx['typingClock'])) {
+            $result['typingClock'] = $draftTx['typingClock'];
+            $result['expiresAt'] = $draftTx['expiresAt'] ?? null;
+        }
         if (isset($draftTx['quiz'])) {
             $result['quiz'] = $draftTx['quiz'];
         }
@@ -654,6 +669,9 @@ final readonly class ActivityAttemptService
         $row['resultHistory'] = $history;
         $nowTs = time();
         $row['serverNow'] = gmdate(DATE_ATOM, $nowTs);
+        if ($row['pluginCode'] === 'platform-typing') {
+            $row['typingClock'] = $this->rows->typingClock->snapshot($attId)['typingClock'];
+        }
         $remaining = $deadline->remainingSeconds($nowTs);
         $row['remainingSeconds'] = $remaining !== null && !in_array($state, ['CREATED', 'IN_PROGRESS'], true)
             ? 0

@@ -1160,6 +1160,42 @@
           "generated": "",
           "type_name": "uuid",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_started_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_paused_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_pause_duration",
+          "type": "interval",
+          "comment": null,
+          "default": "'00:00:00'::interval",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "interval",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -1274,6 +1310,24 @@
       "triggers": [],
       "force_rls": false,
       "constraints": [
+        {
+          "kind": "c",
+          "name": "activity_typing_clock_consistent",
+          "columns": [
+            "typing_pause_duration",
+            "typing_started_at",
+            "typing_paused_at",
+            "expires_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (typing_pause_duration >= '00:00:00'::interval AND (typing_started_at IS NOT NULL OR typing_paused_at IS NULL AND typing_pause_duration = '00:00:00'::interval) AND (typing_paused_at IS NULL OR typing_paused_at >= typing_started_at AND expires_at IS NULL))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
         {
           "kind": "f",
           "name": "attempts_activity_id_fkey",
@@ -1618,6 +1672,21 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL telemetry",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_typing_pause_duration_not_null",
+          "columns": [
+            "typing_pause_duration"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL typing_pause_duration",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -6329,7 +6398,8 @@
     "006_organization_plugins.sql",
     "007_mafia.sql",
     "008_built_in_activities.sql",
-    "009_attempt_deadlines.sql"
+    "009_attempt_deadlines.sql",
+    "010_typing_clock.sql"
   ],
   "migration_sources": [
     {
@@ -6367,6 +6437,10 @@
     {
       "path": "apps/backend/migrations/activity/009_attempt_deadlines.sql",
       "sha256": "eaa15705472b99607663e75b102ee180f0c15b72429876178f33010554c211a7"
+    },
+    {
+      "path": "apps/backend/migrations/activity/010_typing_clock.sql",
+      "sha256": "0ea4498707d8cece5ad71890472a25dfab5b54166552f087672bc6027df0b0aa"
     }
   ]
 }

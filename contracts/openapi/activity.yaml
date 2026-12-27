@@ -486,12 +486,24 @@ paths:
         choices map. Each later write appends one choice and preserves previous
         choices and teams. A final question unlocks when all regular questions are played.
         The response contains the authoritative scores. CPS has no draft operation.
+        For Typing, immediately send the first non-empty answers.typedText.
+        Pause and resume use a separate write containing only revision and typingAction.
+        No input or final submission is accepted while paused.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DraftWrite'
+              oneOf:
+                - allOf:
+                    - $ref: '#/components/schemas/DraftWrite'
+                    - not: { required: [typingAction] }
+                - type: object
+                  additionalProperties: false
+                  required: [revision, typingAction]
+                  properties:
+                    revision: { type: integer, minimum: 1 }
+                    typingAction: { type: string, enum: [pause, resume] }
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
@@ -1323,6 +1335,12 @@ components:
               type: string
               description: Reuse the key with the same payload to replay a committed submission.
             submission: { $ref: '#/components/schemas/Record' }
+    TypingClock:
+      type: object
+      required: [state, elapsedMs]
+      properties:
+        state: { type: string, enum: [waiting, running, paused, stopped] }
+        elapsedMs: { type: integer, minimum: 0 }
     DraftSaved:
       type: object
       required: [saved, revision, serverNow, remainingSeconds]
@@ -1331,6 +1349,8 @@ components:
         revision: { type: integer }
         serverNow: { type: string, format: date-time }
         remainingSeconds: { type: integer, nullable: true }
+        typingClock: { $ref: '#/components/schemas/TypingClock' }
+        expiresAt: { type: string, format: date-time, nullable: true }
         quiz: { $ref: '#/components/schemas/QuizProgress' }
     Attempt:
       type: object
@@ -1344,6 +1364,7 @@ components:
         revision: { type: integer }
         pluginCode: { type: string }
         quiz: { $ref: '#/components/schemas/QuizProgress' }
+        typingClock: { $ref: '#/components/schemas/TypingClock' }
         exercise: { $ref: '#/components/schemas/Record' }
         evaluation: { $ref: '#/components/schemas/Record' }
         resultsPublished: { type: boolean }

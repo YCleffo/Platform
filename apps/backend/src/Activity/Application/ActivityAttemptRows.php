@@ -15,13 +15,17 @@ use Yiisoft\Db\Exception\Exception as DbException;
  */
 final readonly class ActivityAttemptRows
 {
+    public TypingAttemptClock $typingClock;
+
     public function __construct(
         private ConnectionInterface $db,
         private ActivityPluginRegistry $plugins,
         private ActivityPluginAvailability $availability,
         private ?ActivityResultListenerInterface $resultListener = null,
         private ?SettingsService $settings = null,
-    ) {}
+    ) {
+        $this->typingClock = new TypingAttemptClock($db);
+    }
 
     /**
      * Use whole seconds so the fractional part of the request time is not charged.
@@ -33,11 +37,25 @@ final readonly class ActivityAttemptRows
     public function measuredExercise(string $attemptId, string $pluginCode, array $exercise): array
     {
         if (in_array($pluginCode, ['platform-typing', 'platform-math-sprint'], true)) {
-            $exercise['_serverElapsedSeconds'] = (int) $this->db->createCommand(
-                'SELECT floor(extract(epoch FROM (least(expires_at, coalesce(submitted_at, now())) - started_at)))
-                 FROM activity.attempts WHERE id = CAST(:id AS uuid) AND expires_at IS NOT NULL',
-                [':id' => $attemptId],
-            )->queryScalar();
+            // Direct submissions from clients without a first-character draft retain their bounded timing.
+            $timing = $this->db->createCommand(
+                <<<'SQL'
+                SELECT typing_started_at,
+                    extract(epoch FROM (least(expires_at, submitted_at, now()) - coalesce(typing_started_at, started_at)
+                        - typing_pause_duration)) AS elapsed
+                FROM activity.attempts
+                WHERE id = CAST(:id AS uuid) AND (typing_started_at IS NOT NULL OR expires_at IS NOT NULL
+                    OR (CAST(:typing AS boolean) AND coalesce(draft_state->>'submode', 'time')='time'))
+                SQL,
+                [':id' => $attemptId, ':typing' => $pluginCode === 'platform-typing'],
+            )->queryOne();
+            if (is_array($timing)) {
+                if ($timing['typing_started_at'] !== null) {
+                    $exercise['_activeSeconds'] = (float) $timing['elapsed'];
+                } else {
+                    $exercise['_serverElapsedSeconds'] = (int) $timing['elapsed'];
+                }
+            }
         }
 
         return $exercise;

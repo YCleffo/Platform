@@ -228,7 +228,9 @@ final class TypingActivityPlugin implements ActivityPluginInterface
         $isZen = $mode === 'zen' || $submode === 'zen' || $prompt === '';
 
         $rawDuration = (float) ($submission['elapsedSeconds'] ?? $telemetry['elapsedSeconds'] ?? 1.0);
-        $durationSec = max(1.0, (float) ($exercise['_serverElapsedSeconds'] ?? 0), $rawDuration);
+        $durationSec = isset($exercise['_activeSeconds'])
+            ? max(1.0, (float) $exercise['_activeSeconds'])
+            : max(1.0, (float) ($exercise['_serverElapsedSeconds'] ?? 0), $rawDuration);
         if ($submode === 'time' && !empty($exercise['timeLimitSeconds'])) {
             $durationSec = min($durationSec, (float) $exercise['timeLimitSeconds'] + 5.0);
         }

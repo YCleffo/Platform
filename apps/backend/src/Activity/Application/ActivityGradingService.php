@@ -56,7 +56,7 @@ final readonly class ActivityGradingService
 
         $outcome = $this->db->transaction(function () use ($identity, $orgId, $attId, $personId, $expectedRev, $input, $rawSubmission, $rawAnswers, $rawTelemetry, $submissionFingerprint): string {
             $row = $this->db->createCommand(
-                'SELECT a.state, a.revision, a.expires_at, a.activity_id::text AS "activityId",
+                'SELECT a.state, a.revision, a.expires_at, a.typing_paused_at, a.activity_id::text AS "activityId",
                         a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson",
@@ -92,6 +92,9 @@ final readonly class ActivityGradingService
             $this->access->assertAttemptAssignmentAccess($identity, $orgId, $row['assignmentId'] ?? null);
             if ($this->rows->expireLockedAttemptIfOverdue($orgId, $attId, $personId, $row)) {
                 return 'expired';
+            }
+            if (($row['typing_paused_at'] ?? null) !== null) {
+                throw new HttpError(409, 'typing_paused');
             }
             $currentRev = (int) $row['revision'];
             if ($expectedRev !== $currentRev) {

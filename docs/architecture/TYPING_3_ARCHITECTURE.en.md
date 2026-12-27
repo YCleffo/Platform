@@ -16,7 +16,9 @@ The typing trainer uses the `platform-typing` plugin in the [Activity Engine](AC
 
 [TypingActivityPlugin](../../apps/backend/src/Activity/Infrastructure/Plugins/TypingActivityPlugin.php) recalculates metrics from the submitted text, saved exercise, and bounded duration. The chart and consistency value come from client telemetry. They do not prove authentic input, so the plugin returns `telemetryVerified: false`.
 
-For timed attempts the server uses at least the whole seconds from issuing the exercise until submission or the deadline, whichever comes first. Regrading uses the same interval. Untimed practice starts with the first keystroke on the client.
+The first character is saved immediately and starts the server clock. Waiting before input does not count. Deleting text, inactivity and closing a tab leave the clock running. Commands `typingAction: pause` and `typingAction: resume` use the current revision without new answers. The server blocks drafts and submission while paused. Resuming extends the deadline by the pause duration. Grading and regrading use active time only.
+
+Clients submitting a final answer without a draft do not provide a first-character timestamp to the server. Direct submissions keep the existing time bound from exercise issuance for timed attempts and the client duration for untimed attempts.
 
 The `typing.incentive` module setting controls the reward for a passing attempt in an eligible mode with at least 20 correct characters. The default award is 1 and the maximum positive value is 100. These are non-transferable practice points, not money. The result stores `incentiveCurrency` once, even if the submission is retried. [Reward rule](../../apps/backend/src/Activity/Application/TypingIncentive.php)
 
