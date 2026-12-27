@@ -94,6 +94,52 @@ final class WorkspaceProviderTest extends HomeworkFixture
         )->queryScalar());
     }
 
+    public static function restoredNames(): iterable
+    {
+        yield 'activity' => ['activity.definition', 'Unit 1.2', 'title', 'Unit 1.2 (restored 2)'];
+        yield 'homework' => ['education.homework', 'Unit 1.2', 'title', 'Unit 1.2 (restored)'];
+        yield 'media' => ['media.asset', 'photo.test.png', 'originalName', 'photo.test (restored 2).png'];
+    }
+
+    #[DataProvider('restoredNames')]
+    public function testTrashConflictsOfferTheSameNameThatWillBeRestored(string $type, string $original, string $field, string $expected): void
+    {
+        $teacher = $this->teacherIdentity();
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $create = fn(string $name): string => match ($type) {
+            'activity.definition' => $this->container->get(ActivityEngineService::class)->createActivity($teacher, $this->org,
+                ['title' => $name, 'publish' => true, 'pluginCode' => 'platform-typing'])['id'],
+            'education.homework' => $this->draft(['title' => $name])['id'],
+            'media.asset' => (string) $this->db->createCommand(
+                "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
+                    original_mime, size_bytes, sha256, storage_key, status)
+                 VALUES (CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), 'image',
+                    :name, 'image/png', 1, repeat('5',64), uuidv7(), 'READY') RETURNING id::text",
+                [':org' => $this->org, ':person' => $teacher->personId, ':account' => $teacher->accountId, ':name' => $name],
+            )->queryScalar(),
+        };
+        $id = $create($original);
+        $removed = $trash->moveToTrash($teacher, $this->org, $type, $id);
+        $existingId = $create(strtoupper($original));
+        if (str_contains($expected, '(restored 2)')) {
+            $create(str_replace('(restored 2)', '(restored)', $expected));
+        }
+        try {
+            $trash->restore($teacher, $this->org, $removed['id']);
+            self::fail('A conflict must leave the item in the trash.');
+        } catch (HttpError $error) {
+            self::assertSame(409, $error->status);
+            self::assertSame('restore_conflict', $error->reason);
+            self::assertSame($field, $error->meta['conflictField']);
+            self::assertSame($existingId, $error->meta['existingId']);
+            self::assertSame($expected, $error->meta['suggestedName']);
+        }
+        $restored = $trash->restore($teacher, $this->org, $removed['id'], true);
+        self::assertSame($id, $restored['entityId']);
+        self::assertTrue($restored['renamed']);
+        self::assertSame($expected, $restored['restoredTitle']);
+    }
+
     public function testCoreTrashDoesNotLoadDisabledEducation(): void
     {
         $enabled = getenv('EDUCATION_ENABLED');

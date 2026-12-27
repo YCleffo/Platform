@@ -8,6 +8,7 @@ use App\Activity\Application\ActivityPluginAvailability;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
+use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Domain\WorkspaceAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -105,32 +106,23 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         $this->availability->lockEnabled($organizationId, (string) $row['pluginCode']);
 
         $originalTitle = (string) ($payload['title'] ?? $row['title']);
-        $conflictId = $this->db->createCommand(
-            "SELECT id::text FROM activity.items
-             WHERE organization_id = CAST(:org AS uuid)
-               AND lower(title) = lower(:title)
-               AND deleted_at IS NULL
-               AND status <> 'ARCHIVED'
-               AND id <> CAST(:id AS uuid)
-             LIMIT 1",
-            [':org' => $organizationId, ':title' => $originalTitle, ':id' => $entityId],
-        )->queryScalar();
-
-        $targetTitle = $originalTitle;
-        $renamed = false;
-
-        if (is_string($conflictId) && $conflictId !== '') {
-            $suggested = $this->uniqueTitle($organizationId, $entityId, $originalTitle);
-            if (!$renameOnConflict) {
-                throw new HttpError(409, 'restore_conflict', 'Activity title conflict on restore.', [
-                    'conflictField' => 'title',
-                    'existingId' => $conflictId,
-                    'suggestedName' => $suggested,
-                ]);
-            }
-            $targetTitle = $suggested;
-            $renamed = true;
-        }
+        $targetTitle = TrashRestoreName::resolve(
+            $originalTitle,
+            'title',
+            200,
+            $renameOnConflict,
+            'Activity title conflict on restore.',
+            fn(string $candidate): mixed => $this->db->createCommand(
+                "SELECT id::text FROM activity.items
+                 WHERE organization_id = CAST(:org AS uuid)
+                   AND lower(title) = lower(:title)
+                   AND deleted_at IS NULL
+                   AND status <> 'ARCHIVED'
+                   AND id <> CAST(:id AS uuid)
+                 LIMIT 1",
+                [':org' => $organizationId, ':title' => $candidate, ':id' => $entityId],
+            )->queryScalar(),
+        );
 
         $this->db->createCommand(
             'UPDATE activity.items SET title = :title, deleted_at = NULL, updated_at = clock_timestamp() WHERE id = CAST(:id AS uuid)',
@@ -140,7 +132,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         return [
             'entityId' => $entityId,
             'restoredTitle' => $targetTitle,
-            'renamed' => $renamed,
+            'renamed' => $targetTitle !== $originalTitle,
         ];
     }
 
@@ -155,28 +147,5 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         )->execute();
 
         return [];
-    }
-
-    private function uniqueTitle(string $orgId, string $excludeId, string $originalTitle): string
-    {
-        for ($i = 1; $i <= 50; ++$i) {
-            $suffix = $i === 1 ? ' (restored)' : " (restored {$i})";
-            $candidate = mb_substr($originalTitle, 0, 200 - strlen($suffix)) . $suffix;
-            $taken = $this->db->createCommand(
-                "SELECT 1 FROM activity.items
-                 WHERE organization_id = CAST(:org AS uuid)
-                   AND lower(title) = lower(:title)
-                   AND deleted_at IS NULL
-                   AND status <> 'ARCHIVED'
-                   AND id <> CAST(:id AS uuid)
-                 LIMIT 1",
-                [':org' => $orgId, ':title' => $candidate, ':id' => $excludeId],
-            )->queryScalar();
-            if ($taken === false) {
-                return $candidate;
-            }
-        }
-
-        return mb_substr($originalTitle, 0, 193) . '-' . substr(bin2hex(random_bytes(4)), 0, 6);
     }
 }

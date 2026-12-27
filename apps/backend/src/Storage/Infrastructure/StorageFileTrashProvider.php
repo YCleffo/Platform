@@ -8,6 +8,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
+use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Application\TrashAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -120,30 +121,21 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             throw new HttpError(404, 'source_entity_missing');
         }
 
-        $conflictId = $this->db->createCommand(
-            'SELECT id::text FROM storage.files
-             WHERE space_id = CAST(:space AS uuid)
-               AND lower(path) = lower(:path)
-               AND id <> CAST(:id AS uuid)
-             LIMIT 1',
-            [':space' => $spaceId, ':path' => $originalPath, ':id' => $entityId],
-        )->queryScalar();
-
-        $targetPath = $originalPath;
-        $renamed = false;
-
-        if (is_string($conflictId) && $conflictId !== '') {
-            $suggested = $this->uniquePath($spaceId, $entityId, $originalPath);
-            if (!$renameOnConflict) {
-                throw new HttpError(409, 'restore_conflict', 'File path conflict on restore.', [
-                    'conflictField' => 'path',
-                    'existingId' => $conflictId,
-                    'suggestedName' => $suggested,
-                ]);
-            }
-            $targetPath = $suggested;
-            $renamed = true;
-        }
+        $targetPath = TrashRestoreName::resolve(
+            $originalPath,
+            'path',
+            1024,
+            $renameOnConflict,
+            'File path conflict on restore.',
+            fn(string $candidate): mixed => $this->db->createCommand(
+                'SELECT id::text FROM storage.files
+                 WHERE space_id = CAST(:space AS uuid)
+                   AND lower(path) = lower(:path)
+                   AND id <> CAST(:id AS uuid)
+                 LIMIT 1',
+                [':space' => $spaceId, ':path' => $candidate, ':id' => $entityId],
+            )->queryScalar(),
+        );
 
         $usage = $this->db->createCommand(
             "SELECT
@@ -176,7 +168,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
         return [
             'entityId' => $entityId,
             'restoredTitle' => basename(str_replace('\\', '/', $targetPath)),
-            'renamed' => $renamed,
+            'renamed' => $targetPath !== $originalPath,
         ];
     }
 
@@ -240,29 +232,5 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
         $safe = str_replace('..', '_', $originalPath);
         $candidate = '.trashed/' . $entityId . '/' . ltrim($safe, '/');
         return mb_substr($candidate, 0, 1024);
-    }
-
-    private function uniquePath(string $spaceId, string $excludeId, string $originalPath): string
-    {
-        $info = pathinfo($originalPath);
-        $dir = ($info['dirname'] ?? '.') !== '.' ? $info['dirname'] . '/' : '';
-        $name = $info['filename'] ?? 'file';
-        $ext = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
-
-        for ($i = 1; $i <= 50; ++$i) {
-            $suffix = $i === 1 ? ' (restored)' : " (restored {$i})";
-            $candidate = mb_substr($dir . $name . $suffix . $ext, 0, 1024);
-            $taken = $this->db->createCommand(
-                'SELECT 1 FROM storage.files
-                 WHERE space_id = CAST(:space AS uuid) AND lower(path) = lower(:path) AND id <> CAST(:id AS uuid)
-                 LIMIT 1',
-                [':space' => $spaceId, ':path' => $candidate, ':id' => $excludeId],
-            )->queryScalar();
-            if ($taken === false) {
-                return $candidate;
-            }
-        }
-
-        return mb_substr($dir . $name . '-' . substr(bin2hex(random_bytes(4)), 0, 6) . $ext, 0, 1024);
     }
 }
