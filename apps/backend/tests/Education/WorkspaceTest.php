@@ -941,6 +941,15 @@ final class WorkspaceTest extends TestCase
         $other = $this->teacher('Keep other');
         $otherScope = $this->access->scope($other, $this->organization, 'education.access');
         $otherGroup = $this->service->write('create_group', $otherScope, ['name' => 'Keep group']);
+        $sharedCopy = $this->service->upload(
+            $otherScope,
+            new UploadedFile((new StreamFactory())->createStream($bytes), strlen($bytes), UPLOAD_ERR_OK, 'copy.pdf', 'application/pdf'),
+            null,
+            false,
+        );
+        $otherKey = $this->store->file($otherScope, $sharedCopy['id'])['storageKey'];
+        $this->storedFiles[] = $otherKey;
+        self::assertNotSame($fileRow['storageKey'], $otherKey);
 
         $handler = $this->container->get(WorkspaceErasureHandler::class);
         self::assertTrue($handler->supportsAction('delete'));
@@ -989,7 +998,10 @@ final class WorkspaceTest extends TestCase
         self::assertSame(1, $count('SELECT count(*) FROM education.privacy_receipts WHERE item_id=CAST(:item AS uuid)', [':item' => $item]));
         self::assertSame(1, $count('SELECT count(*) FROM education.groups WHERE id = CAST(:group AS uuid)', [':group' => $otherGroup['id']]));
         self::assertSame(1, $count('SELECT count(*) FROM education.teachers WHERE person_id = CAST(:person AS uuid)', [':person' => $recipient->personId]));
-
+        self::assertSame($otherKey, $this->store->file($otherScope, $sharedCopy['id'])['storageKey']);
+        $pending = 'SELECT count(*) FROM education.object_cleanup WHERE object_key = :key AND completed_at IS NULL';
+        self::assertSame(1, $count($pending, [':key' => 'objects/' . $fileRow['storageKey']]));
+        self::assertSame(0, $count($pending, [':key' => 'objects/' . $otherKey]));
     }
 
     public function testWorkspaceErasureHandlerIsRegisteredInContainer(): void
