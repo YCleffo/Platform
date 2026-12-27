@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
-use App\Activity\Application\ActivityPrivacyService;
 use App\Core\Privacy\Application\PersonalDataContributor as Contributor;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Core\Privacy\Application\PersonalDataSection;
@@ -15,7 +14,7 @@ final readonly class PersonalDataContributor implements Contributor
 {
     private const RECORD_LIMIT = 1000;
 
-    public function __construct(private ConnectionInterface $db, private ActivityPrivacyService $activities) {}
+    public function __construct(private ConnectionInterface $db) {}
 
     public function code(): string
     {
@@ -98,7 +97,7 @@ final readonly class PersonalDataContributor implements Contributor
             'result_revision' => 'SELECT v.id::text,v.result_id::text AS "resultId",v.status,v.comment,v.revised_at::text AS "revisedAt"
                 FROM education.result_revisions v JOIN core.accounts a ON a.id=v.revised_by_account_id WHERE a.person_id=CAST(:subject AS uuid)',
         ];
-        $records = $this->activities->exportParticipant($context->subjectPersonId, self::RECORD_LIMIT);
+        $records = [];
         foreach ($queries as $type => $sql) {
             $rows = $this->db->createCommand($sql . ' LIMIT ' . (self::RECORD_LIMIT + 1), [':subject' => $context->subjectPersonId])->queryAll();
             if (count($rows) > self::RECORD_LIMIT) {

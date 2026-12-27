@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityPrivacyService;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Core\Communication\Application\ProductNotificationEmailGuard;
@@ -35,6 +36,7 @@ use App\Workspace\Application\WorkspaceSearchService;
 use DateInterval;
 use HttpSoft\Message\ServerRequest;
 
+require_once __DIR__ . '/ActivityPrivacyFixture.php';
 require_once __DIR__ . '/HomeworkFixture.php';
 
 /** Independent adversarial tests against production services and real PostgreSQL. */
@@ -113,11 +115,14 @@ final class ParentAccessTest extends HomeworkFixture
         $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => substr($typing['exercise']['text'], 0, 25),'elapsedSeconds' => 15], $typing['attempt']['id']);
         $context = new PersonalDataExportContext($this->learner['personId'], $this->id(), $this->learner['personId'], $this->learner['accountId'], null, $this->clock->now());
         $export = $this->container->get(PersonalDataContributor::class)->collect($context);
+        $attempts = $this->container->get(ActivityPrivacyService::class)->collect($context);
+        self::assertStringNotContainsString('exercise_payload', json_encode($attempts->toArray(), JSON_THROW_ON_ERROR));
         foreach (['activity_attempt','activity_result','achievement_event','achievement_unlock'] as $type) {
-            self::assertContains($type, array_column($export->records, 'type'));
+            self::assertContains($type, array_column([...$export->records, ...$attempts->records], 'type'));
         }
         self::assertStringNotContainsString('exercise_payload', json_encode($export->toArray(), JSON_THROW_ON_ERROR));
         $this->container->get(WorkspaceErasureHandler::class)->execute($this->learner['personId'], $this->learner['personId'], 'delete', $this->id());
+        ActivityPrivacyFixture::eraseAttempts($this->container, $this->learner['personId'], $this->teacher->accountId);
         foreach (['activity_results' => 'attempt_id','achievement_unlocks' => 'student_id','achievement_events' => 'student_id'] as $table => $column) {
             self::assertSame(0, $this->rowCount($table, $column, $table === 'activity_results' ? $typing['attempt']['id'] : $this->learner['id']));
         }

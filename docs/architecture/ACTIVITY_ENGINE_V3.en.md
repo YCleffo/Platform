@@ -92,6 +92,8 @@ orders the phases and rechecks selected imports.
 
 [Participant export and erasure](../../apps/backend/src/Activity/Application/ActivityPrivacyService.php) use `participant_person_id`. Exports read attempts and results from Activity and exclude exercise snapshots, answer keys and reviewer notes. Assessment results appear after publication. During erasure Education releases homework references and removes the participant's source records. Removing an assignment preserves other participants' attempts.
 
+The `activity.attempts` resource in the `activity` category covers a participant's attempts across organizations. Activity registers it independently of Education and exports a separate section in pages of 200 attempts. Erasure requires a separate Core case item authorized for `delete`. Attempts remain when a policy or trigger is missing or a hold applies.
+
 `ActivityAuthoringService` locks the item inside the write transaction before reading the current
 version and status. Saving edits updates a draft. First publication requires `publish: true` and
 keeps that version. Republishing creates a new version so the published snapshot remains immutable.

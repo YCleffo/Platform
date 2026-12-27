@@ -99,9 +99,18 @@ $chatPrivacy = class_exists(\App\Chat\Infrastructure\ChatPrivacyContributor::cla
 ] : [];
 $activityPrivacy = class_exists(\App\Activity\Application\Mafia\MafiaPrivacy::class) ? [
     'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('activity')],
-    'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
-    'personalDataErasureHandlers' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
-    'retentionCandidateContributors' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
+    'personalDataContributors' => [
+        \Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class),
+        \Yiisoft\Definitions\Reference::to(\App\Activity\Application\ActivityPrivacyService::class),
+    ],
+    'personalDataErasureHandlers' => [
+        \Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class),
+        \Yiisoft\Definitions\Reference::to(\App\Activity\Infrastructure\ActivityErasureHandler::class),
+    ],
+    'retentionCandidateContributors' => [
+        \Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class),
+        \Yiisoft\Definitions\Reference::to(\App\Activity\Infrastructure\ActivityRetention::class),
+    ],
     'processingRestrictionContributors' => [\Yiisoft\Definitions\Reference::to(\App\Activity\Application\Mafia\MafiaPrivacy::class)],
 ] : [];
 

@@ -21,7 +21,7 @@ final readonly class ActivityPrivacy
             SELECT id::text FROM education.students WHERE person_id = CAST(:subject AS uuid)
                 OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
             SQL, $params)->queryColumn();
-        $this->activities->eraseParticipant($subject, $students, $homeworkAssignments);
+        $this->activities->releaseWorkspaceAssignments($subject, $students, $homeworkAssignments);
 
         // The frozen source still contains the original participant data. Remove every dependent
         // record before its attempt, including assessments and typing results predating generic results.

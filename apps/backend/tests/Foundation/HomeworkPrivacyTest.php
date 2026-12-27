@@ -7,6 +7,7 @@ namespace App\Tests\Foundation;
 use App\Education\Application\HomeworkActivityService;
 use App\Education\Infrastructure\WorkspaceErasureHandler;
 
+require_once __DIR__ . '/ActivityPrivacyFixture.php';
 require_once __DIR__ . '/HomeworkFixture.php';
 
 final class HomeworkPrivacyTest extends HomeworkFixture
@@ -51,6 +52,7 @@ final class HomeworkPrivacyTest extends HomeworkFixture
         $this->submit($assignment['id']);
         $person = $this->learner['scope']->personId;
         $this->container->get(WorkspaceErasureHandler::class)->execute($person, $person, 'delete', $this->id());
+        ActivityPrivacyFixture::eraseAttempts($this->container, $person, $this->teacher->accountId);
         self::assertSame(0, $this->rowCount('homework_recipients', 'student_id', $this->learner['id']));
         self::assertSame(1, $this->rowCount('homework_recipients', 'student_id', $this->peer['id']));
         self::assertSame(0, $this->rowCount('activity_attempts', 'id', $attempt['attempt']['id']));
