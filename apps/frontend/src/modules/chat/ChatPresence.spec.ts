@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { ApiError } from '@/shared/api/errors';
-import type { PresenceEntry } from '@/shared/realtime/realtimeClient';
+import type { PresenceEntry } from '@/shared/realtime/presence';
 import ChatRoomMembersDialog from './ChatRoomMembersDialog.vue';
 import UniversalMessenger from './UniversalMessenger.vue';
 import { createPinia } from 'pinia';
@@ -174,6 +174,82 @@ it('does not ask for presence after room access is revoked', async () => {
     await reconnect();
     expect(calls.presence).not.toHaveBeenCalled();
     expect(wrapper.findComponent(ChatRoomMembersDialog).exists()).toBe(false);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it.each([
+  ['hidden', { status: 'hidden', lastSeenAt: null }],
+  ['a value this version does not know', { status: 'away', lastSeenAt: '2026-11-20T10:00:00Z' }],
+])('shows neither online nor offline for %s', async (_name, presence) => {
+  const summary = {
+    id: 'direct',
+    roomType: 'direct',
+    peerPersonId: direct,
+    title: 'Direct',
+    memberCount: 2,
+    canWrite: true,
+    myRole: 'member',
+    unreadCount: 0,
+  };
+  const members = [
+    { personId: self, name: 'Self', role: 'member', presence: online(self) },
+    { personId: direct, name: 'Direct', role: 'member', presence: online(direct) },
+  ];
+  calls.listRooms.mockImplementation(async () => ({
+    items: [{ ...summary, peerPresence: online(direct) }],
+    offset: 0,
+    hasMore: false,
+  }));
+  calls.getRoom.mockImplementation(async () => ({
+    ...summary,
+    peerPresence: online(direct),
+    members,
+  }));
+  const wrapper = mount(UniversalMessenger, {
+    props: { organizationId: 'school', currentPersonId: self, initialRoomId: 'direct' },
+    global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
+  });
+  await flushPromises();
+  try {
+    const list = () => wrapper.get('.uchat__room-btn').findAll('.uchat__dot');
+    const header = () => wrapper.findAll('.uchat__header-meta > span').map((item) => item.text());
+    expect(list()).toHaveLength(1);
+    expect(header()).toContain(i18n.global.t('chat.online'));
+
+    const notify = calls.subscribe.mock.calls.find(([channel]) => channel === 'org:school')![1];
+    notify({
+      eventType: 'presence.changed',
+      organizationId: 'school',
+      payload: { personId: direct, ...presence },
+    });
+    await flushPromises();
+    expect(list()).toHaveLength(0);
+    expect(header()).not.toContain(i18n.global.t('chat.online'));
+    expect(header()).not.toContain(i18n.global.t('chat.offline'));
+    expect(wrapper.find('.uchat__header-meta .uchat__member-count').exists()).toBe(false);
+
+    const dialog = wrapper.getComponent(ChatRoomMembersDialog);
+    const details = dialog.props('roomDetails') as {
+      members: { personId: string; presence: PresenceEntry }[];
+    };
+    expect(details.members[1]!.presence).toEqual({
+      personId: direct,
+      status: 'hidden',
+      lastSeenAt: null,
+    });
+    await wrapper.unmount();
+    const opened = mount(ChatRoomMembersDialog, {
+      props: { ...dialog.props(), modelValue: true } as never,
+      attachTo: document.body,
+      global: { plugins: [i18n, createPinia()] },
+    });
+    await flushPromises();
+    const row = (id: string) => document.querySelector(`[data-member-id="${id}"]`)!;
+    expect(row(self).querySelector('.uchat__dot--online')).not.toBeNull();
+    expect(row(direct).querySelector('.uchat__dot')).toBeNull();
+    opened.unmount();
   } finally {
     wrapper.unmount();
   }

@@ -1,6 +1,6 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
-import type { PresenceEntry } from '@/shared/realtime/realtimeClient';
+import type { PresenceEntry } from '@/shared/realtime/presence';
 import type { ChatContext } from './chatTypes';
 
 export interface ChatRoomSummary {

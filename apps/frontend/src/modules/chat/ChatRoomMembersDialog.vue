@@ -9,6 +9,7 @@ import AppContextMenuTrigger from '@/shared/ui/menus/AppContextMenuTrigger.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import { visiblePresence } from '@/shared/realtime/presence';
 import type { ChatContact, ChatMember } from './chatApi';
 import { chatContactLabel, chatRoleLabel, chatT } from './chatI18n';
 import type { ChatRoomDetails } from './useChatSession';
@@ -178,9 +179,9 @@ watch([open, canManageMembers, () => props.roomDetails.id], () => {
         >
           <span>
             <span
-              v-if="member.presence"
+              v-if="visiblePresence(member.presence)"
               class="uchat__dot"
-              :class="{ 'uchat__dot--online': member.presence.status === 'online' }"
+              :class="{ 'uchat__dot--online': visiblePresence(member.presence) === 'online' }"
             />
             {{ personLabel(member.name) }} · {{ chatRoleLabel(member.role) }}
           </span>

@@ -158,6 +158,26 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     client.disconnect();
   });
 
+  it('accepts people who hide their status and never keeps their last visit', async () => {
+    const client = new PlatformRealtimeClient();
+    await client.connect('org-1');
+    const [first, second] = [
+      '01900000-0000-7000-abcd-000000000001',
+      '01900000-0000-7000-abcd-000000000002',
+    ];
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      items: [
+        { personId: first, status: 'hidden' },
+        { personId: second, status: 'hidden', lastSeenAt: '2026-11-25T10:00:00Z' },
+      ],
+    });
+    expect(await client.fetchPresences('org-1', [first!, second!])).toEqual([
+      { personId: first, status: 'hidden', lastSeenAt: null },
+      { personId: second, status: 'hidden', lastSeenAt: null },
+    ]);
+    client.disconnect();
+  });
+
   it('cancels presence reads on room changes and clears stale results on session changes', async () => {
     const client = new PlatformRealtimeClient();
     await client.connect('org-1');

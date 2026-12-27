@@ -2,11 +2,8 @@ import { computed, nextTick, ref, type ComputedRef, type Ref } from 'vue';
 import { ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { mediaController } from '@/shared/media/mediaController';
-import {
-  realtimeClient,
-  type RealtimeEventEnvelope,
-  type PresenceEntry,
-} from '@/shared/realtime/realtimeClient';
+import { presenceEntry, type PresenceEntry } from '@/shared/realtime/presence';
+import { realtimeClient, type RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
 import { subscribeUserEvents } from '@/shared/realtime/userChannel';
 import { chatApi, type ChatMember, type ChatMessage, type ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
@@ -424,11 +421,8 @@ export function useChatSession(options: {
       }
     } else if (event.eventType === 'presence.changed') {
       const personId = String(event.payload.personId ?? '');
-      const status = event.payload.status === 'online' ? 'online' : 'offline';
-      const lastSeenAt =
-        typeof event.payload.lastSeenAt === 'string' ? event.payload.lastSeenAt : null;
       if (personId && event.organizationId === options.organizationId.value) {
-        const presence = { personId, status, lastSeenAt } satisfies PresenceEntry;
+        const presence = presenceEntry(personId, event.payload.status, event.payload.lastSeenAt);
         for (const room of options.rooms.value) {
           if (room.peerPersonId === personId && room.peerPresence) room.peerPresence = presence;
         }

@@ -5,6 +5,7 @@ import { ApiError } from '@/shared/api/errors';
 import { isNullableString, isRecord, isUuid } from '@/shared/api/guards';
 import { onSessionReset } from '@/shared/session/resetHooks';
 import { ChannelProgress } from './channelProgress';
+import { isPresenceStatus, presenceEntry, type PresenceEntry } from './presence';
 
 export interface RealtimeTicketResponse {
   ticket: string;
@@ -30,12 +31,6 @@ export interface RealtimeEventEnvelope {
   targetPersonIds: string[] | null;
   createdAt: string;
   ephemeral?: boolean;
-}
-
-export interface PresenceEntry {
-  personId: string;
-  status: 'online' | 'offline';
-  lastSeenAt: string | null;
 }
 
 const PRESENCE_BATCH_SIZE = 100;
@@ -392,12 +387,12 @@ export class PlatformRealtimeClient {
         if (
           !isRecord(item) ||
           !isUuid(item.personId) ||
-          (item.status !== 'online' && item.status !== 'offline') ||
-          !isNullableString(item.lastSeenAt) ||
+          !isPresenceStatus(item.status) ||
+          (item.status !== 'hidden' && !isNullableString(item.lastSeenAt)) ||
           !expected.delete(item.personId)
         )
           continue;
-        entries.push({ personId: item.personId, status: item.status, lastSeenAt: item.lastSeenAt });
+        entries.push(presenceEntry(item.personId, item.status, item.lastSeenAt));
       }
     }
     return entries;

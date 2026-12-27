@@ -6,6 +6,7 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
+import { visiblePresence } from '@/shared/realtime/presence';
 import type { ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 import { isRoomMuted, kindLabel, roomLabel, wsStatusLabel } from './chatLabels';
@@ -34,6 +35,9 @@ const emit = defineEmits<{
 }>();
 
 const confirmLeave = ref(false);
+const peerStatus = computed(() =>
+  props.room.roomType === 'direct' ? visiblePresence(props.room.peerPresence) : null,
+);
 const roomActions = computed<ContextMenuItem[]>(() => {
   const muted = isRoomMuted(props.room);
   const items: ContextMenuItem[] = [
@@ -122,11 +126,9 @@ const pinnedText = computed(() =>
       <template #meta>
         <div class="uchat__header-meta">
           <span v-if="typingText">{{ typingText }}</span>
-          <span v-else-if="room.roomType === 'direct' && room.peerPresence">
-            {{ room.peerPresence.status === 'online' ? chatT('online') : chatT('offline') }}
-          </span>
+          <span v-else-if="peerStatus">{{ chatT(peerStatus) }}</span>
           <span
-            v-else
+            v-else-if="room.roomType !== 'direct' || !room.peerPresence"
             class="uchat__member-count"
           >
             <People

@@ -8,6 +8,7 @@ import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
+import { visiblePresence } from '@/shared/realtime/presence';
 import type { ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
 import { isRoomMuted, kindLabel, roomLabel, roomTypeLabel, wsStatusLabel } from './chatLabels';
@@ -136,9 +137,11 @@ function roomPreview(room: ChatRoomSummary): string {
                 <div class="uchat__room-top">
                   <span class="uchat__room-name">
                     <span
-                      v-if="room.peerPresence"
+                      v-if="visiblePresence(room.peerPresence)"
                       class="uchat__dot"
-                      :class="{ 'uchat__dot--online': room.peerPresence.status === 'online' }"
+                      :class="{
+                        'uchat__dot--online': visiblePresence(room.peerPresence) === 'online',
+                      }"
                     />
                     <span
                       v-tooltip.right.overflow="roomLabel(room)"
