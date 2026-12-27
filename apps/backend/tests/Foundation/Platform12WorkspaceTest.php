@@ -2219,6 +2219,37 @@ final class Platform12WorkspaceTest extends TestCase
         }
     }
 
+    public function testUpgradeKeepsDriveFilesAvailableUntilMediaIsDisabledExplicitly(): void
+    {
+        $org = $this->createOrg('drive-upgrade');
+        $owner = $this->createMember($org, 'Drive Upgrade', 'education.teacher')['identity'];
+        $migration = file_get_contents(dirname(__DIR__, 2) . '/migrations/storage/009_enable_media_module.sql');
+        self::assertIsString($migration);
+        $transaction = $this->db->beginTransaction();
+        try {
+            // The previous release registered the module as disabled and never checked it.
+            $this->db->createCommand(
+                "UPDATE core.modules SET enabled = false, enabled_at = NULL, disabled_at = NULL WHERE code = 'media'",
+            )->execute();
+            $file = (string) $this->db->createCommand(<<<'SQL'
+                INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind, original_name,
+                    original_mime, size_bytes, sha256, storage_key, status)
+                VALUES (CAST(:org AS uuid), CAST(:person AS uuid), CAST(:account AS uuid), 'document', 'before-upgrade.pdf',
+                    'application/pdf', 7, repeat('a', 64), uuidv7(), 'READY')
+                RETURNING id::text
+                SQL, [':org' => $org, ':person' => $owner->personId, ':account' => $owner->accountId])->queryScalar();
+
+            $this->db->createCommand($migration)->execute();
+            self::assertSame([$file], array_column($this->mediaRequest($owner, $org, 'list')['items'], 'id'));
+
+            $this->modules->setEnabled('media', false);
+            $this->db->createCommand($migration)->execute();
+            $this->mediaRequest($owner, $org, 'list', status: 403);
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testDriveFoldersPersistPerPersonAndOrganizationAndRequireCurrentMembership(): void
     {
         $this->enableModule('media');

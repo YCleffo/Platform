@@ -33,6 +33,8 @@ Platform API / Messenger / Cloud Drive / Education
 
 Modules reference `media.assets.id`; they do not create a second file store, a second player or their own transcoding path.
 
+Every `/api/media` operation requires the `media` module. Drive, chat attachments and voice messages depend on it, so it is enabled by default. The migration also enables it on upgraded installations where an administrator never changed its state. An explicit switch-off is kept.
+
 ## PostgreSQL Schema
 
 The canonical tables are in the `storage` migration timeline because Media shares the Storage bucket and lifecycle:
