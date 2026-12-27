@@ -17,10 +17,10 @@ export const groups = [
   },
   {
     name: 'commercial-billing-admin',
-    scripts: ['verify-admin.mjs', 'verify-billing.mjs'],
+    scripts: ['verify-admin.mjs', 'verify-billing.mjs', 'verify-catalog.mjs'],
   },
   {
     name: 'navigation-workflows-mobile',
-    scripts: ['verify-menus.mjs', 'verify-workflows.mjs', 'verify-frontend09.mjs', 'verify-frontend09-navigation.mjs'],
+    scripts: ['verify-menus.mjs', 'verify-responsive-navigation.mjs', 'verify-shortcuts.mjs', 'verify-workflows.mjs', 'verify-frontend09.mjs', 'verify-frontend09-navigation.mjs'],
   },
 ];

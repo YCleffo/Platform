@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,12 @@ const sha256 = createHash('sha256').update(image).digest('hex');
 const auditPath = 'frontend09-route-audit.json';
 const navigationPath = 'frontend09-closeout-navigation/public-routes.json';
 const visualPath = 'frontend09/visual-report.json';
+
+test('each browser verification script runs exactly once in CI', () => {
+  const scripts = readdirSync(new URL('../../apps/frontend/scripts/', import.meta.url))
+    .filter(name => /^verify-.*\.mjs$/.test(name));
+  assert.deepEqual(groups.flatMap(group => group.scripts).sort(), scripts.sort());
+});
 
 function workspace(t) {
   const tmp = realpathSync(tmpdir());
