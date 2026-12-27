@@ -145,6 +145,56 @@ final class OutboxEmailTest extends RefundTestCase
         self::assertSame([$event . '@platform.test'], array_column($mail->messages, 'message_id'));
     }
 
+    public function testUnsupportedSecurityEnvelopeCannotIssueLinksOrSendMessages(): void
+    {
+        $user = $this->user('new-envelope@example.test');
+        $transport = new RecordingEmailTransport();
+        $processor = new SecurityEmailProcessor($this->connection, new TokenCodec(str_repeat('a', 64)), $transport, 'https://platform.test/reset', 'platform.test');
+        $id = $this->connection->fetchOne(
+            "INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,schema_version,payload)
+             VALUES ('control_user.password_reset_requested','control_user',?,2,?::jsonb) RETURNING event_id",
+            [$user, json_encode(['user_id' => $user, 'reset_id' => $this->uuid()], JSON_THROW_ON_ERROR)],
+        );
+
+        self::assertTrue($processor->processOne());
+        self::assertFalse($processor->processOne());
+        self::assertSame([], $transport->messages);
+        $row = $this->connection->fetchAssociative('SELECT status, last_error FROM commercial.outbox_events WHERE event_id=?', [$id]);
+        self::assertSame(['status' => 'dead', 'last_error' => 'invalid_event'], $row);
+    }
+
+    public function testExpiredLastSecurityEmailLeaseIsReleasedWithoutSendingAgain(): void
+    {
+        $user = $this->user('lost-security-lease@example.test');
+        $transport = new RecordingEmailTransport();
+        $processor = new SecurityEmailProcessor($this->connection, new TokenCodec(str_repeat('a', 64)), $transport, 'https://platform.test/reset', 'platform.test');
+        $insert = fn (string $event, int $attempts) => $this->connection->fetchOne(
+            "INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload,status,attempts,locked_at,lock_token)
+             VALUES (?,'control_user',?,?::jsonb,'processing',?,now(),?) RETURNING event_id",
+            [$event, $user, json_encode(['user_id' => $user], JSON_THROW_ON_ERROR), $attempts, $this->uuid()],
+        );
+        $notice = $insert('control_user.registration_attempted', 5);
+        $password = $insert('control_user.password_changed', 4);
+        $unrelated = $insert('control_user.email_verification_requested', 5);
+        $status = fn (string $id) => $this->connection->fetchOne('SELECT status FROM commercial.outbox_events WHERE event_id=?', [$id]);
+
+        self::assertFalse($processor->processOne());
+        self::assertSame('processing', $status($notice));
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at=now()-interval '2 minutes' WHERE event_id IN (?,?,?)", [$notice, $password, $unrelated]);
+        self::assertTrue($processor->processOne());
+        self::assertFalse($processor->processOne());
+        self::assertSame([$password . '@platform.test'], array_column($transport->messages, 'message_id'));
+        self::assertSame('published', $status($password));
+        self::assertSame('processing', $status($unrelated));
+        self::assertSame('dead', $status($notice));
+        $dead = $this->connection->fetchAssociative('SELECT attempts, locked_at, lock_token, last_error FROM commercial.outbox_events WHERE event_id=?', [$notice]);
+        self::assertIsArray($dead);
+        self::assertSame(5, (int) $dead['attempts']);
+        self::assertNull($dead['locked_at']);
+        self::assertNull($dead['lock_token']);
+        self::assertSame('attempts_exhausted', $dead['last_error']);
+    }
+
     public function testRegistrationAttemptNoticesUseSecurityPurposeWithoutAccessLinksOrTokens(): void
     {
         $email = 'Owner@example.test';
@@ -209,6 +259,10 @@ final class OutboxEmailTest extends RefundTestCase
         $failed = $event('password_reset_requested');
         self::assertSame('failed', $failed['status']);
         self::assertSame('security_email_failure', $failed['last_error']);
+        self::assertSame(30, (int) $this->connection->fetchOne(
+            'SELECT extract(epoch FROM (available_at - now())) FROM commercial.outbox_events WHERE event_id = ?',
+            [$failed['event_id']],
+        ));
         self::assertStringNotContainsString($email, $failed['payload']);
         self::assertStringNotContainsString('r1.', $failed['payload']);
 
