@@ -54,24 +54,11 @@ final readonly class CredentialMutationGuard
         )->queryScalar();
 
         // Re-count after acquiring lock — this is the authoritative count.
-        $count = $this->countUsableMethods($accountId, $providerId);
-
-        if ($count <= ($providerId === null ? 1 : 0)) {
+        $policy = new AccountAuthenticationMethodsPolicy($this->passwords, $this->identities, $this->passkeys);
+        if (!$policy->canRemoveMethod($accountId, $providerId)) {
             throw new LastAuthenticationMethodException(
                 'Cannot remove the last usable authentication method.',
             );
         }
-    }
-
-    private function countUsableMethods(string $accountId, ?string $providerId): int
-    {
-        $count = 0;
-        if ($this->passwords->findByAccountId($accountId) !== null) {
-            ++$count;
-        }
-        $count += $this->identities->countByAccount($accountId, $providerId);
-        $count += $this->passkeys->countActiveByAccountId($accountId);
-
-        return $count;
     }
 }

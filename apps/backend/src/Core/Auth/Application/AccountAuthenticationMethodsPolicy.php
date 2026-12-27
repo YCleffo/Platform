@@ -12,21 +12,22 @@ final readonly class AccountAuthenticationMethodsPolicy
         private PasskeyRepository $passkeys,
     ) {}
 
-    public function countUsableMethods(string $accountId): int
+    public function countUsableMethods(string $accountId, ?string $exceptProviderId = null): int
     {
         $count = 0;
         if ($this->passwords->findByAccountId($accountId) !== null) {
             ++$count;
         }
-        $count += $this->identities->countByAccount($accountId);
-        $count += count($this->passkeys->findActivePasskeysByAccountId($accountId));
+        $count += $this->identities->countByAccount($accountId, $exceptProviderId);
+        $count += $this->passkeys->countActiveByAccountId($accountId);
 
         return $count;
     }
 
-    public function canRemoveMethod(string $accountId): bool
+    public function canRemoveMethod(string $accountId, ?string $providerId = null): bool
     {
-        return $this->countUsableMethods($accountId) > 1;
+        // An unlinked identity is already excluded from the count. A passkey is still included.
+        return $this->countUsableMethods($accountId, $providerId) > ($providerId === null ? 1 : 0);
     }
 
     public function assertCanRemovePasskey(string $accountId): void
