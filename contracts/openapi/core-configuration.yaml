@@ -841,6 +841,15 @@ components:
         config:
           oneOf:
             - type: object
+              properties:
+                users:
+                  type: object
+                  description: Ключом служит UUID аккаунта в нижнем регистре
+                  additionalProperties: { type: boolean }
+                organizations:
+                  type: object
+                  description: Ключом служит UUID организации в нижнем регистре
+                  additionalProperties: { type: boolean }
               additionalProperties: {}
             - type: array
               maxItems: 0

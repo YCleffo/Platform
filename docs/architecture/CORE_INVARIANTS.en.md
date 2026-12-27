@@ -39,6 +39,14 @@ This document is mandatory when changes to Core, Commercial Control Plane, their
 - Control Plane generates signed, immutable installation documents. Before applying Core verifies precise bytes, trusted key, signature, installation, expiration date, and incremental sequence. An old, expired, or revoked document does not restore access.
 - Core only stores verified local snapshots of rights and trusted public keys; it has no signed closed commercial key signature. In case of temporary synchronization error, the last active document is saved with its expiration date and rules of operation.
 
+### Installation limits and optional features
+
+Signed deployment documents use boolean `module.<code>` and `feature.<code>` values. On managed installations an optional module requires explicit entitlement and local activation. A missing, invalid, expired or suspended document denies optional access and resource growth. Standalone Core with no deployment configuration and no installation row keeps local controls. The authorization and privacy checks still apply.
+
+The installed plan can limit unarchived human accounts (`limit.users`), unarchived organizations (`limit.organizations`), registered classroom devices (`limit.devices`) and current Storage content plus unexpired upload reservations (`limit.storage_bytes`). Positive growth is checked under the installation lock inside the write transaction. Replacements charge the difference. New counters require an explicit check at the owner of the resource.
+
+Core flags use `module.<code>`, `activity.<plugin-code>`, `chat.calls`, `chat.calls.audio` and `chat.calls.video`. A disabled switch takes precedence. Otherwise `config.users` overrides `config.organizations`, then a stable per-account percentage applies. These maps use lower-case UUIDs and booleans. An absent rollout flag leaves the owner's checks intact. `GET /api/auth/me/capabilities` returns effective values without the maps. Clients refresh them when the account or organization changes.
+
 ## Mandatory verification of each change
 
 Before editing, identify the affected requirements and data owners. Check compatibility of APIs and events, the coexistence of version numbers for migrations, authentication, immutability, idempotency, retries, and recovery after failure. Also, ensure logging of sensitive data and that current regression tests are in place.

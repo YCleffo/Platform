@@ -32,6 +32,12 @@ For child consent, the profile calls `GET /api/auth/me/privacy/representations?p
 
 Grant and withdrawal use the same `purpose=child-consent` and the representation ID. The server checks the authority type, scope for the requested action and eligibility of the processing purpose. The profile displays the published document and represented person's name without fetching their consent history. Generic representation without this parameter stays unchanged. A family link does not establish age.
 
+### Collection by another person
+
+Before enabling assisted collection, configure `collectionNotices` on the relevant `privacyProcessingInformationDefinitions`. Its keys must also be listed in `sourceCodes`. Core uses `administrator` for creation, `administrator_update` for profile changes and `administrator_contact` for contacts. Education uses `teacher` for student creation. Each entry specifies approved `categories` and either `version` and `text` or an approved `exemption` code. The purpose supplies the legal basis. Missing policy prevents the write. Self-registration does not create a third-party notice.
+
+The record preserves the original document and its digest. The subject can read and acknowledge pending notices in the profile. Acknowledgement records account and time separately from consent. For subjects without access to the profile, the operator needs a delivery channel and proof reference. Historical records without a document are not backfilled.
+
 ## Subject requests
 
 `data_subject_requests` stores the subject separately from the issuer. Events, deadlines, and execution certificates are located in separate tables. Request types: `access`, `processing_information`, `correction`, `restriction`, `processing_termination`, `erasure`, `export`, `consent_withdrawal`.
