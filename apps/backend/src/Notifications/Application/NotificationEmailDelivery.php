@@ -19,8 +19,10 @@ final readonly class NotificationEmailDelivery
     public function __construct(
         private ConnectionInterface $db,
         private EmailService $email,
+        private NotificationEmailContent $content,
     ) {}
 
+    /** @param array<string,mixed> $payload */
     public function queue(
         string $notificationId,
         string $organizationId,
@@ -31,6 +33,7 @@ final readonly class NotificationEmailDelivery
         string $title,
         string $body,
         ?string $resourcePath,
+        array $payload,
     ): void {
         $base = rtrim(trim(getenv('NOTIFICATIONS_EMAIL_LINK_BASE') ?: ''), '/');
         if ($base === '' || !preg_match('#^https?://#i', $base)) {
@@ -87,8 +90,7 @@ final readonly class NotificationEmailDelivery
                 locale: $locale,
                 templateCode: 'notifications.alert',
                 variables: [
-                    'title' => self::localizedTitle($kind, $title, $locale),
-                    'body' => $body,
+                    ...$this->content->format($kind, $title, $body, $locale, $payload),
                     'actionUrl' => $base . $path,
                 ],
                 aggregateType: 'notification',
@@ -97,20 +99,5 @@ final readonly class NotificationEmailDelivery
         } catch (Throwable) {
             // A mail backlog must not roll back the in-app notification or the business operation.
         }
-    }
-
-    private static function localizedTitle(string $kind, string $fallback, string $locale): string
-    {
-        $ru = str_starts_with(strtolower($locale), 'ru');
-        $titles = [
-            'storage_file_conflict' => ['Файл изменён в другом месте', 'File changed elsewhere'],
-            'media_processing_completed' => ['Обработка медиа завершена', 'Media processing completed'],
-            'media_processing_failed' => ['Не удалось обработать медиа', 'Media processing failed'],
-            'classroom_session_needs_attention' => ['Сессия класса требует внимания', 'Classroom session needs attention'],
-            'device_revoked' => ['Доступ устройства отозван', 'Device access revoked'],
-            'parent_schedule_created' => ['Новое занятие в расписании', 'New lesson in the schedule'],
-            'parent_schedule_changed' => ['Расписание изменилось', 'Schedule changed'],
-        ];
-        return isset($titles[$kind]) ? $titles[$kind][$ru ? 0 : 1] : $fallback;
     }
 }

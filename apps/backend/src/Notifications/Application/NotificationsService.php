@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Notifications\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Core\Communication\Application\EmailService;
 use App\Realtime\Application\RealtimeEvent;
 use App\Realtime\Application\RealtimeService;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -25,7 +24,7 @@ final readonly class NotificationsService
         ConnectionInterface $db,
         private NotificationAccess $access,
         RealtimeService $realtime,
-        ?EmailService $email = null,
+        ?NotificationEmailDelivery $email = null,
     ) {
         $this->preferences = new NotificationPreferencesService($db, $access, $realtime);
         $this->inbox = new NotificationInboxService($db, $access, $this->preferences, $realtime);
@@ -34,7 +33,7 @@ final readonly class NotificationsService
             $realtime,
             $this->inbox,
             $access,
-            $email === null ? null : new NotificationEmailDelivery($db, $email),
+            $email,
         );
     }
 

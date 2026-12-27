@@ -156,6 +156,7 @@ final readonly class NotificationDeliveryService
                     (string) $row['title'],
                     (string) $row['body'],
                     isset($row['resourcePath']) && is_string($row['resourcePath']) ? $row['resourcePath'] : null,
+                    $payload,
                 );
             }
             $this->realtime->publish(
@@ -301,6 +302,7 @@ final readonly class NotificationDeliveryService
                     $cleanTitle,
                     $body,
                     $resourcePath,
+                    $payload,
                 );
             }
             $eventSpecs[] = [

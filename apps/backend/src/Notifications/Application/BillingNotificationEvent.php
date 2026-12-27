@@ -118,8 +118,8 @@ final readonly class BillingNotificationEvent
 
     public function body(): string
     {
-        $amount = $this->money();
-        $period = $this->period();
+        $amount = self::money($this->data);
+        $period = self::period($this->data);
         $body = match ($this->eventType) {
             'invoice.created' => 'A new invoice is available' . ($amount !== null ? ' for ' . $amount : '') . '.',
             'payment.pending' => 'A payment' . ($amount !== null ? ' of ' . $amount : '') . ' is awaiting confirmation.',
@@ -146,10 +146,11 @@ final readonly class BillingNotificationEvent
         return ['eventId' => $this->eventId, 'eventType' => $this->eventType, 'occurredAt' => $this->occurredAt] + $this->data;
     }
 
-    private function money(): ?string
+    /** @param array<string,mixed> $data */
+    public static function money(array $data): ?string
     {
-        $minor = $this->data['amount_minor'] ?? $this->data['total_minor'] ?? null;
-        $currency = $this->data['currency'] ?? null;
+        $minor = $data['amount_minor'] ?? $data['total_minor'] ?? null;
+        $currency = $data['currency'] ?? null;
         if (!is_int($minor) || $minor < 0 || !is_string($currency)
             || preg_match('/\A[A-Z]{3}\z/D', $currency) !== 1) {
             return null;
@@ -157,9 +158,10 @@ final readonly class BillingNotificationEvent
         return intdiv($minor, 100) . '.' . str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT) . ' ' . $currency;
     }
 
-    private function period(): ?string
+    /** @param array<string,mixed> $data */
+    public static function period(array $data): ?string
     {
-        $value = $this->data['current_period_end'] ?? $this->data['grace_until'] ?? null;
+        $value = $data['current_period_end'] ?? $data['grace_until'] ?? null;
         if (!is_string($value)) {
             return null;
         }

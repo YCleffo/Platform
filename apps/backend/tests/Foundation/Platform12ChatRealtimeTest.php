@@ -923,6 +923,10 @@ final class Platform12ChatRealtimeTest extends TestCase
         $outer = $this->db->beginTransaction();
         try {
             $this->db->createCommand(
+                "UPDATE core.accounts SET locale = 'ru-RU' WHERE id = CAST(:account AS uuid)",
+                [':account' => $member['accountId']],
+            )->execute();
+            $this->db->createCommand(
                 "INSERT INTO core.auth_identifiers (account_id, identifier_type, value, normalized_value, is_primary, can_login, can_recover, verified_at)
                  VALUES (CAST(:account AS uuid), 'email', 'rollback@example.test', 'rollback@example.test', true, true, true, now())",
                 [':account' => $member['accountId']],
@@ -956,6 +960,11 @@ final class Platform12ChatRealtimeTest extends TestCase
                  AND aggregate_id IN (:during, :after)",
                 [':during' => $during['id'], ':after' => $after['id']],
             )->queryColumn());
+            self::assertSame(['title' => 'Опубликовано домашнее задание', 'body' => 'Algebra'], $this->db->createCommand(
+                "SELECT payload #>> '{variables,title}' AS title, payload #>> '{variables,body}' AS body
+                 FROM core.outbox_events WHERE aggregate_id = :id",
+                [':id' => $after['id']],
+            )->queryOne());
         } finally {
             $outer->rollBack();
             putenv($previousBase === false ? 'NOTIFICATIONS_EMAIL_LINK_BASE' : 'NOTIFICATIONS_EMAIL_LINK_BASE=' . $previousBase);

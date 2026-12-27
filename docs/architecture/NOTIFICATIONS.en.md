@@ -76,6 +76,8 @@ For personal file processing notifications, `GET /api/notifications` may include
 
 ## Email
 
+Email headings and system text use the application catalog in the recipient’s language. Lesson, homework and activity names are preserved as authored. An activity result provides numeric `score` and `maxScore` or only `requiresManualReview` while awaiting grading. Billing emails use the amount and currency or the relevant period end date. An email queue failure rolls back to a savepoint and preserves the notification.
+
 Transactional emails and security notifications go through the existing `core.outbox_events` and `EmailService`. Product notifications may be duplicated by an email only when the category is explicitly enabled and `NOTIFICATIONS_EMAIL_LINK_BASE` is set; without a absolute application address, the email channel is honestly disabled in the interface. The template `notifications.alert` has RU/EN HTML and plain-text options, encodes variables, and does not contain secrets. Silent hours for regular notifications do not delay critical recovery emails. Mailpit — a test transport, not a production sender.
 
 ## Constraints and usage

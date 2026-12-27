@@ -7,7 +7,6 @@ use App\Activity\Application\Mafia\MafiaAccess;
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AccountSecurityNotifier;
 use App\Core\Auth\Application\AuthenticationService;
-use App\Core\Communication\Application\EmailService;
 use App\Core\Communication\Application\ProductNotificationEmailGuard;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Notification\Application\SecurityNotificationPort;
@@ -41,6 +40,7 @@ use App\Notifications\Application\NotificationsService;
 use App\Notifications\Application\BillingNotificationFeedClient;
 use App\Notifications\Application\BillingNotificationRecipientPolicy;
 use App\Notifications\Application\NotificationEmailGuard;
+use App\Notifications\Application\NotificationEmailDelivery;
 use App\Notifications\Infrastructure\HttpBillingNotificationFeedClient;
 use App\Notifications\Application\SecurityNotificationAdapter;
 use App\Notifications\Application\WebPushDelivery;
@@ -101,7 +101,7 @@ return [
     WebPushDelivery::class => WebPushDelivery::class,
     SecurityNotificationPort::class => SecurityNotificationAdapter::class,
     NotificationsService::class => [
-        '__construct()' => ['email' => \Yiisoft\Definitions\Reference::to(EmailService::class)],
+        '__construct()' => ['email' => \Yiisoft\Definitions\Reference::to(NotificationEmailDelivery::class)],
     ],
     NotificationAccess::class => static function (ContainerInterface $container) use ($educationEnabled, $deviceAccess, $storageAccess): NotificationAccess {
         $education = $educationEnabled
