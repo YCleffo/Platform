@@ -198,6 +198,37 @@ final class ActivityEngineTest extends ActivityEngineFixture
         );
     }
 
+    public function testPurgingPracticePreservesTheSubmittedAttemptAndItsVersion(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $create = fn(string $title) => $engine->createActivity($teacher, $org, [
+            'title' => $title, 'publish' => true, 'pluginCode' => 'platform-typing',
+        ])['id'];
+        $purge = function (string $id) use ($trash, $teacher, $org): void {
+            $entry = $trash->moveToTrash($teacher, $org, 'activity.definition', $id);
+            self::assertTrue($trash->deletePermanent($teacher, $org, $entry['id'])['purged']);
+        };
+        $id = $create('Used');
+        $player = $this->learner['identity'];
+        $start = $engine->startAttempt($player, $org, $id);
+        $engine->submitAttempt($player, $org, $start['id'], [
+            'revision' => $start['revision'],
+            'submission' => ['typedText' => mb_substr($start['exercise']['promptText'], 0, 25), 'elapsedSeconds' => 15],
+        ]);
+        $before = $this->savedAttempt($start['id']);
+        $purge($id);
+        self::assertSame($before, $this->savedAttempt($start['id']));
+        $this->assertActivityError(404, 'activity_not_found', fn() => $engine->getActivity($teacher, $org, $id));
+        $unused = $create('Unused');
+        $purge($unused);
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM activity.items WHERE id=CAST(:id AS uuid)', [':id' => $unused],
+        )->queryScalar());
+    }
+
     public function testOrganizationModuleManagementUsesLiveMembershipAndRolePermissions(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

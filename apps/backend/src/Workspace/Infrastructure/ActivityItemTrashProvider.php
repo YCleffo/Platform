@@ -148,7 +148,9 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
     {
         $entityId = (string) ($trashItem['entityId'] ?? '');
         $this->db->createCommand(
-            'DELETE FROM activity.items WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid) AND deleted_at IS NOT NULL',
+            'DELETE FROM activity.items i
+             WHERE i.id = CAST(:id AS uuid) AND i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM activity.attempts a WHERE a.activity_id = i.id)',
             [':id' => $entityId, ':org' => $organizationId],
         )->execute();
 
