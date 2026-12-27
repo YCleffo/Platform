@@ -674,7 +674,12 @@ final readonly class ChatRoomService
                 action: 'chat.room.ownership_transferred',
                 resourceType: 'chat.room',
                 resourceId: $room,
-                metadata: ['organizationId' => $org, 'personId' => $target],
+                metadata: [
+                    'organizationId' => $org,
+                    'personId' => $target,
+                    'previousOwnerPersonId' => $owner,
+                    'recovery' => $recoveryVersion !== null,
+                ],
             ));
         });
         return ['roomId' => $room, 'ownerPersonId' => $target];

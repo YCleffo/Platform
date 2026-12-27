@@ -129,6 +129,7 @@ $activityPrivacy = class_exists(\App\Activity\Application\Mafia\MafiaPrivacy::cl
 $auditEventDefinitions = [
     new \App\Core\Audit\Application\AuditEventDefinition('chat.room.ownership_transferred', metadataFields: [
         'organizationId' => 'uuid', 'personId' => 'uuid',
+        'previousOwnerPersonId' => 'uuid', 'recovery' => 'bool',
     ]),
     new \App\Core\Audit\Application\AuditEventDefinition('chat.room.deleted', metadataFields: ['organizationId' => 'uuid']),
     new \App\Core\Audit\Application\AuditEventDefinition('chat.deleted_text.cleaned'),
