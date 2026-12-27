@@ -8,15 +8,75 @@ use ControlPlane\Catalog\Authorization\CatalogOperator;
 use ControlPlane\Identity\Application\OperatorAccess;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Infrastructure\Http\OperatorWorkspaceController;
+use ControlPlane\Infrastructure\Http\CorrelationIdSubscriber;
+use ControlPlane\Infrastructure\Http\FinancialReviewController;
+use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Privacy\ControlPrivacyOperator;
+use ControlPlane\Refund\Application\ReviewRefund;
+use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
-final class OperatorWorkspaceTest extends DatabaseTestCase
+final class OperatorWorkspaceTest extends RefundTestCase
 {
+    public function testFinanceQueuesAndSensitiveActionsUseLiveGrantsAndProviderEvidence(): void
+    {
+        [$owner, $account, $payment, , $line, $provider] = $this->succeededRefundablePayment('review-finance');
+        $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], 'review-operator', $this->uuid());
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('manual-payment');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'review-payment', $this->uuid());
+        $attempt = $this->attemptBeginner()->begin($payment['id'], $provider, 'sbp', $this->uuid())['attempt_id'];
+        $this->connection->executeStatement("UPDATE commercial.payment_attempts SET reconciliation_status='manual_review' WHERE id=?", [$attempt]);
+        $actor = $this->integrationOperator('payment');
+        $reader = $this->controller($actor->id());
+        $queues = ['refundRequests' => $refund['id'], 'paymentReconciliations' => $attempt];
+        foreach ($queues as $method => $id) {
+            $response = $reader->$method(Request::create('/?limit=50&offset=0'));
+            $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            $rows = array_column($data['items'], null, 'id');
+            self::assertArrayHasKey($id, $rows);
+            self::assertEqualsCanonicalizing(['id', 'payment_id', 'account_name', 'status', 'created_at', 'currency', 'amount_minor'], array_keys($rows[$id]));
+            self::assertGreaterThan(0, $data['total']);
+            self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        }
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->payments['manual-match'] = new ProviderPayment('manual-match', 'succeeded', true, 1000, 'RUB',
+            ['payment_id' => $payment['id'], 'attempt_id' => $attempt, 'invoice_id' => $invoice['id']], null, new \DateTimeImmutable());
+        $storage = new TokenStorage();
+        $storage->setToken(new UsernamePasswordToken($actor, 'main'));
+        $container = new Container();
+        $container->set('security.token_storage', $storage);
+        $writer = new FinancialReviewController(new ReviewRefund($this->connection), $this->yooKassaReconciliation($gateway), $this->authSecurityService());
+        $writer->setContainer($container);
+        $request = Request::create('/', 'POST');
+        $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+        $response = $writer->approve($refund['id'], $request);
+        self::assertSame('approved', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['review_status']);
+        $request = Request::create('/', 'POST', content: '{"providerPaymentId":"manual-match"}');
+        $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+        $response = $writer->reconcile($attempt, $request);
+        self::assertSame(1, json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['completed']);
+        self::assertSame([], $gateway->createCalls);
+        foreach ($queues as $method => $id) {
+            $result = json_decode((string) $reader->$method(Request::create('/'))->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertNotContains($id, array_column($result['items'], 'id'));
+        }
+        $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$actor->id()]);
+        foreach (array_keys($queues) as $method) {
+            try {
+                $reader->$method(Request::create('/'));
+                self::fail('Revoked grant must not read the queue.');
+            } catch (AccessDeniedException) {
+                self::addToAssertionCount(1);
+            }
+        }
+        $this->expectException(AccessDeniedException::class);
+        $writer->reconcile($attempt, $request);
+    }
+
     private function controller(string $id): OperatorWorkspaceController
     {
         $storage = new TokenStorage();

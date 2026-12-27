@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace ControlPlane\Payment\Application;
 
+use ControlPlane\Billing\Authorization\FinancialOperator;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Shared\Application\IsolatedBatch;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class ReconcilePayments
@@ -22,6 +24,33 @@ final readonly class ReconcilePayments
         ?IsolatedBatch $batch = null,
     ) {
         $this->batch = $batch ?? new IsolatedBatch($connection);
+    }
+
+    /** @return array{selected: int, completed: int, pending: int, failed: int} */
+    public function review(string $actorId, string $attemptId, string $reference, string $correlationId): array
+    {
+        if (!Uuid::isValid($attemptId) || !Uuid::isValid($correlationId)) {
+            throw new \InvalidArgumentException('Invalid payment review identifier.');
+        }
+        $reference = IdentifierPolicy::opaqueKey($reference);
+        // Record authorization before the provider read. Never hold the grant lock during HTTP.
+        $this->connection->transactional(static function (Connection $db) use ($actorId, $attemptId, $correlationId): void {
+            if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
+                throw new AccessDeniedException('Active financial operator authorization required.');
+            }
+            $account = $db->fetchOne('SELECT p.commercial_account_id FROM commercial.payment_attempts a
+                JOIN commercial.payments p ON p.id=a.payment_id WHERE a.id=? AND a.reconciliation_status IS NOT NULL', [$attemptId]);
+            if ($account === false) {
+                throw new \DomainException('Payment attempt is not awaiting reconciliation.');
+            }
+            $db->executeStatement("INSERT INTO commercial.audit_events (actor_type,actor_id,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
+                VALUES ('control_user',?,?,'payment.review_requested','payment_attempt',?,?,'success')", [$actorId, $account, $attemptId, $correlationId]);
+        });
+        $result = $this->reconcile(1, $correlationId, $attemptId, $reference);
+        if ($result['selected'] !== 1 || $result['failed'] !== 0) {
+            throw new \DomainException('Payment reference could not be verified.');
+        }
+        return $result;
     }
 
     /** @return array{selected: int, completed: int, pending: int, failed: int} */

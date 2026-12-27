@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ControlPlane\Infrastructure\Http;
+
+use ControlPlane\Identity\Application\AuthSecurityService;
+use ControlPlane\Identity\Security\ControlUserPrincipal;
+use ControlPlane\Payment\Application\ReconcilePayments;
+use ControlPlane\Refund\Application\ReviewRefund;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[Route('/api/control/finance', name: 'control_finance_')]
+final class FinancialReviewController extends AbstractController
+{
+    public function __construct(
+        private readonly ReviewRefund $refunds,
+        private readonly ReconcilePayments $payments,
+        private readonly AuthSecurityService $security,
+    ) {
+    }
+
+    #[Route('/refund-requests/{refundId}/approve', name: 'refund_approve', methods: ['POST'])]
+    public function approve(string $refundId, Request $request): JsonResponse
+    {
+        return $this->review($refundId, $request, true);
+    }
+
+    #[Route('/refund-requests/{refundId}/reject', name: 'refund_reject', methods: ['POST'])]
+    public function reject(string $refundId, Request $request): JsonResponse
+    {
+        return $this->review($refundId, $request, false);
+    }
+
+    #[Route('/payment-reconciliations/{attemptId}/reconcile', name: 'payment_reconcile', methods: ['POST'])]
+    public function reconcile(string $attemptId, Request $request): JsonResponse
+    {
+        $actor = $this->actorId();
+        $body = ApiRequest::json($request);
+        if (array_keys($body) !== ['providerPaymentId']) {
+            throw new \InvalidArgumentException('Only the provider payment reference is accepted.');
+        }
+        $data = $this->payments->review($actor, $attemptId, ApiRequest::string($body, 'providerPaymentId'), ApiRequest::correlationId($request));
+        return new JsonResponse($data, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    private function review(string $refundId, Request $request, bool $approve): JsonResponse
+    {
+        $actor = $this->actorId();
+        if ($request->getContent() !== '') {
+            ApiRequest::emptyObject($request);
+        }
+        $data = $this->refunds->decide($actor, $refundId, $approve, ApiRequest::correlationId($request));
+        return new JsonResponse($data, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    private function actorId(): string
+    {
+        $actor = $this->getUser();
+        if (!$actor instanceof ControlUserPrincipal) throw $this->createAccessDeniedException();
+        $this->security->requireSensitiveMfa($actor);
+        return $actor->id();
+    }
+}

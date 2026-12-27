@@ -44,10 +44,41 @@ final class OperatorWorkspaceController extends AbstractController
         return $this->privateResponse(['items' => $this->db->fetchAllAssociative('SELECT id, status, detected_at, initial_notification_due_at, investigation_notification_due_at, estimated_subjects, containment_reference, investigation_reference, initial_notification_reference, investigation_notification_reference FROM commercial.privacy_incidents ORDER BY detected_at DESC, id DESC LIMIT ? OFFSET ?', [$limit, $offset]), 'total' => (int) $this->db->fetchOne('SELECT count(*) FROM commercial.privacy_incidents')]);
     }
 
+    #[Route('/refund-requests', name: 'refund_requests', methods: ['GET'])]
+    public function refundRequests(Request $request): JsonResponse
+    {
+        $this->requireFinance();
+        [$limit, $offset] = $this->pagination($request);
+        return $this->privateResponse(['items' => $this->db->fetchAllAssociative(<<<'SQL'
+SELECT r.id, r.payment_id, ac.display_name AS account_name, r.review_status AS status, r.amount_minor, r.currency, r.created_at
+FROM commercial.refunds r JOIN commercial.commercial_accounts ac ON ac.id=r.commercial_account_id
+WHERE r.review_status='requested' ORDER BY r.created_at, r.id LIMIT ? OFFSET ?
+SQL, [$limit, $offset]), 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds WHERE review_status='requested'")]);
+    }
+
+    #[Route('/payment-reconciliations', name: 'payment_reconciliations', methods: ['GET'])]
+    public function paymentReconciliations(Request $request): JsonResponse
+    {
+        $this->requireFinance();
+        [$limit, $offset] = $this->pagination($request);
+        return $this->privateResponse(['items' => $this->db->fetchAllAssociative(<<<'SQL'
+SELECT a.id, a.payment_id, ac.display_name AS account_name, a.reconciliation_status AS status, p.amount_minor, p.currency, a.created_at
+FROM commercial.payment_attempts a JOIN commercial.payments p ON p.id=a.payment_id
+JOIN commercial.commercial_accounts ac ON ac.id=p.commercial_account_id
+WHERE a.reconciliation_status IS NOT NULL
+ORDER BY (a.reconciliation_status='manual_review') DESC, a.created_at, a.id LIMIT ? OFFSET ?
+SQL, [$limit, $offset]), 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.payment_attempts WHERE reconciliation_status IS NOT NULL")]);
+    }
+
+    private function requireFinance(): void
+    {
+        if (!$this->access->finance($this->actor()->id())) throw $this->createAccessDeniedException('Financial operator authorization required.');
+    }
+
     #[Route('/compensations', name: 'compensations', methods: ['GET'])]
     public function compensations(Request $request): JsonResponse
     {
-        if (!$this->access->finance($this->actor()->id())) throw $this->createAccessDeniedException('Financial operator authorization required.');
+        $this->requireFinance();
         [$limit, $offset] = $this->pagination($request);
         return $this->privateResponse(['items' => $this->db->fetchAllAssociative(<<<'SQL'
 SELECT c.id, c.commercial_account_id, ac.display_name AS account_name, c.status, c.compensation_status,
