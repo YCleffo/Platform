@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Billing\Application;
 
 use ControlPlane\Billing\Domain\Money;
+use ControlPlane\Shared\Application\IsolatedBatch;
 use ControlPlane\Subscription\Application\SubscriptionPeriodCalculator;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -12,8 +13,26 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class IssueRenewalInvoice
 {
-    public function __construct(private Connection $connection, private SubscriptionPeriodCalculator $periods)
+    private const DUE = <<<'SQL'
+SELECT s.id, s.commercial_account_id, s.billing_profile_id, s.status, s.auto_renew_enabled, s.current_period_end
+FROM commercial.subscriptions s
+WHERE s.status = 'active' AND s.auto_renew_enabled AND s.current_period_end <= ?::timestamptz
+  AND NOT EXISTS (
+    SELECT 1 FROM commercial.subscription_plan_changes c
+    WHERE c.source_subscription_id = s.id AND c.status IN ('scheduled','payment_required','paid_unapplied')
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM commercial.invoices i
+    WHERE i.subscription_id = s.id AND i.billing_reason = 'subscription_renewal'
+      AND i.service_period_start = s.current_period_end AND i.status IN ('issued','paid')
+  )
+SQL;
+
+    private IsolatedBatch $batch;
+
+    public function __construct(private Connection $connection, private SubscriptionPeriodCalculator $periods, ?IsolatedBatch $batch = null)
     {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
     }
 
     /** @return array{id: string, subscription_id: string, billing_reason: string, status: string, currency: string, total_minor: int, service_period_start: string, service_period_end: string} */
@@ -40,30 +59,21 @@ final readonly class IssueRenewalInvoice
         }
         $cutoff = $instant->setTimezone(new \DateTimeZone('UTC'))->modify(sprintf('+%d days', $leadDays))->format('Y-m-d H:i:s.uP');
 
-        return $this->connection->transactional(function (Connection $connection) use ($cutoff, $limit, $correlationId): int {
-            $rows = $connection->fetchAllAssociative(<<<'SQL'
-SELECT s.*
-FROM commercial.subscriptions s
-WHERE s.status = 'active' AND s.auto_renew_enabled AND s.current_period_end <= ?::timestamptz
-  AND NOT EXISTS (
-    SELECT 1 FROM commercial.subscription_plan_changes c
-    WHERE c.source_subscription_id = s.id AND c.status IN ('scheduled','payment_required','paid_unapplied')
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM commercial.invoices i
-    WHERE i.subscription_id = s.id AND i.billing_reason = 'subscription_renewal'
-      AND i.service_period_start = s.current_period_end AND i.status IN ('issued','paid')
-  )
-ORDER BY s.current_period_end, s.id
-LIMIT ?
-FOR UPDATE OF s SKIP LOCKED
-SQL, [$cutoff, $limit], [ParameterType::STRING, ParameterType::INTEGER]);
-            foreach ($rows as $row) {
-                $this->issueLocked($connection, $row, $correlationId);
-            }
+        $ids = $this->connection->fetchFirstColumn(self::DUE . ' ORDER BY s.current_period_end, s.id LIMIT ?', [$cutoff, $limit], [ParameterType::STRING, ParameterType::INTEGER]);
+        $issued = 0;
+        $this->batch->runAll('renewal.issue', $correlationId, $ids, function (string $id) use ($cutoff, $correlationId, &$issued): void {
+            $issued += $this->connection->transactional(function (Connection $connection) use ($id, $cutoff, $correlationId): int {
+                $subscription = $connection->fetchAssociative(self::DUE . ' AND s.id = ? FOR UPDATE OF s SKIP LOCKED', [$cutoff, $id]);
+                if ($subscription === false) {
+                    return 0;
+                }
+                $this->issueLocked($connection, $subscription, $correlationId);
 
-            return count($rows);
+                return 1;
+            });
         });
+
+        return $issued;
     }
 
     /** @param array<string, mixed> $subscription

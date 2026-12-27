@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Subscription\Application;
 
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
@@ -11,7 +12,12 @@ use Symfony\Component\Uid\Uuid;
 /** A canceled provider refund is a durable operator case, never a completed compensation. */
 final readonly class MarkFailedPlanChangeCompensations
 {
-    public function __construct(private Connection $connection) {}
+    private IsolatedBatch $batch;
+
+    public function __construct(private Connection $connection, ?IsolatedBatch $batch = null)
+    {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
+    }
 
     public function runBatch(int $limit, string $correlationId): int
     {
@@ -27,8 +33,7 @@ WHERE c.status='paid_unapplied' AND c.compensation_status='pending' AND r.status
 ORDER BY c.updated_at, c.id LIMIT ?
 SQL, [$limit], [ParameterType::INTEGER]);
         $marked = 0;
-        foreach ($ids as $id) {
-            if (!is_string($id)) continue;
+        $this->batch->runAll('plan_change.hand_over_compensation', $correlationId, $ids, function (string $id) use ($correlationId, &$marked): void {
             $marked += $this->connection->transactional(function (Connection $db) use ($id, $correlationId): int {
                 $sourceId = $db->fetchOne('SELECT source_subscription_id FROM commercial.subscription_plan_changes WHERE id=?', [$id]);
                 if (!is_string($sourceId)) return 0;
@@ -44,7 +49,7 @@ SQL, [$change['invoice_id'], 'plan-change-unapplied-' . $id]);
                 $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('system', ?, 'subscription.plan_change_recovery_required', 'subscription_plan_change', ?, ?, 'failure')", [$change['commercial_account_id'], $id, $correlationId]);
                 return 1;
             });
-        }
+        });
         return $marked;
     }
 }

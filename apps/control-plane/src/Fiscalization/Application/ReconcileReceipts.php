@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace ControlPlane\Fiscalization\Application;
 
-use ControlPlane\Payment\Provider\PaymentProviderException;
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class ReconcileReceipts
 {
-    public function __construct(private Connection $connection, private SubmitReceipt $submission)
+    private IsolatedBatch $batch;
+
+    public function __construct(private Connection $connection, private SubmitReceipt $submission, ?IsolatedBatch $batch = null)
     {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
     }
 
     /** @return array{selected: int, completed: int, pending: int, failed: int} */
@@ -23,20 +26,9 @@ final readonly class ReconcileReceipts
         }
         $ids = $this->connection->fetchFirstColumn("SELECT id FROM commercial.receipts WHERE status = 'pending' ORDER BY created_at, id LIMIT ?", [$limit], [ParameterType::INTEGER]);
         $result = ['selected' => count($ids), 'completed' => 0, 'pending' => 0, 'failed' => 0];
-        foreach ($ids as $id) {
-            try {
-                if (!is_string($id)) {
-                    throw new \LogicException('Receipt identifier is unavailable.');
-                }
-                if ($this->submission->submit($id, $correlationId)) {
-                    ++$result['completed'];
-                } else {
-                    ++$result['pending'];
-                }
-            } catch (PaymentProviderException|\DomainException) {
-                ++$result['failed'];
-            }
-        }
+        $result['failed'] = $this->batch->run('receipt.reconcile', $correlationId, $ids, function (string $id) use ($correlationId, &$result): void {
+            ++$result[$this->submission->submit($id, $correlationId) ? 'completed' : 'pending'];
+        });
 
         return $result;
     }

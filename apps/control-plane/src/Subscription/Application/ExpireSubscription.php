@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace ControlPlane\Subscription\Application;
 
 use ControlPlane\Billing\Application\RenewalExecutionLock;
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class ExpireSubscription
 {
-    public function __construct(private Connection $connection, private ?AdvanceSubscriptionPeriod $advancement = null, private int $graceSeconds = 0)
+    private IsolatedBatch $batch;
+
+    public function __construct(private Connection $connection, private ?AdvanceSubscriptionPeriod $advancement = null, private int $graceSeconds = 0, ?IsolatedBatch $batch = null)
     {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
         if ($graceSeconds < 0 || $graceSeconds > 604800) {
             throw new \InvalidArgumentException('Renewal settlement grace must be between 0 and 604800 seconds.');
         }
@@ -52,8 +56,8 @@ final readonly class ExpireSubscription
             throw new \InvalidArgumentException('Invalid expiration batch request.');
         }
 
-        $rows = $this->connection->fetchAllAssociative(sprintf(<<<'SQL'
-SELECT id, commercial_account_id
+        $ids = $this->connection->fetchFirstColumn(sprintf(<<<'SQL'
+SELECT id
 FROM commercial.subscriptions
 WHERE status = 'active' AND (
  (NOT auto_renew_enabled AND current_period_end <= ?::timestamptz) OR
@@ -64,24 +68,21 @@ ORDER BY current_period_end, id
 LIMIT %d
 SQL, $batchSize), [$this->timestamp($effectiveInstant), $this->timestamp($effectiveInstant), $this->graceSeconds, $this->timestamp($effectiveInstant)]);
         $count = 0;
-        foreach ($rows as $row) {
-            if (!is_string($row['id']) || !is_string($row['commercial_account_id'])) continue;
-            RenewalExecutionLock::acquire($this->connection, $row['id']);
+        $this->batch->runAll('subscription.expire', $correlationId, $ids, function (string $id) use ($effectiveInstant, $correlationId, &$count): void {
+            RenewalExecutionLock::acquire($this->connection, $id);
             try {
-                try {
-                    $count += $this->connection->transactional(function (Connection $connection) use ($row, $effectiveInstant, $correlationId): int {
-                        $subscription = $connection->fetchAssociative('SELECT id, commercial_account_id, status, billing_status, auto_renew_enabled, current_period_end, grace_until FROM commercial.subscriptions WHERE id=? AND commercial_account_id=? AND status=? FOR UPDATE SKIP LOCKED', [$row['id'], $row['commercial_account_id'], 'active']);
-                        if ($subscription === false) return 0;
-                        $result = $this->expireLocked($connection, $subscription, $effectiveInstant, $correlationId);
-                        return $result['status'] === 'expired' ? 1 : 0;
-                    });
-                } catch (\DomainException) {
-                    // A settlement or cancellation changed eligibility after selection.
-                }
+                $count += $this->connection->transactional(function (Connection $connection) use ($id, $effectiveInstant, $correlationId): int {
+                    $subscription = $connection->fetchAssociative('SELECT id, commercial_account_id, status, billing_status, auto_renew_enabled, current_period_end, grace_until FROM commercial.subscriptions WHERE id=? AND status=? FOR UPDATE SKIP LOCKED', [$id, 'active']);
+                    if ($subscription === false) return 0;
+                    $result = $this->expireLocked($connection, $subscription, $effectiveInstant, $correlationId);
+                    return $result['status'] === 'expired' ? 1 : 0;
+                });
+            } catch (\DomainException) {
+                // A settlement or cancellation changed eligibility after selection.
             } finally {
-                RenewalExecutionLock::release($this->connection, $row['id']);
+                RenewalExecutionLock::release($this->connection, $id);
             }
-        }
+        });
         return $count;
     }
 

@@ -1433,6 +1433,91 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(0, (new FinalizeRefundedPlanChanges($this->connection))->runBatch(100, $this->uuid()));
     }
 
+    public function testScheduledDowngradesAreMaterializedIndependently(): void
+    {
+        $changes = $boundaries = [];
+        foreach (['isolated-downgrade-a', 'isolated-downgrade-b'] as $suffix) {
+            [$owner, $account, $source, , $newPrice] = $this->context($suffix, 2000, 500);
+            $change = $this->requests()->request($owner, $account, $source, $newPrice, 1, $suffix . '-key', $this->uuid());
+            $changes[] = $change['id'];
+            $boundaries[] = new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT period_end FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
+        }
+        $this->rejectWrites('subscription_plan_changes', 'id', $changes[0]);
+
+        $this->expectIncompleteBatch(fn () => $this->worker()->runBatch(max($boundaries), 100, $this->uuid()), 1);
+
+        self::assertSame(['scheduled', 'payment_required'], $this->changeColumn('status', $changes));
+    }
+
+    public function testRefundedPlanChangesAreFinalizedIndependently(): void
+    {
+        [$changes, $refunds] = $this->unappliedUpgrades('isolated-finalize');
+        $gateway = new FakeRefundProviderGateway();
+        foreach ($refunds as $refund) {
+            $this->refundSubmission($gateway)->submit($refund, $this->uuid());
+            $reference = array_key_last($gateway->refunds);
+            $pending = $gateway->refunds[$reference];
+            self::assertInstanceOf(ProviderRefund::class, $pending);
+            $gateway->refunds[$reference] = new ProviderRefund($pending->id, $pending->providerPaymentId, 'succeeded', $pending->amountMinor, $pending->currency, null, $refund);
+            self::assertTrue($this->refundSubmission($gateway)->submit($refund, $this->uuid()));
+        }
+        $this->rejectWrites('subscription_plan_changes', 'id', $changes[0]);
+
+        $this->expectIncompleteBatch(fn () => (new FinalizeRefundedPlanChanges($this->connection))->runBatch(100, $this->uuid()), 1);
+
+        self::assertSame(['paid_unapplied', 'refunded'], $this->changeColumn('status', $changes));
+    }
+
+    public function testFailedCompensationsAreHandedOverIndependently(): void
+    {
+        [$changes, $refunds] = $this->unappliedUpgrades('isolated-recovery');
+        foreach ($refunds as $refund) {
+            $gateway = new FakeRefundProviderGateway();
+            $gateway->createFailure = PaymentProviderException::definitive('invalid_provider_request');
+            try {
+                $this->refundSubmission($gateway)->submit($refund, $this->uuid());
+                self::fail('Definitive provider failure was not surfaced.');
+            } catch (PaymentProviderException) {
+                self::addToAssertionCount(1);
+            }
+        }
+        $this->rejectWrites('subscription_plan_changes', 'id', $changes[0]);
+
+        $this->expectIncompleteBatch(fn () => (new MarkFailedPlanChangeCompensations($this->connection))->runBatch(100, $this->uuid()), 1);
+
+        self::assertSame(['pending', 'recovery_required'], $this->changeColumn('compensation_status', $changes));
+    }
+
+    /** @return array{list<string>, list<string>} two upgrades paid too late and their reserved refunds */
+    private function unappliedUpgrades(string $prefix): array
+    {
+        $changes = $refunds = [];
+        foreach (['a', 'b'] as $name) {
+            $suffix = $prefix . '-' . $name;
+            [$owner, $account, $source, , $newPrice] = $this->context($suffix, 1000, 2000, 'RUB');
+            $change = $this->requests()->request($owner, $account, $source, $newPrice, 1, $suffix . '-change', $this->uuid());
+            self::assertIsString($change['invoice_id']);
+            $payment = $this->paymentCreator()->create($owner, $account, $change['invoice_id'], $suffix . '-payment', $this->uuid());
+            $attempt = $this->attemptBeginner()->begin($payment['id'], $this->yooKassaProviderAccount($suffix), 'sbp', $this->uuid());
+            $this->attemptBinder()->bind($attempt['attempt_id'], $suffix . '-provider');
+            $boundary = new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT period_end FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
+            $this->attemptCompleter()->complete($attempt['attempt_id'], 'succeeded', null, $boundary, $this->uuid());
+            $changes[] = $change['id'];
+            $refunds[] = (string) $this->connection->fetchOne('SELECT id FROM commercial.refunds WHERE payment_id=?', [$payment['id']]);
+        }
+
+        return [$changes, $refunds];
+    }
+
+    /**
+     * @param list<string> $changes
+     * @return list<mixed>
+     */
+    private function changeColumn(string $column, array $changes): array
+    {
+        return array_map(fn (string $id): mixed => $this->connection->fetchOne("SELECT $column FROM commercial.subscription_plan_changes WHERE id=?", [$id]), $changes);
+    }
+
     /** @return array{string, string, string, string, string, string, string} */
     private function context(string $suffix, int $oldAmount, int $newAmount, string $currency = 'USD'): array
     {

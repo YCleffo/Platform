@@ -4,14 +4,29 @@ declare(strict_types=1);
 
 namespace ControlPlane\Subscription\Application;
 
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class AdvanceSubscriptionPeriod
 {
-    public function __construct(private Connection $connection)
+    private const DUE = <<<'SQL'
+SELECT s.id, s.commercial_account_id, s.current_period_end
+FROM commercial.subscriptions s
+WHERE s.status = 'active' AND s.current_period_end <= ?::timestamptz
+  AND EXISTS (
+    SELECT 1 FROM commercial.invoices i JOIN commercial.payments p ON p.invoice_id = i.id AND p.status = 'succeeded'
+    WHERE i.subscription_id = s.id AND i.billing_reason = 'subscription_renewal' AND i.status = 'paid'
+      AND i.service_period_start = s.current_period_end
+  )
+SQL;
+
+    private IsolatedBatch $batch;
+
+    public function __construct(private Connection $connection, ?IsolatedBatch $batch = null)
     {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
     }
 
     /** @return array{id: string, status: 'active', current_period_start: string, current_period_end: string} */
@@ -83,26 +98,22 @@ SQL, [$subscriptionId, $subscription['current_period_end']]);
             throw new \InvalidArgumentException('Invalid subscription advancement batch.');
         }
 
-        return $this->connection->transactional(function (Connection $connection) use ($instant, $limit, $correlationId): int {
-            $rows = $connection->fetchAllAssociative(<<<'SQL'
-SELECT s.id, s.commercial_account_id
-FROM commercial.subscriptions s
-WHERE s.status = 'active' AND s.current_period_end <= ?::timestamptz
-  AND EXISTS (
-    SELECT 1 FROM commercial.invoices i JOIN commercial.payments p ON p.invoice_id = i.id AND p.status = 'succeeded'
-    WHERE i.subscription_id = s.id AND i.billing_reason = 'subscription_renewal' AND i.status = 'paid'
-      AND i.service_period_start = s.current_period_end
-  )
-ORDER BY s.current_period_end, s.id
-LIMIT ?
-FOR UPDATE OF s SKIP LOCKED
-SQL, [$instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP'), $limit], [ParameterType::STRING, ParameterType::INTEGER]);
-            foreach ($rows as $row) {
+        $until = $instant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');
+        $ids = $this->connection->fetchFirstColumn(self::DUE . ' ORDER BY s.current_period_end, s.id LIMIT ?', [$until, $limit], [ParameterType::STRING, ParameterType::INTEGER]);
+        $advanced = 0;
+        $this->batch->runAll('subscription.advance', $correlationId, $ids, function (string $id) use ($until, $instant, $correlationId, &$advanced): void {
+            $advanced += $this->connection->transactional(function (Connection $connection) use ($id, $until, $instant, $correlationId): int {
+                $row = $connection->fetchAssociative(self::DUE . ' AND s.id = ? FOR UPDATE OF s SKIP LOCKED', [$until, $id]);
+                if ($row === false) {
+                    return 0;
+                }
                 $this->advanceInTransaction($connection, (string) $row['commercial_account_id'], (string) $row['id'], $instant, $correlationId);
-            }
 
-            return count($rows);
+                return 1;
+            });
         });
+
+        return $advanced;
     }
 
     /** @param array<string, mixed> $row

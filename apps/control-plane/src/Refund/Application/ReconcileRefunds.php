@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace ControlPlane\Refund\Application;
 
-use ControlPlane\Payment\Provider\PaymentProviderException;
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
 
 final readonly class ReconcileRefunds
 {
-    public function __construct(private Connection $connection, private SubmitRefund $submission)
+    private IsolatedBatch $batch;
+
+    public function __construct(private Connection $connection, private SubmitRefund $submission, ?IsolatedBatch $batch = null)
     {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
     }
 
     /** @return array{selected: int, completed: int, pending: int, failed: int} */
@@ -23,20 +26,9 @@ final readonly class ReconcileRefunds
         }
         $ids = $this->connection->fetchFirstColumn("SELECT id FROM commercial.refunds WHERE status = 'pending' ORDER BY created_at, id LIMIT ?", [$limit], [ParameterType::INTEGER]);
         $result = ['selected' => count($ids), 'completed' => 0, 'pending' => 0, 'failed' => 0];
-        foreach ($ids as $id) {
-            try {
-                if (!is_string($id)) {
-                    throw new \LogicException('Refund identifier is unavailable.');
-                }
-                if ($this->submission->submit($id, $correlationId)) {
-                    ++$result['completed'];
-                } else {
-                    ++$result['pending'];
-                }
-            } catch (PaymentProviderException|\DomainException) {
-                ++$result['failed'];
-            }
-        }
+        $result['failed'] = $this->batch->run('refund.reconcile', $correlationId, $ids, function (string $id) use ($correlationId, &$result): void {
+            ++$result[$this->submission->submit($id, $correlationId) ? 'completed' : 'pending'];
+        });
 
         return $result;
     }

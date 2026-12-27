@@ -8,6 +8,7 @@ use ControlPlane\Billing\Application\PlanChangeInvoiceIssuer;
 use ControlPlane\Billing\Application\RenewalExecutionLock;
 use ControlPlane\Billing\Domain\Money;
 use ControlPlane\Payment\Application\PaymentCreator;
+use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Uid\Uuid;
@@ -15,8 +16,13 @@ use Symfony\Component\Uid\Uuid;
 /** Resumable materialization of a downgrade at its original period boundary. */
 final readonly class ProcessScheduledPlanChanges
 {
+    private IsolatedBatch $batch;
+
     public function __construct(private Connection $connection, private PlanChangeInvoiceIssuer $invoices,
-        private PaymentCreator $payments, private ApplySubscriptionPlanChange $application) {}
+        private PaymentCreator $payments, private ApplySubscriptionPlanChange $application, ?IsolatedBatch $batch = null)
+    {
+        $this->batch = $batch ?? new IsolatedBatch($connection);
+    }
 
     public function runBatch(\DateTimeImmutable $instant, int $limit, string $correlationId): int
     {
@@ -30,15 +36,12 @@ WHERE change_kind = 'downgrade' AND status = 'scheduled' AND period_end <= ?::ti
 ORDER BY period_end, id LIMIT ?
 SQL, [$instant->format('Y-m-d H:i:s.uP'), $limit], [ParameterType::STRING, ParameterType::INTEGER]);
         $processed = 0;
-        foreach ($due as $id) {
-            if (!is_string($id)) {
-                continue;
-            }
+        $this->batch->runAll('plan_change.materialize', $correlationId, $due, function (string $id) use ($instant, $correlationId, &$processed): void {
             // The source relation is immutable. Resolve it before taking any row lock so
             // settlement, expiry, renewal and this worker share source -> change order.
             $sourceId = $this->connection->fetchOne('SELECT source_subscription_id FROM commercial.subscription_plan_changes WHERE id = ?', [$id]);
             if (!is_string($sourceId)) {
-                continue;
+                return;
             }
             RenewalExecutionLock::acquire($this->connection, $sourceId);
             try {
@@ -88,7 +91,7 @@ SQL, [$instant->format('Y-m-d H:i:s.uP'), $limit], [ParameterType::STRING, Param
             } finally {
                 RenewalExecutionLock::release($this->connection, $sourceId);
             }
-        }
+        });
         return $processed;
     }
 }
