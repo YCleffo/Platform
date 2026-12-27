@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Activity\Application\ActivityReadProjection;
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityPluginAvailability;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -21,9 +22,10 @@ final readonly class HomeworkAttemptLinker
 
     public function finished(Scope $scope, string $attemptId): void
     {
+        $timeline = ActivityReadProjection::attemptTimeline($scope->organizationId);
         $row = $this->db->createCommand(
             'SELECT r.assignment_id::text
-             FROM activity.attempts a
+             FROM (' . $timeline->sql . ') a
              JOIN education.homework_recipients r ON r.activity_assignment_id = a.assignment_id
              JOIN education.homework_assignments h ON h.id = r.assignment_id AND h.organization_id = r.organization_id
              WHERE a.id = CAST(:id AS uuid)
@@ -32,7 +34,7 @@ final readonly class HomeworkAttemptLinker
                AND r.organization_id = a.organization_id
                AND r.student_id = CAST(:student AS uuid)
                AND r.person_id = a.participant_person_id AND h.status = \'PUBLISHED\'',
-            [':id' => $attemptId, ':org' => $scope->organizationId, ':person' => $scope->personId, ':student' => $scope->studentId],
+            [...$timeline->params, ':id' => $attemptId, ':org' => $scope->organizationId, ':person' => $scope->personId, ':student' => $scope->studentId],
         )->queryOne();
 
         if (is_array($row)) {
@@ -82,22 +84,20 @@ final readonly class HomeworkAttemptLinker
             )->queryOne();
 
             $cleanAttemptId = Input::uuid($attemptId);
+            $published = ActivityReadProjection::publishedWork($scope->organizationId);
             $row = $this->db->createCommand(
                 "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.state,
-                        a.runtime_config, h.activity_config, i.plugin_code AS activity_code
-                 FROM activity.attempts a
-                 JOIN activity.items i ON i.id = a.activity_id
+                        a.runtime_config, h.activity_config, a.plugin_code AS activity_code
+                 FROM ({$published->sql}) a
                  JOIN education.homework_recipients r ON r.activity_assignment_id = a.assignment_id
                  JOIN education.homework_assignments h ON h.id = r.assignment_id
                  WHERE a.id = CAST(:attempt AS uuid)
                    AND r.id = CAST(:recipient AS uuid)
                    AND a.organization_id = CAST(:org AS uuid)
                    AND a.participant_person_id = CAST(:person AS uuid)
-                   AND r.organization_id = a.organization_id AND r.person_id = a.participant_person_id
-                   AND a.results_published_at IS NOT NULL
-                   AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')",
+                   AND r.organization_id = a.organization_id AND r.person_id = a.participant_person_id",
                 [
-                    ':attempt' => $cleanAttemptId,
+                    ...$published->params, ':attempt' => $cleanAttemptId,
                     ':recipient' => $recipientId,
                     ':org' => $scope->organizationId,
                     ':person' => $scope->personId,
@@ -154,12 +154,13 @@ final readonly class HomeworkAttemptLinker
             if (!$editable) {
                 throw new EducationError(409, 'submission_not_editable');
             }
+            $timeline = ActivityReadProjection::attemptTimeline($scope->organizationId);
             if (($submission['state'] ?? null) === 'RETURNED' && $this->db->createCommand(
                 "SELECT 1 FROM education.homework_reviews r
-                 JOIN activity.attempts a ON a.id = CAST(:attempt AS uuid) AND a.organization_id = r.organization_id
+                 JOIN ({$timeline->sql}) a ON a.id = CAST(:attempt AS uuid) AND a.organization_id = r.organization_id
                  WHERE r.submission_id = CAST(:submission AS uuid) AND r.decision = 'returned' AND a.started_at <= r.created_at
                  LIMIT 1",
-                [':attempt' => $cleanAttemptId, ':submission' => $submission['id'] ?? null],
+                [...$timeline->params, ':attempt' => $cleanAttemptId, ':submission' => $submission['id'] ?? null],
             )->queryScalar() !== false) {
                 if ($automatic) {
                     return; // A delayed publication is not new work after a return.
@@ -188,11 +189,11 @@ final readonly class HomeworkAttemptLinker
                      AND l.answer_sequence=(SELECT count(*)+1 FROM education.homework_submission_versions v WHERE v.submission_id=s.id)
                    )
                    AND (NOT :automatic OR NOT EXISTS (
-                     SELECT 1 FROM activity.attempts newer JOIN activity.attempts delivered ON delivered.id=CAST(:attempt AS uuid)
+                     SELECT 1 FROM (' . $timeline->sql . ') newer JOIN (' . $timeline->sql . ') delivered ON delivered.id=CAST(:attempt AS uuid)
                      WHERE newer.id=s.selected_activity_attempt_id
                        AND (newer.started_at, newer.id) > (delivered.started_at, delivered.id)
                    ))',
-                [':attempt' => $cleanAttemptId, ':recipient' => $recipientId, ':automatic' => $automatic],
+                [...$timeline->params, ':attempt' => $cleanAttemptId, ':recipient' => $recipientId, ':automatic' => $automatic],
             )->execute();
         });
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Activity\Application\ActivityReadProjection;
 use App\Activity\Application\ActivityAuthoringService;
 use App\Activity\Application\ActivityPluginCatalogService;
 use App\Activity\Application\ActivityPluginRegistry;
@@ -39,24 +40,22 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         $recipient = (string) $submission['recipientId'];
         if (in_array($assignment['type'], ['typing', 'activity'], true)) {
             $this->availability->lockEnabled($scope->organizationId, (string) $assignment['activityCode']);
+            $published = ActivityReadProjection::publishedWork($scope->organizationId);
             $order = match ($assignment['attemptPolicy'] ?? 'latest') {
-                'first' => 'COALESCE(a.evaluated_at, a.submitted_at, a.created_at), a.id',
-                'best' => 'a.raw_score DESC NULLS LAST, a.percentage DESC NULLS LAST, COALESCE(a.evaluated_at, a.submitted_at, a.created_at) DESC, a.id',
-                default => 'COALESCE(a.evaluated_at, a.submitted_at, a.created_at) DESC, a.id DESC',
+                'first' => 'a.finished_at, a.id',
+                'best' => 'a.raw_score DESC NULLS LAST, a.percentage DESC NULLS LAST, a.finished_at DESC, a.id',
+                default => 'a.finished_at DESC, a.id DESC',
             };
             $row = $this->db->createCommand(
-                "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.runtime_config, i.plugin_code AS code
+                "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.runtime_config, a.plugin_code AS code
                  FROM education.homework_attempt_links l
                  JOIN education.homework_recipients r ON r.id = l.recipient_id
-                 JOIN activity.attempts a ON a.id = l.attempt_id
-                 JOIN activity.items i ON i.id = a.activity_id
+                 JOIN ({$published->sql}) a ON a.id = l.attempt_id AND a.organization_id = r.organization_id
                  WHERE r.id = CAST(:recipient AS uuid)
                    AND r.organization_id = CAST(:org AS uuid)
                    AND r.person_id = a.participant_person_id
                    AND r.student_id = CAST(:student AS uuid)
                    AND a.assignment_id = r.activity_assignment_id
-                   AND a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED')
-                   AND a.results_published_at IS NOT NULL
                    AND COALESCE(a.passed, false) = true
                    AND l.answer_sequence = (
                        SELECT count(*) + 1
@@ -69,7 +68,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                    )
                  ORDER BY {$order}
                  LIMIT 1",
-                [':recipient' => $recipient, ':org' => $scope->organizationId, ':student' => $scope->studentId],
+                [...$published->params, ':recipient' => $recipient, ':org' => $scope->organizationId, ':student' => $scope->studentId],
             )->queryOne();
 
             if (!is_array($row)) {
