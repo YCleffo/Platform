@@ -68,7 +68,11 @@ final class SchedulerBatchIsolationTest extends RefundTestCase
             $references[] = $reference;
         }
         $service = $this->yooKassaReconciliation($gateway);
-        $count = (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.payment_attempts WHERE status='pending' AND provider_payment_id IS NOT NULL");
+        $count = (int) $this->connection->fetchOne(<<<'SQL'
+SELECT count(*) FROM commercial.payment_attempts a
+JOIN commercial.payment_provider_accounts p ON p.id=a.provider_account_id
+WHERE a.status='pending' AND a.provider_payment_id IS NOT NULL AND p.provider_code='yookassa'
+SQL);
         for ($i = 0; $i < $count; ++$i) {
             self::assertSame(1, $service->reconcile(1, $this->uuid())['selected']);
         }
