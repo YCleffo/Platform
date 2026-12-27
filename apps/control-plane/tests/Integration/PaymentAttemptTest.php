@@ -42,6 +42,19 @@ final class PaymentAttemptTest extends PaymentTestCase
         self::assertArrayNotHasKey('secret_ref', $view['attempts'][0]);
     }
 
+    public function testTerminalResultClosesAnAttemptThatAnotherProcessSentToReconciliation(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('payment-attempt-lookup');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'payment-attempt-lookup-create', $this->uuid());
+        $attempt = $this->attemptBeginner()->begin($payment['id'], $this->providerAccount('attempt-lookup'), 'card', $this->uuid());
+        $this->connection->executeStatement("UPDATE commercial.payment_attempts SET reconciliation_status='pending_reconciliation', lookup_cursor='page2', lookup_match='candidate' WHERE id=?", [$attempt['attempt_id']]);
+
+        $this->attemptCompleter()->complete($attempt['attempt_id'], 'failed', 'provider_rejected', new \DateTimeImmutable('now'), $this->uuid());
+
+        self::assertSame(['status' => 'failed', 'reconciliation_status' => null, 'lookup_cursor' => null, 'lookup_match' => null],
+            $this->connection->fetchAssociative('SELECT status, reconciliation_status, lookup_cursor, lookup_match FROM commercial.payment_attempts WHERE id=?', [$attempt['attempt_id']]));
+    }
+
     public function testDisabledProviderAndSuccessWithoutReferenceAreRejected(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('payment-provider-guard');

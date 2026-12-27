@@ -66,7 +66,7 @@ final readonly class CompletePaymentAttempt
             }
             $completedAt = $settlementInstant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');
             if ($outcome !== 'succeeded') {
-                $connection->executeStatement('UPDATE commercial.payment_attempts SET status = ?, failure_code = ?, completed_at = ?::timestamptz WHERE id = ?', [$outcome, $failureCode, $completedAt, $attemptId]);
+                $connection->executeStatement('UPDATE commercial.payment_attempts SET status = ?, failure_code = ?, completed_at = ?::timestamptz, reconciliation_status = NULL, lookup_cursor = NULL, lookup_match = NULL WHERE id = ?', [$outcome, $failureCode, $completedAt, $attemptId]);
                 if ($outcome === 'failed') {
                     $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome, metadata) VALUES ('system', ?, 'payment.attempt.failed', 'payment_attempt', ?, ?, 'failure', jsonb_build_object('failure_code', ?::text))", [$payment['commercial_account_id'], $attemptId, $correlationId, $failureCode]);
                 }
