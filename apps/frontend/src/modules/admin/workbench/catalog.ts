@@ -652,7 +652,13 @@ export const coreResources: Resource[] = [
     columns: ['name', 'status', 'id'],
     paginated: true,
     create: 'erasure.create',
-    actions: ['erasure.detail', 'erasure.preflight', 'erasure.execute', 'erasure.evidence', 'erasure.attest'],
+    actions: [
+      'erasure.detail',
+      'erasure.preflight',
+      'erasure.execute',
+      'erasure.evidence',
+      'erasure.attest',
+    ],
   },
   {
     key: 'privacyIncidents',

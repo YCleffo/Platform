@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { entityValue, initialData, serialize, operationPath, rowsFrom, FormValidationError } from './form';
+import {
+  entityValue,
+  initialData,
+  serialize,
+  operationPath,
+  rowsFrom,
+  FormValidationError,
+} from './form';
 import { coreOperations, coreResources } from './catalog';
 const id = '01900000-0000-7000-8000-000000000001';
 const operation = (key: string) => coreOperations.find((op) => op.key === key)!;
@@ -17,7 +24,9 @@ describe('Core workflow request contracts', () => {
     expect(preflight.method).toBe('GET');
     expect(preflight.permission).toBe('core.privacy.erasure.manage');
     expect(preflight.danger).toBeFalsy();
-    expect(operationPath(preflight, {}, { id })).toBe('/core/privacy/erasure-cases/' + id + '/preflight');
+    expect(operationPath(preflight, {}, { id })).toBe(
+      '/core/privacy/erasure-cases/' + id + '/preflight',
+    );
     expect(serialize(preflight.fields, { id, subjectPersonId: id, limit: 25 })).toEqual({});
     const actions = coreResources.find((item) => item.key === 'erasureCases')!.actions;
     expect(actions).toContain('erasure.preflight');

@@ -134,7 +134,12 @@ async function prepare(): Promise<void> {
   }
 }
 function erasurePreflight(value: unknown, path: string): string[] {
-  if (!value || typeof value !== 'object' || !('blockers' in value) || !Array.isArray(value.blockers))
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('blockers' in value) ||
+    !Array.isArray(value.blockers)
+  )
     throw new ApiResponseError(path);
   const reasons = value.blockers.map((code: unknown) => {
     if (typeof code !== 'string' || !/^[a-z]+\.[a-z]+\.[a-z_]+$/.test(code))
@@ -143,7 +148,10 @@ function erasurePreflight(value: unknown, path: string): string[] {
     if (!te(key)) throw new ApiResponseError(path);
     return t(key);
   });
-  return [t('workbench.preflightScope'), ...(reasons.length ? reasons : [t('workbench.noSharedBlockers')])];
+  return [
+    t('workbench.preflightScope'),
+    ...(reasons.length ? reasons : [t('workbench.noSharedBlockers')]),
+  ];
 }
 async function submit(offset = 0): Promise<void> {
   const op = props.operation;
@@ -210,7 +218,9 @@ async function submit(offset = 0): Promise<void> {
     if (value !== undefined && (value === null || typeof value !== 'object'))
       throw new ApiResponseError(path);
     result.value =
-      op.key === 'erasure.preflight' ? erasurePreflight(value, path) : (value ?? { status: 'completed' });
+      op.key === 'erasure.preflight'
+        ? erasurePreflight(value, path)
+        : (value ?? { status: 'completed' });
     open.value = false;
     resultOpen.value = op.method !== 'DELETE' || value !== undefined;
     if (op.method === 'DELETE') toast.success(t('workbench.completed'));
