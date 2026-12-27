@@ -224,19 +224,19 @@ function confirmSubmit(): void {
       class="uact-assess__nav"
       :aria-label="actT('questionNavigator')"
     >
-      <button
+      <AppButton
         v-for="(q, idx) in questions"
         :key="q.id"
-        type="button"
+        size="s"
+        :variant="idx === currentIndex ? 'primary' : 'secondary'"
         class="uact-assess__pill"
         :class="{
-          'is-active': idx === currentIndex,
           'is-answered': isAnswered(q.id),
           'is-skipped': visited[q.id] && !isAnswered(q.id) && idx !== currentIndex,
           'is-flagged': !!flagged[q.id],
         }"
         :aria-current="idx === currentIndex ? 'step' : undefined"
-        :aria-label="
+        :label="
           [
             actT('questionOf') + ' ' + (idx + 1),
             isAnswered(q.id)
@@ -257,7 +257,7 @@ function confirmSubmit(): void {
           class="uact-assess__flag-dot"
           aria-hidden="true"
         />
-      </button>
+      </AppButton>
     </nav>
 
     <!-- Active Question Card -->
@@ -461,32 +461,14 @@ function confirmSubmit(): void {
   gap: var(--space-6);
 }
 .uact-assess__pill {
-  position: relative;
   min-width: var(--control-size-s);
-  min-height: var(--control-size-s);
-  padding: 0 var(--space-8);
-  border-radius: var(--radius-control-s);
-  border: var(--control-stroke) solid var(--border);
-  background: var(--card);
-  color: var(--text-1);
-  font-weight: var(--type-h3-weight);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 .uact-assess__pill.is-answered {
   border-color: var(--accent);
-  background: var(--surface);
 }
 .uact-assess__pill.is-skipped {
   border-style: dashed;
   color: var(--text-2);
-}
-.uact-assess__pill.is-active {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
 }
 .uact-assess__flag-dot {
   position: absolute;

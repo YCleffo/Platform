@@ -95,19 +95,22 @@ const title = computed(() =>
         v-bind="viewport"
         class="edu-roster-list"
       >
-        <button
+        <AppButton
           v-for="(student, index) in students"
           :key="student.id"
-          type="button"
+          variant="ghost"
+          align="start"
+          block
           :disabled="busy"
           :aria-pressed="studentId === student.id"
           class="edu-roster-item"
-          :class="{ 'edu-roster-item--selected': studentId === student.id }"
           @click="studentId = student.id"
         >
-          <strong>{{ personLabel(student.name) }}</strong>
-          <span class="app-secondary-text">{{ formatNumber(index + 1, locale) }}</span>
-        </button>
+          <span class="edu-roster-info">
+            <strong>{{ personLabel(student.name) }}</strong>
+            <span class="app-secondary-text">{{ formatNumber(index + 1, locale) }}</span>
+          </span>
+        </AppButton>
       </div>
     </AppScrollArea>
     <AppButton
@@ -130,27 +133,10 @@ const title = computed(() =>
   margin: var(--space-12) 0;
 }
 
-.edu-roster-item {
-  width: 100%;
-  padding: var(--space-8) var(--space-12);
+.edu-roster-info {
   display: flex;
   justify-content: space-between;
   gap: var(--space-8);
-  cursor: pointer;
-  border: 0;
-  border-bottom: var(--control-stroke) solid var(--border);
-  background: transparent;
-  color: var(--text-1);
-  font: inherit;
-  text-align: left;
-}
-
-.edu-roster-item:hover {
-  background: var(--surface-2);
-}
-
-.edu-roster-item--selected {
-  background: var(--surface-2);
-  box-shadow: inset var(--control-stroke-strong) 0 0 var(--focus-border);
+  flex: 1;
 }
 </style>

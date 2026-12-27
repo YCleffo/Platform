@@ -89,23 +89,25 @@ onBeforeUnmount(() => {
         gridTemplateColumns: `repeat(${currentRound.gridSize}, minmax(0, var(--control-size-l)))`,
       }"
     >
-      <button
+      <AppButton
         v-for="idx in currentRound.gridSize * currentRound.gridSize"
         :key="idx - 1"
-        type="button"
+        size="xs"
+        touch-target="compact"
+        block
         class="uact-mem__cell"
-        :aria-label="
+        :label="
           actT('memoryCell', {
             row: Math.floor((idx - 1) / currentRound.gridSize) + 1,
             column: ((idx - 1) % currentRound.gridSize) + 1,
           })
         "
         :aria-pressed="phase === 'recall' && !!answers[currentRound.id]?.includes(idx - 1)"
-        :class="{
-          'uact-mem__cell--lit':
-            (phase === 'preview' && currentRound.pattern.includes(idx - 1)) ||
-            (phase === 'recall' && (answers[currentRound.id] || []).includes(idx - 1)),
-        }"
+        :variant="
+          (phase === 'preview' ? currentRound.pattern : answers[currentRound.id])?.includes(idx - 1)
+            ? 'primary'
+            : 'secondary'
+        "
         :disabled="phase === 'preview' || readonly"
         @click="toggleCell(idx - 1)"
       />
@@ -140,16 +142,6 @@ onBeforeUnmount(() => {
   gap: var(--space-6);
 }
 .uact-mem__cell {
-  inline-size: 100%;
   aspect-ratio: 1;
-  padding: 0;
-  border-radius: var(--radius-control-s);
-  border: var(--control-stroke) solid var(--border);
-  background: var(--surface);
-  cursor: pointer;
-}
-.uact-mem__cell--lit {
-  background: var(--accent);
-  border-color: var(--accent);
 }
 </style>

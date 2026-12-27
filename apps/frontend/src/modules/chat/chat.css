@@ -107,33 +107,12 @@
   opacity: 0;
 }
 
-.uchat__room-btn {
-  width: 100%;
-  text-align: left;
-  border: var(--control-stroke) solid transparent;
-  border-radius: var(--radius-control-m);
-  background: transparent;
-  padding: var(--space-10);
-  cursor: pointer;
+.uchat__room-content {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  color: var(--text-1);
-  transition: var(--theme-transition);
-}
-
-.uchat__room-btn:hover {
-  background: var(--surface-hover);
-}
-
-.uchat__room-btn:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-inset);
-}
-
-.uchat__room-btn--active {
-  background: var(--accent-soft-2);
-  border-color: var(--accent);
+  min-width: 0;
+  flex: 1;
 }
 
 .uchat__room-top {

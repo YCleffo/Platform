@@ -127,76 +127,79 @@ function roomPreview(room: ChatRoomSummary): string {
               v-for="room in rooms"
               :key="room.id"
             >
-              <button
-                type="button"
+              <AppButton
+                variant="ghost"
+                align="start"
+                block
                 class="uchat__room-btn"
-                :class="{ 'uchat__room-btn--active': room.id === activeRoomId }"
                 :aria-current="room.id === activeRoomId ? 'page' : undefined"
                 @click="emit('open-room', room.id)"
               >
-                <div class="uchat__room-top">
-                  <span class="uchat__room-name">
-                    <span
-                      v-if="visiblePresence(room.peerPresence)"
-                      class="uchat__dot"
-                      :class="{
-                        'uchat__dot--online': visiblePresence(room.peerPresence) === 'online',
-                      }"
-                    />
-                    <span
-                      v-tooltip.right.overflow="roomLabel(room)"
-                      class="uchat__room-title"
-                    >
-                      {{ roomLabel(room) }}
+                <span class="uchat__room-content">
+                  <span class="uchat__room-top">
+                    <span class="uchat__room-name">
+                      <span
+                        v-if="visiblePresence(room.peerPresence)"
+                        class="uchat__dot"
+                        :class="{
+                          'uchat__dot--online': visiblePresence(room.peerPresence) === 'online',
+                        }"
+                      />
+                      <span
+                        v-tooltip.right.overflow="roomLabel(room)"
+                        class="uchat__room-title"
+                      >
+                        {{ roomLabel(room) }}
+                      </span>
+                    </span>
+                    <span class="uchat__room-side">
+                      <span
+                        v-if="room.pinnedOrder !== null"
+                        class="uchat__room-flag"
+                        role="img"
+                        :aria-label="chatT('pinnedRoom')"
+                      >
+                        <AppIcon
+                          name="pin"
+                          size="var(--icon-xs)"
+                        />
+                      </span>
+                      <span
+                        v-if="isRoomMuted(room)"
+                        class="uchat__room-flag"
+                        role="img"
+                        :aria-label="chatT('mutedRoom')"
+                      >
+                        <AppIcon
+                          name="bell-off"
+                          size="var(--icon-xs)"
+                        />
+                      </span>
+                      <span
+                        v-if="room.lastMessageAt"
+                        class="uchat__room-time"
+                      >
+                        {{ formatTime(room.lastMessageAt) }}
+                      </span>
+                      <AppBadge
+                        v-if="room.unreadCount > 0"
+                        variant="primary"
+                      >
+                        {{ room.unreadCount }}
+                      </AppBadge>
                     </span>
                   </span>
-                  <span class="uchat__room-side">
-                    <span
-                      v-if="room.pinnedOrder !== null"
-                      class="uchat__room-flag"
-                      role="img"
-                      :aria-label="chatT('pinnedRoom')"
-                    >
-                      <AppIcon
-                        name="pin"
-                        size="var(--icon-xs)"
-                      />
-                    </span>
-                    <span
-                      v-if="isRoomMuted(room)"
-                      class="uchat__room-flag"
-                      role="img"
-                      :aria-label="chatT('mutedRoom')"
-                    >
-                      <AppIcon
-                        name="bell-off"
-                        size="var(--icon-xs)"
-                      />
-                    </span>
-                    <span
-                      v-if="room.lastMessageAt"
-                      class="uchat__room-time"
-                    >
-                      {{ formatTime(room.lastMessageAt) }}
-                    </span>
-                    <AppBadge
-                      v-if="room.unreadCount > 0"
-                      variant="primary"
-                    >
-                      {{ room.unreadCount }}
-                    </AppBadge>
+                  <span class="uchat__room-preview">
+                    <template v-if="room.draftText">
+                      <strong>{{ chatT('draftLabel') }}</strong>
+                      {{ room.draftText }}
+                    </template>
+                    <template v-else>
+                      {{ roomPreview(room) }}
+                    </template>
                   </span>
-                </div>
-                <div class="uchat__room-preview">
-                  <template v-if="room.draftText">
-                    <strong>{{ chatT('draftLabel') }}</strong>
-                    {{ room.draftText }}
-                  </template>
-                  <template v-else>
-                    {{ roomPreview(room) }}
-                  </template>
-                </div>
-              </button>
+                </span>
+              </AppButton>
             </li>
           </TransitionGroup>
         </AppScrollArea>
