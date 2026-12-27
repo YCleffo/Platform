@@ -96,7 +96,7 @@ final readonly class NotificationPrivacy
             SQL, [':category' => $category, ':resources' => '{' . implode(',', $resources) . '}']);
     }
 
-    /** @param array<string, string> $params */
+    /** @param array<non-empty-string, string> $params */
     private function erase(string $sql, array $params): void
     {
         if ($this->db->getTransaction() === null) {
