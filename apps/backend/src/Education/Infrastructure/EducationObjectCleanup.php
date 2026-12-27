@@ -36,7 +36,7 @@ final readonly class EducationObjectCleanup
         });
         $deleted = 0;
         $rows = $this->db->createCommand('SELECT object_key FROM education.object_cleanup WHERE completed_at IS NULL
-            ORDER BY queued_at LIMIT :limit', [':limit' => $limit])->queryColumn();
+            ORDER BY queued_at, object_key LIMIT :limit', [':limit' => $limit])->queryColumn();
         foreach ($rows as $key) {
             $key = PostgresValue::text($key);
             try {
@@ -46,7 +46,18 @@ final readonly class EducationObjectCleanup
                         pg_advisory_xact_lock(hashtextextended(:object,0))',
                         [':backup' => 'platform.storage.backup', ':object' => 'education.object.' . $key],
                     )->queryScalar();
+                    $pending = $this->db->createCommand(
+                        'SELECT 1 FROM education.object_cleanup WHERE object_key=:key AND completed_at IS NULL FOR UPDATE',
+                        [':key' => $key],
+                    )->queryScalar();
+                    if ($pending === false) {
+                        return 0;
+                    }
                     if ($this->referenced($key)) {
+                        $this->db->createCommand(
+                            'UPDATE education.object_cleanup SET queued_at=clock_timestamp() WHERE object_key=:key',
+                            [':key' => $key],
+                        )->execute();
                         return 0;
                     }
                     $this->clients->internal()->deleteObject(['Bucket' => $this->config->bucketEducation, 'Key' => $key]);
@@ -55,8 +66,9 @@ final readonly class EducationObjectCleanup
                     return 1;
                 });
             } catch (\Throwable) {
-                $this->db->createCommand('UPDATE education.object_cleanup SET attempts=attempts+1,last_error=\'s3_delete_failed\'
-                    WHERE object_key=:key', [':key' => $key])->execute();
+                $this->db->createCommand('UPDATE education.object_cleanup SET queued_at=clock_timestamp(),
+                    attempts=attempts+1,last_error=\'s3_delete_failed\'
+                    WHERE object_key=:key AND completed_at IS NULL', [':key' => $key])->execute();
             }
         }
         return ['expired' => $expired, 'deleted' => $deleted];
