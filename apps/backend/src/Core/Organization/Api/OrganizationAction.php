@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Organization\Api;
 
 use App\Api\Shared\ApiMessage;
+use App\Api\Shared\OffsetPagination;
 use App\Api\Shared\ResponseFactory;
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -89,10 +90,18 @@ final readonly class OrganizationAction
             return $responses->error(ApiMessage::AUTH_PERMISSION_DENIED, httpCode: Status::FORBIDDEN);
         }
         if ($operation === 'members') {
-            return $responses->success(array_map(
-                static fn($membership): array => $membership->toArray(),
-                $organizations->members($organizationId),
-            ));
+            $params = $request->getQueryParams();
+            if (isset($params['limit']) || isset($params['offset'])) {
+                $query = OffsetPagination::fromQuery($params);
+                return $responses->success($organizations->memberPage($organizationId, $query->limit, $query->offset));
+            }
+            // Keep the documented array shape and maximum for clients without pagination.
+            $page = $organizations->memberPage($organizationId, 1000, 0);
+            $total = $page['pagination']['total'];
+            $response = $responses->success($page['items'])->withHeader('X-Total-Count', (string) $total);
+            return $total > count($page['items'])
+                ? $response->withHeader('Link', '<?limit=100&offset=1000>; rel="next"')
+                : $response;
         }
         if ($operation === 'add') {
             $personId = OrganizationInput::member($request->getParsedBody());

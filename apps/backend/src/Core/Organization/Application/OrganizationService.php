@@ -27,10 +27,18 @@ final readonly class OrganizationService
         return $this->organizations->pageFor($personId, $query);
     }
 
-    /** @return list<OrganizationMembership> */
-    public function members(string $organizationId): array
+    /** @return array{items:list<array<string,string|null>>,pagination:array{limit:int,offset:int,total:int}} */
+    public function memberPage(string $organizationId, int $limit, int $offset): array
     {
-        return $this->organizations->members($organizationId);
+        $items = [];
+        $total = 0;
+        foreach ($this->organizations->members($organizationId) as $membership) {
+            if ($total >= $offset && count($items) < $limit) {
+                $items[] = $membership->toArray();
+            }
+            ++$total;
+        }
+        return ['items' => $items, 'pagination' => compact('limit', 'offset', 'total')];
     }
 
     public function create(string $code, string $name, string $actorAccountId): ?Organization

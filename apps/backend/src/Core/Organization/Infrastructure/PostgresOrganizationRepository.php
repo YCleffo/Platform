@@ -289,25 +289,27 @@ final readonly class PostgresOrganizationRepository implements OrganizationRepos
         );
     }
 
-    /** @return list<OrganizationMembership> */
-    public function members(string $organizationId): array
+    public function members(string $organizationId): iterable
     {
-        $rows = $this->db->createCommand(<<<'SQL'
-            SELECT id::text, organization_id::text, person_id::text, status,
-                   joined_at::text, left_at::text, created_at::text, updated_at::text
-            FROM core.organization_memberships WHERE organization_id = CAST(:organization AS uuid)
-            ORDER BY joined_at, id LIMIT 1000
-            SQL, [':organization' => $organizationId])->queryAll();
-        /** @var list<array<string, mixed>> $rows */
-        return array_values(array_filter(
-            array_map(self::membership(...), $rows),
-            fn(OrganizationMembership $membership): bool => $this->privacy->allowed(
-                $membership->personId,
-                'core.organization_membership',
-                $membership->id,
-                'identity',
-            ),
-        ));
+        $params = [':organization' => $organizationId, ':joined' => null, ':after' => null, ':batch' => 512];
+        do {
+            /** @var list<array{id:string,person_id:string,joined_at:string,...}> $rows */
+            $rows = $this->db->createCommand(<<<'SQL'
+                SELECT m.id::text, m.organization_id::text, m.person_id::text, m.status,
+                       m.joined_at::text, m.left_at::text, m.created_at::text, m.updated_at::text
+                FROM core.organization_memberships m WHERE m.organization_id = CAST(:organization AS uuid)
+                    AND (CAST(:after AS uuid) IS NULL OR (m.joined_at,m.id) > (CAST(:joined AS timestamptz),CAST(:after AS uuid)))
+                ORDER BY m.joined_at,m.id LIMIT CAST(:batch AS integer)
+                SQL, $params)->queryAll();
+            $allowed = $this->allowedMemberships($rows);
+            foreach ($rows as $row) {
+                $params[':joined'] = $row['joined_at'];
+                $params[':after'] = $row['id'];
+                if (isset($allowed[$row['id']])) {
+                    yield self::membership($row);
+                }
+            }
+        } while (count($rows) === $params[':batch']);
     }
 
     public function addMember(string $organizationId, string $personId): ?OrganizationMembership

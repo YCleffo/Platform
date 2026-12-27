@@ -32,8 +32,8 @@ interface OrganizationRepository
         ?int $limit = null,
         int $offset = 0,
     ): array;
-    /** @return list<OrganizationMembership> */
-    public function members(string $organizationId): array;
+    /** @return iterable<OrganizationMembership> */
+    public function members(string $organizationId): iterable;
     public function addMember(string $organizationId, string $personId): ?OrganizationMembership;
     public function leave(string $organizationId, string $personId): ?OrganizationMembership;
 }

@@ -311,6 +311,10 @@ paths:
     get:
       operationId: listOrganizationMembers
       summary: Список участников организации
+      description: >
+        С limit или offset возвращает страницу видимых записей в порядке joinedAt и id.
+        Без параметров сохраняется массив до 1000 записей с общим числом в X-Total-Count.
+        Если есть продолжение, ссылка Link ведёт на следующую страницу.
       security:
         - BearerAuth: []
       parameters:
@@ -320,9 +324,16 @@ paths:
           schema:
             type: string
             format: uuid
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
       responses:
         "200":
           description: Участники
+          headers:
+            X-Total-Count:
+              schema: { type: integer, minimum: 0 }
+            Link:
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -330,10 +341,21 @@ paths:
                   - $ref: "#/components/schemas/SuccessEnvelope"
                   - properties:
                       data:
-                        type: array
-                        maxItems: 1000
-                        items:
-                          $ref: "#/components/schemas/OrganizationMember"
+                        oneOf:
+                          - type: array
+                            maxItems: 1000
+                            items:
+                              $ref: "#/components/schemas/OrganizationMember"
+                          - type: object
+                            required: [items, pagination]
+                            properties:
+                              items:
+                                type: array
+                                maxItems: 100
+                                items:
+                                  $ref: "#/components/schemas/OrganizationMember"
+                              pagination:
+                                $ref: "#/components/schemas/Pagination"
     post:
       operationId: addOrganizationMember
       summary: Добавить участника в организацию
