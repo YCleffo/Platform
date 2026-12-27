@@ -151,6 +151,7 @@ export interface CommercialBillingApi {
     idempotencyKey: string,
     publicationId?: string | null,
   ): Promise<CheckoutResult>;
+  resumeCheckout(accountId: string, paymentId: string, attemptId: string): Promise<CheckoutResult>;
   paymentMethods(accountId: string): Promise<SavedPaymentMethodList>;
   setDefaultPaymentMethod(
     accountId: string,
@@ -295,6 +296,17 @@ export function createCommercialBillingApi(http: HttpClient): CommercialBillingA
           ...(publicationId && savePaymentMethod ? { recurring_version: publicationId } : {}),
         },
         { idempotencyKey, validate: isCheckoutResult },
+      ),
+    resumeCheckout: (accountId, paymentId, attemptId) =>
+      http.post<CheckoutResult>(
+        `${accountBase(accountId)}/payments/${encodeURIComponent(paymentId)}/attempts/${encodeURIComponent(attemptId)}/resume`,
+        {},
+        {
+          validate: (value): value is CheckoutResult =>
+            isCheckoutResult(value) &&
+            value.payment_id === paymentId &&
+            value.attempt_id === attemptId,
+        },
       ),
     paymentMethods: (accountId) =>
       http.get<SavedPaymentMethodList>(`${accountBase(accountId)}/payment-methods`, {

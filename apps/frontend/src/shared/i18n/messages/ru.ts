@@ -1440,6 +1440,8 @@ export default {
     renewal: 'Продление',
     viewInvoice: 'Открыть счёт',
     viewPayment: 'Открыть платёж',
+    resumeCheckoutHint:
+      'Сверяем платёж с ЮKassa. Можно продолжить ту же попытку. Новый платёж не создаётся.',
     continuePayment: 'Продолжить оплату',
     payRenewal: 'Оплатить продление',
     cancelAutoRenew: 'Отключить автопродление',

@@ -13,7 +13,12 @@ import type {
   PlanPrice,
   Subscription,
 } from '@/shared/types';
-import { billingPeriodLabel, paymentReview } from './billingPresentation';
+import {
+  billingPeriodLabel,
+  paymentReview,
+  resumableAttempt,
+  useCheckoutResume,
+} from './billingPresentation';
 
 export interface BillingCheckoutOptions {
   accountId: ComputedRef<string>;
@@ -88,6 +93,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   const pendingPayment = computed(() =>
     lastPayment.value?.id === billingState.value?.pending_payment_id ? lastPayment.value : null,
   );
+  const resumeAttemptId = useCheckoutResume(() => pendingPayment.value);
   const hasPendingAttempt = computed(
     () => pendingPayment.value?.attempts.some((attempt) => attempt.status === 'pending') ?? false,
   );
@@ -100,8 +106,15 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   );
   const checkoutMessage = computed(() => {
     const review = paymentReview(pendingPayment.value);
-    if (review) return 'billing.status.' + review;
     const result = checkoutResult.value;
+    if (review) {
+      if (!resumeAttemptId.value) return 'billing.status.' + review;
+      if (
+        result?.payment_id !== pendingPayment.value?.id ||
+        result?.attempt_id !== resumeAttemptId.value
+      )
+        return 'billing.resumeCheckoutHint';
+    }
     if (!result) return null;
     const payment = lastPayment.value?.id === result.payment_id ? lastPayment.value : null;
     if (payment?.status === 'succeeded' || result.status === 'succeeded')
@@ -161,7 +174,7 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
   );
   const canCheckout = computed(
     () =>
-      !paymentReview(pendingPayment.value) &&
+      (!paymentReview(pendingPayment.value) || resumeAttemptId.value !== null) &&
       (hasPendingAttempt.value ||
         (currentMethod.value !== undefined &&
           (!chosenProvider.value?.publication_id || acceptOffer.value))),
@@ -370,19 +383,28 @@ export function useBillingCheckout(options: BillingCheckoutOptions) {
     }
   }
 
-  async function continuePayment(paymentId: string): Promise<void> {
+  async function continuePayment(paymentId: string, displayedAttemptId?: string): Promise<void> {
     const account = accountId.value;
     const epoch = sessionEpoch.value;
-    if (!canManage.value) {
-      await loadAccount(accountId.value);
-    }
-    if (!canManage.value || accountId.value !== account || sessionEpoch.value !== epoch) {
-      return;
-    }
+    const current = () =>
+      canManage.value && accountId.value === account && sessionEpoch.value === epoch;
+    const shown = lastPayment.value?.id === paymentId ? lastPayment.value : null;
+    const resumeId = displayedAttemptId ?? resumableAttempt(shown)?.id;
+    if (!resumeId && paymentReview(shown)) return;
+    if (!canManage.value) await loadAccount(account);
+    if (!current()) return;
     await perform(async () => {
       checkoutResult.value = null;
       const payment = await billingApi.payment(account, paymentId);
+      if (!current() || payment.id !== paymentId) return;
       lastPayment.value = payment;
+      if (resumeId) {
+        // Never turn a stale resume action into a new checkout or a different attempt.
+        if (resumableAttempt(payment)?.id !== resumeId) return;
+        const result = await billingApi.resumeCheckout(account, paymentId, resumeId);
+        if (current()) checkoutResult.value = result;
+        return;
+      }
       await checkoutPayment(account, payment);
     });
   }

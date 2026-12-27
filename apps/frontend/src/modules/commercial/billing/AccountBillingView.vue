@@ -375,7 +375,13 @@ watch(
             :loading="actionBusy"
             @click="resumeBilling"
           >
-            {{ retryAfterDecline ? $t('billing.newCheckoutAttempt') : $t('billing.resumeBilling') }}
+            {{
+              checkoutMessage === 'billing.resumeCheckoutHint'
+                ? $t('billing.continuePayment')
+                : retryAfterDecline
+                  ? $t('billing.newCheckoutAttempt')
+                  : $t('billing.resumeBilling')
+            }}
           </AppButton>
           <AppButton
             v-if="hasUnfinished"

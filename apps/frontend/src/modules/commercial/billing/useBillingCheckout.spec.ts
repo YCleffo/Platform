@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { computed, defineComponent, h, ref } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -9,6 +10,7 @@ import type { BillingState } from '@/shared/api/commercial/billingState';
 import { i18n } from '@/shared/i18n';
 import type { CheckoutResult, Invoice, Payment, PaymentAttempt, Plan } from '@/shared/types';
 import BillingCheckoutMethod from './BillingCheckoutMethod.vue';
+import BillingDocumentsCard from './BillingDocumentsCard.vue';
 import { useBillingCheckout } from './useBillingCheckout';
 
 const request = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
@@ -52,6 +54,15 @@ function attempt(status: string, method = 'sbp'): PaymentAttempt {
     failure_code: null,
     created_at: '2026-01-01T00:00:00Z',
     completed_at: null,
+  };
+}
+
+function uncertain(until = Date.now() + 60_000): PaymentAttempt {
+  return {
+    ...attempt('pending'),
+    provider_payment_id: null,
+    reconciliation_status: 'pending_reconciliation',
+    resume_until: new Date(until).toISOString(),
   };
 }
 
@@ -183,8 +194,117 @@ describe('Commercial checkout', () => {
     },
   );
 
+  it('continues only the existing server attempt after reload and never sends a new key', async () => {
+    const { checkout, available, lastPayment } = fixture();
+    available.value = lastPayment.value = payment('pending', [uncertain()]);
+    expect(isPayment(available.value)).toBe(true);
+    expect(checkout.canCheckout.value).toBe(true);
+    expect(checkout.checkoutMessage.value).toBe('billing.resumeCheckoutHint');
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce(response('pending', true));
+    await checkout.continuePayment('payment');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(String(request.mock.calls[0]![0])).toMatch(
+      /\/accounts\/account\/payments\/payment\/attempts\/attempt\/resume$/,
+    );
+    expect(submitted()).toEqual({ body: {}, key: null });
+    expect(checkout.checkoutMessage.value).toBe('billing.checkoutReady');
+  });
+
+  it('never starts a replacement when a stale resume action finds a different attempt or a cancellation', async () => {
+    const { checkout, available, lastPayment } = fixture();
+    for (const refreshed of [
+      attempt('cancelled'),
+      { ...uncertain(), id: 'replacement' },
+      { ...uncertain(), resume_until: null, reconciliation_status: 'manual_review' as const },
+      uncertain(Date.now() - 1),
+      attempt('pending'),
+    ]) {
+      lastPayment.value = payment('pending', [uncertain()]);
+      available.value = payment('pending', [refreshed]);
+      await checkout.continuePayment('payment');
+      expect(request).not.toHaveBeenCalled();
+      expect(lastPayment.value).toEqual(available.value);
+    }
+  });
+
+  it('requires a valid deadline for a pending provider lookup and expires it without polling', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { checkout, available, lastPayment } = fixture();
+    const row = uncertain(Date.now() + 1500);
+    available.value = lastPayment.value = payment('pending', [row]);
+    expect(isPayment(payment('pending', [{ ...row, resume_until: 'invalid' }]))).toBe(false);
+    expect(
+      isPayment(payment('pending', [{ ...row, reconciliation_status: 'manual_review' }])),
+    ).toBe(false);
+    expect(checkout.canCheckout.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(checkout.canCheckout.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(checkout.canCheckout.value).toBe(false);
+    expect(checkout.checkoutMessage.value).toBe('billing.status.pending_reconciliation');
+    await checkout.continuePayment('payment');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('does not restore a prior session or start a POST after its payment read', async () => {
+    const { checkout, available, lastPayment } = fixture();
+    available.value = lastPayment.value = payment('pending', [uncertain()]);
+    const action = checkout.continuePayment('payment');
+    beginSession('other');
+    lastPayment.value = null;
+    await action;
+    expect(lastPayment.value).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('does not start a retry during invoice recovery even with a valid window', async () => {
+    const { checkout, available } = fixture();
+    available.value = payment('pending', [uncertain()]);
+    await checkout.payInvoiceById('invoice');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('offers the same bounded action on a document and pins its displayed attempt', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const wrapper = mount(BillingDocumentsCard, {
+      props: {
+        invoiceDoc: null,
+        paymentDoc: payment('pending', [uncertain(Date.now() + 2000)]),
+        receiptDoc: null,
+        refundsDoc: null,
+        refundDoc: null,
+        planChangeDoc: null,
+        documentLoading: false,
+        documentError: null,
+        canManage: false,
+        actionBusy: false,
+      },
+      global: { plugins: [createPinia(), i18n] },
+    });
+    onTestFinished(() => wrapper.unmount());
+    const button = () =>
+      wrapper
+        .findAll('button')
+        .find((element) => element.text() === i18n.global.t('billing.continuePayment'));
+    expect(button()).toBeUndefined();
+    await wrapper.setProps({ canManage: true });
+    expect(button()).toBeDefined();
+    await button()!.trigger('click');
+    expect(wrapper.emitted('continue-payment')).toEqual([['payment', 'attempt']]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(button()).toBeUndefined();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
-    request.mockReset();
+    request.mockReset().mockRejectedValue(new Error('Unexpected billing request'));
     vi.stubGlobal('fetch', request);
     beginSession('owner');
   });

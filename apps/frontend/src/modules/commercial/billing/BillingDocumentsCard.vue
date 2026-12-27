@@ -8,11 +8,16 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatMoney } from '@/shared/formatting/money';
 import type { Invoice, Payment, PlanChange, Receipt, Refund, RefundList } from '@/shared/types';
-import { billingStatusLabel, paymentReview, refundStatus } from './billingPresentation';
+import {
+  billingStatusLabel,
+  paymentReview,
+  refundStatus,
+  useCheckoutResume,
+} from './billingPresentation';
 import { refundableAmount } from './refundItems';
 import ReceiptDialog from './ReceiptDialog.vue';
 
-defineProps<{
+const props = defineProps<{
   invoiceDoc: Invoice | null;
   paymentDoc: Payment | null;
   receiptDoc: Receipt | null;
@@ -30,11 +35,12 @@ const emit = defineEmits<{
   'close-receipt': [];
   'view-refunds': [id: string];
   'view-refund': [id: string];
-  'continue-payment': [id: string];
+  'continue-payment': [id: string, resumeAttemptId?: string];
   'refund-payment': [];
 }>();
 
 const { t, locale } = useI18n();
+const resumeAttemptId = useCheckoutResume(() => props.paymentDoc);
 
 function statusLabel(status: string): string {
   return billingStatusLabel(status, t);
@@ -125,10 +131,14 @@ function statusLabel(status: string): string {
           {{ $t('billing.refunds') }}
         </AppButton>
         <AppButton
-          v-if="canManage && paymentDoc.status === 'pending' && !paymentReview(paymentDoc)"
+          v-if="
+            canManage &&
+            paymentDoc.status === 'pending' &&
+            (!paymentReview(paymentDoc) || resumeAttemptId)
+          "
           size="s"
           :loading="actionBusy"
-          @click="emit('continue-payment', paymentDoc.id)"
+          @click="emit('continue-payment', paymentDoc.id, resumeAttemptId ?? undefined)"
         >
           {{ $t('billing.continuePayment') }}
         </AppButton>

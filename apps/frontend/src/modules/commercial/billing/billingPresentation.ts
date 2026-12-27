@@ -1,3 +1,4 @@
+import { ref, watchEffect } from 'vue';
 import type { AppBadgeVariant } from '@/shared/ui/feedback/AppBadge.vue';
 import type { Payment, RefundSummary } from '@/shared/types';
 
@@ -30,10 +31,40 @@ const KNOWN_BILLING_STATUSES = [
 
 const KNOWN_BILLING_STATUS_SET = new Set<string>(KNOWN_BILLING_STATUSES);
 
-export function paymentReview(payment: Payment | null) {
+function pendingAttempt(payment: Payment | null) {
   return payment?.status === 'pending'
-    ? payment.attempts.find((attempt) => attempt.status === 'pending')?.reconciliation_status
+    ? payment.attempts.find((attempt) => attempt.status === 'pending')
     : null;
+}
+
+export function paymentReview(payment: Payment | null) {
+  return pendingAttempt(payment)?.reconciliation_status;
+}
+
+export function resumableAttempt(payment: Payment | null) {
+  const attempt = pendingAttempt(payment);
+  if (attempt?.reconciliation_status !== 'pending_reconciliation' || !attempt.resume_until)
+    return null;
+  const deadline = Date.parse(attempt.resume_until);
+  return deadline > Date.now() ? { id: attempt.id, deadline } : null;
+}
+
+/** Expire the action in an idle tab. The server always rechecks the original deadline. */
+export function useCheckoutResume(payment: () => Payment | null) {
+  const attemptId = ref<string | null>(null);
+  watchEffect(
+    (onCleanup) => {
+      const attempt = resumableAttempt(payment());
+      attemptId.value = attempt?.id ?? null;
+      if (!attempt) return;
+      const timer = window.setTimeout(() => {
+        attemptId.value = null;
+      }, attempt.deadline - Date.now());
+      onCleanup(() => window.clearTimeout(timer));
+    },
+    { flush: 'sync' },
+  );
+  return attemptId;
 }
 
 export function refundStatus(refund: RefundSummary): string {

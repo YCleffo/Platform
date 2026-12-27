@@ -402,6 +402,7 @@ export interface PaymentAttempt {
   method_type: string;
   provider_payment_id: string | null;
   reconciliation_status?: 'pending_reconciliation' | 'manual_review' | null;
+  resume_until?: string | null;
   status: string;
   failure_code: string | null;
   created_at: string;

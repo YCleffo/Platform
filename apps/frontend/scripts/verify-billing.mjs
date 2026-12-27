@@ -29,6 +29,7 @@ let refunds = [];
 let checkoutCalls = 0; let subscriptionCreates = 0; let checkoutRelease; let profilePayload; let refundPayload;
 const releaseCheckout = new Promise((resolve) => { checkoutRelease = resolve; });
 const checkoutKeys = [];
+const resumeRequests = [];
 let change = null;
 let renewalFailure = null;
 let renewalWrites = 0;
@@ -93,6 +94,13 @@ await context.route('**/api/**', async route => {
     data = {
       payment_id: payment.id, attempt_id: id(10), provider: 'yookassa', method: 'bank_card', status: 'pending',
       confirmation: checkoutCalls === 1 ? null : { type: 'redirect', url: 'https://provider.example.test/checkout' },
+    };
+  } else if (path.endsWith(`/payments/${payment.id}/attempts/${id(10)}/resume`)) {
+    resumeRequests.push({ method: request.method(), key: request.headers()['idempotency-key'], body: request.postDataJSON() });
+    Object.assign(payment.attempts[0], { provider_payment_id: 'fixture-only', reconciliation_status: null, resume_until: null });
+    data = {
+      payment_id: payment.id, attempt_id: id(10), provider: 'yookassa', method: 'bank_card', status: 'pending',
+      confirmation: { type: 'redirect', url: 'https://provider.example.test/checkout' },
     };
   } else if (path.endsWith(`/payments/${payment.id}/receipt`)) data = { id: id(12), payment_id: payment.id, refund_id: null, type: 'payment', status: 'succeeded', test: true, seller: null, fiscal: { registered_at: '2026-11-03T03:00:00+03:00', storage_number: '9288000100115785', document_number: '123', attribute: '1234567890', tax_system_code: 1, cashbox_receipt_id: null, qr: 't=20261103T0300&s=30.00&fn=9288000100115785&i=123&fp=1234567890&n=1' }, external_receipt_id: 'fixture-only', amount_minor: 3000, currency: 'RUB', created_at: now, completed_at: now, items: [{ description: line.description, quantity: 3, unit_amount_minor: 1000, total_minor: 3000, currency: 'RUB', vat_code: 1, payment_subject: 'service', payment_mode: 'full_payment' }] };
   else if (path.endsWith(`/payments/${payment.id}/refunds`)) {
@@ -182,6 +190,29 @@ try {
   assert.equal(await page.locator('#billing-legal-name').inputValue(), 'Edited company');
   await page.getByText('An unfinished billing operation', { exact: true }).waitFor();
   assert.equal(subscriptionCreates, 0); states.push('unfinished checkout survives reload; no duplicate subscription; duplicate-submit guard');
+  payment.attempts = [{
+    id: id(10), provider_account_id: id(11), provider: 'yookassa', method_type: 'bank_card', save_payment_method: false,
+    publication_id: null, provider_payment_id: null, status: 'pending', failure_code: null, created_at: now, completed_at: null,
+    reconciliation_status: 'pending_reconciliation', resume_until: new Date(Date.now() + 3600000).toISOString(),
+  }];
+  await page.reload();
+  const resume = page.getByRole('button', { name: 'Continue payment', exact: true });
+  await resume.waitFor();
+  assert.equal(resumeRequests.length, 0, 'A page reload cannot start a provider request');
+  payment.attempts[0].resume_until = null;
+  await resume.press('Enter');
+  await page.getByText('Checking the payment with the provider. Do not pay again.', { exact: true }).waitFor();
+  assert.equal(resumeRequests.length, 0, 'Expired permission cannot be reused');
+  assert.equal(await resume.count(), 0);
+  payment.attempts[0].resume_until = new Date(Date.now() + 3600000).toISOString();
+  await page.getByRole('button', { name: 'Check server status', exact: true }).click();
+  await resume.press('Enter');
+  await openPayment.waitFor();
+  assert.deepEqual(resumeRequests, [{ method: 'POST', key: undefined, body: {} }]);
+  assert.equal(checkoutCalls, 2);
+  assert.equal(subscriptionCreates, 0);
+  states.push('explicit same-attempt recovery after reload, deadline rechecked, no replacement checkout');
+  Object.assign(payment.attempts[0], { status: 'succeeded', completed_at: now });
   payment.status = 'succeeded'; payment.succeeded_at = now; payment.refundable_minor = 3000; invoice.status = 'paid'; invoice.paid_at = now; subscription.status = 'active';
   await page.getByRole('button', { name: 'Check server status', exact: true }).click();
   await page.getByText('An unfinished billing operation', { exact: true }).waitFor({ state: 'hidden' });

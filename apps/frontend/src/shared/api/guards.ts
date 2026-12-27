@@ -544,6 +544,11 @@ function isPaymentAttempt(value: unknown): value is PaymentAttempt {
         value.provider_payment_id === null &&
         (value.reconciliation_status === 'pending_reconciliation' ||
           value.reconciliation_status === 'manual_review'))) &&
+    (value.resume_until == null ||
+      (value.reconciliation_status === 'pending_reconciliation' &&
+        value.provider === 'yookassa' &&
+        isString(value.resume_until) &&
+        Number.isFinite(Date.parse(value.resume_until)))) &&
     isString(value.status) &&
     isNullableString(value.failure_code) &&
     isString(value.created_at) &&

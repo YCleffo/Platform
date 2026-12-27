@@ -1438,6 +1438,8 @@ export default {
     renewal: 'Renewal',
     viewInvoice: 'View invoice',
     viewPayment: 'View payment',
+    resumeCheckoutHint:
+      'We are checking this payment with YooKassa. You can continue the same attempt without creating another payment.',
     continuePayment: 'Continue payment',
     payRenewal: 'Pay renewal',
     cancelAutoRenew: 'Cancel auto-renewal',
