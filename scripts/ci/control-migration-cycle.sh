@@ -50,6 +50,17 @@ expect_refusal() {
 
 "${console[@]}" control:test:reset
 mapfile -t files < <(find apps/control-plane/migrations -maxdepth 1 -name 'Version*.php' -printf '%f\n' | sort)
+# Only unconditional barriers belong here. Conditional financial guards must
+# still roll back on this empty database and reject data in FinancialMigrationGuardTest.
+declare -A irreversible=(
+  [Version20261213000100.php]='Downgrade would discard registered credentials and session provenance.'
+  [Version20261213000200.php]='The previous check does not accept valid WebAuthn credentials.'
+  [Version20261220000100.php]='Removing session bindings would discard authentication history.'
+  [Version20261226000100.php]='Removing fiscal data would discard confirmed receipt history.'
+  [Version20261226000200.php]='Removing the checkout choice would discard the original payment request.'
+  [Version20261226000300.php]='Removing payment consent and integration credentials would invalidate the financial history.'
+  [Version20261226000400.php]='Removing analytics consent records would discard consent history.'
+)
 # Start at the last reversible release before Commercial passkeys.
 cycles=0
 refusals=0
@@ -59,29 +70,24 @@ for ((i=1; i<${#files[@]}; i++)); do
   current="ControlPlane\\Migrations\\${files[i]%.php}"
   if (( cycles == 0 )); then migrate_to "$previous"; fi
   verify_version "$previous"
+  reason=${irreversible[${files[i]}]:-}
+  if [[ -z "$reason" ]]; then previous_schema=$(schema_hash); fi
   migrate_to "$current"
-  case "${files[i]}" in
-    Version20261213000100.php)
-      expect_refusal 'Downgrade would discard registered credentials and session provenance.'
-      ((++refusals))
-      ;;
-    Version20261213000200.php)
-      expect_refusal 'The previous check does not accept valid WebAuthn credentials.'
-      ((++refusals))
-      ;;
-    Version20261220000100.php)
-      expect_refusal 'Removing session bindings would discard authentication history.'
-      ((++refusals))
-      ;;
-    *)
-      migrate_to "$previous"
-      ;;
-  esac
+  if [[ -n "$reason" ]]; then
+    expect_refusal "$reason"
+    ((++refusals))
+  else
+    migrate_to "$previous"
+    if [[ "$(schema_hash)" != "$previous_schema" ]]; then
+      echo "Downgrade of $current did not restore the schema of $previous" >&2
+      exit 1
+    fi
+  fi
   migrate_to "$current"
   ((++cycles))
 done
 
-test "$refusals" -eq 3
+test "$refusals" -eq "${#irreversible[@]}"
 test "$cycles" -gt "$refusals"
 ready=$(query "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'commercial' AND table_name = 'outbox_events' AND column_name = 'lock_token')")
 test "$ready" = t
