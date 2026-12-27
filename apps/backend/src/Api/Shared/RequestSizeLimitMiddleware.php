@@ -14,6 +14,8 @@ use Yiisoft\Http\Status;
 final readonly class RequestSizeLimitMiddleware implements MiddlewareInterface
 {
     public const int DEFAULT_MAX_BYTES = 5 * 1024 * 1024; // 5MB
+    // Matches PHP post_max_size. The file store enforces the individual file cap while reading.
+    private const int MULTIPART_MAX_BYTES = 12 * 1024 * 1024;
 
     /**
      * These endpoints stream a bounded binary body and enforce their own
@@ -39,8 +41,9 @@ final readonly class RequestSizeLimitMiddleware implements MiddlewareInterface
             return $handler->handle($request);
         }
 
+        $limit = $this->bodyLimit($request);
         $contentLength = $request->getHeaderLine('Content-Length');
-        if ($contentLength !== '' && (int) $contentLength > $this->maxBytes) {
+        if ($contentLength !== '' && (int) $contentLength > $limit) {
             return $this->tooLarge();
         }
 
@@ -48,25 +51,40 @@ final readonly class RequestSizeLimitMiddleware implements MiddlewareInterface
         $bodySize = $body->getSize();
         if ($bodySize === null) {
             $buffer = '';
-            while (!$body->eof() && strlen($buffer) <= $this->maxBytes) {
-                $chunk = $body->read(min(65536, $this->maxBytes + 1 - strlen($buffer)));
+            while (!$body->eof() && strlen($buffer) <= $limit) {
+                $chunk = $body->read(min(65536, $limit + 1 - strlen($buffer)));
                 if ($chunk === '') {
                     break;
                 }
                 $buffer .= $chunk;
             }
-            if (strlen($buffer) > $this->maxBytes) {
+            if (strlen($buffer) > $limit) {
                 return $this->tooLarge();
             }
             $request = $request->withBody($this->streamFactory->createStream($buffer));
             $bodySize = strlen($buffer);
         }
 
-        if ($bodySize > $this->maxBytes) {
+        if ($bodySize > $limit) {
             return $this->tooLarge();
         }
 
         return $handler->handle($request);
+    }
+
+    private function bodyLimit(ServerRequestInterface $request): int
+    {
+        $type = trim(explode(';', $request->getHeaderLine('Content-Type'), 2)[0]);
+        if ($request->getMethod() !== 'POST' || strcasecmp($type, 'multipart/form-data') !== 0) {
+            return $this->maxBytes;
+        }
+        $path = $request->getUri()->getPath();
+        if ($path === '/api/education/files'
+            || (preg_match('~^/api/education/(?:student/)?homework/([^/]+)/files$~D', $path, $matches)
+                && Uuid::isValid($matches[1]))) {
+            return self::MULTIPART_MAX_BYTES;
+        }
+        return $this->maxBytes;
     }
 
     private function isStreamingUpload(ServerRequestInterface $request): bool

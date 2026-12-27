@@ -125,4 +125,6 @@ Personal data: [information providers](PRIVACY_MODULE_CONTRIBUTORS.en.md), [stor
 
 ## Object storage
 
+For `multipart/form-data` uploads of materials, avatars and homework, the HTTP request limit is 12 MiB including form fields and framing. `FileStore` enforces the separate file size limit while reading the upload.
+
 The Education adapter uses the common S3 factory and connects direct transmission with the current user. Confirmed objects are stored separately from temporary uploads. A backup should include both PostgreSQL and object bytes. [S3 configuration and maintenance](../operations/STORAGE_02.en.md).

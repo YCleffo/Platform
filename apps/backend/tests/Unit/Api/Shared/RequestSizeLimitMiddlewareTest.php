@@ -75,6 +75,27 @@ final class RequestSizeLimitMiddlewareTest extends TestCase
         $this->assertSame('{"ok":true}', $handler->request?->getBody()->getContents());
     }
 
+    public function testEducationMultipartAllowlistHasRoomForTenMiBAndMultipartFraming(): void
+    {
+        $id = '018f0000-0000-7000-8000-000000000001';
+        $middleware = $this->middleware();
+        foreach (['/api/education/files', "/api/education/homework/$id/files", "/api/education/student/homework/$id/files"] as $uri) {
+            $request = (new ServerRequest(method: 'POST', uri: $uri))
+                ->withHeader('Content-Length', (string) (10 * 1024 * 1024 + 8192));
+            self::assertSame(413, $middleware->process($request, new RecordingHandler())->getStatusCode());
+            $request = $request->withHeader('Content-Type', 'multipart/form-data; boundary=example');
+            self::assertSame(200, $middleware->process($request, new RecordingHandler())->getStatusCode());
+            $oversized = $request->withHeader('Content-Length', (string) (12 * 1024 * 1024 + 1));
+            self::assertSame(413, $middleware->process($oversized, new RecordingHandler())->getStatusCode());
+            $wrongMethod = $request->withMethod('PUT');
+            self::assertSame(413, $middleware->process($wrongMethod, new RecordingHandler())->getStatusCode());
+        }
+        $unrelated = (new ServerRequest(method: 'POST', uri: '/api/education/students/new'))
+            ->withHeader('Content-Type', 'multipart/form-data; boundary=example')
+            ->withHeader('Content-Length', '6000000');
+        self::assertSame(413, $middleware->process($unrelated, new RecordingHandler())->getStatusCode());
+    }
+
     public function testStreamingUploadsKeepTheirOwnAuthoritativeLimits(): void
     {
         $handler = new RecordingHandler();
