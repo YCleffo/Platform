@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityEngineService;
 use App\Api\Shared\ResponseFactory;
+use App\Chat\Application\ChatAccess;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
@@ -36,6 +38,7 @@ use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaStatus;
+use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\NotificationPrivacy;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
@@ -55,6 +58,7 @@ use App\Workspace\Application\WorkspacePreferencesService;
 use App\Workspace\Api\WorkspaceAction;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
+use App\Workspace\Domain\WorkspaceAccess;
 use App\Workspace\Infrastructure\WorkspaceErasureHandler;
 use DateTimeImmutable;
 use HttpSoft\Message\ServerRequest;
@@ -283,6 +287,53 @@ final class Platform12WorkspaceTest extends TestCase
 
         $identity = new AuthenticatedIdentity($accountId, $personId, $sessionId, [$roleCode], $perms, $locale, 'UTC');
         return ['personId' => $personId, 'accountId' => $accountId, 'sessionId' => $sessionId, 'identity' => $identity];
+    }
+
+    public function testModuleAccessRequiresCurrentMembershipEvenForSuperadmins(): void
+    {
+        $org = $this->createOrg('access');
+        $other = $this->createOrg('other');
+        $member = $this->createMember($org, 'Member', 'core.superadmin');
+        $identity = $member['identity'];
+        $checks = [
+            'activity' => fn(string $id) => $this->container->get(ActivityAccess::class)->assertAccess($identity, $id, 'activity.use'),
+            'chat' => fn(string $id) => $this->container->get(ChatAccess::class)->assertAccess($identity, $id, 'chat.use'),
+            'notifications' => fn(string $id) => $this->container->get(NotificationAccess::class)->assertAccess($identity, $id),
+            'workspace' => fn(string $id) => $this->container->get(WorkspaceAccess::class)->assertAccess($identity, $id),
+        ];
+        $reject = static function (string $id, int $status, string $reason) use ($checks): void {
+            foreach ($checks as $module => $check) {
+                try {
+                    $check($id);
+                    self::fail("{$module} accepted an invalid organization scope.");
+                } catch (HttpError $error) {
+                    self::assertSame($status, $error->status, $module);
+                    self::assertSame($reason, $error->reason, $module);
+                }
+            }
+        };
+        foreach ($checks as $module => $check) {
+            self::assertSame($member['personId'], $check(strtoupper($org)), $module);
+        }
+        $reject($org . "\n", 422, 'invalid_uuid');
+        $reject($other, 403, 'organization_access_denied');
+
+        $step = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                'DELETE FROM core.account_roles WHERE account_id = :account',
+                [':account' => $member['accountId']],
+            )->execute();
+            $reject($org, 403, 'access_denied');
+        } finally {
+            $step->rollBack();
+        }
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'left', left_at = now()
+             WHERE person_id = :person AND organization_id = :org",
+            [':person' => $member['personId'], ':org' => $org],
+        )->execute();
+        $reject($org, 403, 'organization_access_denied');
     }
 
     public function testWorkspacePreferencesHaveAnAccountScopeWithoutAnOrganization(): void
