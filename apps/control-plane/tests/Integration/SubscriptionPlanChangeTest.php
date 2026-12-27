@@ -330,12 +330,24 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $change = $this->requests()->request($owner, $account, $source, $price, 1, 'pending-upgrade', $this->uuid());
         self::assertIsString($change['invoice_id']);
         $payment = $this->paymentCreator()->create($owner, $account, $change['invoice_id'], 'pending-upgrade-payment', $this->uuid());
-        $this->attemptBeginner()->begin($payment['id'], $this->providerAccount('pending-upgrade'), 'bank_transfer', $this->uuid());
+        $attempt = $this->attemptBeginner()->begin($payment['id'], $this->providerAccount('pending-upgrade'), 'bank_transfer', $this->uuid());
         $boundary = new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT period_end FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
-        (new IssueRenewalInvoice($this->connection, new SubscriptionPeriodCalculator()))->prepareDue($boundary, 0, 1000, $this->uuid());
+        $renewals = new IssueRenewalInvoice($this->connection, new SubscriptionPeriodCalculator());
+        $renewals->prepareDue($boundary, 0, 1000, $this->uuid());
         self::assertSame(['payment_required'], $this->changeColumn('status', [$change['id']]));
         self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.payments WHERE id=?', [$payment['id']]));
         self::assertSame([], $this->connection->fetchFirstColumn("SELECT id FROM commercial.invoices WHERE subscription_id=? AND billing_reason='subscription_renewal'", [$source]));
+
+        // The current subscription waits for the result instead of ending without a renewal invoice.
+        $late = $boundary->modify('+1 day');
+        (new ExpireSubscription($this->connection))->expireDue($late, 1000, $this->uuid());
+        self::assertSame('active', $this->connection->fetchOne('SELECT status FROM commercial.subscriptions WHERE id=?', [$source]));
+        $this->attemptCompleter()->complete($attempt['attempt_id'], 'cancelled', null, $late, $this->uuid());
+        $renewals->prepareDue($late, 0, 1000, $this->uuid());
+        (new ExpireSubscription($this->connection))->expireDue($late, 1000, $this->uuid());
+        self::assertSame(['cancelled'], $this->changeColumn('status', [$change['id']]));
+        self::assertSame('active', $this->connection->fetchOne('SELECT status FROM commercial.subscriptions WHERE id=?', [$source]));
+        self::assertCount(1, $this->connection->fetchFirstColumn("SELECT id FROM commercial.invoices WHERE subscription_id=? AND billing_reason='subscription_renewal' AND status='issued'", [$source]));
     }
 
     public function testScheduledDowngradeHasNoRenewalInvoiceForDunning(): void

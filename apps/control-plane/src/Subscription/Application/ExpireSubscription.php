@@ -63,7 +63,12 @@ WHERE status = 'active' AND (
  (NOT auto_renew_enabled AND current_period_end <= ?::timestamptz) OR
  (billing_status='past_due' AND grace_until <= ?::timestamptz) OR
  (billing_status='current' AND current_period_end + (? * interval '1 second') <= ?::timestamptz
-  AND NOT EXISTS (SELECT 1 FROM commercial.invoices i WHERE i.subscription_id=subscriptions.id AND i.billing_reason='subscription_renewal' AND i.status='issued')))
+  AND NOT EXISTS (SELECT 1 FROM commercial.invoices i WHERE i.subscription_id=subscriptions.id AND i.billing_reason='subscription_renewal' AND i.status='issued')
+  -- No renewal is invoiced while an upgrade payment has no result, so its absence is not the customer's refusal to pay.
+  AND NOT EXISTS (SELECT 1 FROM commercial.subscription_plan_changes c
+    WHERE c.source_subscription_id=subscriptions.id AND c.change_kind='upgrade' AND (c.status='paid_unapplied'
+      OR (c.status='payment_required' AND EXISTS (SELECT 1 FROM commercial.payments p
+        JOIN commercial.payment_attempts a ON a.payment_id=p.id WHERE p.invoice_id=c.invoice_id AND a.status='pending'))))))
 ORDER BY current_period_end, id
 LIMIT %d
 SQL, $batchSize), [$this->timestamp($effectiveInstant), $this->timestamp($effectiveInstant), $this->graceSeconds, $this->timestamp($effectiveInstant)]);
