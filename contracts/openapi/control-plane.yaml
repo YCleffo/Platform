@@ -471,6 +471,46 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /api/control/finance/refund-requests/{refundId}/close-missing:
+    post:
+      summary: Проверить отсутствие возврата у провайдера и освободить резерв заявки
+      description: >-
+        Требуются действующие права финансового оператора, недавняя MFA и независимость от автора
+        одобренной заявки. После 24 часов сервер проверяет весь список возвратов по исходному
+        платежу заново. Неизвестный возврат, ошибка поиска или расхождение с историей блокируют
+        закрытие. Повтор уже выполненного закрытия безопасен. Перевод денег не выполняется.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: refundId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Заявка закрыта, резерв освобождён
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [canceled] }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/control/finance/payment-reconciliations/{attemptId}/reconcile:
     post:
       summary: Сверить платёж с данными провайдера
@@ -5192,6 +5232,9 @@ components:
                 type: [string, "null"]
                 format: date-time
                 description: Time a complete search of the original payment's refunds found no local request marker. Only for manual refund review. An absent or null value provides no evidence of a completed search. Even a completed search does not establish that no refund exists.
+              can_close_missing:
+                type: boolean
+                description: The current financial operator may request a fresh absence check for a manual refund. A positive result is not guaranteed.
               amount_minor: { type: integer }
               currency: { type: string }
               created_at: { type: string, format: date-time }

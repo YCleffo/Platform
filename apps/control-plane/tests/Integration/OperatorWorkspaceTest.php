@@ -6,6 +6,7 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Catalog\Authorization\CatalogOperator;
 use ControlPlane\Identity\Application\OperatorAccess;
+use ControlPlane\Identity\Application\AuthFailure;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Infrastructure\Http\OperatorWorkspaceController;
 use ControlPlane\Infrastructure\Http\CorrelationIdSubscriber;
@@ -150,6 +151,10 @@ final class OperatorWorkspaceTest extends RefundTestCase
         $rows = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['items'];
         $row = array_column($rows, null, 'id')[$id];
         self::assertSame('manual_review', $row['status']);
+        self::assertTrue($row['can_close_missing']);
+        foreach (['requested_by', 'reviewed_by', 'last_error_code', 'provider_refund_id', 'provider_request_key'] as $private) {
+            self::assertArrayNotHasKey($private, $row);
+        }
         self::assertCount(1, $checked);
         self::assertSame((new \DateTimeImmutable($checked[0]))->getTimestamp(), (new \DateTimeImmutable($row['marker_not_found_at']))->getTimestamp());
         self::assertArrayNotHasKey('marker_not_found_at', $this->refundReader()->one($owner, $account, $id));
@@ -182,6 +187,7 @@ final class OperatorWorkspaceTest extends RefundTestCase
         self::assertSame('manual_review', $queue()[$id]);
         $old = json_decode((string) $reader->refundRequests(Request::create('/?limit=100'))->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertNull(array_column($old['items'], 'marker_not_found_at', 'id')[$id]);
+        self::assertFalse(array_column($old['items'], 'can_close_missing', 'id')[$id]);
         $gateway = new FakeRefundProviderGateway();
         $gateway->refunds['different'] = new ProviderRefund('different', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $this->uuid());
         $gateway->refunds['match'] = new ProviderRefund('match', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
@@ -217,6 +223,51 @@ final class OperatorWorkspaceTest extends RefundTestCase
         $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$actor->id()]);
         $this->expectException(AccessDeniedException::class);
         $verify(['providerRefundId' => 'match']);
+    }
+
+    public function testOperatorMustReauthenticateAndCannotSupplyTheResultOfAnAbsenceCheck(): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('absence-api');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'absence-api', $this->uuid())['id'];
+        $actor = $this->integrationOperator('payment');
+        $this->connection->executeStatement("UPDATE commercial.refunds SET last_error_code='refund_manual_review',
+            review_status='approved', reviewed_at=now()-interval '25 hours', reviewed_by=? WHERE id=?", [$actor->id(), $id]);
+        $gateway = new FakeRefundProviderGateway();
+        $writer = new FinancialReviewController(new ReviewRefund($this->connection), $this->yooKassaReconciliation(new FakePaymentProviderGateway()),
+            $this->authSecurityService(), $this->refundSubmission($gateway));
+        $tokens = new TokenStorage();
+        $container = new Container();
+        $container->set('security.token_storage', $tokens);
+        $writer->setContainer($container);
+        $request = Request::create('/', 'POST', content: '{}');
+        $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+        $tokens->setToken(new UsernamePasswordToken(new ControlUserPrincipal($actor->id(), 'operator@example.test', '!'), 'main'));
+        try {
+            $writer->closeMissingRefund($id, $request);
+            self::fail('A financial grant alone cannot authorize the release.');
+        } catch (AuthFailure) {
+            self::assertNoRefundCalls($gateway);
+        }
+        $tokens->setToken(new UsernamePasswordToken($actor, 'main'));
+        try {
+            $writer->closeMissingRefund($id, Request::create('/', 'POST', content: '{"status":"canceled"}'));
+            self::fail('The operator cannot provide an outcome.');
+        } catch (\InvalidArgumentException) {
+            self::assertNoRefundCalls($gateway);
+        }
+        $response = $writer->closeMissingRefund($id, $request);
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertSame(['id' => $id, 'status' => 'canceled'], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(1, $gateway->listCalls);
+    }
+
+    private static function assertNoRefundCalls(FakeRefundProviderGateway $gateway): void
+    {
+        self::assertSame(0, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame([], $gateway->getCalls);
     }
 
     private function controller(string $id): OperatorWorkspaceController

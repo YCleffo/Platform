@@ -52,7 +52,8 @@ final class OperatorWorkspaceController extends AbstractController
         [$limit, $offset] = $this->pagination($request);
         $queue = ReviewRefund::QUEUE_PREDICATE;
         $items = $this->db->fetchAllAssociative(<<<SQL
-SELECT r.id, r.payment_id, ac.display_name AS account_name,
+SELECT r.id, r.payment_id, ac.display_name AS account_name, r.review_status, r.reviewed_at,
+ r.requested_by, r.provider_refund_id, r.last_error_code,
  CASE WHEN r.review_status='requested' THEN 'requested' ELSE 'manual_review' END AS status,
  CASE WHEN r.last_error_code='refund_manual_review' AND r.provider_refund_id IS NULL AND EXISTS (
    SELECT FROM commercial.audit_events e
@@ -64,9 +65,12 @@ SELECT r.id, r.payment_id, ac.display_name AS account_name,
 FROM commercial.refunds r JOIN commercial.commercial_accounts ac ON ac.id=r.commercial_account_id
 WHERE $queue ORDER BY r.created_at, r.id LIMIT ? OFFSET ?
 SQL, [$limit, $offset]);
+        $actor = $this->actor()->id();
         foreach ($items as $index => $row) {
-            if ($row['status'] !== 'manual_review') {
-                unset($items[$index]['marker_not_found_at']);
+            $items[$index] = array_intersect_key($row, array_flip(['id', 'payment_id', 'account_name', 'status', 'amount_minor', 'currency', 'created_at']));
+            if ($row['status'] === 'manual_review') {
+                $items[$index]['marker_not_found_at'] = $row['marker_not_found_at'];
+                $items[$index]['can_close_missing'] = ReviewRefund::canCloseMissing($row, $actor);
             }
         }
         return $this->privateResponse(['items' => $items, 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE $queue")]);
