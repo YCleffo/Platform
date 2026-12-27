@@ -43,7 +43,10 @@ final class ClassroomPostgresRegressionTest extends TestCase
     protected function setUp(): void
     {
         $this->transaction = self::$db->beginTransaction();
-        $this->storage = new PostgresStorageStore(self::$db, deviceSync: new PostgresDeviceSyncAccess(self::$db));
+        $this->storage = new PostgresStorageStore(self::$db,
+            deviceSync: new PostgresDeviceSyncAccess(self::$db),
+            students: new \App\Education\Infrastructure\PostgresStudentStorageAccess(self::$db),
+        );
         $this->devices = new PostgresDeviceStore(self::$db, allowTestAdapter: true, storage: $this->storage);
         $this->scope = new Scope($this->id(), $this->id(), $this->id(), 'en-US', 'UTC');
         $this->student = $this->id();

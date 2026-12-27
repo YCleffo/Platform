@@ -114,6 +114,30 @@ final class StorageTest extends TestCase
         $this->transaction->rollBack();
     }
 
+    public function testCreatingASpaceBindsItsStudentToTheOrganizationAndResolvesAgentOwnership(): void
+    {
+        $foreign = new StorageScope($this->id(), '', '', 'en-US', 'UTC', $this->studentId);
+        $this->assertError(409, fn() => $this->store->space($foreign));
+        self::assertNull($this->store->spaceByStudent($foreign->organizationId, $foreign->studentId));
+
+        $agent = new StorageScope($this->organization, '', '', 'en-US', 'UTC', $this->studentId);
+        $space = $this->store->space($agent);
+        self::assertSame($this->teacher->accountId, $space['accountId']);
+        self::assertSame($this->studentScope->personId, $space['subjectPersonId']);
+        self::assertSame($space['id'], $this->store->space($this->studentScope)['id']);
+    }
+
+    public function testCreatingASpaceRejectsAnotherSubjectAndUsesTheStudentAccount(): void
+    {
+        $forged = new StorageScope($this->organization, $this->teacher->accountId, $this->teacher->personId, 'en-US', 'UTC', $this->studentId);
+        $this->assertError(403, fn() => $this->store->space($forged));
+        self::assertNull($this->store->spaceByStudent($this->organization, $this->studentId));
+        $space = $this->store->space($this->studentScope);
+        self::assertSame($this->studentScope->accountId, $space['accountId']);
+        $recovery = $this->container->get(\App\Storage\Infrastructure\RecoveryDependencyContributor::class);
+        self::assertFalse($recovery->hasPendingRecovery($this->studentScope->personId));
+    }
+
     public function testStudentUploadsVersionsAndDownloadsWithTickets(): void
     {
         $space = $this->service->read('space', $this->studentScope, []);

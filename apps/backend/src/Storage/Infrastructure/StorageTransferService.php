@@ -6,8 +6,10 @@ namespace App\Storage\Infrastructure;
 
 use App\Core\Audit\Application\AuditWriter;
 use App\Core\Audit\Application\WriteAuditEventCommand;
+use App\Core\Module\Application\ModuleRepository;
 use App\Core\Rbac\Application\PermissionService;
 use App\DeviceManagement\Application\DeviceStore;
+use App\Education\Application\StudentStorageAccess;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageStore;
@@ -27,6 +29,8 @@ final readonly class StorageTransferService
         private DeviceStore $devices,
         private AuditWriter $audit,
         private PermissionService $permissions,
+        private ModuleRepository $modules,
+        private StudentStorageAccess $students,
     ) {}
 
     public function start(StorageScope $scope, array $body, ?string $deviceId = null): array
@@ -496,15 +500,8 @@ final readonly class StorageTransferService
             || ($deviceId === null && $row->actorAccountId !== $scope->accountId)) {
             throw new StorageError(404, 'not_found');
         }
-        $active = $this->db->createCommand(
-            "SELECT 1 FROM education.students s
-            JOIN core.persons p ON p.id=s.person_id AND p.status='active'
-            JOIN core.organization_memberships m ON m.organization_id=s.organization_id AND m.person_id=s.person_id AND m.status='active'
-            WHERE s.id=CAST(:student AS uuid) AND s.organization_id=CAST(:org AS uuid)
-            AND EXISTS(SELECT 1 FROM core.modules WHERE code='storage' AND enabled=true)",
-            [':student' => $scope->studentId, ':org' => $scope->organizationId],
-        )->queryScalar();
-        if ($active === false) {
+        if ($this->modules->findByCode('storage')?->enabled !== true
+            || !$this->students->allowsTransfer($scope->organizationId, $scope->studentId, $deviceId === null ? $scope->accountId : null)) {
             throw new StorageError(403, 'access_revoked');
         }
         if ($deviceId !== null) {
@@ -513,17 +510,8 @@ final readonly class StorageTransferService
                 || $session['organizationId'] !== $scope->organizationId) {
                 throw new StorageError(403, 'access_revoked');
             }
-        } else {
-            $account = $this->db->createCommand(
-                "SELECT 1 FROM core.accounts a JOIN education.students s ON s.person_id=a.person_id
-                JOIN education.student_accounts sa ON sa.student_id=s.id AND sa.account_id=a.id AND sa.revoked_at IS NULL
-                WHERE a.id=CAST(:actor AS uuid) AND a.status='active' AND a.archived_at IS NULL AND a.disabled_at IS NULL
-                AND s.id=CAST(:student AS uuid) AND s.organization_id=CAST(:org AS uuid)",
-                [':actor' => $scope->accountId, ':student' => $scope->studentId, ':org' => $scope->organizationId],
-            )->queryScalar();
-            if ($account === false || !$this->permissions->hasPermission($scope->accountId, 'education.student.use')) {
-                throw new StorageError(403, 'access_revoked');
-            }
+        } elseif (!$this->permissions->hasPermission($scope->accountId, 'education.student.use')) {
+            throw new StorageError(403, 'access_revoked');
         }
     }
 

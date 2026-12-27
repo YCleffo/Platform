@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\DeviceManagement\Application\DeviceSyncAccess;
+use App\Education\Application\StudentStorageAccess;
 use App\Education\Infrastructure\EducationStorageReferences;
 use App\Media\Infrastructure\MediaStorageReferences;
 use App\Storage\Application\StorageCleanup;
@@ -26,6 +27,7 @@ return [
         'class' => PostgresStorageStore::class,
         '__construct()' => [
             'deviceSync' => interface_exists(DeviceSyncAccess::class) ? \Yiisoft\Definitions\Reference::to(DeviceSyncAccess::class) : null,
+            'students' => interface_exists(StudentStorageAccess::class) ? Reference::to(StudentStorageAccess::class) : null,
             'privacy' => \Yiisoft\Definitions\Reference::to(\App\Core\Privacy\Application\PrivacyResourceUsePolicy::class),
             'realtime' => \Yiisoft\Definitions\Reference::to(\App\Realtime\Application\RealtimeService::class),
             'notifications' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),

@@ -10,7 +10,10 @@ use App\Storage\Infrastructure\PostgresStorageStore;
 require dirname(__DIR__) . '/bootstrap.php';
 $db = require __DIR__ . '/isolated-connection.php';
 [, $operation, $device, $organization, $student] = $argv;
-$store = new PostgresStorageStore($db, deviceSync: new PostgresDeviceSyncAccess($db));
+$store = new PostgresStorageStore($db,
+    deviceSync: new PostgresDeviceSyncAccess($db),
+    students: new \App\Education\Infrastructure\PostgresStudentStorageAccess($db),
+);
 $scope = new StorageScope($organization, '', '', 'en-US', 'UTC', $student);
 $db->createCommand("SET lock_timeout = '15s'")->execute();
 fwrite(STDOUT, $db->createCommand('SELECT pg_backend_pid()')->queryScalar() . PHP_EOL);

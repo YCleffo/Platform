@@ -37,6 +37,7 @@ return [
         'familyDb' => \Yiisoft\Definitions\Reference::to(\Yiisoft\Db\Connection\ConnectionInterface::class),
     ]],
     EducationStore::class => ['class' => PostgresEducationStore::class],
+    \App\Education\Application\StudentStorageAccess::class => ['class' => \App\Education\Infrastructure\PostgresStudentStorageAccess::class],
     CurriculumStore::class => ['class' => PostgresCurriculumStore::class],
     HomeworkStore::class => ['class' => PostgresHomeworkStore::class],
     HomeworkExtensions::class => ['class' => PostgresHomeworkExtensions::class],

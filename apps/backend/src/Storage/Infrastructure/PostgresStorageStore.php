@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Storage\Infrastructure;
 
 use App\DeviceManagement\Application\DeviceSyncAccess;
+use App\Education\Application\StudentStorageAccess;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageError;
@@ -26,6 +27,7 @@ final readonly class PostgresStorageStore implements StorageStore
         private ?NotificationsService $notifications = null,
         private ?WorkspaceStorageTrash $trash = null,
         private ?DeviceSyncAccess $deviceSync = null,
+        private ?StudentStorageAccess $students = null,
     ) {}
 
     /**
@@ -168,14 +170,20 @@ final readonly class PostgresStorageStore implements StorageStore
                 [':org' => $scope->organizationId, ':student' => $scope->studentId],
             );
             if ($space === null) {
+                $owner = $this->students?->lockOwner($scope->organizationId, $scope->studentId)
+                    ?? throw new StorageError(409, 'write_not_confirmed');
                 $space = $this->one(
                     'INSERT INTO storage.spaces(organization_id,student_id,account_id,subject_person_id)
-                    SELECT CAST(:org AS uuid),st.id,coalesce(nullif(:account,\'\')::uuid,st.owner_account_id),st.person_id
-                    FROM education.students st WHERE st.id=CAST(:student AS uuid) AND st.organization_id=CAST(:org AS uuid)
+                    VALUES(CAST(:org AS uuid),CAST(:student AS uuid),CAST(:account AS uuid),CAST(:subject AS uuid))
                     ON CONFLICT(organization_id,student_id) DO UPDATE SET subject_person_id=EXCLUDED.subject_person_id
                     RETURNING id::text,organization_id::text AS "organizationId",student_id::text AS "studentId",
                     account_id::text AS "accountId",subject_person_id::text AS "subjectPersonId",max_files AS "maxFiles",max_bytes AS "maxBytes",created_at::text AS "createdAt"',
-                    [':org' => $scope->organizationId, ':student' => $scope->studentId, ':account' => $scope->accountId],
+                    [
+                        ':org' => $scope->organizationId,
+                        ':student' => $scope->studentId,
+                        ':account' => $scope->accountId !== '' ? $scope->accountId : $owner['ownerAccountId'],
+                        ':subject' => $owner['personId'],
+                    ],
                 ) ?? throw new StorageError(409, 'write_not_confirmed');
             }
             $this->assertSpaceAccess($scope, $space);

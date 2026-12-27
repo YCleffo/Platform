@@ -46,7 +46,10 @@ function classroomHttpRuntime(): array
     if (!is_dir($runtime)) {
         throw new RuntimeException('Create the dedicated HTTP harness runtime directory first.');
     }
-    $storageStore = new PostgresStorageStore($db, deviceSync: $container->get(DeviceSyncAccess::class));
+    $storageStore = new PostgresStorageStore($db,
+        deviceSync: $container->get(DeviceSyncAccess::class),
+        students: $container->get(App\Education\Application\StudentStorageAccess::class),
+    );
     $deviceStore = new PostgresDeviceStore($db, allowTestAdapter: true, storage: $storageStore);
     // Agent endpoints do not use teacher mutation or access ports. Resolve the
     // actual production ports, but keep this scenario's binary data isolated.
