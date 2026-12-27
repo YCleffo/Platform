@@ -529,6 +529,24 @@ final class DeviceManagementTest extends TestCase
         self::assertTrue($blocks->releaseBlock($this->teacher, $restriction, 'test.release'));
         $membership = $this->container->get(OrganizationRepository::class)->leave($this->organization, $person);
         self::assertNotNull($membership);
+        $technicalLinks = fn(): array => $this->access->visibleResourceIds(
+            $this->teacher,
+            $this->organization,
+            'classroom.session',
+            [$session['id'], $id],
+        );
+        self::assertSame([$session['id']], $technicalLinks());
+        foreach ([
+            'education.person' => $person,
+            'education.student' => $student['id'],
+            'device.account' => $person,
+            'classroom.session' => $session['id'],
+        ] as $type => $resource) {
+            $block = $blocks->createBlock($this->teacher, $person, 'resource', null, $type, $resource, 'test.restriction');
+            self::assertSame([], $technicalLinks(), $type);
+            self::assertTrue($blocks->releaseBlock($this->teacher, $block, 'test.release'));
+            self::assertSame([$session['id']], $technicalLinks(), $type);
+        }
         $this->service->agentEvent($id, ['kind' => 'agent_error', 'payload' => [
             'message' => 'Private alias', 'personId' => $person, 'nested' => ['studentId' => $student['id']],
         ]]);

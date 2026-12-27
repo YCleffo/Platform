@@ -83,11 +83,14 @@ final readonly class DeviceAccess
             return $this->store->ownedDeviceIds($scope, $ids);
         }
         $sessions = $this->store->sessionStudents($scope, $ids);
-        $visible = $this->visibleStudents($scope, array_values(array_unique($sessions)));
+        // Notifications and Realtime carry only the owner's technical session state, even after a student leaves.
+        $visible = $this->educationAccess->allowedStudentSubjects(
+            $this->studentSubjects($scope, array_values(array_unique($sessions))),
+        );
         $subjects = [];
         foreach ($sessions as $sessionId => $studentId) {
             if (isset($visible[$studentId])) {
-                $subjects[$sessionId] = $visible[$studentId]['personId'];
+                $subjects[$sessionId] = $visible[$studentId];
             }
         }
         return array_keys($this->privacy->allowedResources($subjects, 'classroom.session', 'device'));
@@ -98,6 +101,18 @@ final readonly class DeviceAccess
      * @return array<string,array{personId:string,name:string}>
      */
     public function visibleStudents(Scope $scope, array $ids, bool $requireStudent = false): array
+    {
+        return $this->educationAccess->visibleStudents(
+            $this->studentSubjects($scope, $ids, $requireStudent),
+            $scope->organizationId,
+        );
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return array<string,string> Scoped student ID => person ID
+     */
+    private function studentSubjects(Scope $scope, array $ids, bool $requireStudent = false): array
     {
         $educationScope = new EducationScope(
             $scope->organizationId,
@@ -112,7 +127,7 @@ final readonly class DeviceAccess
         }
         $people = array_values($students);
         $allowed = $this->privacy->allowedResources(array_combine($people, $people), 'device.account', 'device');
-        return $this->educationAccess->visibleStudents(array_intersect($students, $allowed), $scope->organizationId);
+        return array_intersect($students, $allowed);
     }
 
     /**

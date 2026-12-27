@@ -116,7 +116,7 @@ Synthetic tests verify candidates, bases, constraints, destruction, and files. P
 
 ## Education operation
 
-Before starting a session, DeviceManagement checks the teacher’s access to the student through Education and the student’s processing restrictions for the `device` category and `device.account` resource. Session history, notifications and Realtime also respect restrictions on individual `classroom.session` resources. History is filtered before pagination. Teachers can still end or recover an active session using operational state without student details.
+Before starting a session, DeviceManagement checks the teacher’s access to the student through Education and the student’s processing restrictions for the `device` category and `device.account` resource. Session history, notifications and Realtime also respect restrictions on individual `classroom.session` resources. History is filtered before pagination. After the student leaves the organization, their name and session history are hidden. The device owner can still end or recover the session with current permissions. Notifications and Realtime share only technical identifiers and state with the owner when processing is allowed for the student and the session.
 
 Each heartbeat from an enrolled computer updates `last_seen_at`. The `device_management.device_heartbeats` table records the first snapshot, state changes and reconnection after more than 90 seconds. Reordering keys in identical JSON does not add a snapshot. On a `classroom.device.updated` event containing the device ID, the client requests current data from DeviceManagement. The event excludes diagnostics, student names and device credentials.
 

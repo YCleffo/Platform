@@ -292,8 +292,8 @@ final readonly class EducationAccess
      */
     public function visibleStudents(array $students, string $organizationId): array
     {
-        $allowed = $this->privacy->allowedResources($students, 'education.student', 'education');
-        $names = $this->memberNames(array_values($allowed), $organizationId);
+        $allowed = $this->allowedStudentSubjects($students);
+        $names = $this->organizations->activeMemberNames(array_values($allowed), $organizationId);
         $visible = [];
         foreach ($allowed as $studentId => $personId) {
             if (isset($names[$personId])) {
@@ -304,15 +304,33 @@ final readonly class EducationAccess
     }
 
     /**
+     * Check processing restrictions on scoped rows only. Names and history still require active membership.
+     * @param array<string,string> $students Student ID => person ID from EducationStore
+     * @return array<string,string>
+     */
+    public function allowedStudentSubjects(array $students): array
+    {
+        $allowed = $this->privacy->allowedResources($students, 'education.student', 'education');
+        return array_intersect($allowed, $this->allowedPeople(array_values($allowed)));
+    }
+
+    /**
      * @param list<string> $personIds
      * @return array<string,string> Person ID => public name
      */
     public function memberNames(array $personIds, string $organizationId): array
     {
         $names = $this->organizations->activeMemberNames($personIds, $organizationId);
-        $ids = array_keys($names);
-        $allowed = $this->privacy->allowedResources(array_combine($ids, $ids), 'education.person', 'education');
-        return array_intersect_key($names, $allowed);
+        return array_intersect_key($names, $this->allowedPeople(array_keys($names)));
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return array<string,string>
+     */
+    private function allowedPeople(array $ids): array
+    {
+        return $this->privacy->allowedResources(array_combine($ids, $ids), 'education.person', 'education');
     }
 
     public function familyPairAllowed(string $organization, string $student, string $guardian, string $child): bool
