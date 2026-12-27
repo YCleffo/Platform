@@ -52,11 +52,13 @@ final readonly class TypingAttemptClock
             )
             UPDATE activity.attempts a
             SET typing_started_at=t.first_key, typing_paused_at=NULL, typing_pause_duration=t.paused,
+                typing_first_key_observed=CASE WHEN a.typing_started_at IS NULL THEN CAST(:single AS boolean)
+                    ELSE a.typing_first_key_observed END,
                 expires_at=CASE WHEN CAST(:duration AS integer)>0
                     THEN t.first_key + t.paused + make_interval(secs => CAST(:duration AS integer)) END
             FROM timing t WHERE a.id=t.id
             SQL,
-            [':id' => $attemptId, ':duration' => $limit],
+            [':id' => $attemptId, ':duration' => $limit, ':single' => is_string($text) && preg_match('/\A\X\z/u', $text) === 1],
         )->execute();
     }
 

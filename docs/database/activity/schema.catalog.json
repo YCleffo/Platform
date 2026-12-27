@@ -1208,6 +1208,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_first_key_observed",
+          "type": "boolean",
+          "comment": null,
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -1684,6 +1696,37 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL telemetry",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_typing_first_key_observed_not_null",
+          "columns": [
+            "typing_first_key_observed"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL typing_first_key_observed",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_typing_observation_check",
+          "columns": [
+            "typing_first_key_observed",
+            "typing_started_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (NOT typing_first_key_observed OR typing_started_at IS NOT NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -6413,7 +6456,8 @@
     "009_attempt_deadlines.sql",
     "010_typing_clock.sql",
     "011_backfill_typing_start.sql",
-    "012_attempt_expiry_retry.sql"
+    "012_attempt_expiry_retry.sql",
+    "013_observed_typing_start.sql"
   ],
   "migration_sources": [
     {
@@ -6463,6 +6507,10 @@
     {
       "path": "apps/backend/migrations/activity/012_attempt_expiry_retry.sql",
       "sha256": "173f49ef21f37fcf4eae26ac4f7eff8624b33e3dbe2f6216591227642317b0d7"
+    },
+    {
+      "path": "apps/backend/migrations/activity/013_observed_typing_start.sql",
+      "sha256": "0449a987648b8241620f93a065fb0204eb31a1ce627c7d6d5b8d0cc947137d75"
     }
   ]
 }
