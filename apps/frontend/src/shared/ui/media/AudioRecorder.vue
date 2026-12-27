@@ -3,9 +3,10 @@ import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mediaController } from '@/shared/media/mediaController';
+import { formatClockDuration } from '@/shared/formatting/duration';
+import { useMediaRecorder } from '@/shared/media/useMediaRecorder';
 import AudioWaveform from './AudioWaveform.vue';
 
 const props = withDefaults(
@@ -26,195 +27,38 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const isRecording = ref(false);
-const isPaused = ref(false);
-const recordingSeconds = ref(0);
-const timerId = ref<number | null>(null);
-const recordedBlob = ref<Blob | null>(null);
-const previewUrl = ref<string | null>(null);
-const errorMessage = ref<string | null>(null);
-
-let mediaRecorder: MediaRecorder | null = null;
-let streamInstance: MediaStream | null = null;
-let chunks: Blob[] = [];
-let disposed = false;
-let cancelled = false;
-let requesting = false;
-
-function getSupportedMimeType(): string {
-  const types = [
-    'audio/webm;codecs=opus',
-    'audio/webm',
-    'audio/ogg;codecs=opus',
-    'audio/ogg',
-    'audio/mp4',
-    'audio/aac',
-  ];
-  for (const type of types) {
-    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) {
-      return type;
-    }
-  }
-  return '';
-}
-
-function cleanupStream(): void {
-  if (streamInstance) {
-    for (const track of streamInstance.getTracks()) {
-      track.stop();
-    }
-    streamInstance = null;
-  }
-  if (timerId.value) {
-    window.clearInterval(timerId.value);
-    timerId.value = null;
-  }
-}
-
-async function startRecording(): Promise<void> {
-  if (requesting || isRecording.value) return;
-  cancelled = false;
-  mediaController.notifyRecordingStart();
-  errorMessage.value = null;
-  recordedBlob.value = null;
-  previewUrl.value = null;
-  chunks = [];
-  recordingSeconds.value = 0;
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    errorMessage.value = t('media.micUnavailable');
-    return;
-  }
-
-  try {
-    requesting = true;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    if (disposed || cancelled) {
-      for (const track of stream.getTracks()) track.stop();
-      return;
-    }
-    streamInstance = stream;
-    const mimeType = getSupportedMimeType();
-    const options = mimeType ? { mimeType } : undefined;
-    mediaRecorder = new MediaRecorder(stream, options);
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) {
-        chunks.push(e.data);
-      }
-    };
-
-    mediaRecorder.onstop = () => {
-      cleanupStream();
-      if (disposed || cancelled) return;
-      isRecording.value = false;
-      isPaused.value = false;
-      if (!chunks.length) {
-        errorMessage.value = t('media.emptyRecording');
-        return;
-      }
-      const type = mediaRecorder?.mimeType || 'audio/webm';
-      const blob = new Blob(chunks, { type });
-      recordedBlob.value = blob;
-      previewUrl.value = mediaController.trackObjectUrl(URL.createObjectURL(blob));
-    };
-
-    mediaRecorder.start(250);
-    isRecording.value = true;
-    isPaused.value = false;
-
-    timerId.value = window.setInterval(() => {
-      if (!isPaused.value) {
-        recordingSeconds.value++;
-        if (recordingSeconds.value >= props.maxDurationSeconds) {
-          stopRecording();
-        }
-      }
-    }, 1000);
-  } catch {
-    if (!disposed) errorMessage.value = t('media.micUnavailable');
-    cleanupStream();
-  } finally {
-    requesting = false;
-  }
-}
-
-function pauseRecording(): void {
-  if (mediaRecorder && mediaRecorder.state === 'recording') {
-    mediaRecorder.pause();
-    isPaused.value = true;
-  }
-}
-
-function resumeRecording(): void {
-  if (mediaRecorder && mediaRecorder.state === 'paused') {
-    mediaRecorder.resume();
-    isPaused.value = false;
-  }
-}
-
-function stopRecording(): void {
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.stop();
-  }
-}
+const {
+  isRecording,
+  isPaused,
+  recordingSeconds,
+  recordedBlob,
+  previewUrl,
+  errorMessage,
+  startRecording,
+  pauseRecording,
+  resumeRecording,
+  stopRecording,
+  reset,
+} = useMediaRecorder(() => props.maxDurationSeconds);
+const formattedTime = computed(() => formatClockDuration(recordingSeconds.value));
 
 function cancelRecording(): void {
-  cancelled = true;
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.onstop = null;
-    mediaRecorder.stop();
-  }
-  cleanupStream();
-  if (previewUrl.value) {
-    mediaController.revokeObjectUrl(previewUrl.value);
-    previewUrl.value = null;
-  }
-  recordedBlob.value = null;
-  isRecording.value = false;
-  isPaused.value = false;
-  recordingSeconds.value = 0;
+  reset();
   emit('cancel');
 }
 
 function handleSend(): void {
   if (!recordedBlob.value) return;
-  const mime = recordedBlob.value.type || 'audio/webm';
   emit('record-complete', {
     blob: recordedBlob.value,
     durationSeconds: Math.max(1, recordingSeconds.value),
-    mimeType: mime,
+    mimeType: recordedBlob.value.type,
   });
-  if (previewUrl.value) {
-    mediaController.revokeObjectUrl(previewUrl.value);
-    previewUrl.value = null;
-  }
-  recordedBlob.value = null;
-  recordingSeconds.value = 0;
+  reset();
 }
-
-const formattedTime = computed(() => {
-  const m = Math.floor(recordingSeconds.value / 60);
-  const s = recordingSeconds.value % 60;
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
-});
 
 onMounted(() => {
   if (props.autoStart) void startRecording();
-});
-
-onBeforeUnmount(() => {
-  disposed = true;
-  cancelled = true;
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.onstop = null;
-    mediaRecorder.stop();
-  }
-  cleanupStream();
-  if (previewUrl.value) {
-    mediaController.revokeObjectUrl(previewUrl.value);
-    previewUrl.value = null;
-  }
 });
 </script>
 

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { AppIcon } from '@/shared/ui/icons';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { mediaController } from '@/shared/media/mediaController';
+import { useMediaRecorder } from '@/shared/media/useMediaRecorder';
 import { formatClockDuration } from '@/shared/formatting/duration';
 
 const props = withDefaults(
@@ -30,20 +30,20 @@ const { t } = useI18n();
 const videoPreviewRef = ref<HTMLVideoElement | null>(null);
 const videoReviewRef = ref<HTMLVideoElement | null>(null);
 
-const isRecording = ref(false);
-const isPreviewing = ref(false);
+const {
+  isRecording,
+  recordingSeconds,
+  recordedBlob,
+  previewUrl,
+  errorMessage,
+  streamInstance,
+  openStream,
+  startRecording,
+  stopRecording,
+  reset,
+} = useMediaRecorder(() => props.maxDurationSeconds, videoPreviewRef);
+const isPreviewing = computed(() => !!recordedBlob.value);
 const isPlayingReview = ref(false);
-const recordingSeconds = ref(0);
-const timerId = ref<number | null>(null);
-const recordedBlob = ref<Blob | null>(null);
-const previewUrl = ref<string | null>(null);
-const errorMessage = ref<string | null>(null);
-
-let mediaRecorder: MediaRecorder | null = null;
-const streamInstance = shallowRef<MediaStream | null>(null);
-let chunks: Blob[] = [];
-let disposed = false;
-let cancelled = false;
 
 // Circular Progress Ring
 const radius = computed(() => props.size / 2 - 4);
@@ -53,138 +53,10 @@ const strokeDashoffset = computed(() => {
   return circumference.value * (1 - ratio);
 });
 
-function getSupportedVideoMimeType(): string {
-  const types = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm',
-    'video/mp4;codecs=avc1,mp4a.40.2',
-    'video/mp4',
-  ];
-  for (const type of types) {
-    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type)) {
-      return type;
-    }
-  }
-  return '';
-}
-
-function cleanupStream(): void {
-  if (streamInstance.value) {
-    for (const track of streamInstance.value.getTracks()) {
-      track.stop();
-    }
-    streamInstance.value = null;
-  }
-  if (timerId.value) {
-    window.clearInterval(timerId.value);
-    timerId.value = null;
-  }
-}
-
-async function initCamera(): Promise<void> {
-  errorMessage.value = null;
-  if (!navigator.mediaDevices?.getUserMedia) {
-    errorMessage.value = t('media.cameraUnavailable');
-    return;
-  }
-
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 480 },
-        height: { ideal: 480 },
-        aspectRatio: { ideal: 1 },
-        facingMode: 'user',
-      },
-      audio: true,
-    });
-    if (disposed || cancelled) {
-      for (const track of stream.getTracks()) track.stop();
-      return;
-    }
-    streamInstance.value = stream;
-    if (videoPreviewRef.value) {
-      videoPreviewRef.value.srcObject = stream;
-      void videoPreviewRef.value.play();
-    }
-  } catch {
-    if (!disposed) errorMessage.value = t('media.cameraUnavailable');
-    cleanupStream();
-  }
-}
-
-function startRecording(): void {
-  if (!streamInstance.value) return;
-  mediaController.notifyRecordingStart();
-  errorMessage.value = null;
-  recordedBlob.value = null;
-  previewUrl.value = null;
-  chunks = [];
-  recordingSeconds.value = 0;
-
-  try {
-    const mimeType = getSupportedVideoMimeType();
-    const options = mimeType ? { mimeType } : undefined;
-    mediaRecorder = new MediaRecorder(streamInstance.value, options);
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) {
-        chunks.push(e.data);
-      }
-    };
-
-    mediaRecorder.onstop = () => {
-      if (disposed || cancelled) return;
-      isRecording.value = false;
-      cleanupStream();
-      if (!chunks.length) {
-        errorMessage.value = t('media.emptyRecording');
-        return;
-      }
-      const type = mediaRecorder?.mimeType || 'video/webm';
-      const blob = new Blob(chunks, { type });
-      recordedBlob.value = blob;
-      previewUrl.value = mediaController.trackObjectUrl(URL.createObjectURL(blob));
-      isPreviewing.value = true;
-    };
-
-    mediaRecorder.start(250);
-    isRecording.value = true;
-
-    timerId.value = window.setInterval(() => {
-      recordingSeconds.value++;
-      if (recordingSeconds.value >= props.maxDurationSeconds) {
-        stopRecording();
-      }
-    }, 1000);
-  } catch {
-    errorMessage.value = t('media.cameraUnavailable');
-    cleanupStream();
-  }
-}
-
-function stopRecording(): void {
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.stop();
-  }
-  if (timerId.value) {
-    window.clearInterval(timerId.value);
-    timerId.value = null;
-  }
-}
-
 function retake(): void {
-  if (previewUrl.value) {
-    mediaController.revokeObjectUrl(previewUrl.value);
-    previewUrl.value = null;
-  }
-  recordedBlob.value = null;
-  isPreviewing.value = false;
+  reset();
   isPlayingReview.value = false;
-  recordingSeconds.value = 0;
-  cancelled = false;
-  void initCamera();
+  void openStream();
 }
 
 function send(): void {
@@ -198,16 +70,7 @@ function send(): void {
 }
 
 function cancel(): void {
-  cancelled = true;
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.onstop = null;
-    mediaRecorder.stop();
-  }
-  cleanupStream();
-  if (previewUrl.value) {
-    mediaController.revokeObjectUrl(previewUrl.value);
-    previewUrl.value = null;
-  }
+  reset();
   emit('cancel');
 }
 
@@ -221,23 +84,7 @@ function toggleReviewPlayback(): void {
   }
 }
 
-onMounted(() => {
-  void initCamera();
-});
-
-onBeforeUnmount(() => {
-  disposed = true;
-  cancelled = true;
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.onstop = null;
-    mediaRecorder.stop();
-  }
-  cleanupStream();
-  if (previewUrl.value) {
-    mediaController.revokeObjectUrl(previewUrl.value);
-    previewUrl.value = null;
-  }
-});
+onMounted(openStream);
 </script>
 
 <template>
