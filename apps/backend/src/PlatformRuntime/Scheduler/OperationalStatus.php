@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\PlatformRuntime\Scheduler;
 
 use App\Core\Messaging\Application\OutboxStatus;
+use DateTimeImmutable;
 use Predis\ClientInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -41,6 +42,30 @@ SQL)->queryScalar();
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    public function releaseReady(string $releaseId, string $version, string $channel, DateTimeImmutable $started): bool
+    {
+        $row = $this->db->createCommand(<<<'SQL'
+SELECT release_id, application_version, release_channel::text
+FROM platform_runtime.installations WHERE singleton_key = 1
+SQL)->queryOne();
+        if (!is_array($row) || $row['release_id'] !== $releaseId
+            || $row['application_version'] !== $version || $row['release_channel'] !== $channel
+            || !$this->ready()) {
+            return false;
+        }
+
+        // Release verification requires both heartbeats even when readiness skips a disabled worker.
+        $fresh = $this->db->createCommand(<<<'SQL'
+SELECT count(*) FROM platform_runtime.background_job_status
+WHERE job_code IN (:scheduler, :email) AND heartbeat_at >= :started
+SQL, [
+            ':scheduler' => $this->component('backend-scheduler')[0],
+            ':email' => $this->component('backend-email-worker')[0],
+            ':started' => $started->format('c'),
+        ])->queryScalar();
+        return (int) $fresh === 2;
     }
 
     public function componentHealthy(string $component): bool
