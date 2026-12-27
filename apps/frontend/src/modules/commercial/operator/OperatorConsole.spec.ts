@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import messages from '@/shared/i18n/messages/en';
 import { operatorEn } from '@/shared/i18n/operator';
 import OperatorConsole from './OperatorConsole.vue';
+import { operatorOperations } from './operations';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('./session', async () => {
@@ -39,25 +40,87 @@ function mountConsole(requestCompensations = false) {
 }
 
 describe('Commercial registers', () => {
-  it.each([true, false])('opens the compensation registry only with finance access (%s)', async (finance) => {
+  it('separates review queues from privacy actions and binds decisions to the selected row', async () => {
     const { operatorIdentity } = await import('./session');
-    operatorIdentity.value!.finance = finance;
-    get.mockReset();
-    get.mockImplementation((path: string) => Promise.resolve(
-      path === '/me/interface-preferences' ? { preferences: {} } : { items: [], total: 0 },
-    ));
-    const wrapper = mountConsole(true);
+    operatorIdentity.value!.privacy = false;
+    const row = {
+      id: 'review',
+      status: 'requested',
+      account_name: 'Account A',
+      amount_minor: 1000,
+      currency: 'RUB',
+    };
+    get.mockImplementation(async (path: string) =>
+      path === '/me/interface-preferences'
+        ? { preferences: {} }
+        : {
+            items: [
+              { ...row, status: path.endsWith('reconciliations') ? 'manual_review' : 'requested' },
+            ],
+            total: 1,
+          },
+    );
+    const wrapper = mountConsole();
     try {
       await flushPromises();
-      expect(get.mock.calls.some(([path]) => path === '/operator/compensations')).toBe(finance);
-      expect(get.mock.calls.some(([path]) => path.startsWith('/operator/privacy/'))).toBe(false);
-      if (finance) expect(wrapper.text()).toContain(operatorEn.registryEmpty.compensations.title);
-      else expect(wrapper.text()).toContain(messages.common.accessDeniedTitle);
+      for (const [tab, path, status, actions] of [
+        ['refundRequests', 'refund-requests', 'requested', ['approveRefund', 'rejectRefund']],
+        [
+          'paymentReconciliations',
+          'payment-reconciliations',
+          'manual_review',
+          ['reconcilePayment'],
+        ],
+      ] as const) {
+        await wrapper.get('[data-tab-value="' + tab + '"]').trigger('click');
+        await flushPromises();
+        expect(get.mock.calls.some(([url]) => url === '/operator/' + path)).toBe(true);
+        expect(wrapper.text()).toContain(row.account_name);
+        expect(wrapper.text()).not.toContain(operatorEn.detect);
+        const table = wrapper.getComponent({ name: 'AppDataTable' });
+        const menu = table.props('rowMenu') as (item: Record<string, unknown>) => { id: string }[];
+        expect(menu({ ...row, status }).map((item) => item.id)).toEqual(['details', ...actions]);
+        for (const action of actions) {
+          const op = operatorOperations.find((entry) => entry.key === 'commercial.' + action)!;
+          expect(op).toMatchObject({ permission: 'finance', method: 'POST', danger: true });
+          expect(op.path).toContain('/finance/' + path + '/{id}/');
+          expect(op.fields.map((f) => f.name)).toEqual(
+            action === 'reconcilePayment' ? ['providerPaymentId'] : [],
+          );
+        }
+      }
+      expect(get.mock.calls.some(([url]) => url.startsWith('/operator/privacy/'))).toBe(false);
     } finally {
       wrapper.unmount();
-      operatorIdentity.value!.finance = true;
+      operatorIdentity.value!.privacy = true;
+      get.mockReset();
     }
   });
+
+  it.each([true, false])(
+    'opens the compensation registry only with finance access (%s)',
+    async (finance) => {
+      const { operatorIdentity } = await import('./session');
+      operatorIdentity.value!.finance = finance;
+      get.mockReset();
+      get.mockImplementation((path: string) =>
+        Promise.resolve(
+          path === '/me/interface-preferences' ? { preferences: {} } : { items: [], total: 0 },
+        ),
+      );
+      const wrapper = mountConsole(true);
+      try {
+        await flushPromises();
+        expect(get.mock.calls.some(([path]) => path === '/operator/compensations')).toBe(finance);
+        expect(get.mock.calls.some(([path]) => path.startsWith('/operator/privacy/'))).toBe(false);
+        if (finance) expect(wrapper.text()).toContain(operatorEn.registryEmpty.compensations.title);
+        else expect(wrapper.text()).toContain(messages.common.accessDeniedTitle);
+      } finally {
+        wrapper.unmount();
+        operatorIdentity.value!.finance = true;
+      }
+    },
+  );
 
   it('keeps refresh mounted and separates empty, failed and superseded tab loads', async () => {
     let finishIncidents: (value: unknown) => void = () => undefined;

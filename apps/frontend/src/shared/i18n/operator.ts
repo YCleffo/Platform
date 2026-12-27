@@ -7,6 +7,13 @@ export const operatorEn = {
   requests: 'Subject requests',
   incidents: 'Incidents',
   compensations: 'External compensation',
+  refundRequests: 'Refund requests',
+  paymentReconciliations: 'Payment reconciliation',
+  approveRefund: 'Approve refund',
+  rejectRefund: 'Decline refund request',
+  reconcilePayment: 'Verify payment with provider',
+  paymentId: 'Payment ID',
+  createdAt: 'Created',
   catalog: 'Catalog',
   registryTitle: 'Operator registers',
   payments: {
@@ -60,6 +67,14 @@ export const operatorEn = {
     incidents: {
       title: 'No privacy incidents',
       description: 'Register personal data incidents and track their investigation here.',
+    },
+    refundRequests: {
+      title: 'No refund requests',
+      description: 'Review customer requests here before approving any refund.',
+    },
+    paymentReconciliations: {
+      title: 'No payments to verify',
+      description: 'Payments with an unknown provider result will appear here.',
     },
     compensations: {
       title: 'No compensation cases',
@@ -141,6 +156,9 @@ export const operatorEn = {
   states: {
     paid_unapplied: 'Paid; change not applied',
     recovery_required: 'Operator intervention required',
+    pending_reconciliation: 'Awaiting provider reconciliation',
+    manual_review: 'Manual review required',
+    requested: 'Awaiting review',
     proposed: 'Awaiting independent review',
     approved: 'Approved',
     rejected: 'Rejected',
@@ -166,6 +184,13 @@ export const operatorRu = {
   requests: 'Обращения субъектов',
   incidents: 'Инциденты',
   compensations: 'Внешние компенсации',
+  refundRequests: 'Запросы на возврат',
+  paymentReconciliations: 'Сверка платежей',
+  approveRefund: 'Одобрить возврат',
+  rejectRefund: 'Отклонить запрос на возврат',
+  reconcilePayment: 'Сверить платёж с провайдером',
+  paymentId: 'Идентификатор платежа',
+  createdAt: 'Дата создания',
   catalog: 'Каталог',
   registryTitle: 'Журналы',
   payments: {
@@ -221,6 +246,14 @@ export const operatorRu = {
       title: 'Инцидентов пока нет',
       description:
         'Здесь регистрируют инциденты с персональными данными и ведут ход расследования.',
+    },
+    refundRequests: {
+      title: 'Запросов на возврат нет',
+      description: 'Здесь можно проверить запросы клиентов перед одобрением возврата.',
+    },
+    paymentReconciliations: {
+      title: 'Нет платежей для сверки',
+      description: 'Здесь появятся платежи, результат которых пока неизвестен.',
     },
     compensations: {
       title: 'Нет случаев для компенсации',
@@ -302,6 +335,9 @@ export const operatorRu = {
   states: {
     paid_unapplied: 'Оплачено, изменение не применено',
     recovery_required: 'Требуется вмешательство оператора',
+    pending_reconciliation: 'Ожидает сверки с провайдером',
+    manual_review: 'Нужна ручная проверка',
+    requested: 'На рассмотрении',
     proposed: 'Ожидает независимой проверки',
     approved: 'Подтверждено',
     rejected: 'Отклонено',

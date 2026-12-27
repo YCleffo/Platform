@@ -35,7 +35,14 @@ import OperatorSecurity from './OperatorSecurity.vue';
 import { useOperatorPreference } from './useOperatorPreference';
 import { readCollectionPagination } from '@/shared/ui/data/collectionPreferences';
 const { t, te, locale } = useI18n();
-type Registry = 'requests' | 'incidents' | 'compensations';
+const registries = {
+  requests: '/operator/privacy/requests',
+  incidents: '/operator/privacy/incidents',
+  compensations: '/operator/compensations',
+  refundRequests: '/operator/refund-requests',
+  paymentReconciliations: '/operator/payment-reconciliations',
+};
+type Registry = keyof typeof registries;
 type OperatorRow = Record<string, unknown>;
 const email = ref('');
 const password = ref('');
@@ -70,12 +77,11 @@ const target = ref<Record<string, unknown>>({});
 const open = ref(false);
 let generation = 0;
 let controller: AbortController | undefined;
+const privacyTab = computed(() => tab.value === 'requests' || tab.value === 'incidents');
 const canView = computed(
   () =>
     !financeDenied.value &&
-    (tab.value === 'compensations'
-      ? operatorIdentity.value?.finance
-      : operatorIdentity.value?.privacy),
+    (privacyTab.value ? operatorIdentity.value?.privacy : operatorIdentity.value?.finance),
 );
 const { value: savedPagination, ready: preferencesReady } = useOperatorPreference(
   () => (canView.value ? `collections.operator.${tab.value}.pagination` : undefined),
@@ -85,7 +91,8 @@ const pageSize = computed(() => savedPagination.value.size);
 const tabItems = computed<AppTabItem[]>(() => {
   const values: Registry[] = [];
   if (operatorIdentity.value?.privacy) values.push('requests', 'incidents');
-  if (operatorIdentity.value?.finance) values.push('compensations');
+  if (operatorIdentity.value?.finance)
+    values.push('compensations', 'refundRequests', 'paymentReconciliations');
   return values.map((value) => ({ value, label: t('operator.' + value) }));
 });
 const pagination = computed(() => ({
@@ -165,16 +172,24 @@ const columns = computed<AppDataTableColumn<OperatorRow>[]>(() => {
               : null;
           },
         },
-        {
-          key: 'compensation_status',
-          label: t('operator.compensationState'),
-          value: (row) => state(row.compensation_status),
-        },
-        {
-          key: 'attestation_status',
-          label: t('operator.attestationState'),
-          value: (row) => state(row.attestation_status),
-        },
+        ...(tab.value === 'compensations'
+          ? [
+              {
+                key: 'compensation_status',
+                label: t('operator.compensationState'),
+                value: (row: OperatorRow) => state(row.compensation_status),
+              },
+              {
+                key: 'attestation_status',
+                label: t('operator.attestationState'),
+                value: (row: OperatorRow) => state(row.attestation_status),
+              },
+            ]
+          : [
+              { key: 'payment_id', label: t('operator.paymentId') },
+              { key: 'created_at', label: t('operator.createdAt'), format: 'datetime' as const },
+              status,
+            ]),
       ];
   }
 });
@@ -192,6 +207,23 @@ function rowMenu(row: OperatorRow): ContextMenuItem[] {
       { id: 'event', label: t('operator.event'), icon: 'plus' },
       { id: 'close', label: t('operator.close'), icon: 'lock', danger: true },
     );
+  }
+  if (tab.value === 'refundRequests' && row.status === 'requested') {
+    items.push(
+      {
+        id: 'approveRefund',
+        label: t('operator.approveRefund'),
+        icon: 'check-circle',
+        danger: true,
+      },
+      { id: 'rejectRefund', label: t('operator.rejectRefund'), icon: 'close', danger: true },
+    );
+  }
+  if (
+    tab.value === 'paymentReconciliations' &&
+    ['pending_reconciliation', 'manual_review'].includes(String(row.status))
+  ) {
+    items.push({ id: 'reconcilePayment', label: t('operator.reconcilePayment'), icon: 'restart' });
   }
   if (tab.value === 'compensations') {
     if (!row.attestation_id && row.compensation_status === 'recovery_required') {
@@ -274,8 +306,7 @@ async function load(): Promise<void> {
   controller = request;
   const timer = setTimeout(() => request.abort(), 10000);
   try {
-    const path =
-      tab.value === 'compensations' ? '/operator/compensations' : '/operator/privacy/' + tab.value;
+    const path = registries[tab.value];
     const result = rowsFrom(
       await operatorHttp.get<unknown>(path, {
         query: { limit: pageSize.value, offset: offset.value },
@@ -309,6 +340,15 @@ function start(op: Operation, row: Record<string, unknown> = {}): void {
   selected.value = op;
   target.value = {
     ...row,
+    label:
+      tab.value === 'refundRequests' || tab.value === 'paymentReconciliations'
+        ? [
+            row.account_name,
+            formatMoney(Number(row.amount_minor), String(row.currency), locale.value),
+            row.payment_id,
+            row.id,
+          ].join(' · ')
+        : row.label,
     attestationId: row.attestation_id,
     externalTransactionReference: row.external_transaction_reference ?? '',
     documentReference: row.document_reference ?? '',
@@ -451,7 +491,7 @@ onBeforeUnmount(() => {
       >
         <template #actions="{ compact }">
           <AppButton
-            v-if="tab !== 'compensations'"
+            v-if="privacyTab"
             :key="tab"
             leading-icon="plus"
             @click="start(action(tab === 'requests' ? 'intake' : 'detect'))"

@@ -11,6 +11,33 @@ const references: Field[] = [
 ];
 export const operatorOperations: Operation[] = [
   {
+    key: 'commercial.approveRefund',
+    label: 'operator.approveRefund',
+    permission: 'finance',
+    method: 'POST',
+    path: '/finance/refund-requests/{id}/approve',
+    fields: [],
+    danger: true,
+  },
+  {
+    key: 'commercial.rejectRefund',
+    label: 'operator.rejectRefund',
+    permission: 'finance',
+    method: 'POST',
+    path: '/finance/refund-requests/{id}/reject',
+    fields: [],
+    danger: true,
+  },
+  {
+    key: 'commercial.reconcilePayment',
+    label: 'operator.reconcilePayment',
+    permission: 'finance',
+    method: 'POST',
+    path: '/finance/payment-reconciliations/{id}/reconcile',
+    fields: [field('providerPaymentId', { max: 200 })],
+    danger: true,
+  },
+  {
     key: 'commercial.intake',
     label: 'operator.intake',
     permission: 'privacy',
