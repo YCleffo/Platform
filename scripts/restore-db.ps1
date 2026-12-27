@@ -4,6 +4,8 @@ param(
     [string]$DumpPath,
     [string]$ErasureJournalPath,
     [string]$JournalSha256,
+    [string]$IsolatedDatabase,
+    [switch]$QuarantineOnly,
     [switch]$Force,
     [switch]$AllowLiveRestore,
     [switch]$ConfirmProductionRestore
@@ -12,16 +14,26 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Refuse before probing Docker or selecting any implicit backup.
+# Never use an in-place restore as a fallback for a rejected recovery target.
+$isolated = $PSBoundParameters.ContainsKey('IsolatedDatabase')
+if ($isolated -and ($Target -ne 'Core' -or $Force -or $AllowLiveRestore -or
+    $IsolatedDatabase -cnotmatch '\A[a-z_][a-z0-9_]{0,62}\z' -or
+    $IsolatedDatabase -in @('postgres', 'template0', 'template1'))) {
+    throw 'Isolated restore requires Core, a new database name and no live restore switches.'
+}
+if ($QuarantineOnly -and (-not $isolated -or $PSBoundParameters.ContainsKey('ErasureJournalPath') -or
+    $PSBoundParameters.ContainsKey('JournalSha256'))) {
+    throw 'Quarantine requires an isolated database and no journal arguments.'
+}
 if (-not $PSBoundParameters.ContainsKey('Target') -or
     -not $PSBoundParameters.ContainsKey('DumpPath') -or
     [string]::IsNullOrWhiteSpace($DumpPath) -or
-    -not $Force -or -not $AllowLiveRestore) {
+    (-not $isolated -and (-not $Force -or -not $AllowLiveRestore))) {
     throw 'Live restore requires explicit -Target, -DumpPath, -Force and -AllowLiveRestore.'
 }
 
 $sealedJournal = $null
-if ($Target -eq 'Core') {
+if ($Target -eq 'Core' -and -not $QuarantineOnly) {
     if ([string]::IsNullOrWhiteSpace($ErasureJournalPath) -or $JournalSha256 -notmatch '^[0-9a-fA-F]{64}$' -or
         -not (Test-Path -LiteralPath $ErasureJournalPath -PathType Leaf)) {
         throw 'Core restore requires the current external erasure journal and its trusted SHA-256.'
@@ -36,7 +48,11 @@ if ($Target -eq 'Core') {
 }
 
 function Invoke-CoreErasureJournal([ValidateSet('verify', 'replay')][string]$Operation) {
-    $sealedJournal | & docker compose run --rm --no-deps -T backend-scheduler php yii privacy/erasure/journal $Operation
+    $environmentArgs = @()
+    if ($isolated) {
+        $environmentArgs = @('--env', "DB_NAME=$IsolatedDatabase")
+    }
+    $sealedJournal | & docker compose run --rm --no-deps -T @environmentArgs backend-scheduler php yii privacy/erasure/journal $Operation
     if ($LASTEXITCODE -ne 0) {
         throw 'Erasure reconciliation failed. Keep HTTP and workers stopped.'
     }
@@ -61,6 +77,9 @@ if ($Target -eq 'Core') {
 if ([string]::IsNullOrWhiteSpace($database) -or [string]::IsNullOrWhiteSpace($user)) {
     throw 'Database target is not configured.'
 }
+if ($isolated -and $IsolatedDatabase -in @($database, $config['CONTROL_POSTGRES_DB'])) {
+    throw 'Isolation target conflicts with a configured database.'
+}
 if ($environment -in @('prod', 'production') -and -not $ConfirmProductionRestore) {
     throw 'Production live restore requires -ConfirmProductionRestore.'
 }
@@ -74,7 +93,7 @@ if ([IO.Path]::GetExtension($dump) -ne '.dump' -or
 }
 
 Assert-DockerAvailable
-if ($Target -eq 'Core') { Invoke-CoreErasureJournal 'verify' }
+if ($Target -eq 'Core' -and -not $isolated) { Invoke-CoreErasureJournal 'verify' }
 $containerFile = '/tmp/platform-live-restore-' + [guid]::NewGuid().ToString('N') + '.dump'
 $restoreAttempted = $false
 try {
@@ -82,6 +101,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Could not copy dump to PostgreSQL container.' }
     & docker compose --profile control exec -T $service pg_restore --list $containerFile *> $null
     if ($LASTEXITCODE -ne 0) { throw 'Custom-format dump verification failed.' }
+
+    if ($isolated) {
+        # createdb rejects an existing target. Never clean, replace or drop it.
+        & docker compose --profile control exec -T $service createdb -U $user --template=template0 $IsolatedDatabase
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create a new isolated database.' }
+        & docker compose --profile control exec -T $service pg_restore -U $user -d $IsolatedDatabase -Fc --exit-on-error --single-transaction $containerFile
+        if ($LASTEXITCODE -ne 0) { throw 'Isolated restore failed. Keep the recovery database offline.' }
+        if ($QuarantineOnly) {
+            Write-Warning 'QUARANTINE ONLY. No erasure journal verified. Do not serve traffic or resume workers.'
+            return
+        }
+        # replay authenticates the pinned journal against the restored installation before applying any item.
+        Invoke-CoreErasureJournal 'replay'
+        Write-Host 'Isolated Core restore and erasure replay completed. Keep offline until recovery checks pass.'
+        return
+    }
 
     $restoreAttempted = $true
     & docker compose --profile control exec -T $service pg_restore `

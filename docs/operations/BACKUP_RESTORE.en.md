@@ -16,6 +16,17 @@ If the provider’s agreed backup is not available, you can agree a short window
 
 Store the encrypted archives and check sums separately from the key. Restore the archives into empty isolated volumes with compatible versions of PostgreSQL and S3, without external delivery. Verify roles, line numbers, domain endings, and the full S3 listing, including object check sums, versions, and deletion markers. Application configuration secrets remain in a secret repository. Use separate accounts on the test environment.
 
+## Recover Core without the source database
+
+Use a separate isolated Compose project with an empty PostgreSQL instance, the required roles and compatible application and schema versions. Disable user access, outbound integrations, email and workers. Set a new name with `-IsolatedDatabase`. The script creates the database from `template0`, restores the dump in a single transaction and refuses to replace an existing database. It never connects to the source database. Before replaying erasures, `replay` authenticates the journal and checks coverage against the restored records. Obtain `$trustedHash` from an independent registry. This mode rejects `-Force` and `-AllowLiveRestore`.
+
+```powershell
+./scripts/restore-db.ps1 -Target Core -DumpPath C:/secure/core.dump -IsolatedDatabase recovery_core -ErasureJournalPath C:/secure/current.journal -JournalSha256 $trustedHash
+./scripts/restore-db.ps1 -Target Core -DumpPath C:/secure/core.dump -IsolatedDatabase inspection_core -QuarantineOnly
+```
+
+If erasure was never configured or the verified journal is unavailable, the second command is for offline inspection in quarantine only. The snapshot cannot prove that no erasure happened after it was taken. Check independent evidence. Keep traffic, messaging and workers off until reconciliation and separate authorization to resume service. Resolve replay errors and rerun the journal on the recovered database. The script does not switch connection settings. Production environments still require `-ConfirmProductionRestore`.
+
 ## Restore a working database
 
 `scripts/restore-db.ps1` requires a specific path and explicit indication of the target database. Stop HTTP and all background processes of the corresponding application before execution. For production environments, an additional parameter `-ConfirmProductionRestore` is required.
