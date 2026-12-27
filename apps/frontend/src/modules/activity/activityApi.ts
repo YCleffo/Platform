@@ -1,6 +1,20 @@
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 
+interface ActivityPage<T> {
+  items: T[];
+  offset: number;
+  limit: number;
+  nextOffset: number | null;
+}
+
+function pageQuery(params?: { offset?: number; limit?: number }): URLSearchParams {
+  const query = new URLSearchParams();
+  if (params?.offset !== undefined) query.set('offset', String(params.offset));
+  if (params?.limit !== undefined) query.set('limit', String(params.limit));
+  return query;
+}
+
 export interface ActivityModule {
   code: string;
   available: boolean;
@@ -248,13 +262,11 @@ export const activityApi = {
     organizationId: string,
     params?: { status?: string; pluginCode?: string; q?: string; offset?: number; limit?: number },
     signal?: AbortSignal,
-  ): Promise<{ items: ActivityItem[]; offset: number; limit: number; nextOffset: number | null }> {
-    const q = new URLSearchParams();
+  ): Promise<ActivityPage<ActivityItem>> {
+    const q = pageQuery(params);
     if (params?.status) q.set('status', params.status);
     if (params?.pluginCode) q.set('pluginCode', params.pluginCode);
     if (params?.q) q.set('q', params.q);
-    if (params?.offset !== undefined) q.set('offset', String(params.offset));
-    if (params?.limit !== undefined) q.set('limit', String(params.limit));
     const qs = q.toString();
     return coreAdminHttp.request(`/activity/items${qs ? '?' + qs : ''}`, {
       method: 'GET',
@@ -418,10 +430,10 @@ export const activityApi = {
   async listActivityAttempts(
     organizationId: string,
     activityId: string,
-    params?: { state?: string },
+    params?: { state?: string; offset?: number; limit?: number },
     signal?: AbortSignal,
-  ): Promise<{ items: ActivityAttemptSummary[] }> {
-    const q = new URLSearchParams();
+  ): Promise<ActivityPage<ActivityAttemptSummary>> {
+    const q = pageQuery(params);
     if (params?.state) q.set('state', params.state);
     const qs = q.toString();
     return coreAdminHttp.request(
@@ -484,6 +496,8 @@ export const activityApi = {
   async listQuestionBank(
     organizationId: string,
     params?: {
+      offset?: number;
+      limit?: number;
       archived?: boolean;
       category?: string;
       difficulty?: number;
@@ -491,8 +505,8 @@ export const activityApi = {
       q?: string;
     },
     signal?: AbortSignal,
-  ): Promise<{ items: UniversalQuestionBankItem[] }> {
-    const q = new URLSearchParams();
+  ): Promise<ActivityPage<UniversalQuestionBankItem>> {
+    const q = pageQuery(params);
     if (params?.archived) q.set('archived', '1');
     if (params?.category) q.set('category', params.category);
     if (params?.difficulty) q.set('difficulty', String(params.difficulty));

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { i18n } from '@/shared/i18n';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import {
   activityApi,
@@ -46,6 +48,9 @@ beforeEach(() => {
     title: 'Test',
   } as ActivityItem);
   vi.spyOn(activityApi, 'listActivityAttempts').mockResolvedValue({
+    offset: 0,
+    limit: 50,
+    nextOffset: null,
     items: [
       {
         id: 'first',
@@ -89,6 +94,59 @@ async function render() {
   await flushPromises();
   return wrapper;
 }
+
+it('pages reviewable attempts and restarts server-side filtering without reloading the selected result', async () => {
+  const attemptRequest = vi
+    .spyOn(activityApi, 'getAttempt')
+    .mockResolvedValue({ ...attempt, id: 'first' });
+  const list = vi
+    .mocked(activityApi.listActivityAttempts)
+    .mockImplementation(async (_, __, params) => ({
+      items: [
+        {
+          id: 'first',
+          activityId: 'activity',
+          versionId: 'version',
+          versionNumber: 1,
+          assignmentId: null,
+          participantPersonId: 'learner',
+          participantName: 'First',
+          state: 'PENDING_REVIEW',
+          rawScore: null,
+          maxScore: null,
+          percentage: null,
+          passed: null,
+          startedAt: null,
+          submittedAt: null,
+          evaluatedAt: null,
+          resultsPublishedAt: null,
+          reviewNotes: null,
+          requiresManualReview: true,
+        },
+      ],
+      offset: params?.offset ?? 0,
+      limit: 50,
+      nextOffset: params?.offset ? null : 50,
+    }));
+  const wrapper = await render();
+  try {
+    wrapper.getComponent(AppPagination).vm.$emit('update:offset', 50);
+    await flushPromises();
+    expect(list.mock.lastCall?.[2]).toMatchObject({ offset: 50, limit: 50 });
+    wrapper.getComponent(AppTabs).vm.$emit('update:modelValue', 'PENDING_REVIEW');
+    await flushPromises();
+    expect(list.mock.lastCall?.[2]).toMatchObject({
+      state: 'PENDING_REVIEW',
+      offset: 0,
+      limit: 50,
+    });
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(activityApi.getActivity).toHaveBeenCalledTimes(1);
+    expect(attemptRequest).toHaveBeenCalledTimes(1);
+  } finally {
+    wrapper.unmount();
+  }
+});
 
 it('keeps status badges consistent and discards the previous selection even when transport ignores abort', async () => {
   let resolveFirst!: (value: ActivityAttempt) => void;

@@ -13,6 +13,7 @@ import { useEducationWorkspace } from '../workspace';
 import { useTeacherActivityCatalog } from '../activityCatalog';
 import { studentSession } from '../student/session';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppTabs, { type AppTabItem } from '@/shared/ui/navigation/AppTabs.vue';
 
 const props = defineProps<{
@@ -37,25 +38,47 @@ const organizationId = computed(
   () => workspace.organizationId || studentSession.organizationId || '',
 );
 
+const limit = 50;
+type Filter = 'ALL' | 'PENDING_REVIEW' | 'EVALUATED';
+const query = ref<{ filter: Filter; offset: number }>({ filter: 'ALL', offset: 0 });
+watch(
+  [resolvedAssessmentId, organizationId],
+  () => {
+    query.value = { filter: 'ALL', offset: 0 };
+  },
+  { flush: 'sync' },
+);
+const definition = useOrganizationResource(
+  () => (available.value && resolvedAssessmentId.value ? organizationId.value : ''),
+  async (org, signal) => {
+    const id = resolvedAssessmentId.value;
+    const activity = await activityApi.getActivity(org, id, signal);
+    if (activity.id !== id || activity.pluginCode !== 'platform-assessment') {
+      throw new Error('activity_mismatch');
+    }
+    return activity;
+  },
+  [resolvedAssessmentId],
+);
 const {
   data: list,
   loading: loadingList,
   error: listError,
   refresh: loadList,
 } = useOrganizationResource(
-  () => (available.value && resolvedAssessmentId.value ? organizationId.value : ''),
-  async (org, signal) => {
-    const id = resolvedAssessmentId.value;
-    const [activity, { items }] = await Promise.all([
-      activityApi.getActivity(org, id, signal),
-      activityApi.listActivityAttempts(org, id, undefined, signal),
-    ]);
-    if (activity.id !== id || activity.pluginCode !== 'platform-assessment') {
-      throw new Error('activity_mismatch');
-    }
-    return { activity, items };
-  },
-  [resolvedAssessmentId],
+  () => (definition.data.value ? organizationId.value : ''),
+  (org, signal) =>
+    activityApi.listActivityAttempts(
+      org,
+      resolvedAssessmentId.value,
+      {
+        state: query.value.filter === 'ALL' ? undefined : query.value.filter,
+        offset: query.value.offset,
+        limit,
+      },
+      signal,
+    ),
+  [query],
 );
 const attempts = computed(() => list.value?.items ?? []);
 const {
@@ -64,7 +87,7 @@ const {
   error: attemptError,
   refresh: loadAttempt,
 } = useOrganizationResource(
-  () => (list.value && resolvedAttemptId.value ? organizationId.value : ''),
+  () => (definition.data.value && resolvedAttemptId.value ? organizationId.value : ''),
   async (org, signal) => {
     const id = resolvedAttemptId.value;
     const attempt = await activityApi.getAttempt(org, id, signal);
@@ -75,25 +98,25 @@ const {
   },
   [resolvedAttemptId],
 );
-const activeFilter = ref<'ALL' | 'PENDING_REVIEW' | 'EVALUATED'>('ALL');
-watch([resolvedAssessmentId, organizationId], () => {
-  activeFilter.value = 'ALL';
+const filterTabs = computed<AppTabItem[]>(() => {
+  const complete =
+    query.value.filter === 'ALL' && list.value?.offset === 0 && list.value.nextOffset === null;
+  const label = (key: 'allAttempts' | 'reviewQueue', count: number) =>
+    complete ? actT(key) + ' (' + count + ')' : actT(key);
+  return [
+    { value: 'ALL', label: label('allAttempts', attempts.value.length) },
+    {
+      value: 'PENDING_REVIEW',
+      label: label(
+        'reviewQueue',
+        attempts.value.filter((item) => item.state === 'PENDING_REVIEW').length,
+      ),
+    },
+    { value: 'EVALUATED', label: actT('evaluatedTab') },
+  ];
 });
-const pendingCount = computed(
-  () => attempts.value.filter((a) => a.state === 'PENDING_REVIEW').length,
-);
-
-const filteredAttempts = computed(() => {
-  if (activeFilter.value === 'ALL') return attempts.value;
-  return attempts.value.filter((a) => a.state === activeFilter.value);
-});
-const filterTabs = computed<AppTabItem[]>(() => [
-  { value: 'ALL', label: `${actT('allAttempts')} (${attempts.value.length})` },
-  { value: 'PENDING_REVIEW', label: `${actT('reviewQueue')} (${pendingCount.value})` },
-  { value: 'EVALUATED', label: actT('evaluatedTab') },
-]);
 function onFilter(value: string): void {
-  activeFilter.value = value as 'ALL' | 'PENDING_REVIEW' | 'EVALUATED';
+  if (query.value.filter !== value) query.value = { filter: value as Filter, offset: 0 };
 }
 
 watch(
@@ -134,7 +157,15 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
       reviewNotes: updated.reviewNotes,
       requiresManualReview: Boolean(updated.evaluation?.requiresManualReview),
     };
-    list.value = { ...list.value, items };
+    if (query.value.filter !== 'ALL' && query.value.filter !== updated.state) {
+      if (items.length === 1 && query.value.offset > 0) {
+        query.value = { ...query.value, offset: query.value.offset - limit };
+      } else {
+        void loadList();
+      }
+    } else {
+      list.value = { ...list.value, items };
+    }
   }
 }
 </script>
@@ -143,29 +174,23 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
   <AppEntityPage
     class="edu-results-workspace"
     width="full"
-    :title="list?.activity.title || actT('resultsTitle')"
+    :title="definition.data.value?.title || actT('resultsTitle')"
     :back-to="{ name: 'education-assessments' }"
-    :loading="loadingList || (!available && catalog.loading.value)"
+    :loading="definition.loading.value || (!available && catalog.loading.value)"
     :error="
-      listError || catalog.error.value
-        ? resolveErrorMessage(listError ?? catalog.error.value, actT('loadError'))
+      definition.error.value || catalog.error.value
+        ? resolveErrorMessage(definition.error.value ?? catalog.error.value, actT('loadError'))
         : null
     "
-    :error-kind="resolvePageErrorKind(listError ?? catalog.error.value)"
-    :empty="
-      !available
-        ? actT('activityUnavailable')
-        : !attempts.length && !resolvedAttemptId
-          ? actT('noAttempts')
-          : undefined
-    "
-    @retry="catalog.error.value ? catalog.refresh() : loadList()"
+    :error-kind="resolvePageErrorKind(definition.error.value ?? catalog.error.value)"
+    :empty="!available ? actT('activityUnavailable') : undefined"
+    @retry="catalog.error.value ? catalog.refresh() : definition.refresh()"
   >
     <div class="edu-results-workspace__grid">
       <aside class="edu-results-workspace__sidebar">
         <AppTabs
           class="edu-results-workspace__filters"
-          :model-value="activeFilter"
+          :model-value="query.filter"
           :items="filterTabs"
           :label="actT('resultsTitle')"
           size="s"
@@ -175,11 +200,16 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
 
         <AppContentState
           compact
-          :empty="!filteredAttempts.length ? actT('noAttempts') : undefined"
+          :loading="loadingList"
+          :error="listError ? resolveErrorMessage(listError) : undefined"
+          :error-kind="resolvePageErrorKind(listError)"
+          retry
+          @retry="loadList"
+          :empty="!attempts.length ? actT('noAttempts') : undefined"
         >
           <ul class="edu-attempt-list">
             <li
-              v-for="att in filteredAttempts"
+              v-for="att in attempts"
               :key="att.id"
             >
               <button
@@ -206,6 +236,14 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
             </li>
           </ul>
         </AppContentState>
+        <AppPagination
+          :offset="query.offset"
+          :limit="limit"
+          :next-offset="list?.nextOffset"
+          :loading="loadingList"
+          :label="actT('resultsTitle')"
+          @update:offset="query = { ...query, offset: $event }"
+        />
       </aside>
 
       <section class="edu-results-workspace__main">

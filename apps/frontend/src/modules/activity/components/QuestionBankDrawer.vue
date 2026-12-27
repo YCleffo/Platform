@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
@@ -52,6 +53,24 @@ const selectedDifficulty = ref<(typeof difficultyFilters)[number]>(null);
 const searchQuery = computed(() => search.value.trim());
 const filtered = computed(() => Boolean(searchQuery.value || selectedDifficulty.value !== null));
 const revision = ref(0);
+const offset = ref(0);
+const limit = 50;
+const nextOffset = ref<number | null>(null);
+watch(
+  [
+    () => props.open,
+    () => props.organizationId,
+    () => props.questionType,
+    searchQuery,
+    selectedDifficulty,
+    archived,
+    coreAdminSessionEpoch,
+  ],
+  () => {
+    offset.value = 0;
+  },
+  { flush: 'sync' },
+);
 
 function clearFilters(): void {
   search.value = '';
@@ -59,6 +78,7 @@ function clearFilters(): void {
 }
 
 function imported(): void {
+  offset.value = 0;
   clearFilters();
   archived.value = false;
   revision.value++;
@@ -84,10 +104,13 @@ watch(
     selectedDifficulty,
     archived,
     revision,
+    offset,
+    () => props.questionType,
     coreAdminSessionEpoch,
   ],
   async ([open, organizationId, q, difficulty, showArchived], _, onCleanup) => {
     items.value = [];
+    nextOffset.value = null;
     error.value = null;
     archive.error.value = null;
     loading.value = Boolean(open && organizationId);
@@ -100,6 +123,8 @@ watch(
       const result = await activityApi.listQuestionBank(
         organizationId,
         {
+          offset: offset.value,
+          limit,
           q: q || undefined,
           difficulty: difficulty ?? undefined,
           archived: showArchived || undefined,
@@ -109,6 +134,11 @@ watch(
       );
       if (signal.aborted) return;
       archive.uncertain.value = false;
+      if (result.items.length === 0 && offset.value > 0) {
+        offset.value = Math.max(0, offset.value - limit);
+        return;
+      }
+      nextOffset.value = result.nextOffset;
       items.value = result.items.flatMap((item): QuestionBankItem[] => {
         if (
           !isAssessmentQuestionType(item.questionType) ||
@@ -291,6 +321,14 @@ function handleSelect(item: QuestionBankItem): void {
         </li>
       </AppItemList>
     </AppContentState>
+    <AppPagination
+      :offset="offset"
+      :limit="limit"
+      :next-offset="nextOffset"
+      :loading="loading || archive.busy.value"
+      :label="actT('questionBank')"
+      @update:offset="offset = $event"
+    />
   </AppDialog>
 </template>
 

@@ -7,6 +7,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { actT } from '../activityI18n';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import QuestionBankDrawer from './QuestionBankDrawer.vue';
@@ -55,12 +56,14 @@ function mountDrawer() {
   });
 }
 
+const initialPage = { offset: 0, limit: 50, nextOffset: null };
+
 function deferredQuestions() {
   let resolve!: (value: { items: UniversalQuestionBankItem[] }) => void;
   const promise = new Promise<{ items: UniversalQuestionBankItem[] }>((accept) => {
     resolve = accept;
   });
-  return { promise, resolve };
+  return { promise: promise.then((value) => ({ ...initialPage, ...value })), resolve };
 }
 
 describe('QuestionBankDrawer', () => {
@@ -68,11 +71,35 @@ describe('QuestionBankDrawer', () => {
     vi.mocked(activityApi.importQuestionBank).mockReset();
     vi.mocked(activityApi.listQuestionBank)
       .mockReset()
-      .mockResolvedValue({ items: [question] });
+      .mockResolvedValue({ ...initialPage, items: [question] });
+  });
+
+  it('requests a bank page and resets the offset on search', async () => {
+    const list = vi.mocked(activityApi.listQuestionBank).mockImplementation(async (_, params) => ({
+      items: [question],
+      offset: params?.offset ?? 0,
+      limit: 50,
+      nextOffset: params?.offset ? null : 50,
+    }));
+    const wrapper = mountDrawer();
+    try {
+      await flush();
+      wrapper.getComponent(AppPagination).vm.$emit('update:offset', 50);
+      await flush();
+      expect(list.mock.lastCall?.[1]).toMatchObject({ offset: 50, limit: 50 });
+      const search = document.querySelector<HTMLInputElement>('#question-bank-search')!;
+      search.value = 'Pick';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await flush();
+      expect(list.mock.lastCall?.[1]).toMatchObject({ q: 'Pick', offset: 0, limit: 50 });
+      expect(list).toHaveBeenCalledTimes(3);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('imports a confirmed JSON batch from an empty bank and reports skipped duplicates', async () => {
-    vi.mocked(activityApi.listQuestionBank).mockResolvedValueOnce({ items: [] });
+    vi.mocked(activityApi.listQuestionBank).mockResolvedValueOnce({ ...initialPage, items: [] });
     const send = vi.mocked(activityApi.importQuestionBank).mockResolvedValue({
       items: [question],
       importedCount: 1,
@@ -152,6 +179,7 @@ describe('QuestionBankDrawer', () => {
 
   it('offers only question types supported by the assessment constructor', async () => {
     vi.mocked(activityApi.listQuestionBank).mockResolvedValueOnce({
+      ...initialPage,
       items: [
         question,
         {
@@ -258,7 +286,7 @@ describe('QuestionBankDrawer', () => {
       await flush();
       expect(list).toHaveBeenLastCalledWith(
         'org-2',
-        { q: 'new query', difficulty: undefined },
+        { q: 'new query', difficulty: undefined, offset: 0, limit: 50 },
         expect.anything(),
       );
       const searchSignal = list.mock.calls[2]?.[2];
@@ -275,6 +303,7 @@ describe('QuestionBankDrawer', () => {
   it('archives once, keeps the query and restores from the archive without inserting the question', async () => {
     let archived = false;
     vi.mocked(activityApi.listQuestionBank).mockImplementation(async (_, params) => ({
+      ...initialPage,
       items: !!params?.archived === archived ? [question] : [],
     }));
     const change = vi
