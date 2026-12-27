@@ -11,6 +11,7 @@ import {
   revealTableRow,
   stableScreenshot,
   verifyChatActions,
+  workspaceFixture,
 } from './e2e-support.mjs';
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
@@ -236,6 +237,10 @@ await context.route('**/fixture/drive-thumbnail.png', (route) =>
 await context.route('**/fixture/student-code.txt', (route) =>
   route.fulfill({ contentType: 'text/plain', body: educationFixture.fileText }),
 );
+const workspace = workspaceFixture(
+  ['activity', 'chat', 'device_management', 'education', 'media', 'notifications', 'storage', 'workspace'],
+  [{ id: organizationId, name: 'Style fixture' }],
+);
 await context.route('**/api/**', async (route) => {
   const req = route.request();
   const url = new URL(req.url());
@@ -252,20 +257,9 @@ await context.route('**/api/**', async (route) => {
     assert.equal(req.headers()['x-platform-organization'], organizationId);
   if (path === '/api/chat/rooms') return core({ items: [room], hasMore: false, offset: 0 });
   if (path === `/api/chat/rooms/${roomId}`) return core(room);
-  if (path === '/api/workspace/context')
-    return core({
-      organizations: [{ id: organizationId, name: 'Style fixture' }],
-      availableModules: [
-        'activity',
-        'chat',
-        'device_management',
-        'education',
-        'notifications',
-        'storage',
-        'workspace',
-      ],
-      notificationsAvailable: true,
-    });
+  if (path === '/api/workspace/context') return core(workspace.context);
+  if (path === '/api/auth/me/capabilities') return core(workspace.capabilities);
+  if (path === '/api/auth/me/privacy/collection-notices') return core({ items: [] });
   if (path === '/api/workspace/preferences') {
     const orgId = req.headers()['x-platform-organization'] ?? null;
     if (req.method() === 'PUT') {

@@ -20,6 +20,38 @@ describe('workspaceApi', () => {
     vi.clearAllMocks();
   });
 
+  it('loads the current capabilities in the selected organization and rejects malformed flags and limits', async () => {
+    const payload = {
+      features: { 'chat.calls.audio': true },
+      modules: { chat: true, education: false },
+      limits: { users: 0 },
+    };
+    const request = vi.mocked(coreAdminHttp.request);
+    request.mockResolvedValueOnce(payload);
+    expect(await workspaceApi.getCapabilities('school')).toEqual(payload);
+    expect(request).toHaveBeenLastCalledWith(
+      '/auth/me/capabilities',
+      expect.objectContaining({
+        method: 'GET',
+        headers: { 'X-Platform-Organization': 'school' },
+      }),
+    );
+    for (const invalid of [
+      { features: { 'chat.calls.video': 'false' } },
+      { features: [] },
+      { modules: null },
+      { limits: { devices: 3.5 } },
+      { limits: { users: -1 } },
+    ]) {
+      request.mockResolvedValueOnce({ ...payload, ...invalid });
+      await expect(workspaceApi.getCapabilities(null)).rejects.toBeInstanceOf(ApiResponseError);
+    }
+    expect(request).toHaveBeenLastCalledWith(
+      '/auth/me/capabilities',
+      expect.objectContaining({ headers: undefined }),
+    );
+  });
+
   it('saves a single completed upload without local file metadata and validates the receipt', async () => {
     const body = {
       actionKey: 'media.upload',

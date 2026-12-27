@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser } from './e2e-support.mjs';
+import { shellAction, launchBrowser, workspaceFixture } from './e2e-support.mjs';
+
+const workspace = workspaceFixture(['workspace', 'chat', 'notifications']);
 
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
@@ -167,8 +169,12 @@ await context.route('**/api/**', async route => {
     const limit = Number(params.get('limit') ?? 25);
     const offset = Number(params.get('offset') ?? 0);
     data = { items: accounts.slice(offset, offset + limit), pagination: { offset, limit, total: accounts.length } };
+  } else if (path === '/api/auth/me/capabilities') {
+    data = workspace.capabilities;
+  } else if (path === '/api/auth/me/privacy/collection-notices') {
+    data = { items: [] };
   } else if (path === '/api/workspace/context') {
-    data = { organizations: [], availableModules: ['workspace', 'chat', 'notifications'] };
+    data = workspace.context;
   } else if (path === '/api/workspace/preferences') {
     const orgId = route.request().headers()['x-organization-id'] ?? null;
     if (route.request().method() === 'PUT') {

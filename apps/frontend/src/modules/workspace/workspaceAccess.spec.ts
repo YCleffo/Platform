@@ -47,6 +47,11 @@ beforeEach(() => {
     sessionId: 'session',
   };
   vi.spyOn(workspaceApi, 'getContext').mockResolvedValue(context);
+  vi.spyOn(workspaceApi, 'getCapabilities').mockResolvedValue({
+    modules: { chat: true, activity: true, notifications: true },
+    features: {},
+    limits: {},
+  });
   vi.spyOn(activityApi, 'listPlugins').mockResolvedValue({ items: [] });
   vi.spyOn(activityApi, 'getActivity').mockRejectedValue(new Error('unavailable'));
   vi.spyOn(activityApi, 'getAttempt').mockRejectedValue(new Error('unavailable'));

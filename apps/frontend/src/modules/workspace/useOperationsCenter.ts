@@ -11,6 +11,8 @@ import {
   workspaceApi,
   type ExecuteWorkspaceActionPayload,
   type ExecuteWorkspaceActionResponse,
+  type WorkspaceCapabilities,
+  type WorkspaceContext,
   type WorkspaceOperation,
 } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -112,6 +114,7 @@ function createOperationsCenterState() {
   const organizationId = ref<string | null>(null);
   const organizations = ref<Array<{ id: string; name: string }>>([]);
   const availableModules = ref<string[]>([]);
+  const capabilities = shallowRef<WorkspaceCapabilities | null>(null);
   const auth = useAdminAuthStore();
   const historyAllowed = computed(() =>
     canOpenWorkspacePage('workspace', {
@@ -132,6 +135,9 @@ function createOperationsCenterState() {
   const contextError = shallowRef<unknown>(null);
   let selectionOwnedByLayout = false;
   let contextRequest: { controller: AbortController; result: Promise<string | null> } | undefined;
+  let workspaceContext: WorkspaceContext | undefined;
+  let capabilityRequest:
+    { controller: AbortController; result: Promise<string | null> } | undefined;
 
   function operationActionKey(org: string | null, operationId: string): string {
     return JSON.stringify([org, operationId]);
@@ -228,10 +234,50 @@ function createOperationsCenterState() {
     syncUndoEntryFromOp(op);
   }
 
+  function clearCapabilities(): void {
+    capabilityRequest?.controller.abort();
+    capabilityRequest = undefined;
+    capabilities.value = null;
+    availableModules.value = [];
+    contextLoaded.value = false;
+  }
+
+  async function ensureCapabilities(refresh = false): Promise<string | null> {
+    if (capabilityRequest) return capabilityRequest.result;
+    if (!workspaceContext || (contextLoaded.value && !refresh)) return organizationId.value;
+    contextError.value = null;
+    const controller = new AbortController();
+    const result = workspaceApi
+      .getCapabilities(organizationId.value, controller.signal)
+      .then((value) => {
+        if (controller.signal.aborted || !workspaceContext) return null;
+        capabilities.value = value;
+        availableModules.value = workspaceContext.availableModules.filter(
+          (code) => value.modules[code] === true,
+        );
+        notificationsAvailable.value = workspaceContext.notificationsAvailable ?? true;
+        contextLoaded.value = true;
+        return organizationId.value;
+      })
+      .catch((failure) => {
+        if (controller.signal.aborted) return null;
+        clearCapabilities();
+        contextError.value = failure;
+        throw failure;
+      })
+      .finally(() => {
+        if (capabilityRequest?.controller === controller) capabilityRequest = undefined;
+      });
+    capabilityRequest = { controller, result };
+    return result;
+  }
+
   function setOrganizationId(nextOrgId: string | null): void {
     if (nextOrgId === organizationId.value) return;
+    if (workspaceContext) clearCapabilities();
     clearOperations();
     organizationId.value = nextOrgId;
+    if (workspaceContext) void ensureCapabilities().catch(() => undefined);
   }
 
   watch(
@@ -264,7 +310,7 @@ function createOperationsCenterState() {
     selectionOwnedByLayout = active;
   }
 
-  function resolveOrganization(): string | null {
+  function resolveOrganization(refresh = false): Promise<string | null> {
     // The destination may have changed while Workspace metadata was in flight.
     // A pending layout selection must not briefly connect to the first organization.
     if (
@@ -273,7 +319,7 @@ function createOperationsCenterState() {
     ) {
       setOrganizationId(organizations.value[0]?.id ?? null);
     }
-    return organizationId.value;
+    return ensureCapabilities(refresh);
   }
 
   async function refreshWorkspaceAccess(options: { afterChange?: boolean } = {}): Promise<void> {
@@ -281,7 +327,8 @@ function createOperationsCenterState() {
       // A lookup begun before the membership change cannot confirm the new scope.
       contextRequest?.controller.abort();
       contextRequest = undefined;
-      contextLoaded.value = false;
+      workspaceContext = undefined;
+      clearCapabilities();
     }
     await Promise.all([auth.refreshAccess(options), ensureOrganization(true)]);
   }
@@ -289,7 +336,7 @@ function createOperationsCenterState() {
   async function ensureOrganization(forceReload = false): Promise<string | null> {
     if (!coreAdminSession.accessToken()) return null;
     if (contextRequest) return contextRequest.result;
-    if (contextLoaded.value && !forceReload) return resolveOrganization();
+    if (workspaceContext && !forceReload) return resolveOrganization();
     contextError.value = null;
     const controller = new AbortController();
     const result = workspaceApi
@@ -297,13 +344,16 @@ function createOperationsCenterState() {
       .then((context) => {
         if (controller.signal.aborted) return null;
         organizations.value = context.organizations;
-        availableModules.value = context.availableModules;
-        notificationsAvailable.value = context.notificationsAvailable ?? true;
-        contextLoaded.value = true;
-        return resolveOrganization();
+        workspaceContext = context;
+        if (context.notificationsAvailable === false) notificationsAvailable.value = false;
+        return resolveOrganization(forceReload);
       })
       .catch((failure) => {
-        if (!controller.signal.aborted) contextError.value = failure;
+        if (!controller.signal.aborted) {
+          clearCapabilities();
+          workspaceContext = undefined;
+          contextError.value = failure;
+        }
         throw failure;
       })
       .finally(() => {
@@ -641,11 +691,11 @@ function createOperationsCenterState() {
     pendingActions.clear();
     contextRequest?.controller.abort();
     contextRequest = undefined;
-    contextLoaded.value = false;
+    workspaceContext = undefined;
+    clearCapabilities();
     contextError.value = null;
     organizationId.value = null;
     organizations.value = [];
-    availableModules.value = [];
     notificationsAvailable.value = null;
     drawerOpen.value = false;
     commandPaletteOpen.value = false;
@@ -706,6 +756,7 @@ function createOperationsCenterState() {
     historyAllowed,
     organizations,
     availableModules,
+    capabilities,
     contextLoaded,
     contextError,
     notificationsAvailable,

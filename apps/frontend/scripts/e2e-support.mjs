@@ -6,6 +6,21 @@ import { waitForVerificationToken } from '../../../scripts/test-support/mailpit.
 
 export { waitForMailToken, waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
 
+export function workspaceFixture(availableModules, organizations = [], notificationsAvailable = true) {
+  return {
+    context: { organizations, availableModules, notificationsAvailable },
+    capabilities: {
+      modules: Object.fromEntries(availableModules.map((code) => [code, true])),
+      features: {
+        'chat.calls.audio': false,
+        'chat.calls.video': false,
+        'activity.platform-typing': availableModules.includes('activity'),
+      },
+      limits: {},
+    },
+  };
+}
+
 export async function mockDefaultBranding(context) {
   await context.route('**/api/branding', (route) =>
     route.fulfill({ json: { data: { name: 'Platform', favicon: null } } }),
@@ -94,9 +109,10 @@ export function createWorkspaceSessionFixture(platformUserId) {
         privacy: { show_online_status: false },
       },
     });
-    if (path === '/api/workspace/context') return core({
-      organizations: [], availableModules: ['workspace'], notificationsAvailable: false,
-    });
+    const workspace = workspaceFixture(['workspace'], [], false);
+    if (path === '/api/auth/me/capabilities') return core(workspace.capabilities);
+    if (path === '/api/workspace/context') return core(workspace.context);
+    if (path === '/api/auth/me/privacy/collection-notices') return core({ items: [] });
     if (path === '/api/workspace/preferences') return core({ items: [], preferences: {} });
     return false;
   };

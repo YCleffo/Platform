@@ -32,6 +32,11 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
     ...actual,
     workspaceApi: {
       getContext: vi.fn(),
+      getCapabilities: vi.fn().mockResolvedValue({
+        modules: { workspace: true },
+        features: {},
+        limits: {},
+      }),
       getDashboard: vi.fn(),
       getPreferences: vi.fn(),
       updatePreferences: vi.fn(),

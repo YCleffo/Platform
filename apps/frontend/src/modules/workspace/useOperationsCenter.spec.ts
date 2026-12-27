@@ -18,6 +18,7 @@ vi.mock('@/shared/api/workspaceApi', async (importOriginal) => {
     ...actual,
     workspaceApi: {
       getContext: vi.fn(),
+      getCapabilities: vi.fn(),
       listOperations: vi.fn(),
       saveUpload: vi.fn(),
       undoOperation: vi.fn(),
@@ -55,6 +56,13 @@ describe('useOperationsCenter', () => {
     vi.clearAllMocks();
     vi.mocked(workspaceApi.listOperations).mockReset();
     vi.mocked(workspaceApi.getContext).mockReset();
+    vi.mocked(workspaceApi.getCapabilities)
+      .mockReset()
+      .mockResolvedValue({
+        modules: { workspace: true, notifications: true },
+        features: {},
+        limits: {},
+      });
   });
   afterEach(() => {
     useOperationsCenter().reset();
@@ -178,6 +186,63 @@ describe('useOperationsCenter', () => {
     ],
     availableModules: ['notifications', 'workspace'],
   };
+
+  it('pins the effective module list, features and limits to one active organization and session', async () => {
+    vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('test-session');
+    const store = useOperationsCenter();
+    const request = vi.mocked(workspaceApi.getCapabilities);
+    vi.mocked(workspaceApi.getContext).mockResolvedValue(context);
+    request.mockResolvedValueOnce({
+      modules: { workspace: false, notifications: true, education: true },
+      features: { 'chat.calls.video': true },
+      limits: { users: 4 },
+    });
+    await Promise.all([store.ensureOrganization(), store.ensureOrganization()]);
+    expect(request).toHaveBeenCalledExactlyOnceWith('default', expect.any(AbortSignal));
+    expect(store.availableModules).toEqual(['notifications']);
+    expect(store.capabilities?.limits).toEqual({ users: 4 });
+    expect(store.capabilities?.features['chat.calls.video']).toBe(true);
+
+    const stale = deferred<Awaited<ReturnType<typeof workspaceApi.getCapabilities>>>();
+    request.mockReturnValueOnce(stale.promise);
+    store.setOrganizationId('school');
+    expect(store.availableModules).toEqual([]);
+    expect(store.capabilities).toBeNull();
+    expect(request.mock.calls[1]![0]).toBe('school');
+    request.mockResolvedValueOnce({ modules: { notifications: true }, features: {}, limits: {} });
+    store.setOrganizationId('default');
+    await store.ensureOrganization();
+    expect(request.mock.calls[1]![1]!.aborted).toBe(true);
+    stale.resolve({
+      modules: { workspace: true },
+      features: { 'chat.calls.video': true },
+      limits: { users: 88 },
+    });
+    await stale.promise;
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(store.availableModules).toEqual(['notifications']);
+    expect(store.capabilities?.features).toEqual({});
+    expect(store.capabilities?.limits).toEqual({});
+    store.reset();
+    expect(store.capabilities).toBeNull();
+    expect(store.availableModules).toEqual([]);
+  });
+
+  it('fails closed on unavailable capabilities and allows an explicit retry', async () => {
+    vi.spyOn(coreAdminSession, 'accessToken').mockReturnValue('test-session');
+    vi.mocked(workspaceApi.getContext).mockResolvedValue(context);
+    vi.mocked(workspaceApi.getCapabilities).mockRejectedValueOnce(new Error('offline'));
+    const store = useOperationsCenter();
+    await expect(store.ensureOrganization()).rejects.toThrow('offline');
+    expect(store.contextError).toBeInstanceOf(Error);
+    expect(store.contextLoaded).toBe(false);
+    expect(store.availableModules).toEqual([]);
+    expect(store.historyAllowed).toBe(false);
+    await store.ensureOrganization(true);
+    expect(store.contextLoaded).toBe(true);
+    expect(store.contextError).toBeNull();
+    expect(store.availableModules).toEqual(context.availableModules);
+  });
 
   it.each([true, false])(
     'connects only to the explicit school when metadata arrives first: %s',

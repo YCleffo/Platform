@@ -1,4 +1,5 @@
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
+import { isRecord } from '@/shared/api/guards';
 import { readPreferences, type WorkspacePreferences } from './workspacePreferences';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
@@ -492,7 +493,40 @@ export function isUndoWindowExpiredError(error: unknown): boolean {
   return error.code === 'undo_window_expired' || error.meta?.error === 'undo_window_expired';
 }
 
+export interface WorkspaceCapabilities {
+  modules: Record<string, boolean>;
+  features: Record<string, boolean>;
+  limits: Record<string, number>;
+}
+
+function booleanMap(value: unknown): boolean {
+  return isRecord(value) && Object.values(value).every((item) => typeof item === 'boolean');
+}
+
 export const workspaceApi = {
+  async getCapabilities(
+    organizationId: string | null,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceCapabilities> {
+    const path = '/auth/me/capabilities';
+    const capabilities = await coreAdminHttp.request<WorkspaceCapabilities | null>(path, {
+      method: 'GET',
+      headers: organizationHeaders(organizationId),
+      signal,
+      retryTransient: false,
+    });
+    if (
+      !capabilities ||
+      !booleanMap(capabilities.modules) ||
+      !booleanMap(capabilities.features) ||
+      !isRecord(capabilities.limits) ||
+      !Object.values(capabilities.limits).every(
+        (limit) => Number.isSafeInteger(limit) && limit >= 0,
+      )
+    )
+      throw new ApiResponseError(path);
+    return capabilities;
+  },
   async getContext(signal?: AbortSignal): Promise<WorkspaceContext> {
     const path = '/workspace/context';
     const context = await coreAdminHttp.request<WorkspaceContext | null>(path, {
