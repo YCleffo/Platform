@@ -41,6 +41,7 @@ use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use DateTimeImmutable;
 use HttpSoft\Message\ServerRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Yiisoft\DataResponse\DataStream\DataStream;
@@ -529,6 +530,71 @@ final class StorageTest extends TestCase
         } finally {
             fclose($download['stream']);
         }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function purges(): iterable
+    {
+        yield 'one item' => ['deletePermanent'];
+        yield 'emptied trash' => ['emptyTrash'];
+        yield 'expired trash' => ['cleanupExpired'];
+    }
+
+    #[DataProvider('purges')]
+    public function testDownloadedAndSynchronizedFilesCanBePurgedWithoutLosingManifestHistory(string $purge): void
+    {
+        $device = $this->devices->write('create_device', $this->deviceScope(), ['name' => 'Purge PC', 'number' => '7']);
+        $enrollment = $this->devices->write('device_enroll', $this->deviceScope(), [], $device['id']);
+        $this->devices->agentEnroll(['code' => $enrollment['code']]);
+        $this->devices->agentHeartbeat($device['id'], ['state' => ['machineReady' => true]]);
+        $this->devices->write('device_session', $this->deviceScope(), ['studentId' => $this->studentId], $device['id']);
+        $content = 'synchronized content';
+        $sha = hash('sha256', $content);
+        $manifest = $this->service->agentManifest($device['id'], [
+            'version' => 1,
+            'entries' => [['path' => 'notes.txt', 'op' => 'add', 'sha256' => $sha, 'size' => strlen($content)]],
+        ]);
+        $this->service->uploadWithTicket($manifest['uploads'][0]['token'], $this->stream($content), $sha);
+        $this->service->agentSync($device['id'], ['version' => 1]);
+        $used = $this->service->write('ticket', $this->studentScope, ['purpose' => 'download', 'path' => 'notes.txt']);
+        self::assertSame($content, stream_get_contents($this->service->downloadWithTicket($used['token'])['stream']));
+        $pending = $this->service->write('ticket', $this->studentScope, ['purpose' => 'download', 'path' => 'notes.txt']);
+        $file = $this->store->fileByPath($this->studentScope, 'notes.txt');
+        self::assertNotNull($file);
+
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $item = $trash->moveToTrash($this->studentIdentity, $this->organization, 'storage.file', $file['id']);
+        if ($purge === 'cleanupExpired') {
+            $this->db->createCommand(
+                "UPDATE workspace.trash_items SET expires_at = '2000-01-01' WHERE id = CAST(:id AS uuid)",
+                [':id' => $item['id']],
+            )->execute();
+            $trash->cleanupExpired(1);
+        } elseif ($purge === 'emptyTrash') {
+            self::assertSame(1, $trash->emptyTrash($this->studentIdentity, $this->organization)['purgedCount']);
+        } else {
+            self::assertTrue($trash->deletePermanent($this->studentIdentity, $this->organization, $item['id'])['purged']);
+        }
+
+        self::assertSame('purged', $this->db->createCommand(
+            'SELECT restore_status FROM workspace.trash_items WHERE id = CAST(:id AS uuid)',
+            [':id' => $item['id']],
+        )->queryScalar());
+        self::assertSame(0, (int) $this->db->createCommand(
+            'SELECT count(*) FROM storage.files WHERE id = CAST(:id AS uuid)',
+            [':id' => $file['id']],
+        )->queryScalar());
+        self::assertSame(
+            ['path' => 'notes.txt', 'state' => 'verified', 'sha' => $sha, 'size' => strlen($content), 'version' => null],
+            $this->db->createCommand(
+                'SELECT path, state, verified_sha256 AS sha, verified_size AS size, verified_version_id::text AS version
+                 FROM storage.manifest_entries WHERE manifest_id = CAST(:id AS uuid)',
+                [':id' => $manifest['manifestId']],
+            )->queryOne(),
+        );
+        // A new document at the same path must not become reachable through the ticket of the purged one.
+        $this->uploadDocument('notes.txt', $content);
+        $this->assertError(404, fn() => $this->service->downloadWithTicket($pending['token']), 'not_found');
     }
 
     public function testVersionKeyCannotBeDiscardedWhileTransactionIsUnresolved(): void

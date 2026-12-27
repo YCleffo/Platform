@@ -90,8 +90,10 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     /** @return array{string, array<non-empty-string, string>} */
     private function visibleTrash(AuthenticatedIdentity $identity, string $orgId, string $personId, bool $personalOnly = false): array
     {
-        $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed' AND (deleted_by_account_id IS NOT NULL OR payload->>'trashScope' = 'organization')";
-        $params = [':org' => $orgId];
+        // Items of a disabled module wait untouched until the module can handle them again.
+        $where = "organization_id = CAST(:org AS uuid) AND restore_status = 'trashed'
+            AND entity_type = ANY(string_to_array(:types, ',')) AND (deleted_by_account_id IS NOT NULL OR payload->>'trashScope' = 'organization')";
+        $params = [':org' => $orgId, ':types' => implode(',', $this->providers->entityTypes())];
         if ($personalOnly || !$this->access->isOrgAdmin($identity)) {
             $where .= ' AND (deleted_by_account_id = CAST(:account AS uuid) OR deleted_by_person_id = CAST(:person AS uuid))';
             $params[':account'] = $identity->accountId;
@@ -560,10 +562,12 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                         restore_status AS \"restoreStatus\"
                  FROM workspace.trash_items
                  WHERE restore_status = 'trashed' AND expires_at <= now()
+                   AND (purge_retry_at IS NULL OR purge_retry_at <= now())
+                   AND entity_type = ANY(string_to_array(:types, ','))
                  ORDER BY expires_at ASC, id
                  LIMIT :limit
                  FOR UPDATE SKIP LOCKED",
-                [':limit' => $limit],
+                [':limit' => $limit, ':types' => implode(',', $this->providers->entityTypes())],
             )->queryAll();
 
             $count = 0;
@@ -582,6 +586,13 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                     array_push($keys, ...$removed);
                 } catch (\Throwable $error) {
                     $failure ??= $error;
+                    // From one hour up to a day, so a lasting failure leaves room for the other items.
+                    $this->db->createCommand(
+                        "UPDATE workspace.trash_items SET purge_failures = purge_failures + 1,
+                             purge_retry_at = now() + least(24, power(2, least(purge_failures, 5))) * interval '1 hour'
+                         WHERE id = CAST(:id AS uuid)",
+                        [':id' => $row['id']],
+                    )->execute();
                 }
             }
             return ['count' => $count, 'keys' => array_values(array_unique($keys))];

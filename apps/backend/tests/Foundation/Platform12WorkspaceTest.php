@@ -47,6 +47,8 @@ use App\Storage\Application\StorageFileAdapter;
 use App\Storage\Application\StorageAccess;
 use App\Storage\Application\StorageService;
 use App\Storage\Application\StorageStore;
+use App\Workspace\Application\TrashProviderInterface;
+use App\Workspace\Application\TrashProviderRegistry;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspacePreferencesService;
@@ -63,6 +65,7 @@ use Yiisoft\DataResponse\DataStream\DataStream;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Router\CurrentRoute;
 use Yiisoft\Router\Route;
+use Yiisoft\Injector\Injector;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 final class Platform12WorkspaceTest extends TestCase
@@ -1139,15 +1142,52 @@ final class Platform12WorkspaceTest extends TestCase
             ':org' => $failed, ':account' => $owner['accountId'], ':person' => $owner['personId'],
             ':other' => $other, ':peerAccount' => $peer['accountId'], ':peerPerson' => $peer['personId'],
         ])->execute();
-        try {
-            $this->trash->cleanupExpired(2);
-            self::fail('The scheduler must observe the failure.');
-        } catch (HttpError $error) {
-            self::assertSame('unsupported_trash_entity_type', $error->reason);
-        }
-        self::assertSame(['trashed', 'purged'], $this->db->createCommand(
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $broken = $this->createMock(TrashProviderInterface::class);
+        $broken->method('entityType')->willReturn('unknown.entity');
+        $broken->method('purge')->willThrowException(new HttpError(409, 'provider_failed'));
+        $trash = $container->get(Injector::class)->make(WorkspaceTrashService::class, [
+            'providers' => new TrashProviderRegistry([
+                $broken, $container->get(TrashProviderRegistry::class)->get('media.asset'),
+            ]),
+        ]);
+        $status = fn(): array => $this->db->createCommand(
             'SELECT restore_status FROM workspace.trash_items WHERE organization_id IN (:a, :b) ORDER BY expires_at',
             [':a' => $failed, ':b' => $other],
+        )->queryColumn();
+        try {
+            $trash->cleanupExpired(1);
+            self::fail('The scheduler must observe the failure.');
+        } catch (HttpError $error) {
+            self::assertSame('provider_failed', $error->reason);
+        }
+        self::assertSame(['trashed', 'trashed'], $status());
+        self::assertSame(1, $trash->cleanupExpired(1), 'A failed item must not hold the head of the queue.');
+        self::assertSame(['trashed', 'purged'], $status());
+        self::assertSame(0, $trash->cleanupExpired(1), 'The failed item waits for its retry time.');
+    }
+
+    public function testTrashOfADisabledModuleWaitsWithoutBlockingTheRest(): void
+    {
+        $org = $this->createOrg('disabled-module-trash');
+        $user = $this->createMember($org, 'Owner', 'core.admin');
+        $this->db->createCommand(<<<'SQL'
+            INSERT INTO workspace.trash_items(organization_id, deleted_by_account_id, deleted_by_person_id,
+                entity_type, entity_id, module_code, title, expires_at)
+            SELECT :org, :account, :person, type, uuidv7(), 'module', type, now() - age
+            FROM (VALUES ('education.homework', interval '3 days'), ('media.asset', interval '2 days'),
+                         ('media.asset', interval '1 day')) AS items(type, age)
+            SQL, [':org' => $org, ':account' => $user['accountId'], ':person' => $user['personId']])->execute();
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $trash = $container->get(Injector::class)->make(WorkspaceTrashService::class, [
+            'providers' => new TrashProviderRegistry([$container->get(TrashProviderRegistry::class)->get('media.asset')]),
+        ]);
+        self::assertSame(['media.asset', 'media.asset'], array_column($trash->listTrash($user['identity'], $org)['items'], 'entityType'));
+        self::assertSame(1, $trash->cleanupExpired(1));
+        self::assertSame(1, $trash->emptyTrash($user['identity'], $org)['purgedCount']);
+        self::assertSame(['trashed', 'purged', 'purged'], $this->db->createCommand(
+            'SELECT restore_status FROM workspace.trash_items WHERE organization_id = :org ORDER BY expires_at',
+            [':org' => $org],
         )->queryColumn());
     }
 

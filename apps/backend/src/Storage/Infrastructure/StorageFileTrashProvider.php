@@ -216,6 +216,13 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             [':id' => $entityId],
         )->execute();
 
+        // Close the tickets first: one without its version would fall back to the current file at that path.
+        $this->db->createCommand(
+            'UPDATE storage.tickets SET file_version_id = NULL, used_at = coalesce(used_at, now())
+             WHERE file_version_id IN (SELECT id FROM storage.versions WHERE file_id = CAST(:id AS uuid))',
+            [':id' => $entityId],
+        )->execute();
+
         $this->db->createCommand(
             'DELETE FROM storage.versions WHERE file_id = CAST(:id AS uuid)',
             [':id' => $entityId],
