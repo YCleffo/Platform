@@ -60,6 +60,7 @@ return [
     'privacy/retention/evaluate' => Console\RetentionEvaluateCommand::class,
     'privacy/erasure/execute' => Console\ErasureExecuteCommand::class,
     'privacy/erasure/journal' => Console\ErasureJournalCommand::class,
+    'privacy/erasure/residuals' => Console\ErasureResidualsCommand::class,
     'privacy/compliance/check' => Console\PrivacyComplianceCheckCommand::class,
     'privacy/cleanup' => Console\PrivacyCleanupCommand::class,
 ];

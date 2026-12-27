@@ -109,13 +109,46 @@ final readonly class CorePrivacyContributorCoverage
         return array_values(array_unique($missing));
     }
 
-    /** @param list<RetentionCandidate> $candidates @return list<string> */
-    public function missingForSubject(string $subjectPersonId, array $candidates): array
+    /**
+     * Read-only review of previously completed cases. Anonymized identities are retained by design.
+     * An inventory hit needs review: data may have been added after the original case.
+     * @return array{checked:int, findings:array<string,list<string>>, next:?string}
+     */
+    public function completedCaseResiduals(?string $after, int $limit): array
     {
-        if ($this->db === null) {
-            return ['coverage_unavailable'];
+        if ($this->db === null || $limit < 1 || $limit > 1000) {
+            throw new \DomainException('Erasure inventory unavailable or invalid batch size.');
         }
-        $rows = $this->db->createCommand(<<<'SQL'
+        $cases = $this->db->createCommand(<<<'SQL'
+            SELECT id::text, subject_person_id::text FROM core.privacy_erasure_cases
+            WHERE status = 'completed' AND (CAST(:after AS uuid) IS NULL OR id > CAST(:after AS uuid))
+            ORDER BY core.privacy_erasure_cases.id LIMIT :limit
+            SQL, [':after' => $after, ':limit' => $limit + 1])->queryAll();
+        $more = count($cases) > $limit;
+        $findings = [];
+        $last = null;
+        foreach (array_slice($cases, 0, $limit) as $case) {
+            $last = (string) $case['id'];
+            $types = [];
+            foreach ($this->inventory($this->db, (string) $case['subject_person_id']) as $row) {
+                $type = (string) $row['resource_type'];
+                if (!in_array($type, ['core.person', 'core.human_account'], true)) {
+                    $types[$type] = true;
+                }
+            }
+            if ($types !== []) {
+                ksort($types);
+                $findings[$last] = array_keys($types);
+            }
+        }
+
+        return ['checked' => min($limit, count($cases)), 'findings' => $findings, 'next' => $more ? $last : null];
+    }
+
+    /** @return list<array<array-key,mixed>> */
+    private function inventory(ConnectionInterface $db, string $subjectPersonId): array
+    {
+        $rows = $db->createCommand(<<<'SQL'
             SELECT 'core.person' AS resource_type, p.id::text AS resource_id
                 FROM core.persons p WHERE p.id = CAST(:subject AS uuid)
             UNION ALL SELECT 'core.human_account', a.id::text FROM core.accounts a
@@ -128,12 +161,22 @@ final readonly class CorePrivacyContributorCoverage
             UNION ALL SELECT 'core.organization_membership', m.id::text
                 FROM core.organization_memberships m WHERE m.person_id = CAST(:subject AS uuid)
             SQL, [':subject' => $subjectPersonId])->queryAll();
-        $categories = $this->categories();
         foreach ($this->candidates->inventories() as $inventory) {
             foreach ($inventory->resourceIds($subjectPersonId) as $id) {
                 $rows[] = ['resource_type' => $inventory->resourceType(), 'resource_id' => $id];
             }
         }
+        return $rows;
+    }
+
+    /** @param list<RetentionCandidate> $candidates @return list<string> */
+    public function missingForSubject(string $subjectPersonId, array $candidates): array
+    {
+        if ($this->db === null) {
+            return ['coverage_unavailable'];
+        }
+        $rows = $this->inventory($this->db, $subjectPersonId);
+        $categories = $this->categories();
         $byResource = [];
         foreach ($candidates as $candidate) {
             $byResource[$candidate->resourceType . ':' . $candidate->resourceId][] = $candidate;

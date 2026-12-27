@@ -64,6 +64,12 @@ General `audit` cleanup excludes consent events. The separate `consent_audit` ca
 
 Grant and withdrawal events become eligible only after both the general window since the event and the separate window since withdrawal have elapsed. Individual `retention_until` dates and active legal holds still apply. Active consents, unclassified historical records and events without a verified link are retained. The consent record, actor, original document version and evidence remain unchanged. Before enabling deletion, preview the selection with `php yii privacy/cleanup --category=consent_audit` without the delete flag.
 
+### Reviewing completed cases
+
+Run `php yii privacy/erasure/residuals --limit=100` to compare completed cases with the current inventories of installed modules. Pass the value of `next` as `--after=<UUID>` for the next page. Start again from the first page when modules or cases change.
+
+The output contains only case identifiers, resource types and counts. It excludes retained anonymized person and account rows. Review the findings since some resources may have been created later. The command leaves the cases untouched and never schedules erasure.
+
 ## Backup copies and access
 
 Remove from main DB does not delete old immutable backup copies immediately. Before servicing the restored copy, it is necessary to compare the deletion log and repeat the data deletion that was performed after creating the copy. If this is not possible, the restored system remains isolated.
