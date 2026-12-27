@@ -33,6 +33,45 @@ final class TypingClockTest extends ActivityEngineFixture
         ]);
     }
 
+    public static function migratedDrafts(): iterable
+    {
+        yield 'timed input' => ['time', ['typedText' => 'a'], true];
+        yield 'untimed legacy input' => ['words', ['text' => 'a'], true];
+        yield 'no input' => ['time', ['typedText' => ''], false];
+    }
+
+    #[DataProvider('migratedDrafts')]
+    public function testUpgradeRestoresMissingStartOnlyForDraftsWithInput(string $mode, array $answers, bool $running): void
+    {
+        $id = $this->start($mode)['id'];
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET started_at=NULL, created_at=now()-interval '5 seconds',
+                expires_at=CASE WHEN :deadline=1 THEN now()+interval '55 seconds' END, answers=CAST(:answers AS jsonb)
+             WHERE id=CAST(:id AS uuid)",
+            [':id' => $id, ':deadline' => (int) ($running && $mode === 'time'), ':answers' => json_encode($answers, JSON_THROW_ON_ERROR)],
+        )->execute();
+        $before = $this->savedAttempt($id);
+        self::assertNull($before['typing_started_at']);
+        $file = dirname(__DIR__, 2) . '/migrations/activity/011_backfill_typing_start.sql';
+        self::assertFileExists($file);
+        $sql = file_get_contents($file);
+        self::assertIsString($sql);
+        $this->db->createCommand($sql)->execute();
+        $expected = $before;
+        if ($running) {
+            $expected['typing_started_at'] = $before['created_at'];
+        }
+        self::assertSame($expected, $this->savedAttempt($id));
+        self::assertSame(0, $this->db->createCommand($sql)->execute());
+        $fresh = $this->engine->getAttempt($this->actor, $this->org, $id);
+        self::assertSame($running ? 'running' : 'waiting', $fresh['typingClock']['state']);
+        if ($running) {
+            self::assertGreaterThanOrEqual(5000, $fresh['typingClock']['elapsedMs']);
+        } else {
+            self::assertSame(0, $fresh['typingClock']['elapsedMs']);
+        }
+    }
+
     public static function modes(): iterable
     {
         yield 'timed' => ['time'];

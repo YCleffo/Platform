@@ -6399,7 +6399,8 @@
     "007_mafia.sql",
     "008_built_in_activities.sql",
     "009_attempt_deadlines.sql",
-    "010_typing_clock.sql"
+    "010_typing_clock.sql",
+    "011_backfill_typing_start.sql"
   ],
   "migration_sources": [
     {
@@ -6441,6 +6442,10 @@
     {
       "path": "apps/backend/migrations/activity/010_typing_clock.sql",
       "sha256": "0ea4498707d8cece5ad71890472a25dfab5b54166552f087672bc6027df0b0aa"
+    },
+    {
+      "path": "apps/backend/migrations/activity/011_backfill_typing_start.sql",
+      "sha256": "506a6e7bd14a0ecc45cf06ccf5459a3066aa1c2df981fac52c32840223a86779"
     }
   ]
 }

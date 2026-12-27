@@ -18,6 +18,8 @@ The typing trainer uses the `platform-typing` plugin in the [Activity Engine](AC
 
 The first character is saved immediately and starts the server clock. Waiting before input does not count. Deleting text, inactivity and closing a tab leave the clock running. Commands `typingAction: pause` and `typingAction: resume` use the current revision without new answers. The server blocks drafts and submission while paused. Resuming extends the deadline by the pause duration. Grading and regrading use active time only.
 
+On upgrade, unfinished drafts with text use `started_at` or, if missing, `created_at` as an estimate of the first character time. The original deadline is preserved. Empty drafts wait for the first character.
+
 Clients submitting a final answer without a draft do not provide a first-character timestamp to the server. Direct submissions keep the existing time bound from exercise issuance for timed attempts and the client duration for untimed attempts.
 
 The `typing.incentive` module setting controls the reward for a passing attempt in an eligible mode with at least 20 correct characters. The default award is 1 and the maximum positive value is 100. These are non-transferable practice points, not money. The result stores `incentiveCurrency` once, even if the submission is retried. [Reward rule](../../apps/backend/src/Activity/Application/TypingIncentive.php)
