@@ -41,7 +41,7 @@ final class SecurityEmailContextTest extends TestCase
     }
 
     /** @param array<string,string> $row */
-    private function deliver(array $row): mixed
+    private function deliver(array $row, string $resetUrl = 'https://platform.test/reset-password'): mixed
     {
         $db = $this->createMock(Connection::class);
         $db->method('transactional')->willReturnCallback(static fn(callable $work) => $work($db));
@@ -54,17 +54,72 @@ final class SecurityEmailContextTest extends TestCase
                 $message = $arguments;
             },
         );
-        $processor = new SecurityEmailProcessor($db, new TokenCodec(str_repeat('a', 64)), $transport, 'https://platform.test/reset-password', 'platform.test');
+        $processor = new SecurityEmailProcessor($db, new TokenCodec(str_repeat('a', 64)), $transport, $resetUrl, 'platform.test');
         self::assertTrue($processor->processOne());
         return $message;
     }
 
+    /** @return iterable<string,array{string,string,string}> */
+    public static function notices(): iterable
+    {
+        yield 'registration' => ['registration_attempted', 'Registration attempt on Platform', 'Попытка регистрации в Platform'];
+        yield 'password' => ['password_changed', '[Platform Cabinet] Your password changed', '[Platform Cabinet] Пароль изменён'];
+        yield 'enable MFA' => ['mfa_enabled', 'Two-factor authentication enabled', 'Двухфакторная аутентификация включена'];
+        yield 'disable MFA' => ['mfa_disabled', 'Two-factor authentication disabled', 'Двухфакторная аутентификация отключена'];
+        yield 'add passkey' => ['passkey_registered', 'Passkey added', 'Добавлен ключ доступа'];
+        yield 'remove passkey' => ['passkey_revoked', 'Passkey revoked', 'Ключ доступа отозван'];
+        yield 'codes' => ['recovery_codes_regenerated', 'Recovery codes regenerated', 'Резервные коды созданы заново'];
+    }
+
+    #[DataProvider('notices')]
+    public function testNoticeUsesTheRecipientLanguageAndNeverAddsAResetLink(string $event, string $en, string $ru): void
+    {
+        foreach (['ru-RU' => $ru, 'en' => $en] as $locale => $subject) {
+            $message = $this->deliver([
+                'event_id' => '01900000-0000-7000-8000-000000000003',
+                'event_type' => 'control_user.' . $event,
+                'payload' => json_encode([
+                    'user_id' => '01900000-0000-7000-8000-000000000001',
+                    'reset_id' => '01900000-0000-7000-8000-000000000002',
+                    'locale' => $locale,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+            self::assertIsArray($message);
+            self::assertSame($subject, $message[1]);
+            self::assertStringContainsString('<html lang="' . substr($locale, 0, 2) . '">', $message[3]);
+            self::assertStringContainsString(htmlspecialchars($message[2], ENT_QUOTES, 'UTF-8'), $message[3]);
+            self::assertStringNotContainsString('token=', $message[2] . $message[3]);
+        }
+    }
+
+    public function testResetLinkKeepsExistingQueryAndEscapesOnlyHtml(): void
+    {
+        foreach (['ru', 'en'] as $locale) {
+            $message = $this->deliver([
+                'event_id' => '01900000-0000-7000-8000-000000000003',
+                'event_type' => 'control_user.password_reset_requested',
+                'payload' => json_encode([
+                    'user_id' => '01900000-0000-7000-8000-000000000001',
+                    'reset_id' => '01900000-0000-7000-8000-000000000002',
+                    'locale' => $locale,
+                ], JSON_THROW_ON_ERROR),
+            ], 'https://platform.test/reset-password?from=cabinet');
+            self::assertIsArray($message);
+            self::assertStringContainsString('from=cabinet&token=', $message[2]);
+            self::assertStringContainsString('from=cabinet&amp;token=', $message[3]);
+            self::assertSame(1, substr_count($message[2], 'token='));
+            self::assertSame(1, substr_count($message[3], 'token='));
+        }
+    }
+
     public function testPreviewUsesTheSameTransferScopeAsItsMessage(): void
     {
+        $previews = [];
         $calls = [];
         $transport = $this->createMock(EmailTransport::class);
         $transport->expects(self::exactly(9))->method('send')->willReturnCallback(
-            static function (...$arguments) use (&$calls): void {
+            static function (...$arguments) use (&$calls, &$previews): void {
+                $previews[] = array_slice($arguments, 1, 3);
                 $calls[] = array_slice($arguments, 5);
             },
         );
@@ -77,6 +132,22 @@ final class SecurityEmailContextTest extends TestCase
             ...array_fill(0, 5, ['control_security_notification', ['contact_email', 'security_notification']]),
             ['control_refund_review_notification', ['contact_email', 'refund_review_notification']],
         ], $calls);
+        foreach ([2 => 'password_reset_requested', 'password_changed', 'mfa_enabled', 'mfa_disabled'] as $offset => $event) {
+            $message = $this->deliver([
+                'event_id' => '01900000-0000-7000-8000-000000000003',
+                'event_type' => 'control_user.' . $event,
+                'payload' => json_encode([
+                    'user_id' => '01900000-0000-7000-8000-000000000001',
+                    'reset_id' => '01900000-0000-7000-8000-000000000002',
+                ], JSON_THROW_ON_ERROR),
+            ], 'https://app.platform.test/reset-password');
+            self::assertIsArray($message);
+            $content = array_slice($message, 1, 3);
+            if ($event === 'password_reset_requested') {
+                $content = preg_replace('/token=[A-Za-z0-9._%-]+/', 'token=preview', $content);
+            }
+            self::assertSame($previews[$offset], $content);
+        }
     }
 
     public function testResetAndChangedMessagesIdentifyTheCustomerAccount(): void
