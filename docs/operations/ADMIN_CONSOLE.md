@@ -12,6 +12,8 @@
 docker compose exec backend php yii core:bootstrap-superadmin --email=admin@platform.local --given-name=Platform --family-name=Admin --locale=ru-RU --timezone=UTC
 ```
 
+На управляемой установке до создания администратора выполните активацию `runtime:deployment:activate`. Если права уже выданы, обновить их можно командой `runtime:entitlements:sync`. Проверьте, что в `limit.users` есть свободное место, если лимит задан. Автономный Core запускается без Control Plane.
+
 В скрытом приглашении задайте пароль из 12 или более символов. При работающем Vite откройте [локальную админку](http://127.0.0.1:5173/admin/login). Если администратор уже создан, используйте его учётную запись. Для входа ключом доступа используйте настроенный WebAuthn-адрес. Локальный адрес по умолчанию для ключей — `http://localhost:5173`, его нельзя подменять на IP. [Аутентификация и MFA](../security/AUTHENTICATION_AND_MFA.md)
 
 ## Страницы

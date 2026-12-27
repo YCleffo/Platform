@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Core\Account\Application\CreateAccount;
+use App\Core\Account\Application\CreateAccountCommand;
 use App\Core\Audit\Application\AuditService;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthIdentifierNormalizer;
 use App\Core\Auth\Application\PasswordHasherInterface;
 use App\Core\Internationalization\Application\SupportedLocales;
+use App\Core\Person\Application\CreatePerson;
+use App\Core\Person\Application\CreatePersonCommand;
 use App\Core\Time\Domain\TimeZone;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -27,6 +31,8 @@ final class BootstrapSuperadminCommand extends Command
 {
     public function __construct(
         private readonly ConnectionInterface $db,
+        private readonly CreatePerson $persons,
+        private readonly CreateAccount $accounts,
         private readonly AuthIdentifierNormalizer $normalizer,
         private readonly PasswordHasherInterface $passwords,
         private readonly SupportedLocales $supportedLocales,
@@ -131,33 +137,21 @@ final class BootstrapSuperadminCommand extends Command
                     throw new \DomainException('An active super administrator already exists.');
                 }
 
-                $personId = $this->db->createCommand(
+                $person = $this->persons->execute(new CreatePersonCommand($givenName, $familyName, null, null, null));
+                $account = $this->accounts->execute(new CreateAccountCommand(
+                    accountType: 'human',
+                    personId: $person->id,
+                    label: trim($givenName . ' ' . $familyName),
+                    externallyVerified: true,
+                ));
+                $accountId = $account?->id ?? throw new \RuntimeException('Account creation failed.');
+                $this->db->createCommand(
                     <<<'SQL'
-                    INSERT INTO core.persons (given_name, family_name)
-                    VALUES (:given_name, :family_name)
-                    RETURNING id::text
+                    UPDATE core.accounts SET locale=:locale, timezone=:timezone, approved_at=now()
+                    WHERE id=CAST(:account_id AS uuid)
                     SQL,
-                    [':given_name' => $givenName, ':family_name' => $familyName],
-                )->queryScalar();
-                if (!is_string($personId)) {
-                    throw new \RuntimeException('Person creation failed.');
-                }
-                $accountId = $this->db->createCommand(
-                    <<<'SQL'
-                    INSERT INTO core.accounts (person_id, account_type, status, label, locale, timezone, approved_at)
-                    VALUES (CAST(:person_id AS uuid), 'human', 'active', :label, :locale, :timezone, now())
-                    RETURNING id::text
-                    SQL,
-                    [
-                        ':person_id' => $personId,
-                        ':label' => trim($givenName . ' ' . $familyName),
-                        ':locale' => $locale,
-                        ':timezone' => $timezone,
-                    ],
-                )->queryScalar();
-                if (!is_string($accountId)) {
-                    throw new \RuntimeException('Account creation failed.');
-                }
+                    [':account_id' => $accountId, ':locale' => $locale, ':timezone' => $timezone],
+                )->execute();
                 $this->db->createCommand(
                     <<<'SQL'
                     INSERT INTO core.auth_identifiers (

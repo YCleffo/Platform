@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Console\BootstrapSuperadminCommand;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Environment;
@@ -11,6 +12,9 @@ use App\PlatformRuntime\InstallationAccess;
 use App\PlatformRuntime\PlanLimitExceeded;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Container\ContainerInterface;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
@@ -59,6 +63,27 @@ final class StandaloneInstallationAccessTest extends TestCase
         });
     }
 
+    public function testStandaloneBootstrapStillUsesLocalAccess(): void
+    {
+        $this->withEnvironment(['CORE_BOOTSTRAP_PASSWORD' => bin2hex(random_bytes(24))], static function (
+            InstallationAccess $access,
+            ModuleRepository $modules,
+            OrganizationRepository $organizations,
+            ContainerInterface $container,
+        ): void {
+            $db = $container->get(ConnectionInterface::class);
+            $count = static fn(): int => (int) $db->createCommand(
+                "SELECT count(*) FROM core.accounts WHERE account_type='human' AND archived_at IS NULL",
+            )->queryScalar();
+            $before = $count();
+            $command = new CommandTester($container->get(BootstrapSuperadminCommand::class));
+            self::assertSame(Command::SUCCESS, $command->execute([
+                '--email' => 'standalone@example.test', '--given-name' => 'Bootstrap', '--family-name' => 'Owner',
+            ], ['interactive' => false]));
+            self::assertSame($before + 1, $count());
+        });
+    }
+
     /** @param array<string, string> $environment */
     #[DataProvider('managed')]
     public function testManagedConfigurationWithoutInstallationRecordStaysClosed(array $environment): void
@@ -78,7 +103,7 @@ final class StandaloneInstallationAccessTest extends TestCase
 
     /**
      * @param array<string, string> $environment
-     * @param \Closure(InstallationAccess, ModuleRepository, OrganizationRepository): void $check
+     * @param \Closure(InstallationAccess, ModuleRepository, OrganizationRepository, ContainerInterface): void $check
      */
     private function withEnvironment(array $environment, \Closure $check): void
     {
@@ -99,6 +124,7 @@ final class StandaloneInstallationAccessTest extends TestCase
                     $container->get(InstallationAccess::class),
                     $container->get(ModuleRepository::class),
                     $container->get(OrganizationRepository::class),
+                    $container,
                 );
             } finally {
                 $transaction->rollBack();

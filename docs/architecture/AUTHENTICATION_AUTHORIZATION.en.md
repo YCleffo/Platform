@@ -80,6 +80,8 @@ Routes for people, contacts, accounts, roles, and permissions are protected. Sel
 
 `php ./yii core:bootstrap-superadmin` is the only bootstrap command for the first active superadmin. It creates a Person, active Account, verified primary email, Argon2id password, and `core.superadmin` assignment in one transaction. It refuses to run when an active superadmin exists. Password entry is hidden. Automation can supply `CORE_BOOTSTRAP_PASSWORD` in the process environment, but must not store it in `.env` or send it as a CLI argument.
 
+The first administrator counts towards the shared `limit.users` quota. Managed installations require effective entitlements and available capacity. A refusal rolls back the entire transaction. Standalone Core uses local rules.
+
 Only a superadmin can assign or revoke a protected role, even if an account has `core.rbac.manage`. The installation must retain at least one active superadmin.
 
 ## Credential lifecycle

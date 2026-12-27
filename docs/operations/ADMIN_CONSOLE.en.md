@@ -12,6 +12,8 @@ For an empty installation, create the first Core superadmin from the repository 
 docker compose exec backend php yii core:bootstrap-superadmin --email=admin@platform.local --given-name=Platform --family-name=Admin --locale=ru-RU --timezone=UTC
 ```
 
+For managed installations, run `runtime:deployment:activate` before creating the administrator. Use `runtime:entitlements:sync` to refresh existing entitlements. Check that there is room under `limit.users` if the plan sets this limit. Standalone Core runs without Control Plane.
+
 Enter a password of at least 12 characters at the hidden prompt. With Vite running, open the [local console](http://127.0.0.1:5173/admin/login). If an admin already exists, use that account. For passkeys, use the configured WebAuthn origin. The local default for passkeys is `http://localhost:5173`, not an IP address. [Authentication and MFA](../security/AUTHENTICATION_AND_MFA.en.md)
 
 ## Pages
