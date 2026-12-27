@@ -8,6 +8,7 @@ use ControlPlane\Identity\Application\AuthSecurityService;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Payment\Application\ReconcilePayments;
 use ControlPlane\Refund\Application\ReviewRefund;
+use ControlPlane\Refund\Application\SubmitRefund;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -20,6 +21,7 @@ final class FinancialReviewController extends AbstractController
         private readonly ReviewRefund $refunds,
         private readonly ReconcilePayments $payments,
         private readonly AuthSecurityService $security,
+        private readonly SubmitRefund $submission,
     ) {
     }
 
@@ -33,6 +35,18 @@ final class FinancialReviewController extends AbstractController
     public function reject(string $refundId, Request $request): JsonResponse
     {
         return $this->review($refundId, $request, false);
+    }
+
+    #[Route('/refund-requests/{refundId}/reconcile', name: 'refund_reconcile', methods: ['POST'])]
+    public function reconcileRefund(string $refundId, Request $request): JsonResponse
+    {
+        $actor = $this->actorId();
+        $body = ApiRequest::json($request);
+        if (array_keys($body) !== ['providerRefundId']) {
+            throw new \InvalidArgumentException('Only the provider refund reference is accepted.');
+        }
+        $data = $this->submission->review($actor, $refundId, ApiRequest::string($body, 'providerRefundId'), ApiRequest::correlationId($request));
+        return new JsonResponse($data, headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/payment-reconciliations/{attemptId}/reconcile', name: 'payment_reconcile', methods: ['POST'])]

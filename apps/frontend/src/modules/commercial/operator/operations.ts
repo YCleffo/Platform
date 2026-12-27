@@ -29,6 +29,15 @@ export const operatorOperations: Operation[] = [
     danger: true,
   },
   {
+    key: 'commercial.reconcileRefund',
+    label: 'operator.reconcileRefund',
+    permission: 'finance',
+    method: 'POST',
+    path: '/finance/refund-requests/{id}/reconcile',
+    fields: [field('providerRefundId', { max: 200 })],
+    danger: true,
+  },
+  {
     key: 'commercial.reconcilePayment',
     label: 'operator.reconcilePayment',
     permission: 'finance',

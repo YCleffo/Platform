@@ -319,7 +319,7 @@ paths:
           description: Требуются полномочия оператора
   /api/control/operator/refund-requests:
     get:
-      summary: Заявки на возврат, ожидающие решения
+      summary: Заявки на возврат, ожидающие решения или сверки с провайдером
       description: >-
         Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
         Ответы no-store. Членство клиента и роли Core этих прав не дают.
@@ -426,6 +426,50 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/control/finance/refund-requests/{refundId}/reconcile:
+    post:
+      summary: Сверить возврат по идентификатору в исходном магазине
+      description: >-
+        Требуются действующие права финансового оператора и недавняя MFA. Для ручной проверки
+        сервер получает результат у провайдера, сверяет платёж, локальный идентификатор возврата,
+        сумму и валюту. Операция не создаёт возврат и не принимает его статус от оператора.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: refundId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [providerRefundId]
+              properties:
+                providerRefundId: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: Подтверждённый результат сверки возврата
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [pending, succeeded, canceled] }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/control/finance/payment-reconciliations/{attemptId}/reconcile:
     post:

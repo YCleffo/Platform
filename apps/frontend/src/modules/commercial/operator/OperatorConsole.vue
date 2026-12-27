@@ -219,6 +219,9 @@ function rowMenu(row: OperatorRow): ContextMenuItem[] {
       { id: 'rejectRefund', label: t('operator.rejectRefund'), icon: 'close', danger: true },
     );
   }
+  if (tab.value === 'refundRequests' && row.status === 'manual_review') {
+    items.push({ id: 'reconcileRefund', label: t('operator.reconcileRefund'), icon: 'restart' });
+  }
   if (
     tab.value === 'paymentReconciliations' &&
     ['pending_reconciliation', 'manual_review'].includes(String(row.status))

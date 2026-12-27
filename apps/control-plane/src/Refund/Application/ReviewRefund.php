@@ -11,6 +11,9 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class ReviewRefund
 {
+    /** Shared read model for the operator queue and backlog metrics. Alias r is commercial.refunds. */
+    public const QUEUE_PREDICATE = "r.status='pending' AND (r.review_status='requested' OR r.last_error_code='refund_manual_review')";
+
     public function __construct(private Connection $connection)
     {
     }

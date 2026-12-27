@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Refund\Application;
 
+use ControlPlane\Billing\Authorization\FinancialOperator;
 use ControlPlane\Fiscalization\Application\SubmitReceipt;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccount;
@@ -12,7 +13,10 @@ use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use ControlPlane\Payment\Provider\RefundLookup;
 use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
+use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class SubmitRefund
 {
@@ -63,6 +67,31 @@ final readonly class SubmitRefund
         }
     }
 
+    /** @return array{id:string,status:string} */
+    public function review(string $actorId, string $refundId, string $reference, string $correlationId): array
+    {
+        if (!Uuid::isValid($refundId) || !Uuid::isValid($correlationId)) {
+            throw new \InvalidArgumentException('Invalid refund review identifier.');
+        }
+        if (!FinancialOperator::isAuthorized($this->connection, $actorId)) {
+            throw new AccessDeniedException('Active financial operator authorization required.');
+        }
+        $reference = IdentifierPolicy::opaqueKey($reference);
+        [$row, $account, $request] = $this->snapshots->load($this->connection, $refundId);
+        if ($row['provider_refund_id'] !== null && $row['provider_refund_id'] !== $reference) {
+            throw new \DomainException('Provider refund reference does not match local state.');
+        }
+        if ($row['last_error_code'] !== 'refund_manual_review') {
+            if ($row['provider_refund_id'] === $reference) {
+                return ['id' => $request->refundId, 'status' => (string) $row['status']];
+            }
+            throw new \DomainException('Refund is not awaiting reconciliation.');
+        }
+        $provider = $this->verifiedRefund($account, $request, $reference, $row['provider_refund_id'] === null);
+        $this->settle($provider, $request, $correlationId, $actorId);
+        return ['id' => $request->refundId, 'status' => $provider->status];
+    }
+
     private function verifiedRefund(ProviderAccount $account, RefundProviderRequest $request, string $reference, bool $requireMarker): ProviderRefund
     {
         $provider = $this->gateway->getRefund($account, $reference);
@@ -78,13 +107,13 @@ final readonly class SubmitRefund
         return $this->settle($provider, $request, $correlationId);
     }
 
-    private function settle(ProviderRefund $provider, RefundProviderRequest $request, string $correlationId): bool
+    private function settle(ProviderRefund $provider, RefundProviderRequest $request, string $correlationId, ?string $reviewer = null): bool
     {
         $refundId = $request->refundId;
         if ($provider->localRefundId !== null && strtolower($provider->localRefundId) !== strtolower($refundId)) {
             throw new \DomainException('Provider refund metadata does not match local state.');
         }
-        $changed = $this->applier->apply($refundId, $provider, $request, $correlationId);
+        $changed = $this->applier->apply($refundId, $provider, $request, $correlationId, $reviewer);
         if ($provider->status === 'succeeded') {
             try {
                 $this->receipts->submitForRefund($refundId, $correlationId);

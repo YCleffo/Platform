@@ -10,10 +10,13 @@ use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Infrastructure\Http\OperatorWorkspaceController;
 use ControlPlane\Infrastructure\Http\CorrelationIdSubscriber;
 use ControlPlane\Infrastructure\Http\FinancialReviewController;
+use ControlPlane\Infrastructure\Scheduler\OperationalStatus;
 use ControlPlane\Payment\Provider\ProviderPayment;
+use ControlPlane\Payment\Provider\ProviderRefund;
 use ControlPlane\Privacy\ControlPrivacyOperator;
 use ControlPlane\Refund\Application\ReviewRefund;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
+use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
@@ -49,7 +52,8 @@ final class OperatorWorkspaceTest extends RefundTestCase
         $storage->setToken(new UsernamePasswordToken($actor, 'main'));
         $container = new Container();
         $container->set('security.token_storage', $storage);
-        $writer = new FinancialReviewController(new ReviewRefund($this->connection), $this->yooKassaReconciliation($gateway), $this->authSecurityService());
+        $writer = new FinancialReviewController(new ReviewRefund($this->connection), $this->yooKassaReconciliation($gateway),
+            $this->authSecurityService(), $this->refundSubmission(new FakeRefundProviderGateway()));
         $writer->setContainer($container);
         $request = Request::create('/', 'POST');
         $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
@@ -75,6 +79,61 @@ final class OperatorWorkspaceTest extends RefundTestCase
         }
         $this->expectException(AccessDeniedException::class);
         $writer->reconcile($attempt, $request);
+    }
+
+    public function testManualRefundQueueVerifiesTheOriginalShopAndAcceptsOnlyAReference(): void
+    {
+        [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment('operator-refund');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'review-refund', $this->uuid())['id'];
+        $this->approveRefund($id);
+        $metrics = new OperationalStatus($this->connection);
+        $baseline = $metrics->financialBacklog()['refundReviewCount'];
+        $this->connection->executeStatement("UPDATE commercial.refunds SET last_error_code='refund_manual_review' WHERE id=?", [$id]);
+        self::assertSame($baseline + 1, $metrics->financialBacklog()['refundReviewCount']);
+        $actor = $this->integrationOperator('payment');
+        $reader = $this->controller($actor->id());
+        $queue = static function () use ($reader): array {
+            $result = $reader->refundRequests(Request::create('/?limit=100'));
+            return array_column(json_decode((string) $result->getContent(), true, flags: JSON_THROW_ON_ERROR)['items'], 'status', 'id');
+        };
+        self::assertSame('manual_review', $queue()[$id]);
+        $gateway = new FakeRefundProviderGateway();
+        $gateway->refunds['different'] = new ProviderRefund('different', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $this->uuid());
+        $gateway->refunds['match'] = new ProviderRefund('match', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        $writer = new FinancialReviewController(new ReviewRefund($this->connection), $this->yooKassaReconciliation(new FakePaymentProviderGateway()),
+            $this->authSecurityService(), $this->refundSubmission($gateway));
+        $tokens = new TokenStorage();
+        $tokens->setToken(new UsernamePasswordToken($actor, 'main'));
+        $container = new Container();
+        $container->set('security.token_storage', $tokens);
+        $writer->setContainer($container);
+        $verify = function (array $body) use ($writer, $id): array {
+            $request = Request::create('/', 'POST', content: json_encode($body, JSON_THROW_ON_ERROR));
+            $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+            return json_decode((string) $writer->reconcileRefund($id, $request)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        };
+        foreach ([['providerRefundId' => 'match', 'status' => 'succeeded'], ['providerRefundId' => 'different']] as $invalid) {
+            try {
+                $verify($invalid);
+                self::fail('The operator cannot choose the outcome or settle a different refund.');
+            } catch (\InvalidArgumentException|\DomainException) {
+                self::assertSame(['status' => 'pending', 'provider_refund_id' => null, 'last_error_code' => 'refund_manual_review'],
+                    $this->connection->fetchAssociative('SELECT status,provider_refund_id,last_error_code FROM commercial.refunds WHERE id=?', [$id]));
+                self::assertArrayHasKey($id, $queue());
+            }
+        }
+        self::assertSame(['id' => $id, 'status' => 'succeeded'], $verify(['providerRefundId' => 'match']));
+        self::assertArrayNotHasKey($id, $queue());
+        self::assertSame($baseline, $metrics->financialBacklog()['refundReviewCount']);
+        self::assertSame([], $gateway->createCalls);
+        self::assertCount(2, $gateway->getCalls);
+        self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events
+            WHERE action='refund.reconciled' AND resource_id=? AND actor_id=?", [$id, $actor->id()]));
+        $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$actor->id()]);
+        $this->expectException(AccessDeniedException::class);
+        $verify(['providerRefundId' => 'match']);
     }
 
     private function controller(string $id): OperatorWorkspaceController

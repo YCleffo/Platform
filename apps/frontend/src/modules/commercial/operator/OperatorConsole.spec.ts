@@ -65,6 +65,7 @@ describe('Commercial registers', () => {
       await flushPromises();
       for (const [tab, path, status, actions] of [
         ['refundRequests', 'refund-requests', 'requested', ['approveRefund', 'rejectRefund']],
+        ['refundRequests', 'refund-requests', 'manual_review', ['reconcileRefund']],
         [
           'paymentReconciliations',
           'payment-reconciliations',
@@ -85,7 +86,11 @@ describe('Commercial registers', () => {
           expect(op).toMatchObject({ permission: 'finance', method: 'POST', danger: true });
           expect(op.path).toContain('/finance/' + path + '/{id}/');
           expect(op.fields.map((f) => f.name)).toEqual(
-            action === 'reconcilePayment' ? ['providerPaymentId'] : [],
+            action === 'reconcilePayment'
+              ? ['providerPaymentId']
+              : action === 'reconcileRefund'
+                ? ['providerRefundId']
+                : [],
           );
         }
       }

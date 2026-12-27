@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace ControlPlane\Refund\Application;
 
+use ControlPlane\Billing\Authorization\FinancialOperator;
 use ControlPlane\Billing\Domain\Money;
 use ControlPlane\Fiscalization\Application\CreateRefundReceiptObligation;
 use ControlPlane\Payment\Provider\ProviderRefund;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final readonly class ApplyAuthoritativeRefund
 {
@@ -16,13 +18,16 @@ final readonly class ApplyAuthoritativeRefund
     {
     }
 
-    public function apply(string $refundId, ProviderRefund $provider, RefundProviderRequest $expected, string $correlationId): bool
+    public function apply(string $refundId, ProviderRefund $provider, RefundProviderRequest $expected, string $correlationId, ?string $reviewer = null): bool
     {
         if ($provider->providerPaymentId !== $expected->providerPaymentId || $provider->amountMinor !== $expected->amountMinor || $provider->currency !== $expected->currency) {
             throw new \DomainException('Provider refund does not match the immutable local snapshot.');
         }
 
-        return $this->connection->transactional(function (Connection $connection) use ($refundId, $provider, $correlationId): bool {
+        return $this->connection->transactional(function (Connection $connection) use ($refundId, $provider, $correlationId, $reviewer): bool {
+            if ($reviewer !== null && !FinancialOperator::isAuthorized($connection, $reviewer, lock: true)) {
+                throw new AccessDeniedException('Active financial operator authorization required.');
+            }
             $row = $connection->fetchAssociative('SELECT * FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
             if ($row === false || !in_array($row['review_status'], [null, 'approved'], true)) {
                 throw new \DomainException('Refund was not found.');
@@ -36,6 +41,12 @@ final readonly class ApplyAuthoritativeRefund
                 }
 
                 return false;
+            }
+            if ($reviewer !== null && $row['last_error_code'] === 'refund_manual_review') {
+                $connection->executeStatement("INSERT INTO commercial.audit_events
+                    (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome)
+                    VALUES ('control_user', ?, ?, 'refund.reconciled', 'refund', ?, ?, 'success')",
+                    [$reviewer, $row['commercial_account_id'], $refundId, $correlationId]);
             }
             $connection->executeStatement('UPDATE commercial.refunds SET provider_refund_id = COALESCE(provider_refund_id, ?), last_attempted_at = clock_timestamp(), last_error_code = NULL, updated_at = now() WHERE id = ?', [$provider->id, $refundId]);
             if ($provider->status === 'pending') {

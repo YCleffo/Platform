@@ -7,6 +7,7 @@ namespace ControlPlane\Infrastructure\Http;
 use ControlPlane\Identity\Application\OperatorAccess;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Privacy\ControlPrivacyOperator;
+use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -49,11 +50,14 @@ final class OperatorWorkspaceController extends AbstractController
     {
         $this->requireFinance();
         [$limit, $offset] = $this->pagination($request);
-        return $this->privateResponse(['items' => $this->db->fetchAllAssociative(<<<'SQL'
-SELECT r.id, r.payment_id, ac.display_name AS account_name, r.review_status AS status, r.amount_minor, r.currency, r.created_at
+        $queue = ReviewRefund::QUEUE_PREDICATE;
+        return $this->privateResponse(['items' => $this->db->fetchAllAssociative(<<<SQL
+SELECT r.id, r.payment_id, ac.display_name AS account_name,
+ CASE WHEN r.review_status='requested' THEN 'requested' ELSE 'manual_review' END AS status,
+ r.amount_minor, r.currency, r.created_at
 FROM commercial.refunds r JOIN commercial.commercial_accounts ac ON ac.id=r.commercial_account_id
-WHERE r.review_status='requested' ORDER BY r.created_at, r.id LIMIT ? OFFSET ?
-SQL, [$limit, $offset]), 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds WHERE review_status='requested'")]);
+WHERE $queue ORDER BY r.created_at, r.id LIMIT ? OFFSET ?
+SQL, [$limit, $offset]), 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE $queue")]);
     }
 
     #[Route('/payment-reconciliations', name: 'payment_reconciliations', methods: ['GET'])]
