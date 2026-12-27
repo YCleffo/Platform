@@ -48,12 +48,13 @@ SQL, [$paymentId, $controlUserId]);
         if (!Uuid::isValid($controlUserId) || !Uuid::isValid($commercialAccountId) || !Uuid::isValid($paymentId)) {
             throw new \InvalidArgumentException('Invalid public identifier.');
         }
-        $this->authorization->requirePermission($controlUserId, $commercialAccountId, 'account.read');
+        $role = $this->authorization->requirePermission($controlUserId, $commercialAccountId, 'account.read');
+        $canManage = AccountAuthorization::permissionsForRole($role)['manage_billing'];
         $payment = $this->connection->fetchAssociative('SELECT id, invoice_id, status, currency, amount_minor, created_at, succeeded_at, cancelled_at FROM commercial.payments WHERE id = ? AND commercial_account_id = ?', [$paymentId, $commercialAccountId]);
         if ($payment === false) {
             throw new \DomainException('Payment was not found.');
         }
-        $attempts = $this->connection->fetchAllAssociative('SELECT a.*, p.provider_code, c.publication_id FROM commercial.payment_attempts a JOIN commercial.payment_provider_accounts p ON p.id=a.provider_account_id LEFT JOIN commercial.checkout_acceptances c ON c.payment_attempt_id=a.id WHERE a.payment_id = ? ORDER BY a.created_at, a.id', [$paymentId]);
+        $attempts = CheckoutAttempts::forPayment($this->connection, $paymentId);
         $providerPayment = $payment['status'] === 'succeeded'
             ? RefundAvailability::providerPayment($this->connection, $commercialAccountId, $paymentId)
             : null;
@@ -80,6 +81,7 @@ SQL, [$paymentId, $controlUserId]);
                 'provider_payment_id' => $attempt['provider_payment_id'],
                 'status' => $attempt['status'],
                 'reconciliation_status' => $attempt['reconciliation_status'],
+                'resume_until' => $canManage ? CheckoutAttempts::resumeUntil($attempt, $payment['status'], $controlUserId) : null,
                 'failure_code' => $attempt['failure_code'],
                 'created_at' => $attempt['created_at'],
                 'completed_at' => $attempt['completed_at'],

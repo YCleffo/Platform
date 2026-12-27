@@ -178,6 +178,93 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         self::assertEquals($gateway->createCalls[0][1], $gateway->createCalls[1][1]);
     }
 
+    public function testExplicitResumeAfterReloadReusesTheAttemptAndCannotAllocateAfterBinding(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-resume');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-resume-create', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        try {
+            $this->yooKassaCheckout($gateway)->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'lost-key', $this->uuid());
+            self::fail('Expected a lost checkout response.');
+        } catch (PaymentProviderException $exception) {
+            self::assertTrue($exception->retryable);
+        }
+        $attempt = $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0];
+        self::assertArrayNotHasKey('provider_request_key', $attempt);
+        self::assertIsString($attempt['resume_until']);
+        self::assertSame(strtotime($attempt['created_at']) + 86400, strtotime($attempt['resume_until']));
+        $keys = $this->connection->fetchOne('SELECT count(*) FROM commercial.idempotency_keys');
+        $checkout = $this->yooKassaCheckout($gateway);
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        try {
+            $checkout->resume($owner, $account, $payment['id'], $attempt['id'], $this->uuid());
+            self::fail('A second timeout must remain uncertain.');
+        } catch (PaymentProviderException $exception) {
+            self::assertTrue($exception->retryable);
+        }
+        self::assertSame($attempt, $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]);
+        $result = $checkout->resume($owner, $account, $payment['id'], $attempt['id'], $this->uuid());
+        self::assertSame($attempt['id'], $result['attempt_id']);
+        self::assertSame('redirect', $result['confirmation']['type']);
+        self::assertNull($this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['resume_until']);
+        try {
+            $checkout->resume($owner, $account, $payment['id'], $attempt['id'], $this->uuid());
+            self::fail('A stale tab cannot retry a bound checkout.');
+        } catch (\DomainException) {
+            self::assertCount(3, $gateway->createCalls);
+        }
+        self::assertEquals($gateway->createCalls[0], $gateway->createCalls[1]);
+        self::assertEquals($gateway->createCalls[0], $gateway->createCalls[2]);
+        self::assertSame($keys, $this->connection->fetchOne('SELECT count(*) FROM commercial.idempotency_keys'));
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payment_attempts WHERE payment_id=?', [$payment['id']]));
+    }
+
+    public function testResumeIsScopedAndUnavailableOnceReconciliationHasEvidence(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-stale');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-stale-create', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $checkout = $this->yooKassaCheckout($gateway);
+        $viewer = $this->user();
+        $this->connection->executeStatement("INSERT INTO commercial.commercial_account_memberships (control_user_id, commercial_account_id, role) VALUES (?, ?, 'technical')", [$viewer, $account]);
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, save_payment_method, provider_request_key, status, reconciliation_status) VALUES (?, ?, 'sbp', false, ?, 'pending', 'pending_reconciliation') RETURNING id", [$payment['id'], $provider, $this->uuid()]);
+        self::assertIsString($attempt);
+        self::assertNull($this->paymentReader()->get($viewer, $account, $payment['id'])['attempts'][0]['resume_until']);
+        foreach ([$viewer, $this->user()] as $unauthorized) {
+            try {
+                $checkout->resume($unauthorized, $account, $payment['id'], $attempt, $this->uuid());
+                self::fail('Billing permission is required on this account.');
+            } catch (\Symfony\Component\Security\Core\Exception\AccessDeniedException) {
+                self::assertCount(0, $gateway->createCalls);
+            }
+        }
+        foreach ([[$payment['id'], $this->uuid()], [$this->uuid(), $attempt]] as [$paymentId, $attemptId]) {
+            try {
+                $checkout->resume($owner, $account, $paymentId, $attemptId, $this->uuid());
+                self::fail('An unrelated payment or attempt cannot be used.');
+            } catch (\DomainException) {
+                self::assertCount(0, $gateway->createCalls);
+            }
+        }
+        foreach ([
+            "lookup_cursor='more', lookup_match='candidate'",
+            "lookup_cursor=NULL, lookup_match=NULL, reconciliation_status='manual_review'",
+            "reconciliation_status='pending_reconciliation', observed_provider_payment_id='observed'",
+        ] as $update) {
+            $this->connection->executeStatement("UPDATE commercial.payment_attempts SET $update WHERE id=?", [$attempt]);
+            self::assertNull($this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['resume_until']);
+            try {
+                $checkout->resume($owner, $account, $payment['id'], $attempt, $this->uuid());
+                self::fail('Reconciliation evidence or manual review must block a stale click.');
+            } catch (\DomainException) {
+                self::assertCount(0, $gateway->createCalls);
+            }
+        }
+    }
+
     public function testUnsupportedMoneyAndAmbiguousConfigurationFailBeforeProviderRequest(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('yk-usd');
@@ -263,6 +350,24 @@ final class YooKassaCheckoutTest extends PaymentTestCase
 
         self::assertSame('pending', $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'late-rejection-new-key', $this->uuid())['status']);
         self::assertSame(2, (int) $this->connection->fetchOne('SELECT count(DISTINCT provider_request_key) FROM commercial.payment_attempts WHERE payment_id=?', [$payment['id']]));
+    }
+
+    public function testExplicitResumeStopsAtTwentyFourHoursEvenWithNoProviderEvidence(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-limit');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-limit-create', $this->uuid());
+        $provider = $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $attempt = $this->connection->fetchOne("INSERT INTO commercial.payment_attempts (payment_id, provider_account_id, method_type, save_payment_method, provider_request_key, status, reconciliation_status, created_at) VALUES (?, ?, 'sbp', false, ?, 'pending', 'pending_reconciliation', now() - interval '24 hours') RETURNING id", [$payment['id'], $provider, $this->uuid()]);
+        self::assertIsString($attempt);
+        self::assertNull($this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['resume_until']);
+        try {
+            $this->yooKassaCheckout($gateway)->resume($owner, $account, $payment['id'], $attempt, $this->uuid());
+            self::fail('Resume at or beyond the deadline cannot send a request.');
+        } catch (\DomainException) {
+            self::assertCount(0, $gateway->createCalls);
+            self::assertSame('pending_reconciliation', $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0]['reconciliation_status']);
+        }
     }
 
     public function testUncertainAttemptOutsideProviderWindowRequiresReconciliation(): void

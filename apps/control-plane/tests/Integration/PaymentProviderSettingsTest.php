@@ -313,6 +313,39 @@ final class PaymentProviderSettingsTest extends PaymentTestCase
         $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.legal_publications SET seller='{}' WHERE id=?", [$version]));
     }
 
+    public function testResumePinsSavingInstructionToItsOriginalMemberAndMerchant(): void
+    {
+        $version = $this->save($this->settingsInput())['publication_id'];
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('resume-terms');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'resume-terms-pay', $this->uuid());
+        $other = $this->user();
+        $this->connection->executeStatement("INSERT INTO commercial.commercial_account_memberships (control_user_id, commercial_account_id, role) VALUES (?, ?, 'billing')", [$other, $account]);
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        $checkout = $this->yooKassaCheckout($gateway);
+        try {
+            $checkout->start($owner, $account, $payment['id'], 'yookassa', 'bank_card', true, $this->uuid(), $this->uuid(), $version, $version);
+            self::fail('Expected a lost provider response.');
+        } catch (PaymentProviderException $exception) {
+            self::assertTrue($exception->retryable);
+        }
+        $attempt = $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0];
+        self::assertIsString($attempt['resume_until']);
+        foreach ([$other, $owner] as $user) {
+            if ($user === $owner) {
+                $this->save(['enabled' => false, 'revision' => 1]);
+            }
+            self::assertNull($this->paymentReader()->get($user, $account, $payment['id'])['attempts'][0]['resume_until']);
+            try {
+                $checkout->resume($user, $account, $payment['id'], $attempt['id'], $this->uuid());
+                self::fail('Another member or a disabled shop cannot resume a card instruction.');
+            } catch (\DomainException) {
+                self::assertCount(1, $gateway->createCalls);
+            }
+        }
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.checkout_acceptances WHERE payment_attempt_id=? AND control_user_id=? AND recurring_accepted_at IS NOT NULL', [$attempt['id'], $owner]));
+    }
+
     public function testUnexpectedSavedCardIsIgnoredWithoutOptIn(): void
     {
         $version = $this->save($this->settingsInput())['publication_id'];

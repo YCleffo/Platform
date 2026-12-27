@@ -58,6 +58,35 @@ final readonly class StartPayment
         return $this->dispatch($account, $payment, $attempt, $method, $savePaymentMethod, $correlationId);
     }
 
+    /** @return array<string, mixed> */
+    public function resume(string $userId, string $accountId, string $paymentId, string $attemptId, string $correlationId): array
+    {
+        foreach ([$userId, $accountId, $paymentId, $attemptId, $correlationId] as $id) {
+            if (!Uuid::isValid($id)) {
+                throw new \InvalidArgumentException('Invalid public identifier.');
+            }
+        }
+
+        // A stale click must never fall back to allocating an attempt, even if a
+        // webhook or an operator has already closed the one shown to the customer.
+        [$account, $payment, $attempt] = $this->connection->transactional(function (Connection $connection) use ($userId, $accountId, $paymentId, $attemptId): array {
+            $payment = $this->checkoutPayment($userId, $accountId, $paymentId);
+            $attempt = CheckoutAttempts::forPayment($connection, $paymentId, $attemptId)[0] ?? null;
+            if ($attempt === null || CheckoutAttempts::resumeUntil($attempt, $payment['status'], $userId) === null) {
+                throw new \DomainException('This checkout cannot be resumed.');
+            }
+            $account = $this->accounts->active($attempt['provider_code']);
+            if ($account->id !== $attempt['provider_account_id'] || $account->publicationId !== $attempt['publication_id']) {
+                throw new \DomainException('The checkout provider has changed.');
+            }
+            $this->validateMethod($account, $payment, $attempt['method_type'], (bool) $attempt['save_payment_method']);
+
+            return [$account, $payment, $attempt];
+        });
+
+        return $this->dispatch($account, $payment, $attempt, $attempt['method_type'], (bool) $attempt['save_payment_method'], $correlationId);
+    }
+
     /**
      * @param array<string, mixed> $payment
      * @param array<string, mixed> $attempt
@@ -199,17 +228,7 @@ SQL, [$paymentId]);
         if ($providerAccount->publicationId !== $offerVersion || ($savePaymentMethod && $recurringVersion !== $offerVersion)) {
             throw new \DomainException('The current merchant agreements must be accepted.');
         }
-        $methods = $this->gateway->checkoutMethods($providerAccount, $payment['currency']);
-        if (!isset($methods[$method])) {
-            throw new \DomainException('Checkout method is unavailable for this currency or shop.');
-        }
-        if ($savePaymentMethod && !$methods[$method]) {
-            throw new \InvalidArgumentException('The selected payment method cannot be saved.');
-        }
-        if (!is_string($payment['bill_to_contact_email'])) {
-            throw new \DomainException('Checkout requires invoice customer email.');
-        }
-        EmailPolicy::normalize($payment['bill_to_contact_email']);
+        $this->validateMethod($providerAccount, $payment, $method, $savePaymentMethod);
         $begun = $this->attempts->beginOrReuse($payment['id'], $providerAccount->id, $method, $correlationId, $savePaymentMethod);
         $attemptId = $begun['attempt_id'];
         if ($offerVersion !== null) {
@@ -224,6 +243,22 @@ SQL, [$attemptId, $userId, $offerVersion, $savePaymentMethod], [3 => \Doctrine\D
         }
 
         return $attemptId;
+    }
+
+    /** @param array<string, mixed> $payment */
+    private function validateMethod(ProviderAccount $providerAccount, array $payment, string $method, bool $savePaymentMethod): void
+    {
+        $methods = $this->gateway->checkoutMethods($providerAccount, $payment['currency']);
+        if (!isset($methods[$method])) {
+            throw new \DomainException('Checkout method is unavailable for this currency or shop.');
+        }
+        if ($savePaymentMethod && !$methods[$method]) {
+            throw new \InvalidArgumentException('The selected payment method cannot be saved.');
+        }
+        if (!is_string($payment['bill_to_contact_email'])) {
+            throw new \DomainException('Checkout requires invoice customer email.');
+        }
+        EmailPolicy::normalize($payment['bill_to_contact_email']);
     }
 
     private function validateCheckoutResponse(ProviderPayment $providerPayment, ProviderPaymentRequest $request): void

@@ -9,10 +9,15 @@ final class ProviderRequestWindow
 {
     private const SECONDS = 86400;
 
+    public static function deadline(string $createdAt): int
+    {
+        return (new \DateTimeImmutable($createdAt))->getTimestamp() + self::SECONDS;
+    }
+
     public static function expired(string $createdAt, ?\DateTimeImmutable $schedulerTime = null): bool
     {
         $now = max(time(), $schedulerTime?->getTimestamp() ?? 0);
 
-        return (new \DateTimeImmutable($createdAt))->getTimestamp() <= $now - self::SECONDS;
+        return self::deadline($createdAt) <= $now;
     }
 }
