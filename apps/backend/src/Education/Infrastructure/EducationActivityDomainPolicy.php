@@ -367,45 +367,14 @@ final readonly class EducationActivityDomainPolicy extends DefaultActivityDomain
         return $child !== null && ($this->education)()->familyResourceAllowed($child, 'attempt', $attemptId);
     }
 
-    public function canReviewParticipantAttempt(
-        AuthenticatedIdentity $identity,
-        string $organizationId,
-        string $participantPersonId,
-        ?string $assignmentId,
-        ?string $activityAuthorPersonId,
-    ): bool {
-        $personId = $identity->personId ?? '';
-        if ($personId === '') {
-            return false;
-        }
-        if ($this->isOrgAdmin($identity->accountId)) {
-            return true;
-        }
+    protected function supervisesParticipant(AuthenticatedIdentity $identity, string $organizationId, string $participantPersonId): bool
+    {
+        return $this->teachesStudentPerson($identity, $organizationId, $participantPersonId);
+    }
 
-        if ($this->permissions->hasPermission($identity->accountId, 'activity.review')) {
-            if ($activityAuthorPersonId !== null && $activityAuthorPersonId === $personId) {
-                return true;
-            }
-            if ($participantPersonId === $personId) {
-                return false;
-            }
-            if ($this->teachesStudentPerson($identity, $organizationId, $participantPersonId)) {
-                return true;
-            }
-            if ($assignmentId !== null) {
-                $asgn = $this->assignments->forReview($organizationId, $assignmentId);
-                if (is_array($asgn)) {
-                    if ($asgn['assignedBy'] === $personId) {
-                        return true;
-                    }
-                    if ($this->canAssignTarget($identity, $organizationId, $asgn['targetType'], $asgn['targetId'])) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
+    protected function supervisesTarget(AuthenticatedIdentity $identity, string $organizationId, string $targetType, string $targetId): bool
+    {
+        return $this->canAssignTarget($identity, $organizationId, $targetType, $targetId);
     }
 
     /** @return list<string>|null Attempt IDs excluded before aggregate calculations, or null when analytics are denied. */

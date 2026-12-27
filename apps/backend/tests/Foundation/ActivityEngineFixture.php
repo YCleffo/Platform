@@ -4,13 +4,32 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Education\Application\Scope;
+use App\Shared\Application\HttpError;
 
 require_once __DIR__ . '/HomeworkFixture.php';
 
 /** Independent QA fixtures exercise the production service and real guarded PostgreSQL. */
 abstract class ActivityEngineFixture extends HomeworkFixture
 {
+    protected function teacherIdentity(?Scope $scope = null): AuthenticatedIdentity
+    {
+        $scope ??= $this->teacher;
+        return new AuthenticatedIdentity($scope->accountId, $scope->personId, $this->id(), [], [], 'en-US', 'UTC');
+    }
+
+    protected function assertActivityError(int $status, string $reason, callable $action): void
+    {
+        try {
+            $action();
+            self::fail('Expected rejection: ' . $reason);
+        } catch (HttpError $error) {
+            self::assertSame($reason, $error->reason);
+            self::assertSame($status, $error->status);
+        }
+    }
+
     protected function startActivity(string $code = 'platform-typing', array $config = [], ?Scope $scope = null): array
     {
         $defaults = $code === 'platform-typing'

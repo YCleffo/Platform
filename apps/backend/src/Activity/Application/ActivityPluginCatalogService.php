@@ -105,14 +105,26 @@ final readonly class ActivityPluginCatalogService
     }
 
     /**
-     * Ensures a published org-visible activity item & v1 exist for a canonical plugin code.
+     * Opens the built-in entry of a plugin for practice, creating it on first use.
      *
      * @return array<string, mixed>
      */
     public function bootstrapPluginActivity(AuthenticatedIdentity $identity, string $organizationId, string $pluginCode): array
     {
-        $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
+        $this->access->assertAccess($identity, $organizationId, 'activity.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
+
+        return $this->authoring->getActivity($identity, $orgId, $this->builtInActivity($orgId, $pluginCode)['activityId']);
+    }
+
+    /**
+     * The one built-in catalogue entry of a plugin in an organization. It has no author: whoever opens it
+     * first gets no rights over the entry or over the attempts other people make in it.
+     *
+     * @return array{activityId: string, versionId: string}
+     */
+    private function builtInActivity(string $orgId, string $pluginCode): array
+    {
         if (!$this->plugins->has($pluginCode)) {
             throw new HttpError(404, 'plugin_not_found');
         }
@@ -123,103 +135,81 @@ final readonly class ActivityPluginCatalogService
             throw new HttpError(422, 'quiz_requires_questions');
         }
 
-        $defaultCfg = $plugin->defaultConfig();
-        if (!isset($defaultCfg['revealAnswersPolicy'])) {
-            $defaultCfg['revealAnswersPolicy'] = 'immediate';
-        }
-        $title = $pluginCode === 'platform-typing' ? 'Typing Arena' : $plugin->title();
-        $description = match ($pluginCode) {
-            'platform-typing' => 'Universal Monkeytype-grade touch typing trainer',
-            'platform-cps' => '',
-            default => 'Canonical ' . $plugin->title() . ' activity',
-        };
-        $tags = json_encode([$plugin->category(), $pluginCode], JSON_THROW_ON_ERROR);
-        $timeLimit = isset($defaultCfg['timeLimitSeconds']) && is_int($defaultCfg['timeLimitSeconds'])
-            ? $defaultCfg['timeLimitSeconds']
-            : null;
-        $passing = isset($defaultCfg['minAccuracy']) && is_int($defaultCfg['minAccuracy'])
-            ? $defaultCfg['minAccuracy']
-            : 65;
-
-        $activityId = $this->db->transaction(function () use (
-            $identity,
-            $orgId,
-            $personId,
-            $pluginCode,
-            $title,
-            $description,
-            $tags,
-            $defaultCfg,
-            $timeLimit,
-            $passing,
-        ): string {
+        return $this->db->transaction(function () use ($orgId, $plugin, $pluginCode): array {
             $this->access->availability->lockEnabled($orgId, $pluginCode);
             $this->db->createCommand(
                 'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
                 [':key' => 'activity.bootstrap:' . $orgId . ':' . $pluginCode],
             )->execute();
 
-            $existingId = $this->db->createCommand(
-                "SELECT id::text
+            $existing = $this->db->createCommand(
+                "SELECT id::text AS \"activityId\", active_version_id::text AS \"versionId\"
                  FROM activity.items
                  WHERE organization_id = CAST(:org AS uuid)
                    AND plugin_code = :code
+                   AND author_person_id IS NULL
                    AND status = 'PUBLISHED'
+                   AND active_version_id IS NOT NULL
                    AND deleted_at IS NULL
                    AND visibility IN ('public_catalog', 'organization')
                  ORDER BY created_at ASC, id
                  LIMIT 1",
                 [':org' => $orgId, ':code' => $pluginCode],
-            )->queryScalar();
-            if (is_string($existingId)) {
-                return $existingId;
-            }
+            )->queryOne();
 
-            $createdId = (string) $this->db->createCommand(
-                "INSERT INTO activity.items (
-                    organization_id, plugin_code, author_person_id, author_account_id,
-                    title, description, status, visibility, tags
-                 ) VALUES (
-                    CAST(:org AS uuid), :code, CAST(:person AS uuid), CAST(:account AS uuid),
-                    :title, :descr, 'PUBLISHED', 'public_catalog', CAST(:tags AS jsonb)
-                 ) RETURNING id::text",
-                [
-                    ':org' => $orgId,
-                    ':code' => $pluginCode,
-                    ':person' => $personId,
-                    ':account' => $identity->accountId,
-                    ':title' => $title,
-                    ':descr' => $description,
-                    ':tags' => $tags,
-                ],
-            )->queryScalar();
-
-            $verId = (string) $this->db->createCommand(
-                "INSERT INTO activity.versions (
-                    activity_id, version_number, title, instructions, config, content,
-                    time_limit_seconds, max_attempts, passing_score_percent, grading_policy, reveal_answers_policy, auto_publish_results, created_by_person_id
-                 ) VALUES (
-                    CAST(:aid AS uuid), 1, :title, '', CAST(:cfg AS jsonb), '{}'::jsonb,
-                    :timeLimit, 0, :passing, 'highest', 'immediate', true, CAST(:person AS uuid)
-                 ) RETURNING id::text",
-                [
-                    ':aid' => $createdId,
-                    ':title' => $title,
-                    ':cfg' => json_encode($defaultCfg, JSON_THROW_ON_ERROR),
-                    ':timeLimit' => $timeLimit,
-                    ':passing' => $passing,
-                    ':person' => $personId,
-                ],
-            )->queryScalar();
-
-            $this->db->createCommand(
-                'UPDATE activity.items SET active_version_id = CAST(:vid AS uuid) WHERE id = CAST(:aid AS uuid)',
-                [':vid' => $verId, ':aid' => $createdId],
-            )->execute();
-
-            return $createdId;
+            return is_array($existing)
+                ? ['activityId' => (string) $existing['activityId'], 'versionId' => (string) $existing['versionId']]
+                : $this->createBuiltInActivity($orgId, $plugin);
         });
+    }
 
-        return $this->authoring->getActivity($identity, $orgId, $activityId);
+    /** @return array{activityId: string, versionId: string} */
+    private function createBuiltInActivity(string $orgId, ActivityPluginInterface $plugin): array
+    {
+        $config = $plugin->defaultConfig() + ['revealAnswersPolicy' => 'immediate'];
+        $timeLimit = $config['timeLimitSeconds'] ?? null;
+        $passing = $config['minAccuracy'] ?? null;
+        $title = $plugin->code() === 'platform-typing' ? 'Typing Arena' : $plugin->title();
+
+        $activityId = (string) $this->db->createCommand(
+            "INSERT INTO activity.items (organization_id, plugin_code, title, description, status, visibility, tags)
+             VALUES (CAST(:org AS uuid), :code, :title, :descr, 'PUBLISHED', 'public_catalog', CAST(:tags AS jsonb))
+             RETURNING id::text",
+            [
+                ':org' => $orgId,
+                ':code' => $plugin->code(),
+                ':title' => $title,
+                ':descr' => match ($plugin->code()) {
+                    'platform-typing' => 'Universal Monkeytype-grade touch typing trainer',
+                    'platform-cps' => '',
+                    default => 'Canonical ' . $plugin->title() . ' activity',
+                },
+                ':tags' => json_encode([$plugin->category(), $plugin->code()], JSON_THROW_ON_ERROR),
+            ],
+        )->queryScalar();
+
+        $versionId = (string) $this->db->createCommand(
+            "INSERT INTO activity.versions (
+                activity_id, version_number, title, instructions, config, content,
+                time_limit_seconds, max_attempts, passing_score_percent, grading_policy, reveal_answers_policy, auto_publish_results
+             ) VALUES (
+                CAST(:aid AS uuid), 1, :title, '', CAST(:cfg AS jsonb), '{}'::jsonb,
+                :timeLimit, 0, :passing, 'highest', 'immediate', true
+             ) RETURNING id::text",
+            [
+                ':aid' => $activityId,
+                ':title' => $title,
+                ':cfg' => json_encode($config, JSON_THROW_ON_ERROR),
+                ':timeLimit' => is_int($timeLimit) ? $timeLimit : null,
+                ':passing' => is_int($passing) ? $passing : 65,
+            ],
+        )->queryScalar();
+
+        $this->db->createCommand(
+            'UPDATE activity.items SET active_version_id = CAST(:vid AS uuid) WHERE id = CAST(:aid AS uuid)',
+            [':vid' => $versionId, ':aid' => $activityId],
+        )->execute();
+
+        return ['activityId' => $activityId, 'versionId' => $versionId];
     }
 }

@@ -541,7 +541,7 @@ final readonly class ActivityAttemptService
             }
         }
 
-        // Practice bootstrap can make the participant the item author. Their own attempt still follows
+        // An author or administrator can take the activity themselves. Their own attempt still follows
         // the participant disclosure policy, even when they can review other people's attempts.
         $isAuthorOrReviewer = $personId !== $participantId && (
             $authorPersonId === $personId
