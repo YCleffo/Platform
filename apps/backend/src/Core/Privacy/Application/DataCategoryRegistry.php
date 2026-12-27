@@ -26,8 +26,21 @@ final class DataCategoryRegistry
         foreach ($definitions as $definition) {
             $this->add($definition);
         }
+        $modules = [];
         foreach ($additionalDefinitions as $definition) {
-            $this->add($definition);
+            $code = $definition->code;
+            if (isset($modules[$code])) {
+                throw new InvalidArgumentException('Duplicate module data category definition.');
+            }
+            $modules[$code] = true;
+            $configured = $this->definitions[$code] ?? null;
+            // A code-only module declaration can be classified by the deployment.
+            // Never replace or weaken an explicit classification of the module.
+            if ($configured === null) {
+                $this->add($definition);
+            } elseif ($definition != $configured && $definition != new DataCategoryDefinition($code)) {
+                throw new InvalidArgumentException('Conflicting data category classification.');
+            }
         }
     }
 

@@ -23,6 +23,24 @@ final class PrivacyRegistryTest extends Unit
         new ProcessingPurposeRegistry([$definition], $categories, new RetentionPolicyRegistry());
     }
 
+    public function testModuleDeclarationAndDeploymentCategoryRetainExplicitClassification(): void
+    {
+        $configured = new DataCategoryDefinition('chat', sensitive: true);
+        $declared = new DataCategoryDefinition('chat');
+        $categories = new DataCategoryRegistry([$configured], [$declared]);
+        self::assertSame($configured, $categories->get('chat'));
+        self::assertTrue($categories->get('chat')->sensitive);
+
+        $this->expectException(InvalidArgumentException::class);
+        new DataCategoryRegistry([$declared], [$configured]);
+    }
+
+    public function testTwoModuleOwnersCannotRegisterTheSameCategory(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new DataCategoryRegistry([], [new DataCategoryDefinition('chat'), new DataCategoryDefinition('chat')]);
+    }
+
     public function testConfiguredCategoriesReplaceDefaultsAndDuplicatesFail(): void
     {
         $categories = new DataCategoryRegistry([new DataCategoryDefinition('identity')]);
