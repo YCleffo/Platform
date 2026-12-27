@@ -366,7 +366,7 @@ final readonly class MediaProcessor
             $height = $size[1];
         } elseif ($variantKey === MediaProfile::PREVIEW) {
             $file = $temp->file('preview.webp');
-            $this->ffmpeg->preview($input, $file);
+            $this->ffmpeg->preview($input, $file, $probe);
             $mime = MediaProfile::THUMBNAIL_MIME;
             $size = $this->imageDimensions($file);
             $width = $size[0];

@@ -88,14 +88,14 @@ final readonly class Ffmpeg
         $this->execute($args, $this->config->probeTimeoutSeconds + 120, 'thumbnail_failed');
     }
 
-    public function preview(string $input, string $output): void
+    public function preview(string $input, string $output, MediaProbe $probe): void
     {
         $this->execute([
             ...$this->base(),
             '-i', $input,
             '-map', '0:v:0',
             '-frames:v', '1',
-            '-vf', $this->scaleFilter($this->config->previewMaxDimension, $this->config->previewMaxDimension),
+            '-vf', $this->webpScaleFilter($this->config->previewMaxDimension, $probe),
             '-c:v', 'libwebp',
             '-quality', '82',
             '-an', '-sn', '-dn',

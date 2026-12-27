@@ -37,6 +37,26 @@ final class MediaRuntimeIntegrationTest extends Unit
         }
     }
 
+    public function testWebpPreviewScalesLongStripsWithoutDroppingTheShortSide(): void
+    {
+        $config = new MediaRuntimeConfig();
+        $runner = new ProcessRunner();
+        $ffmpeg = new Ffmpeg($runner, $config);
+        $ffprobe = new Ffprobe($runner, $config);
+        $temp = MediaTempDirectory::create();
+        try {
+            $source = $temp->file('strip.ppm');
+            $height = 2 * $config->previewMaxDimension;
+            file_put_contents($source, "P6\n1 {$height}\n255\n" . str_repeat("\xff\x00\x00", $height));
+            $output = $temp->file('preview.webp');
+            $ffmpeg->preview($source, $output, $ffprobe->probe($source));
+            $image = $ffprobe->probe($output);
+            self::assertSame([1, $config->previewMaxDimension], [$image->width, $image->height]);
+        } finally {
+            $temp->cleanup();
+        }
+    }
+
     public function testRealProbeThumbnailTranscodeAndWaveform(): void
     {
         $config = new MediaRuntimeConfig();
