@@ -139,7 +139,7 @@ Table storage.spaces {
         (organization_id, student_id) [name: 'spaces_organization_id_student_id_key', type: btree, unique]
     }
 
-    Note: 'spaces_account_id_not_null: NOT NULL account_id\nspaces_created_at_not_null: NOT NULL created_at\nspaces_id_not_null: NOT NULL id\nspaces_max_bytes_check: CHECK (max_bytes >= 1 AND max_bytes <= \'1099511627776\'::bigint)\nspaces_max_bytes_not_null: NOT NULL max_bytes\nspaces_max_files_check: CHECK (max_files >= 1 AND max_files <= 100000)\nspaces_max_files_not_null: NOT NULL max_files\nspaces_organization_id_not_null: NOT NULL organization_id\nspaces_organization_id_student_id_key: UNIQUE (organization_id, student_id)\nspaces_student_id_not_null: NOT NULL student_id\nCREATE UNIQUE INDEX spaces_organization_id_student_id_key ON storage.spaces USING btree (organization_id, student_id)'
+    Note: 'spaces_account_id_not_null: NOT NULL account_id\nspaces_created_at_not_null: NOT NULL created_at\nspaces_id_not_null: NOT NULL id\nspaces_max_bytes_check: CHECK (max_bytes >= 1 AND max_bytes <= \'1099511627776\'::bigint)\nspaces_max_bytes_not_null: NOT NULL max_bytes\nspaces_max_files_check: CHECK (max_files >= 1 AND max_files <= 100000)\nspaces_max_files_not_null: NOT NULL max_files\nspaces_organization_id_not_null: NOT NULL organization_id\nspaces_organization_id_student_id_key: UNIQUE (organization_id, student_id)\nspaces_student_id_not_null: NOT NULL student_id\nCREATE UNIQUE INDEX spaces_organization_id_student_id_key ON storage.spaces USING btree (organization_id, student_id)\nCREATE INDEX spaces_subject_resource ON storage.spaces USING btree (subject_person_id, id) WHERE (subject_person_id IS NOT NULL)'
 }
 
 Table storage.sync_sessions {

@@ -34,7 +34,7 @@ final readonly class RetentionCandidateContributor implements Contributor, Paged
     public function resourceIds(string $subjectPersonId): array
     {
         $rows = $this->db->createCommand(
-            'SELECT id::text FROM storage.spaces WHERE subject_person_id = CAST(:subject AS uuid) ORDER BY id LIMIT 1001',
+            'SELECT id::text FROM storage.spaces WHERE subject_person_id = CAST(:subject AS uuid) ORDER BY spaces.id LIMIT 1001',
             [':subject' => $subjectPersonId],
         )->queryAll();
         return array_map(static fn(array $row): string => (string) $row['id'], $rows);
@@ -56,7 +56,7 @@ final readonly class RetentionCandidateContributor implements Contributor, Paged
             WHERE subject_person_id IS NOT NULL
                 AND (CAST(:subject AS uuid) IS NULL OR subject_person_id = CAST(:subject AS uuid))
                 AND (CAST(:after AS uuid) IS NULL OR id >= CAST(:after AS uuid))
-            ORDER BY id LIMIT :limit
+            ORDER BY spaces.id LIMIT :limit
             SQL, [':subject' => $subjectPersonId, ':after' => $after?->resourceId,
             ':limit' => min(1001, $limit) + (int) ($after !== null)])->queryAll();
         $count = 0;

@@ -4865,6 +4865,20 @@
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX spaces_pkey ON storage.spaces USING btree (id)",
           "attribute_count": 1
+        },
+        {
+          "keys": [
+            "subject_person_id",
+            "id"
+          ],
+          "name": "spaces_subject_resource",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(subject_person_id IS NOT NULL)",
+          "definition": "CREATE INDEX spaces_subject_resource ON storage.spaces USING btree (subject_person_id, id) WHERE (subject_person_id IS NOT NULL)",
+          "attribute_count": 2
         }
       ],
       "policies": [],
@@ -8625,7 +8639,8 @@
     "007_remove_duplicate_version_index.sql",
     "008_media_folders.sql",
     "009_enable_media_module.sql",
-    "010_purge_file_history.sql"
+    "010_purge_file_history.sql",
+    "011_subject_spaces.sql"
   ],
   "migration_sources": [
     {
@@ -8667,6 +8682,10 @@
     {
       "path": "apps/backend/migrations/storage/010_purge_file_history.sql",
       "sha256": "e46c479c8e39cc0ab7daf163035742da6c273d8c154e55fe7a6a03726e7660e9"
+    },
+    {
+      "path": "apps/backend/migrations/storage/011_subject_spaces.sql",
+      "sha256": "7f927b70d9d5836461e0324eacc508bff5415126abd44a41f7950c582ee3fb6d"
     }
   ]
 }
