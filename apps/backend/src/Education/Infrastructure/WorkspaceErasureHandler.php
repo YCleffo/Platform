@@ -96,6 +96,17 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         if ($action !== 'delete' || $resourceId !== $subjectPersonId) {
             throw new DomainException('Unsupported Education erasure item.');
         }
+        if ($this->db->getTransaction() === null) {
+            throw new DomainException('Education erasure requires an authorized transaction.');
+        }
+        $this->db->createCommand(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:item, 0))',
+            [':item' => 'education.erasure.' . $item],
+        )->queryScalar();
+        $receipt = $this->reconcile($item);
+        if ($receipt !== null) {
+            return $receipt;
+        }
         $this->assertLearnerHistoryCanBeRemoved($subject);
         $accounts = <<<'SQL'
             SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)
