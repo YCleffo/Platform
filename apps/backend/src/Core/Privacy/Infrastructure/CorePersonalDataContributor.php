@@ -24,7 +24,7 @@ final readonly class CorePersonalDataContributor implements PersonalDataContribu
     public static function codes(): array
     {
         return ['core.person', 'core.person_contacts', 'core.account', 'core.account_settings',
-            'core.consent', 'core.representation', 'core.requests', 'core.processing_blocks'];
+            'core.consent', 'core.collection_notices', 'core.representation', 'core.requests', 'core.processing_blocks'];
     }
 
     public function code(): string
@@ -38,6 +38,7 @@ final readonly class CorePersonalDataContributor implements PersonalDataContribu
             'core.person', 'core.person_contacts', 'core.account' => ['identity'],
             'core.account_settings' => ['preferences'],
             'core.consent' => ['consent'],
+            'core.collection_notices' => ['collection_notices'],
             'core.representation' => ['representation'],
             'core.requests' => ['privacy_requests'],
             'core.processing_blocks' => ['processing_restrictions'],
@@ -74,6 +75,16 @@ final readonly class CorePersonalDataContributor implements PersonalDataContribu
                 FROM core.account_settings s JOIN core.accounts a ON a.id = s.account_id
                 WHERE a.person_id = CAST(:subject AS uuid) AND a.account_type = 'human'
                 ORDER BY s.account_id
+                SQL,
+            'core.collection_notices' => <<<'SQL'
+                SELECT source_code AS source, purpose_code AS purpose, legal_basis_code AS basis,
+                       to_json(category_codes)::text AS "categoriesJson", collected_at::text AS "collectedAt",
+                       notice_required AS "noticeRequired", exemption_code AS "exemptionCode",
+                       document_version AS version, encode(document_sha256, 'hex') AS sha256,
+                       notice_issued_at::text AS "issuedAt"
+                FROM core.privacy_collection_notices
+                WHERE subject_person_id = CAST(:subject AS uuid)
+                ORDER BY collected_at, id
                 SQL,
             'core.consent' => <<<'SQL'
                 SELECT consent_code AS "consentCode", purpose_code AS "purposeCode",
@@ -127,6 +138,10 @@ final readonly class CorePersonalDataContributor implements PersonalDataContribu
             if (array_key_exists('deadlinesJson', $row)) {
                 $row['deadlines'] = json_decode((string) $row['deadlinesJson'], true, 5, JSON_THROW_ON_ERROR);
                 unset($row['deadlinesJson']);
+            }
+            if (array_key_exists('categoriesJson', $row)) {
+                $row['categories'] = json_decode((string) $row['categoriesJson'], true, 5, JSON_THROW_ON_ERROR);
+                unset($row['categoriesJson']);
             }
             if (array_key_exists('scopes', $row)) {
                 $row['scopes'] = self::parsePgArray((string) $row['scopes']);

@@ -67,6 +67,17 @@ final readonly class PersonalDataContributorsCest
                     (subject_person_id, scope_type, reason_code, started_at)
                 VALUES (CAST(:subject AS uuid), 'subject', 'accuracy_review', now())
                 SQL, [':subject' => $subject])->execute();
+            $db->createCommand(<<<'SQL'
+                INSERT INTO core.privacy_collection_notices (
+                    subject_person_id, purpose_code, category_codes, source_code, collected_at,
+                    notice_required, created_by_account_id, legal_basis_code, document_version,
+                    document_text, document_sha256, notice_issued_at, notice_evidence_reference
+                )
+                VALUES (CAST(:subject AS uuid), 'test.purpose', ARRAY['identity'], 'teacher', now(),
+                        true, CAST(:actor AS uuid), 'test.basis', 'test-v1', 'fixture', sha256(convert_to('fixture', 'UTF8')), now(), 'SECRET_RECEIPT_123'),
+                       (CAST(:other AS uuid), 'other.secret', ARRAY['identity'], 'teacher', now(),
+                        true, CAST(:actor AS uuid), NULL, NULL, NULL, NULL, NULL, NULL)
+                SQL, [':subject' => $subject, ':other' => $other, ':actor' => $account])->execute();
             $contributors = [new AuthPersonalDataContributor($db)];
             foreach (CorePersonalDataContributor::codes() as $code) {
                 $contributors[] = new CorePersonalDataContributor($db, $code);
@@ -80,7 +91,20 @@ final readonly class PersonalDataContributorsCest
                     null,
                     new DateTimeImmutable('2026-09-29T10:00:00Z'),
                 ));
-            assertSame(9, count($export->sections));
+            $notices = array_filter($export->sections, static fn($section): bool => $section->contributorCode === 'core.collection_notices');
+            assertSame(1, count($notices));
+            assertSame(9, count($export->sections) - count($notices));
+            $records = array_values($notices)[0]->records;
+            assertSame(1, count($records));
+            assertSame('teacher', $records[0]['source']);
+            assertSame('test.purpose', $records[0]['purpose']);
+            assertSame('test.basis', $records[0]['basis']);
+            assertSame(['identity'], $records[0]['categories']);
+            assertSame('test-v1', $records[0]['version']);
+            assertSame(hash('sha256', 'fixture'), $records[0]['sha256']);
+            assertTrue(is_string($records[0]['issuedAt']));
+            assertTrue(!str_contains($export->json, 'SECRET_RECEIPT_123'));
+            assertTrue(!str_contains($export->json, 'other.secret'));
             foreach ($export->sections as $section) {
                 assertTrue($section->records !== []);
             }

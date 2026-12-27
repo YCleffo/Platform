@@ -54,7 +54,9 @@ Self-service route: `GET /api/auth/me/privacy/requests/{id}/data`. Representativ
 
 `PersonalDataContributor` receives a limited context and returns a typed section. The export has a stable order, canonical keys, version 1 of the schema, SHA-256, and exact JSON size. Limits: 32 sections, 1000 entries per section, 1 MiB, depth 8, string up to 8192 bytes. A supplier information error or size overflow causes the entire export to be rejected.
 
-Core provides permitted data of the subject, contacts, human Account metadata, saved settings, consent, representation, own requests and blocks. Authentication provides permitted metadata of identifiers, factors, and sessions. Passwords and their hashes, MFA secrets, hash recovery, key material, tokens, tokens, provider assertions, audit dumps, and outbound queue content are excluded.
+Core provides permitted data of the subject, contacts, human Account metadata, saved settings, consent, collection notices, representation, own requests and blocks. Authentication provides permitted metadata of identifiers, factors, and sessions. Passwords and their hashes, MFA secrets, hash recovery, key material, tokens, tokens, provider assertions, audit dumps, and outbound queue content are excluded.
+
+The `core.collection_notices` section includes the source, purpose, categories, basis, collection time, notice requirement or exemption code, document version and digest, and notice date. Missing historical versions and bases remain null. Operator identifiers and internal evidence references are excluded.
 
 The transaction records the delivery of a response, hash, size, executor, and deadlines until the HTTP body is sent. `response_issued` indicates server delivery, not client confirmation of receipt. The export body is not saved as evidence. A large response returns controlled 413; failure does not close the execution deadline.
 
