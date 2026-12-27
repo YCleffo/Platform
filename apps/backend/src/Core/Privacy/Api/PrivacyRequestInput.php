@@ -15,7 +15,7 @@ final class PrivacyRequestInput
 
     public static function uuid(mixed $value): bool
     {
-        return is_string($value) && preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di', $value) === 1;
+        return is_string($value) && \App\Api\Shared\Uuid::isAny($value);
     }
 
     public static function code(mixed $value): bool

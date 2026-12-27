@@ -29,7 +29,7 @@ final readonly class PersonalDataCorrectionService
         CorrectionCommand $command,
     ): string {
         MachineCode::assert($command->contributorCode);
-        if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di', $command->resourceId) !== 1
+        if (!\App\Api\Shared\Uuid::isAny($command->resourceId)
             || $command->changes === [] || count($command->changes) > 10) {
             throw new DomainException('Invalid correction command.');
         }

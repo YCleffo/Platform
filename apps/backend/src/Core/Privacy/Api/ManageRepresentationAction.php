@@ -111,7 +111,7 @@ final readonly class ManageRepresentationAction
 
     private static function uuid(string $value): bool
     {
-        return preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di', $value) === 1;
+        return \App\Api\Shared\Uuid::isAny($value);
     }
 
     private static function code(string $value): bool

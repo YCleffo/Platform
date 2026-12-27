@@ -23,7 +23,7 @@ final readonly class RetentionCandidate
             MachineCode::assert($code);
         }
         foreach ([$subjectPersonId, $resourceId] as $id) {
-            if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/Di', $id) !== 1) {
+            if (!\App\Api\Shared\Uuid::isAny($id)) {
                 throw new InvalidArgumentException('Invalid retention identifier.');
             }
         }
