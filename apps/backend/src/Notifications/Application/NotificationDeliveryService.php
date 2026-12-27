@@ -210,7 +210,7 @@ final readonly class NotificationDeliveryService
         return $this->realtime->publishBatch($eventSpecs);
     }
 
-    /** @return array<string, string|null> */
+    /** @return array<non-empty-string, string|null> */
     private static function insertParameters(string $organizationId, NotificationRequest $request): array
     {
         return [
