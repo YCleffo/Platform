@@ -16,7 +16,10 @@ final readonly class ChatMessagePrivacy
         private RealtimeService $realtime,
     ) {}
 
-    /** @param list<array{id:string,room:string}> $messages @return array{events:array<string,int>,previews:array<string,int>} */
+    /**
+     * @param list<array{id:string,room:string}> $messages
+     * @return array{events:array<string,int>,previews:array<string,int>}
+     */
     public function copyCounts(string $organizationId, array $messages): array
     {
         return [

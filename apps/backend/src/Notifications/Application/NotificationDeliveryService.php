@@ -361,7 +361,10 @@ final readonly class NotificationDeliveryService
         }
     }
 
-    /** @param list<array{id:string,room:string}> $messages @return array<string,int> */
+    /**
+     * @param list<array{id:string,room:string}> $messages
+     * @return array<string,int>
+     */
     public function messagePreviewCounts(string $organizationId, array $messages): array
     {
         $rows = $this->db->createCommand(<<<'SQL'

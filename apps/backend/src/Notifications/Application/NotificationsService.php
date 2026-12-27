@@ -95,7 +95,10 @@ final readonly class NotificationsService
         return $this->delivery->notifyRoomMessage($organizationId, $personIds, $roomId, $messageId, $senderPersonId, $title, $preview);
     }
 
-    /** @param list<array{id:string,room:string}> $messages @return array<string,int> */
+    /**
+     * @param list<array{id:string,room:string}> $messages
+     * @return array<string,int>
+     */
     public function messagePreviewCounts(string $organizationId, array $messages): array
     {
         return $this->delivery->messagePreviewCounts($organizationId, $messages);
