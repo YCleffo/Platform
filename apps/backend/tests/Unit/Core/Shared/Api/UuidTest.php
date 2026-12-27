@@ -5,12 +5,95 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Core\Shared\Api;
 
 use App\Api\Shared\Uuid;
+use App\Chat\Application\DefaultChatContextPolicy;
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Auth\Infrastructure\PostgresAuthRepository;
+use App\Core\Client\Application\RequestIdFactory;
+use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Api\PrivacyRequestInput;
+use App\DeviceManagement\Application\DeviceStore;
+use App\PlatformRuntime\EntitlementDocumentV1;
 use App\Realtime\Application\RealtimeService;
+use App\Storage\Application\Mutation;
+use App\Storage\Application\StorageError;
+use App\Storage\Application\StorageFileAdapter;
+use App\Storage\Application\StorageScope;
+use App\Storage\Application\StorageService;
+use App\Storage\Application\StorageStore;
 use PHPUnit\Framework\TestCase;
+use Yiisoft\Db\Connection\ConnectionInterface;
 
 final class UuidTest extends TestCase
 {
+    private const string SHAPE = 'ABCDEF01-1111-0000-CCCC-1234567890AB';
+
+    public function testWorkspaceSubjectsRequireLowercaseButNotAnRfcVersion(): void
+    {
+        self::assertTrue(Uuid::isAnyLowercase(strtolower(self::SHAPE)));
+        self::assertFalse(Uuid::isAnyLowercase(self::SHAPE));
+        self::assertFalse(Uuid::isAnyLowercase(strtolower(self::SHAPE) . "\n"));
+    }
+
+    public function testRequestIdsRequireRfcVersionAndVariantAndOtherwiseGenerateV4(): void
+    {
+        $factory = new RequestIdFactory();
+        foreach ([null, '', self::SHAPE, "abcdef01-1111-4444-8888-1234567890ab\n"] as $invalid) {
+            self::assertTrue(Uuid::isCanonicalV4($factory->create($invalid)));
+        }
+        foreach (range(1, 8) as $version) {
+            $id = "ABCDEF01-1111-{$version}000-ABCD-1234567890AB";
+            self::assertSame(strtolower($id), $factory->create($id));
+        }
+    }
+
+    public function testStorageAndAuthAcceptOneLineTerminatorButRejectMalformedIdentifiers(): void
+    {
+        $id = self::SHAPE . "\n";
+        $scope = new StorageScope('org', 'account', 'person', 'en', 'UTC', 'student');
+        $store = $this->createMock(StorageStore::class);
+        $store->expects(self::once())->method('fileById')->with($scope, $id)->willReturn(['id' => $id]);
+        $service = new StorageService(
+            $store,
+            $this->createStub(StorageFileAdapter::class),
+            $this->createStub(Mutation::class),
+            $this->createStub(DeviceStore::class),
+        );
+        $db = $this->createMock(ConnectionInterface::class);
+        $db->expects(self::once())->method('createCommand')->willThrowException(new \LogicException('query'));
+        $auth = new PostgresAuthRepository($db);
+        foreach ([$id . "\n", self::SHAPE . 'x', 'invalid'] as $invalid) {
+            self::assertNull($auth->findById($invalid));
+            try {
+                $service->read('file_details', $scope, [], $invalid);
+                self::fail('Malformed file ID accepted.');
+            } catch (StorageError $e) {
+                self::assertSame('invalid_input', $e->reason);
+            }
+        }
+        self::assertSame(['id' => $id], $service->read('file_details', $scope, [], $id));
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('query');
+        $auth->findById($id);
+    }
+
+    public function testChatAndRuntimeAcceptUnversionedShapeButRejectLineTerminators(): void
+    {
+        $identity = new AuthenticatedIdentity('actor', 'person', 'session', [], [], null, null);
+        $orgs = $this->createStub(OrganizationRepository::class);
+        $orgs->method('grantedMembers')->willReturn(['person' => ['accountIds' => ['actor']]]);
+        $chat = new DefaultChatContextPolicy($orgs);
+        self::assertTrue($chat->canCreateRoomWith($identity, 'org', 'direct', [self::SHAPE]));
+        self::assertFalse($chat->canCreateRoomWith($identity, 'org', 'direct', [self::SHAPE . "\n"]));
+        $document = static fn(string $id): string => json_encode([
+            'documentVersion' => 1, 'sequence' => 1, 'installationId' => $id,
+            'issuedAt' => '2026-01-01T00:00:00Z', 'validFrom' => '2026-01-01T00:00:00Z',
+            'validUntil' => null, 'deploymentStatus' => 'active', 'features' => new \stdClass(),
+        ], JSON_THROW_ON_ERROR);
+        self::assertSame(self::SHAPE, EntitlementDocumentV1::parse($document(self::SHAPE))->installationId);
+        $this->expectException(\DomainException::class);
+        EntitlementDocumentV1::parse($document(self::SHAPE . "\n"));
+    }
+
     public function testUnversionedShapeIsDistinctFromRfcValidation(): void
     {
         foreach ([

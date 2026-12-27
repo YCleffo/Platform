@@ -6,10 +6,23 @@ namespace App\Api\Shared;
 
 final class Uuid
 {
+    public const string SHAPE = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+
     /** Accept hexadecimal UUIDs without imposing an RFC version or variant. */
     public static function isAny(string $value): bool
     {
-        return preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $value) === 1;
+        return preg_match('/\A' . self::SHAPE . '\z/i', $value) === 1;
+    }
+
+    /** The existing passkey, device and Storage inputs accept one final newline. */
+    public static function isAnyLine(string $value): bool
+    {
+        return preg_match('/^' . self::SHAPE . '$/i', $value) === 1;
+    }
+
+    public static function isAnyLowercase(string $value): bool
+    {
+        return preg_match('/\A' . self::SHAPE . '\z/', $value) === 1;
     }
 
     public static function isCanonicalV4(string $value): bool

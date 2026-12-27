@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Module\Application\ModuleRepository;
@@ -40,7 +41,7 @@ final readonly class DeviceAccess
     public function scope(AuthenticatedIdentity $identity, string $organizationId): Scope
     {
         $personId = $this->assertAvailable($identity, $organizationId);
-        if (preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $organizationId) !== 1
+        if (!Uuid::isAnyLine($organizationId)
             || !$this->organizations->activeMember($personId, $organizationId)) {
             throw new DeviceError(403, 'access_denied');
         }

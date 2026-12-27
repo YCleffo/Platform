@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\PlatformRuntime;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\ExternalAuthenticationException;
 use App\Core\Auth\Application\ExternalSessionUnavailableException;
 use App\Core\Auth\Application\ExternalSessionVerifier;
@@ -75,7 +76,7 @@ final readonly class WorkspaceIdentityClient implements ExternalSessionVerifier
         $body = json_decode($response, true, 4);
         $subject = is_array($body) ? ($body['subject'] ?? null) : null;
         if ($status !== 200 || !is_array($body) || !is_string($subject)
-            || !preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/D', $subject)) {
+            || !Uuid::isAnyLowercase($subject)) {
             throw new ExternalSessionUnavailableException('Invalid workspace identity response.');
         }
         return ['subject' => $subject, 'reference' => $body['reference'] ?? null];

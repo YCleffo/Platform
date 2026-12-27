@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\PlatformRuntime;
 
+use App\Api\Shared\Uuid;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -14,7 +15,7 @@ final readonly class RuntimeInstallationBootstrap
     /** @param array{installationId:string,mode:string,environment:string,applicationVersion:string,releaseId:string,releaseChannel:string} $identity */
     public function initialize(array $identity): string
     {
-        if (preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/iD', $identity['installationId']) !== 1
+        if (!Uuid::isAny($identity['installationId'])
             || !in_array($identity['mode'], ['shared', 'dedicated', 'on_prem'], true)
             || !in_array($identity['environment'], ['development', 'test', 'staging', 'production'], true)
             || !in_array($identity['releaseChannel'], ['stable', 'beta', 'canary'], true)

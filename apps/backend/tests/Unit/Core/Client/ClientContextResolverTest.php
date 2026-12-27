@@ -55,6 +55,15 @@ final class ClientContextResolverTest extends Unit
         assertSame($requestId, $context->requestId);
     }
 
+    public function testClientInstanceRequiresAnRfcVersionAndNormalizesCase(): void
+    {
+        foreach (['ABCDEF01-1111-8000-ABCD-1234567890AB' => 'abcdef01-1111-8000-abcd-1234567890ab',
+            'ABCDEF01-1111-0000-ABCD-1234567890AB' => null, 'ABCDEF01-1111-8000-CCCC-1234567890AB' => null] as $id => $expected) {
+            $context = $this->resolver()->resolve(new ServerRequest(headers: ['X-Client-Instance-ID' => $id]));
+            assertSame($expected, $context->clientInstanceId);
+        }
+    }
+
     public function testInvalidReportedTimezoneFallsBackToDefault(): void
     {
         $request = new ServerRequest(headers: ['X-Client-Timezone' => 'UTC+3']);

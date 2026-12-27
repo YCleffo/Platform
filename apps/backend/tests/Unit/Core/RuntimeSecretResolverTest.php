@@ -24,6 +24,28 @@ final class RuntimeSecretResolverTest extends TestCase
         (new RuntimeSecretResolver())->deploymentCredential('env:TEST_RUNTIME_SECRET');
     }
 
+    public function testCredentialHasAnUnversionedIdAndExactlyOneSecret(): void
+    {
+        $resolver = new RuntimeSecretResolver();
+        $id = 'ABCDEF01-1111-0000-CCCC-1234567890AB';
+        $credential = $id . '.' . str_repeat('_', 43);
+        try {
+            putenv('TEST_RUNTIME_CREDENTIAL=' . $credential);
+            self::assertSame($credential, $resolver->deploymentCredential('env:TEST_RUNTIME_CREDENTIAL'));
+            foreach ([$credential . "\n", $credential . '.x', substr($credential, 1), $credential . '_'] as $bad) {
+                putenv('TEST_RUNTIME_CREDENTIAL=' . $bad);
+                try {
+                    $resolver->deploymentCredential('env:TEST_RUNTIME_CREDENTIAL');
+                    self::fail('Malformed deployment credential accepted.');
+                } catch (\DomainException $error) {
+                    self::assertSame('Deployment credential is unavailable.', $error->getMessage());
+                }
+            }
+        } finally {
+            putenv('TEST_RUNTIME_CREDENTIAL');
+        }
+    }
+
     public function testRawSecretReferenceIsRejected(): void
     {
         $this->expectException(\DomainException::class);

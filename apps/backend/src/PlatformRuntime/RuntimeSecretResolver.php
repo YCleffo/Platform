@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\PlatformRuntime;
 
+use App\Api\Shared\Uuid;
+
 /** Resolves a deployment secret from the runtime environment without persisting it. */
 final readonly class RuntimeSecretResolver
 {
@@ -22,7 +24,7 @@ final readonly class RuntimeSecretResolver
             $secret = getenv($match[1]);
         }
         if (!is_string($secret) || preg_match(
-            '/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}\z/iD',
+            '/\A' . Uuid::SHAPE . '\.[A-Za-z0-9_-]{43}\z/iD',
             $secret,
         ) !== 1) {
             throw new \DomainException('Deployment credential is unavailable.');

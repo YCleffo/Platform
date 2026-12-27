@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\PlatformRuntime;
 
+use App\Api\Shared\Uuid;
 use DateTimeImmutable;
 use DateTimeZone;
 use DomainException;
@@ -38,7 +39,7 @@ final readonly class EntitlementDocumentV1
         }
         if ($object->documentVersion !== 1 || !is_int($object->sequence) || $object->sequence < 1
             || !is_string($object->installationId)
-            || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/iD', $object->installationId) !== 1
+            || !Uuid::isAny($object->installationId)
             || !in_array($object->deploymentStatus, ['active', 'suspended'], true)
             || !$object->features instanceof stdClass) {
             throw new DomainException('Invalid entitlement document fields.');

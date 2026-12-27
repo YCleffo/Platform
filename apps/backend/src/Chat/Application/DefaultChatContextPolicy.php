@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Organization\Application\OrganizationRepository;
 
@@ -51,7 +52,7 @@ final readonly class DefaultChatContextPolicy implements ChatContextPolicyInterf
         }
         $selected = [];
         foreach ($memberPersonIds as $personId) {
-            if (!is_string($personId) || !preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD', $personId)) {
+            if (!is_string($personId) || !Uuid::isAny($personId)) {
                 return false;
             }
             $selected[strtolower($personId)] = true;

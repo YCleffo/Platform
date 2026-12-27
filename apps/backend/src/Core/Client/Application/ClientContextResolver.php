@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Client\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Client\Domain\ClientHints;
 use App\Core\Internationalization\Application\LocaleContext;
@@ -103,9 +104,6 @@ final readonly class ClientContextResolver
 
     private function uuid(?string $value): ?string
     {
-        return $value !== null
-            && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $value) === 1
-            ? strtolower($value)
-            : null;
+        return $value !== null && Uuid::isValid($value) ? strtolower($value) : null;
     }
 }

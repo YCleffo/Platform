@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Storage\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\DeviceManagement\Application\DeviceStore;
 use App\Shared\Application\HttpError;
@@ -546,7 +547,7 @@ final readonly class StorageService
 
     private static function uuid(mixed $value): string
     {
-        if (!is_string($value) || preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $value) !== 1) {
+        if (!is_string($value) || !Uuid::isAnyLine($value)) {
             throw new StorageError(422, 'invalid_input');
         }
         return $value;

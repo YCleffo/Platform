@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Auth\Infrastructure;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthChallenge;
 use App\Core\Auth\Application\AuthChallengeRepository;
 use App\Core\Auth\Application\AuthIdentifier;
@@ -413,7 +414,7 @@ final readonly class PostgresAuthRepository implements
 
     public function findById(string $id): ?Passkey
     {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) !== 1) {
+        if (!Uuid::isAnyLine($id)) {
             return null;
         }
 
@@ -539,7 +540,7 @@ final readonly class PostgresAuthRepository implements
         bool $backupState,
     ): Passkey {
         $validAaguid = null;
-        if ($aaguid !== null && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $aaguid) === 1) {
+        if ($aaguid !== null && Uuid::isAnyLine($aaguid)) {
             $validAaguid = $aaguid;
         }
 
@@ -608,8 +609,8 @@ final readonly class PostgresAuthRepository implements
 
     public function updateLabel(string $id, string $accountId, ?string $label): ?Passkey
     {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) !== 1
-            || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $accountId) !== 1
+        if (!Uuid::isAnyLine($id)
+            || !Uuid::isAnyLine($accountId)
         ) {
             return null;
         }
@@ -648,7 +649,7 @@ final readonly class PostgresAuthRepository implements
 
     public function recordUsage(string $id, int $signCount, bool $backupState): void
     {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) !== 1) {
+        if (!Uuid::isAnyLine($id)) {
             return;
         }
 
@@ -681,7 +682,7 @@ final readonly class PostgresAuthRepository implements
         int $newCounter,
         bool $newBackupState,
     ): bool {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) !== 1) {
+        if (!Uuid::isAnyLine($id)) {
             return false;
         }
 
@@ -706,7 +707,7 @@ final readonly class PostgresAuthRepository implements
 
     public function countActiveByAccountId(string $accountId): int
     {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $accountId) !== 1) {
+        if (!Uuid::isAnyLine($accountId)) {
             return 0;
         }
 
@@ -718,8 +719,8 @@ final readonly class PostgresAuthRepository implements
 
     public function revokePasskey(string $id, string $accountId): bool
     {
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) !== 1
-            || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $accountId) !== 1
+        if (!Uuid::isAnyLine($id)
+            || !Uuid::isAnyLine($accountId)
         ) {
             return false;
         }
