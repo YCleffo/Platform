@@ -203,6 +203,33 @@ final readonly class PasskeyConcurrencyCest
         )->queryScalar(), 'The original session plus exactly one passkey session must exist.');
     }
 
+    public function testDisabledProviderIsNotAnAlternativeToTheLastCredential(FunctionalTester $I): void
+    {
+        [$container, $db, , , , , , $guard] = $this->createRuntime();
+        [$account] = $this->createAccount($db, withPassword: true);
+        $provider = (string) $db->createCommand("SELECT id FROM core.auth_providers WHERE code = 'google'")->queryScalar();
+        $container->get(ExternalIdentityRepository::class)->link($account, $provider, new ExternalIdentityProfile(
+            'disabled-' . bin2hex(random_bytes(8)), 'synthetic@example.test', true, 'Test', null, [],
+        ));
+        $transaction = $db->beginTransaction();
+        try {
+            $db->createCommand('UPDATE core.auth_providers SET enabled = false WHERE id = :id', [':id' => $provider])->execute();
+            $policy = $container->get(\App\Core\Auth\Application\AccountAuthenticationMethodsPolicy::class);
+            assertSame(1, $policy->countUsableMethods($account));
+            $guard->assertCanRemoveOneMethod($account, $provider);
+            $db->createCommand('UPDATE core.auth_providers SET enabled = true, allow_login = false WHERE id = :id', [':id' => $provider])->execute();
+            assertSame(1, $policy->countUsableMethods($account));
+            try {
+                $guard->assertCanRemoveOneMethod($account);
+                Assert::fail('A disabled provider cannot replace the last usable method.');
+            } catch (LastAuthenticationMethodException) {
+                assertFalse($policy->canRemoveMethod($account));
+            }
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     /**
      * Sequential last-method regression: removing a passkey must leave the final identity protected.
      */
@@ -247,29 +274,37 @@ final readonly class PasskeyConcurrencyCest
         )->queryScalar();
         assertSame(2, $methodsCount, 'Account must start with exactly 2 methods.');
 
-        // Step 1: Revoke passkey (removes 1 method -> 1 method remains)
-        $service1->revoke($passkey->id, $accountId, $sessionId, $ctx1);
-
-        // Step 2: Attempt to unlink the only remaining identity -> MUST be rejected!
+        $transaction = $db1->beginTransaction();
         try {
-            $extService1->unlink('google', $accountId, $sessionId, $ctx1);
-            Assert::fail('Unlinking the last remaining login method must fail.');
-        } catch (LastAuthenticationMethodException) {
-            // Expected.
-        }
+            $db1->createCommand(
+                'UPDATE core.auth_providers SET enabled = true, allow_login = true WHERE id = :id', [':id' => $providerId],
+            )->execute();
+            // Step 1: Revoke passkey (removes 1 method -> 1 method remains)
+            $service1->revoke($passkey->id, $accountId, $sessionId, $ctx1);
 
-        // Final invariant check: account STILL has exactly 1 method (the Google identity)
-        $remainingMethods = (int) $db1->createCommand(
-            <<<'SQL'
-            SELECT (
-                (SELECT count(*) FROM core.auth_password_credentials WHERE account_id = CAST(:id AS uuid)) +
-                (SELECT count(*) FROM core.auth_external_identities WHERE account_id = CAST(:id AS uuid)) +
-                (SELECT count(*) FROM core.auth_passkeys WHERE account_id = CAST(:id AS uuid) AND revoked_at IS NULL)
-            )
-            SQL,
-            [':id' => $accountId],
-        )->queryScalar();
-        assertSame(1, $remainingMethods, 'The last authentication method must remain active.');
+            // Step 2: Attempt to unlink the only remaining identity -> MUST be rejected!
+            try {
+                $extService1->unlink('google', $accountId, $sessionId, $ctx1);
+                Assert::fail('Unlinking the last remaining login method must fail.');
+            } catch (LastAuthenticationMethodException) {
+                // Expected.
+            }
+
+            // Final invariant check: account STILL has exactly 1 method (the Google identity)
+            $remainingMethods = (int) $db1->createCommand(
+                <<<'SQL'
+                SELECT (
+                    (SELECT count(*) FROM core.auth_password_credentials WHERE account_id = CAST(:id AS uuid)) +
+                    (SELECT count(*) FROM core.auth_external_identities WHERE account_id = CAST(:id AS uuid)) +
+                    (SELECT count(*) FROM core.auth_passkeys WHERE account_id = CAST(:id AS uuid) AND revoked_at IS NULL)
+                )
+                SQL,
+                [':id' => $accountId],
+            )->queryScalar();
+            assertSame(1, $remainingMethods, 'The last authentication method must remain active.');
+        } finally {
+            $transaction->rollBack();
+        }
     }
 
     /**

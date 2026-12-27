@@ -43,7 +43,7 @@ final readonly class CredentialMutationGuard
      * MUST be called inside an active DB transaction.
      * If no active transaction is present this method throws a RuntimeException.
      */
-    public function assertCanRemoveOneMethod(string $accountId): void
+    public function assertCanRemoveOneMethod(string $accountId, ?string $providerId = null): void
     {
         // Row-level lock: prevents concurrent credential mutations from racing.
         // NOWAIT means if another transaction already holds the lock we fail fast
@@ -54,22 +54,22 @@ final readonly class CredentialMutationGuard
         )->queryScalar();
 
         // Re-count after acquiring lock — this is the authoritative count.
-        $count = $this->countUsableMethods($accountId);
+        $count = $this->countUsableMethods($accountId, $providerId);
 
-        if ($count <= 1) {
+        if ($count <= ($providerId === null ? 1 : 0)) {
             throw new LastAuthenticationMethodException(
                 'Cannot remove the last usable authentication method.',
             );
         }
     }
 
-    private function countUsableMethods(string $accountId): int
+    private function countUsableMethods(string $accountId, ?string $providerId): int
     {
         $count = 0;
         if ($this->passwords->findByAccountId($accountId) !== null) {
             ++$count;
         }
-        $count += $this->identities->countByAccount($accountId);
+        $count += $this->identities->countByAccount($accountId, $providerId);
         $count += $this->passkeys->countActiveByAccountId($accountId);
 
         return $count;

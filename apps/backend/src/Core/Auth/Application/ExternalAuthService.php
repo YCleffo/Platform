@@ -330,7 +330,7 @@ final readonly class ExternalAuthService
 
         $this->db->transaction(function () use ($guard, $accountId, $provider, $identity, $providerCode, $context): void {
             try {
-                $guard->assertCanRemoveOneMethod($accountId);
+                $guard->assertCanRemoveOneMethod($accountId, $provider->id);
             } catch (LastAuthenticationMethodException $e) {
                 throw new ExternalIdentityLastMethodException('Cannot unlink the last usable authentication method.', $e->getCode(), $e);
             }

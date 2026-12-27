@@ -400,11 +400,14 @@ final readonly class PostgresAuthRepository implements
         return $deleted === 1 ? $identity : null;
     }
 
-    public function countByAccount(string $accountId): int
+    public function countByAccount(string $accountId, ?string $exceptProviderId = null): int
     {
         return (int) $this->db->createCommand(
-            'SELECT count(*) FROM core.auth_external_identities WHERE account_id = CAST(:account_id AS uuid)',
-            [':account_id' => $accountId],
+            'SELECT count(*) FROM core.auth_external_identities i
+             JOIN core.auth_providers p ON p.id = i.provider_id
+             WHERE i.account_id = CAST(:account_id AS uuid) AND p.enabled AND p.allow_login
+               AND p.id IS DISTINCT FROM CAST(:except AS uuid)',
+            [':account_id' => $accountId, ':except' => $exceptProviderId],
         )->queryScalar();
     }
 

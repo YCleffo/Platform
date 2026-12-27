@@ -22,5 +22,5 @@ interface ExternalIdentityRepository
 
     public function unlink(string $accountId, string $providerId): ?ExternalIdentity;
 
-    public function countByAccount(string $accountId): int;
+    public function countByAccount(string $accountId, ?string $exceptProviderId = null): int;
 }
