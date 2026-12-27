@@ -23,9 +23,9 @@ final readonly class DeviceAccess
         private DeviceStore $store,
     ) {}
 
-    public function assertAvailable(AuthenticatedIdentity $identity): string
+    public function assertAvailable(AuthenticatedIdentity $identity, ?string $organizationId = null): string
     {
-        if ($this->modules->findByCode('device_management')?->enabled !== true) {
+        if ($this->modules->findByCode('device_management', $identity->accountId, $organizationId)?->enabled !== true) {
             throw new DeviceError(404, 'module_unavailable');
         }
         $personId = $identity->personId;
@@ -39,7 +39,7 @@ final readonly class DeviceAccess
 
     public function scope(AuthenticatedIdentity $identity, string $organizationId): Scope
     {
-        $personId = $this->assertAvailable($identity);
+        $personId = $this->assertAvailable($identity, $organizationId);
         if (preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $organizationId) !== 1
             || !$this->organizations->activeMember($personId, $organizationId)) {
             throw new DeviceError(403, 'access_denied');

@@ -456,6 +456,17 @@ final class DeviceManagementTest extends TestCase
         $otherScope = $this->access->scope($otherIdentity, $this->organization);
         self::assertSame([$device['id']], $this->access->visibleResourceIds($this->teacher, $this->organization, 'device', [$device['id']]));
         self::assertSame([], $this->access->visibleResourceIds($otherIdentity, $this->organization, 'device', [$device['id']]));
+        $tx = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "INSERT INTO core.feature_flags (code, enabled, rollout_percent, config)
+                 VALUES ('module.device_management', true, 100, CAST(:config AS jsonb))",
+                [':config' => json_encode(['organizations' => [$this->organization => false]], JSON_THROW_ON_ERROR)],
+            )->execute();
+            self::assertSame([], $this->access->visibleResourceIds($this->teacher, $this->organization, 'device', [$device['id']]));
+        } finally {
+            $tx->rollBack();
+        }
         $this->assertError(404, fn() => $this->service->read('device', $otherScope, [], $device['id']));
         $this->assertError(404, fn() => $this->service->write('device_enroll', $otherScope, [], $device['id']));
         self::assertSame([], array_filter(
