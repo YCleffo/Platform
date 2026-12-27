@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Application;
 
+use App\Api\Shared\Uuid;
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Privacy\Domain\MachineCode;
 use App\Core\Time\Application\ClockInterface;
@@ -18,7 +20,8 @@ final readonly class PrivacyCollectionNoticeService
         private ClockInterface $clock,
         private ProcessingPurposeRegistry $purposes,
         private DataCategoryRegistry $categories,
-        private ProcessingInformationRegistry $information = new ProcessingInformationRegistry(),
+        private GetAccount $accounts,
+        private ProcessingInformationRegistry $information,
     ) {}
 
     public function collected(AuthenticatedIdentity $operator, string $subject, string $source): void
@@ -71,7 +74,8 @@ final readonly class PrivacyCollectionNoticeService
 
     public function acknowledge(AuthenticatedIdentity $actor, string $id, string $version, string $sha256): bool
     {
-        if ($actor->personId === null || !\App\Api\Shared\Uuid::isValid($id) || preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1) {
+        if ($actor->personId === null || !Uuid::isValid($id) || preg_match('/\A[a-f0-9]{64}\z/', $sha256) !== 1
+            || !Uuid::isAny($actor->accountId) || $this->accounts->activePersonId($actor->accountId) !== $actor->personId) {
             return false;
         }
         $evidence = 'account:' . $actor->accountId;

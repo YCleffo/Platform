@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Core\Account\Application\AccountLifecycleRepository;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Core\Privacy\Application\DataCategoryRegistry;
 use App\Core\Privacy\Application\DataSubjectRequestService;
 use App\Core\Privacy\Application\PersonalDataExportService;
 use App\Core\Privacy\Application\PrivacyCollectionNoticeService;
-use App\Core\Privacy\Application\ProcessingPurposeRegistry;
-use App\Core\Time\Application\ClockInterface;
 use App\Environment;
 use App\Tests\Support\FunctionalTester;
 use DateTimeImmutable;
@@ -89,14 +87,9 @@ final readonly class PrivacyOperations45Cest
                 null,
                 null,
             );
-            $notices = new PrivacyCollectionNoticeService(
-                $db,
-                $container->get(ClockInterface::class),
-                $container->get(ProcessingPurposeRegistry::class),
-                $container->get(DataCategoryRegistry::class),
-            );
+            $service = $container->get(PrivacyCollectionNoticeService::class);
             $collected = new DateTimeImmutable('2026-09-28T10:00:00Z');
-            $required = $notices->record(
+            $required = $service->record(
                 $actor,
                 $subject,
                 'test.processing',
@@ -106,10 +99,10 @@ final readonly class PrivacyOperations45Cest
                 true,
                 null,
             );
-            assertFalse($notices->complete($required));
-            $notices->issue($required, 'urn:notice:delivery-45');
-            assertTrue($notices->complete($required));
-            $exempt = $notices->record(
+            assertFalse($service->complete($required));
+            $service->issue($required, 'urn:notice:delivery-45');
+            assertTrue($service->complete($required));
+            $exempt = $service->record(
                 $actor,
                 $subject,
                 'test.processing',
@@ -119,8 +112,7 @@ final readonly class PrivacyOperations45Cest
                 false,
                 'statutory_exemption',
             );
-            assertTrue($notices->complete($exempt));
-            $service = $container->get(PrivacyCollectionNoticeService::class);
+            assertTrue($service->complete($exempt));
             $created = $container->get(\App\Core\Person\Application\CreatePerson::class)->execute(
                 new \App\Core\Person\Application\CreatePersonCommand('New', 'Subject', null, null, null),
                 $actor,
@@ -134,12 +126,26 @@ final readonly class PrivacyOperations45Cest
             assertSame('test-notice-v1', $notice['version']);
             assertSame(hash('sha256', $notice['text']), $notice['sha256']);
             assertFalse($service->acknowledge($actor, $notice['id'], $notice['version'], $notice['sha256']));
-            $person = new AuthenticatedIdentity($operatorAccount, $created->id, $actor->sessionId, [], [], null, null);
+            $mismatch = new AuthenticatedIdentity($operatorAccount, $created->id, $actor->sessionId, [], [], null, null);
+            assertFalse($service->acknowledge($mismatch, $notice['id'], $notice['version'], $notice['sha256']));
+            $account = (string) $db->createCommand(
+                "INSERT INTO core.accounts (person_id, account_type, status, disabled_at)
+                 VALUES (:person, 'human', 'disabled', now()) RETURNING id::text",
+                [':person' => $created->id],
+            )->queryScalar();
+            $person = new AuthenticatedIdentity($account, $created->id, '018f2892-aaaa-7aaa-8aaa-ffffffffffff', [], [], null, null);
+            assertFalse($service->acknowledge($person, $notice['id'], $notice['version'], $notice['sha256']));
+            assertSame($items, $service->pending($created->id));
+            $container->get(AccountLifecycleRepository::class)->enable($account);
             assertFalse($service->acknowledge($person, $notice['id'], 'stale', $notice['sha256']));
             assertFalse($service->acknowledge($person, $notice['id'], $notice['version'], str_repeat('0', 64)));
             assertTrue($service->acknowledge($person, $notice['id'], $notice['version'], $notice['sha256']));
             assertTrue($service->acknowledge($person, $notice['id'], $notice['version'], $notice['sha256']));
             assertTrue($service->complete($notice['id']));
+            assertSame('account:' . $account, $db->createCommand(
+                'SELECT notice_evidence_reference FROM core.privacy_collection_notices WHERE id = :id',
+                [':id' => $notice['id']],
+            )->queryScalar());
             assertSame([], $service->pending($created->id));
         } finally {
             $transaction->rollBack();
