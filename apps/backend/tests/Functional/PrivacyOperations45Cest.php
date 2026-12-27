@@ -45,7 +45,7 @@ final readonly class PrivacyOperations45Cest
             foreach (['missing scheme', 'https://invalid', 'case://', 'paper://a b', 'paper://' . str_repeat('x', 493)] as $proof) {
                 try {
                     $service->intake($actor, $subject, 'access', $received, 'identity_verified', $proof, null, 'paper');
-                    \PHPUnit\Framework\fail('Invalid evidence reference was accepted.');
+                    \PHPUnit\Framework\Assert::fail('Invalid evidence reference was accepted.');
                 } catch (\DomainException $error) {
                     assertSame('Invalid offline request intake.', $error->getMessage());
                 }
