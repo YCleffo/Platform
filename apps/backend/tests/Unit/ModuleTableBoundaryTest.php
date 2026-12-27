@@ -31,6 +31,8 @@ final class ModuleTableBoundaryTest extends TestCase
             'Media uses Core decisions' => ['Media', 'core'],
             'PlatformRuntime reads the messaging backlog through Core' => ['PlatformRuntime', 'core'],
             'API metrics use owner aggregates' => ['Api', 'core'],
+            'Console provisions accounts and checks sign-in providers through Core' => ['Console', 'core'],
+            'Console verifies release and worker status via Runtime' => ['Console', 'platform_runtime'],
         ];
     }
 
