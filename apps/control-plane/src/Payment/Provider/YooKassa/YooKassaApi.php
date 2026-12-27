@@ -48,6 +48,17 @@ final readonly class YooKassaApi
         return $this->request($account, $resource, 'GET', $resource . '/' . rawurlencode(IdentifierPolicy::opaqueKey($id)), [], $parse);
     }
 
+    /**
+     * @template T
+     * @param array<string,string|int> $query
+     * @param callable(array<string,mixed>):T $parse
+     * @return T
+     */
+    public function paymentList(ProviderAccount $account, array $query, callable $parse): mixed
+    {
+        return $this->request($account, 'payment_list', 'GET', 'payments', ['query' => $query], $parse);
+    }
+
     /** @return array<string, mixed> */
     public function shop(ProviderAccount $account, #[\SensitiveParameter] ?string $candidateKey): array
     {
@@ -75,7 +86,7 @@ final readonly class YooKassaApi
             throw new \DomainException('Unsupported YooKassa account.');
         }
         [$purpose, $categories, $prefix] = match ($resource) {
-            'me', 'payments' => ['payment', ['payment_reference', 'billing_contact'], ''],
+            'me', 'payments', 'payment_list' => ['payment', ['payment_reference', 'billing_contact'], ''],
             'refunds' => ['refund', ['payment_reference', 'billing_contact'], 'refund_'],
             'receipts' => ['fiscal_receipt', ['billing_contact', 'fiscal_details'], 'receipt_'],
             default => throw new \LogicException('Unsupported YooKassa resource.'),
@@ -106,6 +117,13 @@ final readonly class YooKassaApi
 
             if ($account->testMode !== null && $resource === 'payments' && ($data['test'] ?? null) !== $account->testMode) {
                 throw new \UnexpectedValueException('Payment environment mismatch.');
+            }
+            if ($account->testMode !== null && $resource === 'payment_list') {
+                foreach ($data['items'] ?? [] as $item) {
+                    if (($item['test'] ?? null) !== $account->testMode) {
+                        throw new \UnexpectedValueException('Payment list environment mismatch.');
+                    }
+                }
             }
             return $parse($data);
         } catch (PaymentProviderException $exception) {

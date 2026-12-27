@@ -6,13 +6,22 @@ namespace ControlPlane\Tests\Support;
 
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
+use ControlPlane\Payment\Provider\PaymentAttemptLookup;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 
-final class FakePaymentProviderGateway implements PaymentProviderGateway
+final class FakePaymentProviderGateway implements PaymentProviderGateway, PaymentAttemptLookup
 {
+    /** @var array<string,array{ids:list<string>,cursor:?string}> */
+    public array $lookupPages = [];
+
+    public function lookupAttempts(ProviderAccount $account, string $attemptId, \DateTimeImmutable $createdAt, ?string $cursor): array
+    {
+        return $this->lookupPages[$cursor ?? ''] ?? ['ids' => [], 'cursor' => null];
+    }
+
     /** @var list<array{ProviderAccount, ProviderPaymentRequest}> */
     public array $createCalls = [];
 

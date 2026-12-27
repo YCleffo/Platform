@@ -21,6 +21,28 @@ final class YooKassaGatewayTest extends TestCase
 {
     private const SECRET_VARIABLE = 'CONTROL_TEST_YOOKASSA_GATEWAY_SECRET';
 
+    public function testLookupScansAPageByCreationTimeAndInternalAttemptWithoutWriting(): void
+    {
+        $client = new MockHttpClient(static function (string $method, string $url): MockResponse {
+            self::assertSame('GET', $method);
+            self::assertSame('https://api.yookassa.ru/v3/payments', explode('?', $url)[0]);
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            // Dots in query keys are converted to underscores by parse_str.
+            self::assertSame('100', $query['limit']);
+            self::assertSame('2026-12-01T00:00:00Z', $query['created_at_gte']);
+            self::assertSame('2026-12-02T00:00:00Z', $query['created_at_lte']);
+            self::assertSame('next/page', $query['cursor']);
+            return new MockResponse(json_encode(['type' => 'list', 'items' => [
+                ['id' => 'unrelated'],
+                ['id' => 'another', 'metadata' => ['attempt_id' => 'other']],
+                ['id' => 'matched', 'metadata' => ['attempt_id' => 'local']],
+            ], 'next_cursor' => 'third'], JSON_THROW_ON_ERROR));
+        });
+        self::assertSame(['ids' => ['matched'], 'cursor' => 'third'], $this->gateway($client)->lookupAttempts(
+            $this->account(), 'local', new \DateTimeImmutable('2026-12-01T00:00:00Z'), 'next/page',
+        ));
+    }
+
     protected function setUp(): void
     {
         putenv(self::SECRET_VARIABLE . '=unit-test-shop-secret');

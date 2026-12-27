@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Payment\Provider\YooKassa;
 
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
+use ControlPlane\Payment\Provider\PaymentAttemptLookup;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
@@ -12,7 +13,7 @@ use ControlPlane\Payment\Provider\ProviderPaymentRequest;
 use ControlPlane\Payment\Provider\ProviderPaymentMethod;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 
-final readonly class YooKassaGateway implements PaymentProviderGateway
+final readonly class YooKassaGateway implements PaymentProviderGateway, PaymentAttemptLookup
 {
     public function __construct(private YooKassaApi $api, private string $returnUrl)
     {
@@ -89,6 +90,37 @@ final readonly class YooKassaGateway implements PaymentProviderGateway
     public function getPayment(ProviderAccount $account, string $providerPaymentId): ProviderPayment
     {
         return $this->api->get($account, 'payments', $providerPaymentId, fn (array $data): ProviderPayment => $this->parsePayment($data, false));
+    }
+
+    public function lookupAttempts(ProviderAccount $account, string $attemptId, \DateTimeImmutable $createdAt, ?string $cursor): array
+    {
+        $start = $createdAt->setTimezone(new \DateTimeZone('UTC'));
+        $query = [
+            'created_at.gte' => $start->format('Y-m-d\TH:i:s\Z'),
+            'created_at.lte' => $start->modify('+24 hours')->format('Y-m-d\TH:i:s\Z'),
+            'limit' => 100,
+        ];
+        if ($cursor !== null) {
+            $query['cursor'] = $cursor;
+        }
+        return $this->api->paymentList($account, $query, static function (array $page) use ($attemptId, $cursor): array {
+            $items = $page['items'] ?? null;
+            $next = $page['next_cursor'] ?? null;
+            if (($page['type'] ?? null) !== 'list' || !is_array($items) || !array_is_list($items)
+                || ($next !== null && (!is_string($next) || $next === '' || $next === $cursor || strlen($next) > 4096))) {
+                throw new \UnexpectedValueException('Invalid provider payment list.');
+            }
+            $ids = [];
+            foreach ($items as $item) {
+                if (!is_array($item) || !is_string($item['id'] ?? null)) {
+                    throw new \UnexpectedValueException('Invalid provider payment list item.');
+                }
+                if (($item['metadata']['attempt_id'] ?? null) === $attemptId) {
+                    $ids[] = IdentifierPolicy::opaqueKey($item['id']);
+                }
+            }
+            return ['ids' => $ids, 'cursor' => $next];
+        });
     }
 
     /** @return array<string, string> */
