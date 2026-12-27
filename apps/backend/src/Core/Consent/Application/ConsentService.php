@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Consent\Application;
 
+use App\Core\Account\Application\GetAccount;
 use App\Core\Audit\Application\AuditService;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Privacy\Application\RepresentativeAuthorityPolicy;
@@ -22,6 +23,7 @@ final readonly class ConsentService
         private ProcessingPurposeRegistry $purposes,
         private AuditService $audit,
         private ClockInterface $clock,
+        private GetAccount $accounts,
     ) {}
 
     /** Previous API sources recorded the server default even when the request was empty. */
@@ -138,8 +140,8 @@ final readonly class ConsentService
             throw new ConsentReviewMismatchException('The reviewed consent document is no longer available.');
         }
         return $this->db->transaction(function () use ($actorAccountId, $subjectPersonId, $definition, $locale, $requestId, $representationId): array {
-            $actorPersonId = $this->personForAccount($actorAccountId);
             $this->lockSubject($subjectPersonId);
+            $actorPersonId = $this->personForAccount($actorAccountId);
             $representative = $actorPersonId !== $subjectPersonId;
             if ($representative) {
                 if (!$this->purposes->get($definition->purposeCode)?->representativeAllowed || $representationId === null) {
@@ -207,8 +209,8 @@ final readonly class ConsentService
             throw new DomainException('Consent is unknown or cannot be withdrawn.');
         }
         return $this->db->transaction(function () use ($actorAccountId, $subjectPersonId, $definition, $representationId): bool {
-            $actorPersonId = $this->personForAccount($actorAccountId);
             $this->lockSubject($subjectPersonId);
+            $actorPersonId = $this->personForAccount($actorAccountId);
             if ($actorPersonId !== $subjectPersonId) {
                 if (!$this->purposes->get($definition->purposeCode)?->representativeAllowed || $representationId === null) {
                     throw new DomainException('Representative consent withdrawal is not allowed.');
@@ -244,14 +246,8 @@ final readonly class ConsentService
 
     private function personForAccount(string $accountId): string
     {
-        $person = $this->db->createCommand(<<<'SQL'
-            SELECT person_id::text FROM core.accounts
-            WHERE id = CAST(:id AS uuid) AND account_type = 'human' AND person_id IS NOT NULL
-            SQL, [':id' => $accountId])->queryScalar();
-        if (!is_string($person)) {
-            throw new DomainException('A human Person is required for consent.');
-        }
-        return $person;
+        return $this->accounts->activePersonId($accountId)
+            ?? throw new DomainException('A human Person is required for consent.');
     }
 
     private function lockSubject(string $subjectPersonId): void

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Core\Audit\Application\AuditService;
+use App\Core\Account\Application\AccountRepository;
+use App\Core\Account\Application\AccountSecurityRepository;
+use App\Core\Account\Application\GetAccount;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Consent\Application\ConsentDefinitionRegistry;
 use App\Core\Consent\Application\ConsentService;
@@ -129,6 +132,11 @@ final readonly class PrivacyClockConsistencyCest
                 $purposes,
                 $audit,
                 $clock2030,
+                new GetAccount(
+                    $container->get(AccountRepository::class),
+                    $container->get(AccountSecurityRepository::class),
+                    $clock2030,
+                ),
             );
             $review = $container->get(\App\Core\Consent\Application\ConsentDefinitionRegistry::class)->get('test.processing');
             assert($review !== null);
