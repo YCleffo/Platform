@@ -133,7 +133,7 @@ groups:
       - alert: PlatformFinancialBacklog
         expr: |
           platform_financial_backlog_items{
-            kind=~"recovery_required|pending_compensation_refund"
+            kind=~"recovery_required|pending_compensation_refund|refund_review|payment_review"
           } > 0
         for: 15m
         labels:

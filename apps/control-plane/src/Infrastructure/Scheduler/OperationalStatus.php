@@ -80,7 +80,7 @@ SQL);
             'oldestPendingAgeSeconds' => $row['oldest_age'] === null ? null : (int) $row['oldest_age']];
     }
 
-    /** @return array{paidUnappliedCount:int,recoveryRequiredCount:int,pendingCompensationRefundCount:int,oldestPendingCompensationAgeSeconds:?int} */
+    /** @return array{paidUnappliedCount:int,recoveryRequiredCount:int,pendingCompensationRefundCount:int,oldestPendingCompensationAgeSeconds:?int,refundReviewCount:int,paymentReviewCount:int,oldestReviewAgeSeconds:?int} */
     public function financialBacklog(): array
     {
         $row = $this->db->fetchAssociative(<<<'SQL'
@@ -93,15 +93,23 @@ SELECT
  (SELECT EXTRACT(EPOCH FROM (clock_timestamp() - min(r.created_at)))::integer
   FROM commercial.subscription_plan_changes c JOIN commercial.payments p ON p.invoice_id=c.invoice_id
   JOIN commercial.refunds r ON r.payment_id=p.id AND r.client_request_key='plan-change-unapplied-' || c.id::text
-  WHERE c.status='paid_unapplied' AND c.compensation_status='pending' AND r.status='pending') AS oldest_pending_age
+  WHERE c.status='paid_unapplied' AND c.compensation_status='pending' AND r.status='pending') AS oldest_pending_age,
+ (SELECT count(*) FROM commercial.refunds WHERE review_status='requested')::integer AS refund_review_count,
+ (SELECT count(*) FROM commercial.payment_attempts WHERE reconciliation_status='manual_review')::integer AS payment_review_count,
+ (SELECT EXTRACT(EPOCH FROM (clock_timestamp() - LEAST(
+   (SELECT min(created_at) FROM commercial.refunds WHERE review_status='requested'),
+   (SELECT min(created_at) FROM commercial.payment_attempts WHERE reconciliation_status='manual_review'))))::integer) AS oldest_review_age
 SQL);
-        if ($row === false || !isset($row['paid_unapplied_count'], $row['recovery_required_count'], $row['pending_refund_count'])
-            || !array_key_exists('oldest_pending_age', $row)) {
+        if ($row === false || !isset($row['paid_unapplied_count'], $row['recovery_required_count'], $row['pending_refund_count'], $row['refund_review_count'], $row['payment_review_count'])
+            || !array_key_exists('oldest_pending_age', $row) || !array_key_exists('oldest_review_age', $row)) {
             throw new \RuntimeException('Financial backlog status is unavailable.');
         }
         return ['paidUnappliedCount' => (int) $row['paid_unapplied_count'],
             'recoveryRequiredCount' => (int) $row['recovery_required_count'],
             'pendingCompensationRefundCount' => (int) $row['pending_refund_count'],
-            'oldestPendingCompensationAgeSeconds' => $row['oldest_pending_age'] === null ? null : (int) $row['oldest_pending_age']];
+            'oldestPendingCompensationAgeSeconds' => $row['oldest_pending_age'] === null ? null : (int) $row['oldest_pending_age'],
+            'refundReviewCount' => (int) $row['refund_review_count'],
+            'paymentReviewCount' => (int) $row['payment_review_count'],
+            'oldestReviewAgeSeconds' => $row['oldest_review_age'] === null ? null : (int) $row['oldest_review_age']];
     }
 }

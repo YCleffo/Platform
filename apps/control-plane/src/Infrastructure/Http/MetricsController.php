@@ -88,11 +88,21 @@ final readonly class MetricsController
                 . $financial['recoveryRequiredCount'];
             $lines[] = 'platform_financial_backlog_items{plane="commercial",kind="pending_compensation_refund"} '
                 . $financial['pendingCompensationRefundCount'];
+            $lines[] = 'platform_financial_backlog_items{plane="commercial",kind="refund_review"} '
+                . $financial['refundReviewCount'];
+            $lines[] = 'platform_financial_backlog_items{plane="commercial",kind="payment_review"} '
+                . $financial['paymentReviewCount'];
             if ($financial['oldestPendingCompensationAgeSeconds'] !== null) {
                 $lines[] = '# HELP platform_financial_backlog_oldest_age_seconds Age of the oldest pending compensation.';
                 $lines[] = '# TYPE platform_financial_backlog_oldest_age_seconds gauge';
                 $lines[] = 'platform_financial_backlog_oldest_age_seconds{plane="commercial"} '
                     . $financial['oldestPendingCompensationAgeSeconds'];
+            }
+            if ($financial['oldestReviewAgeSeconds'] !== null) {
+                $lines[] = '# HELP platform_financial_review_oldest_age_seconds Age of the oldest item waiting for a financial operator.';
+                $lines[] = '# TYPE platform_financial_review_oldest_age_seconds gauge';
+                $lines[] = 'platform_financial_review_oldest_age_seconds{plane="commercial"} '
+                    . $financial['oldestReviewAgeSeconds'];
             }
         } catch (Throwable) {
             $lines[] = 'platform_metrics_error{plane="commercial",section="financial"} 1';
