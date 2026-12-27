@@ -18,20 +18,22 @@ const labels = {
   audiooutput: 'callSpeaker',
 } as const;
 const devices = computed(() =>
-  (Object.keys(labels) as MediaDeviceKind[]).map((kind) => {
-    const label = chatT(labels[kind]);
-    const entries = calls.media?.devices.filter((device) => device.kind === kind) ?? [];
-    const options = entries.map((device, index) => ({
-      value: device.id,
-      label: device.label || label + ' ' + formatNumber(index + 1, locale.value),
-    }));
-    return {
-      kind,
-      label,
-      options,
-      selected: entries.find((device) => device.selected)?.id ?? entries[0]?.id ?? '',
-    };
-  }),
+  (Object.keys(labels) as MediaDeviceKind[])
+    .filter((kind) => kind !== 'videoinput' || calls.canUse('video'))
+    .map((kind) => {
+      const label = chatT(labels[kind]);
+      const entries = calls.media?.devices.filter((device) => device.kind === kind) ?? [];
+      const options = entries.map((device, index) => ({
+        value: device.id,
+        label: device.label || label + ' ' + formatNumber(index + 1, locale.value),
+      }));
+      return {
+        kind,
+        label,
+        options,
+        selected: entries.find((device) => device.selected)?.id ?? entries[0]?.id ?? '',
+      };
+    }),
 );
 </script>
 

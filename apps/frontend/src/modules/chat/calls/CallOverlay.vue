@@ -264,6 +264,7 @@ onUnmounted(() => window.removeEventListener('pagehide', leave));
             @click="calls.toggle('microphone')"
           />
           <AppButton
+            v-if="calls.canUse('video')"
             :icon="sending('camera') ? 'video-camera' : 'video-camera-off'"
             :label="chatT(sending('camera') ? 'callCameraOff' : 'callCameraOn')"
             variant="soft"

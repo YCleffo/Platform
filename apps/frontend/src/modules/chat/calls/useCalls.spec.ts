@@ -1,11 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { flushPromises } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, NetworkError } from '@/shared/api/errors';
 import type { RealtimeEventEnvelope } from '@/shared/realtime/realtimeClient';
 import type { CallList, CallTicket, ChatCall } from './callApi';
 import type { MediaProvider, MediaView } from './MediaProvider';
 import { useCalls } from './useCalls';
+import CallActions from './CallActions.vue';
 
 const { api, realtime, load } = vi.hoisted(() => ({
   api: { list: vi.fn(), get: vi.fn(), start: vi.fn(), join: vi.fn(), respond: vi.fn() },
@@ -121,10 +122,55 @@ describe('Calls shared session', () => {
     api.list.mockResolvedValue({ enabled: true, items: [invite] });
     api.join.mockResolvedValue(ticket);
     api.respond.mockResolvedValue(ended);
-    calls.setScope(scope, 1);
+    calls.setScope(scope, 1, { audio: true, video: true });
     await flushPromises();
   });
   afterEach(() => calls.$dispose());
+
+  it('filters invitations and gates controls and direct actions by the active scope', async () => {
+    calls.setScope(scope, 1, { audio: true, video: false });
+    await flushPromises();
+    expect(calls.incoming).toBeUndefined();
+    await calls.start('room', 'video');
+    await calls.join(invite);
+    expect(api.start).not.toHaveBeenCalled();
+    expect(api.join).not.toHaveBeenCalled();
+    const wrapper = mount(CallActions, {
+      props: { ...scope, room: { id: 'room', memberCount: 2 } },
+    });
+    try {
+      expect(wrapper.find('[data-testid="call-video"]').exists()).toBe(false);
+      api.start.mockResolvedValueOnce({ ...ticket, call: { ...joined, kind: 'audio' } });
+      await wrapper.get('[data-testid="call-audio"]').trigger('click');
+      await flushPromises();
+      expect(provider.connect).toHaveBeenCalledOnce();
+      await calls.toggle('camera');
+      await calls.switchDevice('videoinput', 'device');
+      expect(provider.setEnabled).not.toHaveBeenCalled();
+      expect(provider.switchDevice).not.toHaveBeenCalled();
+      await calls.toggle('screen_share');
+      expect(provider.setEnabled).toHaveBeenCalledWith('screen_share', true);
+      api.list.mockClear();
+      calls.setScope(scope, 1, { audio: false, video: false });
+      await flushPromises();
+      expect(provider.disconnect).toHaveBeenCalledOnce();
+      expect(api.list).not.toHaveBeenCalled();
+      expect(wrapper.find('button').exists()).toBe(false);
+      expect(calls.scope).toBeNull();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('allows a video call independently of disabled audio-only calls', async () => {
+    calls.setScope(scope, 1, { audio: false, video: true });
+    await flushPromises();
+    expect(calls.incoming?.id).toBe(invite.id);
+    await calls.start('room', 'audio');
+    expect(api.start).not.toHaveBeenCalled();
+    await calls.join(invite);
+    expect(provider.connect).toHaveBeenCalledOnce();
+  });
 
   it('accepts once and reuses the same attempt if the HTTP response is lost', async () => {
     api.join.mockRejectedValueOnce(new NetworkError());
@@ -191,7 +237,7 @@ describe('Calls shared session', () => {
     );
     const previous = calls.refresh();
     api.list.mockResolvedValue({ enabled: false, items: [] });
-    calls.setScope({ ...scope, organizationId: 'next' }, 2);
+    calls.setScope({ ...scope, organizationId: 'next' }, 2, { audio: true, video: true });
     expect(stop).toHaveBeenCalledOnce();
     expect(signal.aborted).toBe(true);
     finish(ticket);

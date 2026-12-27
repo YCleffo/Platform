@@ -6,7 +6,7 @@ import { chatT } from '../chatI18n';
 import { useCalls } from './useCalls';
 
 const props = defineProps<{
-  room: ChatRoomSummary;
+  room: Pick<ChatRoomSummary, 'id' | 'memberCount'>;
   organizationId: string;
   personId: string;
 }>();
@@ -47,6 +47,7 @@ const canJoin = computed(
     />
     <template v-else-if="room.memberCount > 1">
       <AppButton
+        v-if="calls.canUse('audio')"
         icon="phone"
         :label="chatT('callAudio')"
         size="s"
@@ -56,6 +57,7 @@ const canJoin = computed(
         @click="calls.start(room.id, 'audio')"
       />
       <AppButton
+        v-if="calls.canUse('video')"
         icon="video-camera"
         :label="chatT('callVideo')"
         size="s"

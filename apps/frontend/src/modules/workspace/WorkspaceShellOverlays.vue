@@ -95,9 +95,14 @@ watch(
     coreAdminSessionEpoch,
     parentMode,
     parentStudentId,
-    () => canOpenWorkspacePage('universal-chat', access.value) && adminAuth.can('realtime.connect'),
+    () =>
+      canOpenWorkspacePage('universal-chat', access.value) &&
+      operations.availableModules.includes('realtime') &&
+      adminAuth.can('realtime.connect'),
+    () => operations.capabilities?.features['chat.calls.audio'] === true,
+    () => operations.capabilities?.features['chat.calls.video'] === true,
   ],
-  ([organizationId, personId, epoch, parent, studentId, allowed]) => {
+  ([organizationId, personId, epoch, parent, studentId, allowed, audio, video]) => {
     const scope =
       organizationId && personId && allowed && (!parent || studentId)
         ? {
@@ -106,7 +111,7 @@ watch(
             context: studentId ? { type: 'student', id: studentId } : undefined,
           }
         : null;
-    calls.setScope(scope, epoch);
+    calls.setScope(scope, epoch, { audio, video });
   },
   { immediate: true, flush: 'sync' },
 );

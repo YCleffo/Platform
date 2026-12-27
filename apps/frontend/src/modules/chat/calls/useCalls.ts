@@ -45,6 +45,8 @@ export const useCalls = defineStore('chat-calls', () => {
   const scope = shallowRef<CallScope | null>(null);
   const items = shallowRef<ChatCall[]>([]);
   const enabled = ref(false);
+  const allowed = shallowRef<Record<CallKind, boolean>>({ audio: false, video: false });
+  const canUse = (kind: CallKind) => allowed.value[kind] === true;
   const busy = ref(false);
   const mediaBusy = ref(false);
   const minimized = ref(false);
@@ -79,6 +81,7 @@ export const useCalls = defineStore('chat-calls', () => {
   }
 
   function apply(call: ChatCall): boolean {
+    if (!canUse(call.kind)) return false;
     if ((revisions.get(call.id) ?? 0) > call.revision) return false;
     revisions.set(call.id, call.revision);
     if (call.state === 'ended' || (call.state === 'ringing' && call.expired)) {
@@ -156,10 +159,17 @@ export const useCalls = defineStore('chat-calls', () => {
     }
   }
 
-  function setScope(next: CallScope | null, sessionEpoch: number) {
+  function setScope(
+    requested: CallScope | null,
+    sessionEpoch: number,
+    access: Record<CallKind, boolean> = { audio: false, video: false },
+  ) {
+    const next = access.audio || access.video ? requested : null;
     const previous = scope.value;
     if (
       epoch === sessionEpoch &&
+      allowed.value.audio === access.audio &&
+      allowed.value.video === access.video &&
       next?.organizationId === previous?.organizationId &&
       next?.personId === previous?.personId &&
       next?.context?.id === previous?.context?.id &&
@@ -181,6 +191,7 @@ export const useCalls = defineStore('chat-calls', () => {
     items.value = [];
     busy.value = false;
     enabled.value = false;
+    allowed.value = access;
     epoch = sessionEpoch;
     scope.value = next;
     if (next) {
@@ -251,10 +262,12 @@ export const useCalls = defineStore('chat-calls', () => {
   }
 
   function start(roomId: string, kind: CallKind) {
+    if (!enabled.value || !canUse(kind)) return;
     return connect((selected, key, signal) => callApi.start(selected, roomId, kind, key, signal));
   }
 
   function join(call: ChatCall) {
+    if (!enabled.value || !canUse(call.kind)) return;
     return connect((selected, key, signal) => callApi.join(selected, call, key, signal));
   }
 
@@ -299,6 +312,7 @@ export const useCalls = defineStore('chat-calls', () => {
   }
 
   function toggle(source: CallSource) {
+    if (source === 'camera' && !canUse('video')) return;
     const active = media.value?.tracks.some(
       (track) => track.local && !track.muted && track.source === source,
     );
@@ -306,6 +320,7 @@ export const useCalls = defineStore('chat-calls', () => {
   }
 
   function switchDevice(kind: MediaDeviceKind, id: string) {
+    if (kind === 'videoinput' && !canUse('video')) return;
     return control((session) => session.switchDevice(kind, id));
   }
 
@@ -318,6 +333,7 @@ export const useCalls = defineStore('chat-calls', () => {
     scope,
     items,
     enabled,
+    canUse,
     busy,
     mediaBusy,
     current,
