@@ -13,15 +13,12 @@ final readonly class ActivityPrivacy
     public function __construct(private ConnectionInterface $db, private ActivityPrivacyService $activities) {}
 
     /** @param list<string> $homeworkAssignments */
-    public function erase(string $subject, array $homeworkAssignments): void
+    public function erase(WorkspaceErasureScope $scope, array $homeworkAssignments): void
     {
-        $params = [':subject' => $subject];
+        $params = $scope->params;
         /** @var list<string> $students */
-        $students = $this->db->createCommand(<<<'SQL'
-            SELECT id::text FROM education.students WHERE person_id = CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
-            SQL, $params)->queryColumn();
-        $this->activities->releaseWorkspaceAssignments($subject, $students, $homeworkAssignments);
+        $students = $this->db->createCommand($scope->students, $params)->queryColumn();
+        $this->activities->releaseWorkspaceAssignments($scope->personId, $students, $homeworkAssignments);
 
         // The frozen source still contains the original participant data. Remove every dependent
         // record before its attempt, including assessments and typing results predating generic results.
@@ -42,7 +39,7 @@ final readonly class ActivityPrivacy
         }
 
         $assignments = 'SELECT id FROM education.activity_assignments WHERE ' . $byStudent . '
-            OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
+            OR owner_account_id IN (' . $scope->accounts . ')
             OR group_id IN (SELECT id FROM education.groups WHERE owner_person_id = CAST(:subject AS uuid))
             OR id = ANY(CAST(:assignments AS uuid[]))';
         $params += $studentParams + [':assignments' => '{' . implode(',', $homeworkAssignments) . '}'];

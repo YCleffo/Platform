@@ -12,15 +12,14 @@ final readonly class FamilyPrivacy
 {
     public function __construct(private ConnectionInterface $db, private NotificationPrivacy $notifications) {}
 
-    public function erase(string $subject): void
+    public function erase(WorkspaceErasureScope $scope): void
     {
-        $students = 'SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
-            OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))';
-        $accounts = 'SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)';
-        $params = [':subject' => $subject];
+        $students = $scope->students;
+        $accounts = $scope->accounts;
+        $params = $scope->params;
         /** @var list<string> $studentIds */
         $studentIds = $this->db->createCommand('SELECT id::text FROM (' . $students . ') students', $params)->queryColumn();
-        $this->notifications->eraseFamilyItems($subject, $studentIds);
+        $this->notifications->eraseFamilyItems($scope->personId, $studentIds);
         $this->db->createCommand('DELETE FROM education.parent_invites WHERE guardian_person_id=CAST(:subject AS uuid)
             OR student_id IN (' . $students . ') OR created_by_account_id IN (' . $accounts . ')', $params)->execute();
         $previous = $this->db->createCommand("SELECT current_setting('education.family_erasure',true)")->queryScalar();

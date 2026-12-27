@@ -24,6 +24,8 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         private SubjectLifecycle $lifecycle,
         private FileStore $files,
         private ActivityPrivacy $activities,
+        private FamilyPrivacy $family,
+        private HomeworkPrivacy $homework,
         private \App\Core\Privacy\Application\LegalHoldService $holds,
         private RetentionCandidateContributor $retention,
         private \App\Core\Privacy\Application\RetentionEvaluator $evaluator,
@@ -66,15 +68,15 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         return is_string($result) ? $result : null;
     }
 
-    private function assertLearnerHistoryCanBeRemoved(string $subject): void
+    private function assertLearnerHistoryCanBeRemoved(WorkspaceErasureScope $scope): void
     {
         // A teacher owns the roster, but each learner has independent purposes and legal holds.
         $learners = $this->db->createCommand(
             'SELECT person_id::text FROM education.students
-             WHERE owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
+             WHERE owner_account_id IN (' . $scope->accounts . ')
                AND person_id <> CAST(:subject AS uuid)
              ORDER BY person_id FOR UPDATE',
-            [':subject' => $subject],
+            $scope->params,
         )->queryColumn();
         foreach (array_unique($learners) as $person) {
             $learner = (string) $person;
@@ -107,27 +109,23 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
         if ($receipt !== null) {
             return $receipt;
         }
-        $this->assertLearnerHistoryCanBeRemoved($subject);
-        $accounts = <<<'SQL'
-            SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)
-            SQL;
+        $scope = new WorkspaceErasureScope($subject);
+        $this->assertLearnerHistoryCanBeRemoved($scope);
         if ($this->devices !== null) {
             /** @var list<string> $studentIds */
             $studentIds = $this->db->createCommand(
-                'SELECT id::text FROM education.students WHERE person_id = :subject
-                 OR owner_account_id IN (' . $accounts . ') ORDER BY id FOR UPDATE',
-                [':subject' => $subject],
+                $scope->students . ' ORDER BY id FOR UPDATE',
+                $scope->params,
             )->queryColumn();
             $this->devices->assertStudentsCanBeRemoved($studentIds);
         }
-        $transfers = $this->db->createCommand('SELECT id::text,staging_key,final_key::text FROM education.file_transfers
-            WHERE person_id=CAST(:subject AS uuid) OR account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))
-            OR student_id IN(SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
-                OR owner_account_id IN(SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))
-            OR resource_id IN(SELECT id FROM education.homework_assignments WHERE author_person_id=CAST(:subject AS uuid)
-                OR group_id IN(SELECT id FROM education.groups WHERE owner_person_id=CAST(:subject AS uuid))
-                OR lesson_id IN(SELECT id FROM education.lessons WHERE owner_person_id=CAST(:subject AS uuid)))
-            OR lesson_id IN(SELECT id FROM education.lessons WHERE owner_person_id=CAST(:subject AS uuid))', [':subject' => $subject])->queryAll();
+        $transfers = $this->db->createCommand(<<<SQL
+            SELECT id::text, staging_key, final_key::text FROM education.file_transfers
+            WHERE person_id = CAST(:subject AS uuid) OR account_id IN ({$scope->accounts})
+                OR student_id IN ({$scope->students})
+                OR resource_id IN ({$scope->assignments})
+                OR lesson_id IN (SELECT id FROM education.lessons WHERE owner_person_id = CAST(:subject AS uuid))
+            SQL, $scope->params)->queryAll();
         foreach ($transfers as $transfer) {
             $this->db->createCommand(
                 'INSERT INTO education.object_cleanup(object_key) VALUES(:key) ON CONFLICT(object_key) DO NOTHING',
@@ -136,16 +134,17 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
             $this->files->remove(PostgresValue::text($transfer['final_key']));
             $this->db->createCommand('DELETE FROM education.file_transfers WHERE id=CAST(:id AS uuid)', [':id' => $transfer['id']])->execute();
         }
-        (new FamilyPrivacy($this->db, $this->notifications))->erase($subject);
-        $homework = (new HomeworkPrivacy($this->db, $this->notifications))->erase($subject);
-        $this->activities->erase($subject, $homework['activityAssignments']);
-        $students = 'SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
-            OR owner_account_id IN (' . $accounts . ')';
-        $this->db->createCommand('DELETE FROM education.student_invites WHERE student_id IN (' . $students . ')', [':subject' => $subject])->execute();
-        $this->db->createCommand('DELETE FROM education.student_accounts WHERE student_id IN (' . $students . ')', [':subject' => $subject])->execute();
-        $this->db->createCommand('DELETE FROM education.student_guardians WHERE guardian_person_id=CAST(:subject AS uuid)
-            OR student_id IN (SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
-                OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid)))', [':subject' => $subject])->execute();
+        $this->family->erase($scope);
+        $homework = $this->homework->erase($scope);
+        $this->activities->erase($scope, $homework['activityAssignments']);
+        foreach ([
+            "DELETE FROM education.student_invites WHERE student_id IN ({$scope->students})",
+            "DELETE FROM education.student_accounts WHERE student_id IN ({$scope->students})",
+            "DELETE FROM education.student_guardians WHERE guardian_person_id = CAST(:subject AS uuid)
+                OR student_id IN ({$scope->students})",
+        ] as $sql) {
+            $this->db->createCommand($sql, $scope->params)->execute();
+        }
         $keys = $this->db->createCommand(<<<'SQL'
             SELECT storage_key::text FROM education.files
             WHERE owner_person_id = CAST(:subject AS uuid)
@@ -158,7 +157,7 @@ final readonly class WorkspaceErasureHandler implements ReleasesErasureReference
 
         $this->db->createCommand(
             'DELETE FROM education.profiles WHERE person_id = CAST(:subject AS uuid)'
-            . ' OR account_id IN (' . $accounts . ')',
+            . ' OR account_id IN (' . $scope->accounts . ')',
             [':subject' => $subject],
         )->execute();
         $this->db->createCommand(<<<'SQL'

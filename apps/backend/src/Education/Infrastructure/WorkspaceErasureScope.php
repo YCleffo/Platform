@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Education\Infrastructure;
+
+use App\Core\Privacy\Application\SubjectAccountScope;
+
+/** One approved person's roster and assignments. A guardian link alone never selects a learner's work. */
+final readonly class WorkspaceErasureScope
+{
+    /** @var array{':subject':string} */
+    public array $params;
+    public string $accounts;
+    public string $students;
+    public string $assignments;
+
+    public function __construct(public string $personId)
+    {
+        $subject = new SubjectAccountScope($personId);
+        $this->accounts = $subject->sql;
+        $this->params = $subject->params;
+        $this->students = "SELECT id FROM education.students WHERE person_id = CAST(:subject AS uuid)
+            OR owner_account_id IN ({$this->accounts})";
+        $this->assignments = 'SELECT id FROM education.homework_assignments WHERE author_person_id = CAST(:subject AS uuid)
+            OR group_id IN (SELECT id FROM education.groups WHERE owner_person_id = CAST(:subject AS uuid))
+            OR lesson_id IN (SELECT id FROM education.lessons WHERE owner_person_id = CAST(:subject AS uuid))';
+    }
+}

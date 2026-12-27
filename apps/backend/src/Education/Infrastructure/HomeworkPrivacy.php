@@ -13,14 +13,11 @@ final readonly class HomeworkPrivacy
     public function __construct(private ConnectionInterface $db, private NotificationPrivacy $notifications) {}
 
     /** @return array{files:list<array{storage_key:string}>,activityAssignments:list<string>} */
-    public function erase(string $subject): array
+    public function erase(WorkspaceErasureScope $scope): array
     {
-        $params = [':subject' => $subject];
-        $assignments = 'SELECT h.id FROM education.homework_assignments h WHERE h.author_person_id=CAST(:subject AS uuid)
-            OR h.group_id IN (SELECT id FROM education.groups WHERE owner_person_id=CAST(:subject AS uuid))
-            OR h.lesson_id IN (SELECT id FROM education.lessons WHERE owner_person_id=CAST(:subject AS uuid))';
-        $students = 'SELECT id FROM education.students WHERE person_id=CAST(:subject AS uuid)
-            OR owner_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))';
+        $params = $scope->params;
+        $assignments = $scope->assignments;
+        $students = $scope->students;
         $recipients = 'SELECT r.id FROM education.homework_recipients r WHERE r.student_id IN (' . $students . ') OR r.assignment_id IN (' . $assignments . ')';
         $submissions = 'SELECT id FROM education.homework_submissions WHERE recipient_id IN (' . $recipients . ')';
         $versions = 'SELECT id FROM education.homework_submission_versions WHERE submission_id IN (' . $submissions . ')';
@@ -38,7 +35,7 @@ final readonly class HomeworkPrivacy
         foreach ([
             'DELETE FROM education.achievement_unlocks WHERE source_event_id IN (' . $events . ')',
             'DELETE FROM education.achievement_events WHERE id IN (' . $events . ')',
-            'DELETE FROM education.homework_idempotency WHERE actor_account_id IN (SELECT id FROM core.accounts WHERE person_id=CAST(:subject AS uuid))
+            'DELETE FROM education.homework_idempotency WHERE actor_account_id IN (' . $scope->accounts . ')
                 OR resource_id IN (' . $assignments . ') OR resource_id IN (' . $submissions . ')',
             'DELETE FROM education.homework_version_files WHERE version_id IN (' . $versions . ')',
             'DELETE FROM education.homework_draft_files WHERE recipient_id IN (' . $recipients . ')',
