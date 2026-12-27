@@ -414,6 +414,20 @@ final class StorageTest extends TestCase
         ), 'eventType');
         self::assertSame([$file['id']], $this->access->visibleFileIds($this->studentIdentity, $this->organization, [$file['id'], $this->id()]));
         self::assertSame([], $this->access->visibleFileIds($this->teacher, $this->organization, [$file['id']]));
+        $tx = $this->db->beginTransaction();
+        try {
+            foreach (['storage', 'education'] as $module) {
+                $this->db->createCommand(
+                    "INSERT INTO core.feature_flags (code, enabled, rollout_percent, config)
+                     VALUES (:code, true, 100, CAST(:config AS jsonb))",
+                    [':code' => 'module.' . $module, ':config' => json_encode(['users' => [$this->studentIdentity->accountId => false]], JSON_THROW_ON_ERROR)],
+                )->execute();
+                self::assertSame([], $this->access->visibleFileIds($this->studentIdentity, $this->organization, [$file['id']]));
+                $this->db->createCommand('DELETE FROM core.feature_flags WHERE code=:code', [':code' => 'module.' . $module])->execute();
+            }
+        } finally {
+            $tx->rollBack();
+        }
         [$code, $deleted] = $this->storageRequest('delete_file', 'DELETE', $body);
         self::assertSame(200, $code);
         self::assertTrue($deleted['deleted']);

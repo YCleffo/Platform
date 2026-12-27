@@ -39,7 +39,7 @@ final readonly class StorageAccess
 
     public function studentScope(AuthenticatedIdentity $identity, string $organizationId): StorageScope
     {
-        if ($this->modules->findByCode('storage')?->enabled !== true) {
+        if ($this->modules->findByCode('storage', $identity->accountId, $organizationId)?->enabled !== true) {
             throw new StorageError(404, 'module_unavailable');
         }
         try {

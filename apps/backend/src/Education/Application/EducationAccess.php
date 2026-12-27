@@ -35,14 +35,14 @@ final readonly class EducationAccess
         return $personId;
     }
 
-    public function enabled(): bool
+    public function enabled(?string $accountId = null, ?string $organizationId = null): bool
     {
-        return $this->modules->findByCode('education')?->enabled === true;
+        return $this->modules->findByCode('education', $accountId, $organizationId)?->enabled === true;
     }
 
-    public function assertAvailable(AuthenticatedIdentity $identity): string
+    public function assertAvailable(AuthenticatedIdentity $identity, ?string $organizationId = null): string
     {
-        if (!$this->enabled()) {
+        if (!$this->enabled($organizationId === null ? null : $identity->accountId, $organizationId)) {
             throw new EducationError(404, 'module_unavailable');
         }
         $personId = $this->assertActiveAccount($identity);
@@ -84,7 +84,7 @@ final readonly class EducationAccess
 
     public function scope(AuthenticatedIdentity $identity, string $organizationId, string $permission): Scope
     {
-        $personId = $this->assertAvailable($identity);
+        $personId = $this->assertAvailable($identity, $organizationId);
         Input::uuid($organizationId);
         if (!$this->permissions->hasPermission($identity->accountId, $permission)
             || !$this->organizations->activeMember($personId, $organizationId)) {
@@ -112,7 +112,7 @@ final readonly class EducationAccess
 
     public function studentScope(AuthenticatedIdentity $identity, string $organizationId, string $permission): Scope
     {
-        $personId = $this->assertAvailable($identity);
+        $personId = $this->assertAvailable($identity, $organizationId);
         Input::uuid($organizationId);
         if (!$this->permissions->hasPermission($identity->accountId, $permission)
             || !$this->organizations->activeMember($personId, $organizationId)) {
@@ -145,7 +145,7 @@ final readonly class EducationAccess
             return [];
         }
         try {
-            $person = $this->assertAvailable($identity);
+            $person = $this->assertAvailable($identity, $organizationId);
         } catch (EducationError $error) {
             if (!in_array($error->status, [403, 404], true)) {
                 throw $error;
@@ -161,7 +161,7 @@ final readonly class EducationAccess
 
     public function parentScope(AuthenticatedIdentity $identity, string $organizationId, string $studentId): ParentScope
     {
-        $person = $this->assertAvailable($identity);
+        $person = $this->assertAvailable($identity, $organizationId);
         Input::uuid($organizationId);
         Input::uuid($studentId);
         if ($this->familyDb === null || !$this->permissions->hasPermission($identity->accountId, 'education.parent.use')
