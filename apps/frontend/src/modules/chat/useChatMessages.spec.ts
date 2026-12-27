@@ -38,27 +38,29 @@ describe('useChatMessages', () => {
     const before = message({ id: 'before', createdAt: '2026-11-20T18:59:00Z' });
     const after = message({ id: 'after', createdAt: '2026-11-20T19:01:00Z' });
     const timezone = ref('UTC');
+    let presentation!: ReturnType<typeof useChatMessagePresentation>;
     const wrapper = mount(
       {
-        setup: () =>
-          useChatMessagePresentation({
+        setup() {
+          presentation = useChatMessagePresentation({
             organizationId: ref('org'),
             currentPersonId: ref('me'),
             messages: ref([before, after]),
             timezone,
-          }),
-        render: () => null,
+          });
+          return () => null;
+        },
       },
       { global: { plugins: [i18n] } },
     );
     try {
-      expect(wrapper.vm.metaFor(after)).toMatchObject({ dayLabel: '', showSender: false });
+      expect(presentation.metaFor(after)).toMatchObject({ dayLabel: '', showSender: false });
       timezone.value = 'Asia/Yekaterinburg';
-      expect(wrapper.vm.metaFor(after).dayLabel).not.toBe('');
-      expect(wrapper.vm.metaFor(after).showSender).toBe(true);
+      expect(presentation.metaFor(after).dayLabel).not.toBe('');
+      expect(presentation.metaFor(after).showSender).toBe(true);
       timezone.value = 'Invalid/Timezone';
-      expect(wrapper.vm.formatRoomTime(before.createdAt)).not.toBe('');
-      expect(wrapper.vm.formatRoomTime('bad-date')).toBe('');
+      expect(presentation.formatRoomTime(before.createdAt)).not.toBe('');
+      expect(presentation.formatRoomTime('bad-date')).toBe('');
     } finally {
       wrapper.unmount();
     }
