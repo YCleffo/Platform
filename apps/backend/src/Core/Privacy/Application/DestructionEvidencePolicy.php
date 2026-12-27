@@ -63,6 +63,35 @@ final readonly class DestructionEvidencePolicy
         return hash_hmac('sha256', $resourceType . ':' . $resourceId, $configuration['hmacKey']);
     }
 
+    public function sealJournal(string $installationId, string $payload): string
+    {
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        return base64_encode($nonce . sodium_crypto_secretbox($payload, $nonce, $this->journalKey($installationId)));
+    }
+
+    public function openJournal(string $installationId, string $sealed): string
+    {
+        $bytes = base64_decode($sealed, true);
+        $size = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        if ($bytes === false || strlen($bytes) <= $size + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+            throw new DomainException('Invalid restore journal.');
+        }
+        $payload = sodium_crypto_secretbox_open(substr($bytes, $size), substr($bytes, 0, $size), $this->journalKey($installationId));
+        if ($payload === false) {
+            throw new DomainException('Restore journal authentication failed.');
+        }
+        return $payload;
+    }
+
+    private function journalKey(string $installationId): string
+    {
+        if ($installationId === '') {
+            throw new DomainException('Local installation is unavailable.');
+        }
+        return hash_hkdf('sha256', $this->configured()['hmacKey'], SODIUM_CRYPTO_SECRETBOX_KEYBYTES,
+            'platform.privacy.erasure-restore.v1:' . $installationId);
+    }
+
     /** @return array{code:string, duration:int, unit:string, hmacKey:string} */
     private function configured(): array
     {

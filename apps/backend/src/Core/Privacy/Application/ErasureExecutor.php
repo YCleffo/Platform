@@ -71,6 +71,26 @@ final readonly class ErasureExecutor
         }
     }
 
+    /** Replay only the item evidenced by the source, never other pending work in a restored case. */
+    public function replayItem(AuthenticatedIdentity $actor, string $caseId, string $itemId): void
+    {
+        $this->db->transaction(function () use ($actor, $caseId, $itemId): void {
+            $this->db->createCommand('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', [
+                ':key' => 'privacy.erasure.execute:' . $caseId,
+            ])->queryScalar();
+            $this->executeItem($actor, $caseId, $itemId);
+            $status = $this->db->createCommand(
+                'SELECT status FROM core.privacy_erasure_items WHERE id=CAST(:id AS uuid)',
+                [':id' => $itemId],
+            )->queryScalar();
+            if ($status !== 'completed') {
+                throw new DomainException('Restored erasure requires manual resolution.');
+            }
+            $summary = $this->refreshCase($actor, $caseId);
+            $this->requests->completeIfReady($actor, $caseId, $summary);
+        });
+    }
+
     private function executeItem(AuthenticatedIdentity $actor, string $caseId, string $itemId): void
     {
         $this->db->transaction(function () use ($actor, $caseId, $itemId): void {
