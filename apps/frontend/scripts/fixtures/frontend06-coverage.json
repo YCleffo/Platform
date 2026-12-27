@@ -28,7 +28,7 @@
   "totals": {
     "Commercial": {
       "FULL": 30,
-      "PARTIAL": 86,
+      "PARTIAL": 88,
       "MISSING": 1,
       "INTERNAL": 16,
       "DEPRECATED": 0,
@@ -36,7 +36,7 @@
     },
     "Core": {
       "FULL": 48,
-      "PARTIAL": 224,
+      "PARTIAL": 226,
       "MISSING": 6,
       "INTERNAL": 8,
       "DEPRECATED": 0,
@@ -1149,7 +1149,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Entitlement/Application/EffectiveEntitlements.php",
-            "line": 24,
+            "line": 36,
             "permissions": [
               "account.read"
             ]
@@ -2458,14 +2458,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 108,
+          "line": 126,
           "action": "commercial.current"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 108,
+          "line": 126,
           "routes": [
             "operator-console"
           ]
@@ -2854,19 +2854,19 @@
         "name": "plans",
         "action": "CatalogOperatorController::plans",
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-        "line": 25
+        "line": 26
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
         "authorizationLines": [
-          27
+          28
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-            "line": 84,
+            "line": 85,
             "requirement": "Operator authorization"
           }
         ],
@@ -2920,14 +2920,14 @@
         "name": "compensations",
         "action": "OperatorWorkspaceController::compensations",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 79
+        "line": 83
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          81
+          85
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -2980,15 +2980,15 @@
         "name": "me",
         "action": "OperatorWorkspaceController::me",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 23
+        "line": 24
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          26,
-          27
+          27,
+          28
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -3021,7 +3021,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 273,
+          "line": 283,
           "routes": [
             "operator-console"
           ]
@@ -3128,14 +3128,14 @@
         "name": "payment_reconciliations",
         "action": "OperatorWorkspaceController::paymentReconciliations",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 60
+        "line": 64
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          62
+          66
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -3188,19 +3188,19 @@
         "name": "incidents",
         "action": "OperatorWorkspaceController::incidents",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 40
+        "line": 41
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          42
+          43
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-            "line": 42,
+            "line": 43,
             "requirement": "Operator authorization"
           }
         ],
@@ -3260,19 +3260,19 @@
         "name": "requests",
         "action": "OperatorWorkspaceController::requests",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 32
+        "line": 33
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          34
+          35
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-            "line": 34,
+            "line": 35,
             "requirement": "Operator authorization"
           }
         ],
@@ -3332,14 +3332,14 @@
         "name": "refund_requests",
         "action": "OperatorWorkspaceController::refundRequests",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 48
+        "line": 49
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          50
+          51
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -4134,19 +4134,19 @@
         "name": "update",
         "action": "CatalogOperatorController::update",
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-        "line": 46
+        "line": 47
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
         "authorizationLines": [
-          48
+          49
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-            "line": 84,
+            "line": 85,
             "requirement": "Operator authorization"
           }
         ],
@@ -4789,7 +4789,7 @@
           },
           {
             "file": "apps/control-plane/src/Payment/Application/StartPayment.php",
-            "line": 117,
+            "line": 115,
             "permissions": [
               "billing.manage"
             ]
@@ -6046,7 +6046,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 273,
+          "line": 283,
           "routes": [
             "operator-console"
           ]
@@ -6106,7 +6106,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 273,
+          "line": 283,
           "routes": [
             "operator-console"
           ]
@@ -6294,7 +6294,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 267,
+          "line": 277,
           "routes": [
             "operator-console"
           ]
@@ -6603,7 +6603,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 270,
+          "line": 280,
           "routes": [
             "operator-console"
           ]
@@ -6657,7 +6657,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 270,
+          "line": 280,
           "routes": [
             "operator-console"
           ]
@@ -7267,7 +7267,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 311,
+          "line": 321,
           "routes": [
             "operator-console"
           ]
@@ -7821,12 +7821,12 @@
     },
     {
       "plane": "Commercial",
-      "endpoint": "POST /api/control/finance/payment-reconciliations/{attemptId}/reconcile",
+      "endpoint": "POST /api/control/finance/payment-reconciliations/{attemptId}/close-missing",
       "backend": {
-        "name": "payment_reconcile",
-        "action": "FinancialReviewController::reconcile",
+        "name": "payment_close_missing",
+        "action": "FinancialReviewController::closeMissing",
         "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-        "line": 39
+        "line": 65
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -7836,7 +7836,76 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 64,
+            "line": 89,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/finance/payment-reconciliations/{attemptId}/close-missing",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "commercialBrowserSession": [],
+              "commercialBrowserTransport": [],
+              "expectedControlUser": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 49,
+          "action": "commercial.closeMissingPayment"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 49,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "POST /api/control/finance/payment-reconciliations/{attemptId}/reconcile",
+      "backend": {
+        "name": "payment_reconcile",
+        "action": "FinancialReviewController::reconcile",
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "line": 53
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+            "line": 89,
             "requirement": "Recent MFA"
           }
         ],
@@ -7864,14 +7933,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 31,
+          "line": 40,
           "action": "commercial.reconcilePayment"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 31,
+          "line": 40,
           "routes": [
             "operator-console"
           ]
@@ -7930,14 +7999,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 116,
+          "line": 134,
           "action": "commercial.propose"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 116,
+          "line": 134,
           "routes": [
             "operator-console"
           ]
@@ -7994,14 +8063,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 125,
+          "line": 143,
           "action": "commercial.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 125,
+          "line": 143,
           "routes": [
             "operator-console"
           ]
@@ -8064,14 +8133,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 134,
+          "line": 152,
           "action": "commercial.reject"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 134,
+          "line": 152,
           "routes": [
             "operator-console"
           ]
@@ -8101,7 +8170,7 @@
         "name": "refund_approve",
         "action": "FinancialReviewController::approve",
         "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-        "line": 27
+        "line": 29
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8111,7 +8180,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 64,
+            "line": 89,
             "requirement": "Recent MFA"
           }
         ],
@@ -8165,12 +8234,12 @@
     },
     {
       "plane": "Commercial",
-      "endpoint": "POST /api/control/finance/refund-requests/{refundId}/reject",
+      "endpoint": "POST /api/control/finance/refund-requests/{refundId}/reconcile",
       "backend": {
-        "name": "refund_reject",
-        "action": "FinancialReviewController::reject",
+        "name": "refund_reconcile",
+        "action": "FinancialReviewController::reconcileRefund",
         "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-        "line": 33
+        "line": 41
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8180,7 +8249,71 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 64,
+            "line": 89,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/finance/refund-requests/{refundId}/reconcile",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 31,
+          "action": "commercial.reconcileRefund"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 31,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "POST /api/control/finance/refund-requests/{refundId}/reject",
+      "backend": {
+        "name": "refund_reject",
+        "action": "FinancialReviewController::reject",
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "line": 35
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+            "line": 89,
             "requirement": "Recent MFA"
           }
         ],
@@ -8652,19 +8785,19 @@
         "name": "create",
         "action": "CatalogOperatorController::create",
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-        "line": 32
+        "line": 33
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
         "authorizationLines": [
-          34
+          35
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-            "line": 84,
+            "line": 85,
             "requirement": "Operator authorization"
           }
         ],
@@ -8718,19 +8851,19 @@
         "name": "publish",
         "action": "CatalogOperatorController::publish",
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-        "line": 59
+        "line": 60
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
         "authorizationLines": [
-          61
+          62
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-            "line": 84,
+            "line": 85,
             "requirement": "Operator authorization"
           }
         ],
@@ -8784,19 +8917,19 @@
         "name": "version",
         "action": "CatalogOperatorController::version",
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-        "line": 71
+        "line": 72
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
         "authorizationLines": [
-          73
+          74
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/CatalogOperatorController.php",
-            "line": 84,
+            "line": 85,
             "requirement": "Operator authorization"
           }
         ],
@@ -8883,14 +9016,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 71,
+          "line": 89,
           "action": "commercial.detect"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 71,
+          "line": 89,
           "routes": [
             "operator-console"
           ]
@@ -8953,14 +9086,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 99,
+          "line": 117,
           "action": "commercial.close"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 99,
+          "line": 117,
           "routes": [
             "operator-console"
           ]
@@ -9023,14 +9156,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 83,
+          "line": 101,
           "action": "commercial.event"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 83,
+          "line": 101,
           "routes": [
             "operator-console"
           ]
@@ -9070,7 +9203,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Privacy/ControlSubjectRequestService.php",
-            "line": 74,
+            "line": 75,
             "requirement": "Operator authorization"
           }
         ],
@@ -9093,14 +9226,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 58,
+          "line": 76,
           "action": "commercial.resolve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 58,
+          "line": 76,
           "routes": [
             "operator-console"
           ]
@@ -9140,7 +9273,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Privacy/ControlSubjectRequestService.php",
-            "line": 16,
+            "line": 17,
             "requirement": "Operator authorization"
           }
         ],
@@ -9163,14 +9296,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 40,
+          "line": 58,
           "action": "commercial.intake"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 40,
+          "line": 58,
           "routes": [
             "operator-console"
           ]
@@ -10507,7 +10640,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 231,
+          "line": 241,
           "action": "removeFlag",
           "owner": "coreConfiguration"
         }
@@ -10515,7 +10648,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 170,
+          "line": 181,
           "routes": [
             "admin-settings"
           ]
@@ -11142,13 +11275,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 578,
+          "line": 579,
           "action": "analytics",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 578,
+          "line": 579,
           "action": "analytics",
           "owner": "activityApi"
         }
@@ -11223,7 +11356,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 205,
+          "line": 210,
           "routes": [
             "education-assessments"
           ]
@@ -11267,7 +11400,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 391,
+          "line": 392,
           "action": "getAttempt",
           "owner": "activityApi"
         }
@@ -11284,7 +11417,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 94,
+          "line": 109,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -11336,13 +11469,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 278,
+          "line": 279,
           "action": "listActivities",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 278,
+          "line": 279,
           "action": "listActivities",
           "owner": "activityApi"
         }
@@ -11410,7 +11543,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 290,
+          "line": 291,
           "action": "getActivity",
           "owner": "activityApi"
         }
@@ -11437,7 +11570,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 56,
+          "line": 57,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -11482,13 +11615,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 449,
+          "line": 450,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 449,
+          "line": 450,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         }
@@ -11496,7 +11629,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 72,
+          "line": 84,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -11541,7 +11674,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 348,
+          "line": 349,
           "action": "listVersions",
           "owner": "activityApi"
         }
@@ -11702,7 +11835,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 238,
+          "line": 239,
           "action": "listModules",
           "owner": "activityApi"
         }
@@ -11777,7 +11910,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 261,
+          "line": 262,
           "action": "listPlugins",
           "owner": "activityApi"
         }
@@ -11832,13 +11965,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 526,
+          "line": 527,
           "action": "listQuestionBank",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 526,
+          "line": 527,
           "action": "listQuestionBank",
           "owner": "activityApi"
         }
@@ -12516,15 +12649,15 @@
       "endpoint": "GET /api/auth/me/privacy/collection-notices",
       "backend": {
         "name": "auth/me/privacy/collection-notices",
-        "action": "App\\Core\\Privacy\\Api\\OwnCollectionNoticesAction",
-        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+        "action": "App\\Core\\Privacy\\Api\\CollectionNoticesAction",
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
       },
       "permission": {
         "context": [
           "RequireAuthentication"
         ],
         "permissions": [],
-        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
       },
       "audience": "Core account user / Admin",
       "contracts": [
@@ -12543,7 +12676,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/collectionNotices.ts",
-          "line": 17,
+          "line": 38,
           "action": "pending",
           "owner": "collectionNotices"
         }
@@ -12551,9 +12684,16 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CollectionNotices.vue",
-          "line": 28,
+          "line": 55,
           "routes": [
-            "admin-profile-consents"
+            "admin-accounts",
+            "admin-audit",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-profile-consents",
+            "admin-rbac"
           ]
         }
       ],
@@ -14593,7 +14733,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 200,
+          "line": 201,
           "action": "flags",
           "owner": "coreConfiguration"
         }
@@ -14601,7 +14741,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 58,
+          "line": 62,
           "routes": [
             "admin-settings"
           ]
@@ -14659,7 +14799,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 207,
+          "line": 217,
           "action": "flag",
           "owner": "coreConfiguration"
         }
@@ -14667,7 +14807,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 141,
+          "line": 152,
           "routes": [
             "admin-settings"
           ]
@@ -14734,7 +14874,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 106,
+          "line": 117,
           "routes": [
             "admin-settings"
           ]
@@ -15413,6 +15553,67 @@
           "scope": "contacts"
         }
       ],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
+      "endpoint": "GET /api/core/persons/{personId}/collection-notices",
+      "backend": {
+        "name": "core/persons/collection-notices",
+        "action": "App\\Core\\Privacy\\Api\\CollectionNoticesAction",
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [
+          "core.persons.read",
+          "core.privacy.requests.manage"
+        ],
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
+      },
+      "audience": "Admin",
+      "contracts": [
+        {
+          "file": "core-privacy.yaml",
+          "path": "/api/core/persons/{personId}/collection-notices",
+          "operationId": "listOfflineCollectionNotices",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/collectionNotices.ts",
+          "line": 23,
+          "action": "pendingOffline",
+          "owner": "collectionNotices"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CollectionNotices.vue",
+          "line": 54,
+          "routes": [
+            "admin-accounts",
+            "admin-audit",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-profile-consents",
+            "admin-rbac"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
       "priority": "P1"
     },
     {
@@ -17521,7 +17722,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 239,
+          "line": 249,
           "action": "publicSettings",
           "owner": "coreConfiguration"
         }
@@ -17599,13 +17800,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 321,
+          "line": 322,
           "action": "replayChannel",
           "owner": "PlatformRealtimeClient"
         },
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 321,
+          "line": 322,
           "action": "replayChannel",
           "owner": "PlatformRealtimeClient"
         }
@@ -17656,7 +17857,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 376,
+          "line": 377,
           "action": "fetchPresences",
           "owner": "PlatformRealtimeClient"
         }
@@ -17883,7 +18084,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 252,
+          "line": 260,
           "routes": [
             "/education",
             "/parent",
@@ -19026,7 +19227,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 607,
+          "line": 608,
           "action": "revokeAssignment",
           "owner": "activityApi"
         }
@@ -19034,7 +19235,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/RevokeAssignmentButton.vue",
-          "line": 26,
+          "line": 34,
           "routes": [
             "education-assessments",
             "education-group-activities"
@@ -19079,7 +19280,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 499,
+          "line": 500,
           "action": "publishAttemptResults",
           "owner": "activityApi"
         }
@@ -19132,7 +19333,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 487,
+          "line": 488,
           "action": "regradeAttempt",
           "owner": "activityApi"
         }
@@ -19185,7 +19386,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 475,
+          "line": 476,
           "action": "reviewAttempt",
           "owner": "activityApi"
         }
@@ -19238,7 +19439,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 433,
+          "line": 434,
           "action": "submitAttempt",
           "owner": "activityApi"
         }
@@ -19299,7 +19500,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 301,
+          "line": 302,
           "action": "createActivity",
           "owner": "activityApi"
         }
@@ -19362,7 +19563,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 596,
+          "line": 597,
           "action": "assignActivity",
           "owner": "activityApi"
         }
@@ -19370,7 +19571,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 245,
+          "line": 257,
           "routes": [
             "education-assessments"
           ]
@@ -19414,7 +19615,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 366,
+          "line": 367,
           "action": "startAttempt",
           "owner": "activityApi"
         }
@@ -19475,7 +19676,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 321,
+          "line": 322,
           "action": "duplicateActivity",
           "owner": "activityApi"
         }
@@ -19643,7 +19844,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 378,
+          "line": 379,
           "action": "bootstrapPlugin",
           "owner": "activityApi"
         }
@@ -19703,7 +19904,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 537,
+          "line": 538,
           "action": "createQuestionBankItem",
           "owner": "activityApi"
         }
@@ -19758,7 +19959,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 562,
+          "line": 563,
           "action": "archiveQuestionBankItem",
           "owner": "activityApi"
         }
@@ -19813,7 +20014,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 549,
+          "line": 550,
           "action": "importQuestionBank",
           "owner": "activityApi"
         }
@@ -20482,15 +20683,15 @@
       "endpoint": "POST /api/auth/me/privacy/collection-notices/{id}/acknowledge",
       "backend": {
         "name": "auth/me/privacy/collection-notices/acknowledge",
-        "action": "App\\Core\\Privacy\\Api\\OwnCollectionNoticesAction",
-        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+        "action": "App\\Core\\Privacy\\Api\\CollectionNoticesAction",
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
       },
       "permission": {
         "context": [
           "RequireAuthentication"
         ],
         "permissions": [],
-        "source": "apps/backend/src/Core/Privacy/Api/OwnCollectionNoticesAction.php"
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
       },
       "audience": "Core account user / Admin",
       "contracts": [
@@ -20509,7 +20710,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/collectionNotices.ts",
-          "line": 19,
+          "line": 40,
           "action": "acknowledge",
           "owner": "collectionNotices"
         }
@@ -20517,9 +20718,16 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CollectionNotices.vue",
-          "line": 25,
+          "line": 47,
           "routes": [
-            "admin-profile-consents"
+            "admin-accounts",
+            "admin-audit",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-profile-consents",
+            "admin-rbac"
           ]
         }
       ],
@@ -24842,6 +25050,67 @@
     },
     {
       "plane": "Core",
+      "endpoint": "POST /api/core/persons/{personId}/collection-notices/{id}/issue",
+      "backend": {
+        "name": "core/persons/collection-notices/issue",
+        "action": "App\\Core\\Privacy\\Api\\CollectionNoticesAction",
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
+      },
+      "permission": {
+        "context": [
+          "RequireAuthentication"
+        ],
+        "permissions": [
+          "core.persons.read",
+          "core.privacy.requests.manage"
+        ],
+        "source": "apps/backend/src/Core/Privacy/Api/CollectionNoticesAction.php"
+      },
+      "audience": "Admin",
+      "contracts": [
+        {
+          "file": "core-privacy.yaml",
+          "path": "/api/core/persons/{personId}/collection-notices/{id}/issue",
+          "operationId": "issueOfflineCollectionNotice",
+          "security": [
+            {
+              "BearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/shared/api/core/collectionNotices.ts",
+          "line": 31,
+          "action": "issue",
+          "owner": "collectionNotices"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/admin/profile/CollectionNotices.vue",
+          "line": 46,
+          "routes": [
+            "admin-accounts",
+            "admin-audit",
+            "admin-organizations",
+            "admin-persons",
+            "admin-privacy",
+            "admin-privacy-registry",
+            "admin-profile-consents",
+            "admin-rbac"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Source trace leads to a routed component; role-based behavior requires acceptance evidence.",
+      "test": [],
+      "priority": "P1"
+    },
+    {
+      "plane": "Core",
       "endpoint": "POST /api/core/privacy/blocks/{id}/release",
       "backend": {
         "name": "core/privacy/blocks/release",
@@ -27261,7 +27530,7 @@
         "protocol": "WebSocket",
         "client": {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 642,
+          "line": 643,
           "action": "Send heartbeat"
         },
         "server": {
@@ -27309,7 +27578,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 602,
+          "line": 603,
           "action": "establishSocket",
           "owner": "PlatformRealtimeClient"
         }
@@ -27360,7 +27629,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/realtime/realtimeClient.ts",
-          "line": 301,
+          "line": 302,
           "action": "sendTyping",
           "owner": "PlatformRealtimeClient"
         }
@@ -28320,7 +28589,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 416,
+          "line": 417,
           "action": "saveDraft",
           "owner": "activityApi"
         }
@@ -28381,7 +28650,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 313,
+          "line": 314,
           "action": "updateActivity",
           "owner": "activityApi"
         }
@@ -28407,7 +28676,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 282,
+          "line": 294,
           "routes": [
             "education-assessments"
           ]
@@ -28451,7 +28720,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 250,
+          "line": 251,
           "action": "setModule",
           "owner": "activityApi"
         }
@@ -28904,7 +29173,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/core/configuration.ts",
-          "line": 222,
+          "line": 232,
           "action": "saveFlag",
           "owner": "coreConfiguration"
         }
@@ -28912,7 +29181,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 182,
+          "line": 193,
           "routes": [
             "admin-settings"
           ]
@@ -31281,7 +31550,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 396,
+          "line": 397,
           "action": "removeFile",
           "owner": "homeworkApi"
         }
@@ -31338,7 +31607,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 106,
+          "line": 107,
           "action": "catalog",
           "owner": "activityApi"
         }
@@ -31714,7 +31983,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 358,
+          "line": 362,
           "action": "candidates",
           "owner": "parentApi"
         }
@@ -31836,7 +32105,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 384,
+          "line": 385,
           "routes": [
             "/education",
             "/parent",
@@ -32302,7 +32571,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 162,
+          "line": 163,
           "action": "groupProgress",
           "owner": "activityApi"
         }
@@ -33018,7 +33287,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 288,
+          "line": 289,
           "action": "list",
           "owner": "homeworkApi"
         }
@@ -33104,7 +33373,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 297,
+          "line": 298,
           "action": "detail",
           "owner": "homeworkApi"
         }
@@ -33177,7 +33446,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 310,
+          "line": 311,
           "action": "history",
           "owner": "homeworkApi"
         }
@@ -33243,7 +33512,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 319,
+          "line": 320,
           "action": "submissions",
           "owner": "homeworkApi"
         }
@@ -33358,7 +33627,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 404,
+          "line": 405,
           "action": "download",
           "owner": "homeworkApi"
         }
@@ -33442,7 +33711,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 346,
+          "line": 347,
           "action": "progress",
           "owner": "homeworkApi"
         }
@@ -33520,7 +33789,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 328,
+          "line": 329,
           "action": "answer",
           "owner": "homeworkApi"
         }
@@ -34077,7 +34346,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 322,
+          "line": 326,
           "action": "diary",
           "owner": "parentApi"
         }
@@ -34150,7 +34419,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 308,
+          "line": 312,
           "action": "home",
           "owner": "parentApi"
         }
@@ -34223,7 +34492,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 329,
+          "line": 333,
           "action": "homework",
           "owner": "parentApi"
         }
@@ -34313,7 +34582,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 336,
+          "line": 340,
           "action": "downloadHomeworkMaterial",
           "owner": "parentApi"
         }
@@ -34379,13 +34648,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 342,
+          "line": 346,
           "action": "progress",
           "owner": "parentApi"
         },
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 342,
+          "line": 346,
           "action": "progress",
           "owner": "parentApi"
         }
@@ -34475,7 +34744,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 310,
+          "line": 314,
           "action": "schedule",
           "owner": "parentApi"
         }
@@ -34562,7 +34831,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 302,
+          "line": 306,
           "action": "context",
           "owner": "parentApi"
         }
@@ -35058,7 +35327,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 130,
+          "line": 131,
           "action": "achievements",
           "owner": "activityApi"
         }
@@ -35136,7 +35405,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 278,
+          "line": 286,
           "action": "activities",
           "owner": "studentPortalApi"
         }
@@ -35212,7 +35481,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 286,
+          "line": 294,
           "action": "activityConfig",
           "owner": "studentPortalApi"
         }
@@ -35280,13 +35549,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 141,
+          "line": 142,
           "action": "progress",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 141,
+          "line": 142,
           "action": "progress",
           "owner": "activityApi"
         }
@@ -35387,7 +35656,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 288,
+          "line": 296,
           "action": "attempts",
           "owner": "studentPortalApi"
         }
@@ -35582,7 +35851,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 250,
+          "line": 258,
           "action": "home",
           "owner": "studentPortalApi"
         }
@@ -35661,7 +35930,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 359,
+          "line": 360,
           "action": "studentList",
           "owner": "homeworkApi"
         }
@@ -35771,7 +36040,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 368,
+          "line": 369,
           "action": "studentDetail",
           "owner": "homeworkApi"
         }
@@ -35857,7 +36126,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 346,
+          "line": 347,
           "action": "progress",
           "owner": "homeworkApi"
         }
@@ -35924,7 +36193,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 262,
+          "line": 270,
           "action": "diary",
           "owner": "studentPortalApi"
         }
@@ -35995,7 +36264,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 276,
+          "line": 284,
           "action": "lesson",
           "owner": "studentPortalApi"
         }
@@ -36062,7 +36331,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 264,
+          "line": 272,
           "action": "schedule",
           "owner": "studentPortalApi"
         }
@@ -36150,7 +36419,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 295,
+          "line": 303,
           "action": "typingHistory",
           "owner": "studentPortalApi"
         }
@@ -36668,7 +36937,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 349,
+          "line": 353,
           "action": "guardians",
           "owner": "parentApi"
         }
@@ -36723,7 +36992,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 351,
+          "line": 355,
           "action": "history",
           "owner": "parentApi"
         }
@@ -37349,7 +37618,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 384,
+          "line": 385,
           "routes": [
             "/education",
             "/parent",
@@ -37509,7 +37778,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 384,
+          "line": 385,
           "routes": [
             "/education",
             "/parent",
@@ -37942,7 +38211,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 299,
+          "line": 300,
           "action": "create",
           "owner": "homeworkApi"
         }
@@ -38021,7 +38290,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 303,
+          "line": 304,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -38093,7 +38362,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 303,
+          "line": 304,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -38154,7 +38423,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 384,
+          "line": 385,
           "action": "upload",
           "owner": "homeworkApi"
         }
@@ -38284,7 +38553,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 303,
+          "line": 304,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -38362,7 +38631,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 305,
+          "line": 306,
           "action": "recipients",
           "owner": "homeworkApi"
         }
@@ -38428,7 +38697,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 339,
+          "line": 340,
           "action": "review",
           "owner": "homeworkApi"
         }
@@ -38717,7 +38986,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 304,
+          "line": 308,
           "action": "activate",
           "owner": "parentApi"
         }
@@ -38773,7 +39042,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 306,
+          "line": 310,
           "action": "register",
           "owner": "parentApi"
         }
@@ -39098,7 +39367,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 406,
+          "line": 407,
           "action": "attachActivity",
           "owner": "homeworkApi"
         }
@@ -39212,7 +39481,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 384,
+          "line": 385,
           "action": "upload",
           "owner": "homeworkApi"
         }
@@ -39348,7 +39617,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 372,
+          "line": 373,
           "action": "submit",
           "owner": "homeworkApi"
         }
@@ -39625,7 +39894,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 370,
+          "line": 374,
           "action": "addGuardian",
           "owner": "parentApi"
         }
@@ -39687,7 +39956,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 384,
+          "line": 388,
           "action": "familyAction",
           "owner": "parentApi"
         }
@@ -39749,7 +40018,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 386,
+          "line": 390,
           "action": "invite",
           "owner": "parentApi"
         }
@@ -39811,7 +40080,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 384,
+          "line": 388,
           "action": "familyAction",
           "owner": "parentApi"
         }
@@ -39866,7 +40135,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 384,
+          "line": 388,
           "action": "familyAction",
           "owner": "parentApi"
         }
@@ -40455,7 +40724,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 301,
+          "line": 302,
           "action": "update",
           "owner": "homeworkApi"
         }
@@ -41039,7 +41308,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 370,
+          "line": 371,
           "action": "draft",
           "owner": "homeworkApi"
         }
@@ -41106,7 +41375,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/parent/api.ts",
-          "line": 377,
+          "line": 381,
           "action": "relationship",
           "owner": "parentApi"
         }
