@@ -2667,6 +2667,53 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryScalar());
     }
 
+    public function testDirectAndRecoveredUploadContendOnTheSameReservationInBothOrders(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('upload-race');
+        $owner = $this->createMember($org, 'Upload owner', 'education.teacher');
+        $scope = new MediaScope($org, $owner['identity']);
+        $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+        $bytes = base64_decode($png, true);
+        foreach ([true, false] as $directFirst) {
+            $asset = $this->media->reserveUpload($scope, 'image', 'race.png', 'image/png', strlen($bytes), hash('sha256', $bytes));
+            $id = $asset['id'];
+            $key = (string) $this->db->createCommand(
+                'SELECT storage_key::text FROM media.assets WHERE id = :id',
+                [':id' => $id],
+            )->queryScalar();
+            $this->createdStorageKeys[] = $key;
+            $stream = fopen('php://temp', 'w+b');
+            try {
+                fwrite($stream, $bytes);
+                rewind($stream);
+                $this->storageAdapter->write($key, $stream);
+            } finally {
+                fclose($stream);
+            }
+            // Block the quota SELECT FOR UPDATE even on a standalone installation with no identity row.
+            $body = (new ServerRequest())->getBody();
+            $body->write($bytes);
+            $winner = $this->assertConcurrentWrite(
+                $org,
+                $owner,
+                fn() => $this->db->createCommand('LOCK TABLE platform_runtime.installations IN EXCLUSIVE MODE')->execute(),
+                [$id, $png, $directFirst ? 'media-confirm' : 'media-upload'],
+                '409 already_ready',
+                fn() => $directFirst ? $this->media->upload($scope, $id, $body) : $this->media->confirmUpload($scope, $id),
+            );
+            self::assertSame('READY', $winner['status']);
+            self::assertSame(1, (int) $this->db->createCommand(
+                "SELECT count(*) FROM realtime.outbox_events WHERE event_type = 'media.asset.ready' AND aggregate_id = :id",
+                [':id' => $id],
+            )->queryScalar());
+            self::assertSame(0, (int) $this->db->createCommand(
+                'SELECT count(*) FROM media.upload_sessions WHERE asset_id = :id',
+                [':id' => $id],
+            )->queryScalar());
+        }
+    }
+
     public function testMediaUploadCancelPurgesS3AndRejectsLateConfirm(): void
     {
         $orgId = $this->createOrg('mediacancel');
