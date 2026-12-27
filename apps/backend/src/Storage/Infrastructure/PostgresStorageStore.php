@@ -89,6 +89,34 @@ final readonly class PostgresStorageStore implements StorageStore
         }
     }
 
+    public function confirmedUnusedVersionKey(StorageScope $scope, string $key): bool
+    {
+        if ($this->db->getTransaction() !== null) {
+            return false;
+        }
+        return $this->db->transaction(function () use ($scope, $key): bool {
+            $space = $this->existingSpaceId($scope);
+            if ($space === null) {
+                return false;
+            }
+            // Both commitUpload and restoreVersion take this lock before recording the key.
+            // A still-running commit, lost connection or missing space is never proof of rollback.
+            $locked = $this->db->createCommand(
+                'SELECT id::text FROM storage.spaces WHERE id = CAST(:id AS uuid) FOR UPDATE SKIP LOCKED',
+                [':id' => $space],
+            )->queryScalar();
+            if ($locked !== $space) {
+                return false;
+            }
+            $unused = $this->db->createCommand(
+                'SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM storage.versions WHERE storage_key = CAST(:key AS uuid))
+                    AND NOT EXISTS (SELECT 1 FROM storage.transfers WHERE final_storage_key = CAST(:key AS uuid))',
+                [':key' => $key],
+            )->queryScalar();
+            return (int) $unused === 1;
+        });
+    }
+
     public function existingSpaceId(StorageScope $scope): ?string
     {
         $space = $this->spaceByStudent($scope->organizationId, $scope->studentId);

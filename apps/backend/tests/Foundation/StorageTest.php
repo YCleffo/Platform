@@ -339,6 +339,15 @@ final class StorageTest extends TestCase
         }
     }
 
+    public function testVersionKeyCannotBeDiscardedWhileTransactionIsUnresolved(): void
+    {
+        $this->uploadDocument('test.txt', 'original');
+        $file = $this->store->fileByPath($this->studentScope, 'test.txt');
+        $version = $this->store->versionByNumber($this->studentScope, (string) $file['id'], 1);
+        self::assertFalse($this->store->confirmedUnusedVersionKey($this->studentScope, $version['storageKey']));
+        self::assertFalse($this->store->confirmedUnusedVersionKey($this->studentScope, $this->id()));
+    }
+
     public function testRestoreVersionChecksQuotaAndPublishesOnceAfterSuccess(): void
     {
         $path = 'course/versions.txt';

@@ -8,6 +8,8 @@ interface StorageStore
 {
     /** @return array<string,mixed> */
     public function space(StorageScope $scope): array;
+    /** True only after the version writer has finished and the new key has no reference. */
+    public function confirmedUnusedVersionKey(StorageScope $scope, string $key): bool;
     public function existingSpaceId(StorageScope $scope): ?string;
     /**
      * @param list<string> $ids

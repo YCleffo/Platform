@@ -105,7 +105,7 @@ final readonly class StorageService
         try {
             return $this->mutations->run($scope, 'restore', fn(): array => $this->store->restoreVersion($scope, $path, $version, $newKey));
         } catch (\Throwable $e) {
-            $this->files->delete($newKey);
+            $this->discardOnlyAfterRollback($scope, $newKey);
             throw $e;
         }
     }
@@ -231,7 +231,7 @@ final readonly class StorageService
                 $key,
             );
         } catch (\Throwable $failure) {
-            $this->files->delete($key);
+            $this->discardOnlyAfterRollback($scope, $key);
             throw $failure;
         }
         if ($result['reused'] ?? false) {
@@ -474,6 +474,18 @@ final readonly class StorageService
             || (string) $session['studentId'] !== $scope->studentId
             || ($ticket['deviceId'] !== null && (string) $ticket['deviceId'] !== $deviceId)) {
             throw new StorageError(404, 'not_found');
+        }
+    }
+
+    private function discardOnlyAfterRollback(StorageScope $scope, string $key): void
+    {
+        try {
+            if ($this->store->confirmedUnusedVersionKey($scope, $key)) {
+                $this->files->delete($key);
+            }
+        } catch (\Throwable) {
+            // Preserve the original write error. The existing age-gated orphan scan rechecks references later.
+            return;
         }
     }
 

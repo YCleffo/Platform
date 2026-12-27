@@ -28,6 +28,8 @@ final class ClassroomStorageRegressionTest extends TestCase
     private const TICKET = '01961be3-2d44-7000-8000-000000000006';
     private const BINARY = '01961be3-2d44-7000-8000-000000000007';
 
+    /** @var array<string, bool> */
+    private array $referenced = [];
     private StorageStore&MockObject $store;
     private DeviceStore&MockObject $devices;
     private MemoryObjects $files;
@@ -38,6 +40,9 @@ final class ClassroomStorageRegressionTest extends TestCase
     {
         $this->files = new MemoryObjects();
         $this->store = $this->createMock(StorageStore::class);
+        $this->store->method('confirmedUnusedVersionKey')->willReturnCallback(
+            fn(StorageScope $scope, string $key): bool => !isset($this->referenced[$key]),
+        );
         $this->devices = $this->createMock(DeviceStore::class);
         $this->service = new StorageService($this->store, $this->files, new class implements Mutation {
             public function run(StorageScope $scope, string $operation, callable $action): array
@@ -66,6 +71,25 @@ final class ClassroomStorageRegressionTest extends TestCase
         $content = 'different work';
         $this->rejects('checksum_mismatch', fn() => $this->service->uploadWithTicket('ticket-secret', $this->stream($content), hash('sha256', $content)));
         self::assertSame([], $this->files->keys());
+    }
+
+    public function testLostCommitResponsePreservesReferencedBytes(): void
+    {
+        $this->ticket();
+        $this->store->expects(self::once())->method('commitUpload')->willReturnCallback(
+            function (string $ticket, StorageScope $scope, string $path, int $size, string $sha, string $key): never {
+                $this->referenced[$key] = true;
+                throw new RuntimeException('commit response lost');
+            },
+        );
+        try {
+            $this->service->uploadWithTicket('ticket-secret', $this->stream('student work'), hash('sha256', 'student work'));
+            self::fail('The unknown outcome must reach the caller.');
+        } catch (RuntimeException $failure) {
+            self::assertSame('commit response lost', $failure->getMessage());
+        }
+        self::assertSame(array_keys($this->referenced), $this->files->keys());
+        self::assertSame('student work', stream_get_contents($this->files->open(array_key_first($this->referenced))));
     }
 
     public function testDatabaseFailureCompensatesNewUploadBinary(): void
