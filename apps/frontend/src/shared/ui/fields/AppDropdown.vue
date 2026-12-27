@@ -326,7 +326,7 @@ watch(
                 :value="selectedOptions[0].value"
               />
             </span>
-            {{ text || placeholder || $t('menus.choose') }}
+            <span>{{ text || placeholder || $t('menus.choose') }}</span>
           </template>
         </span>
         <ChevronDown

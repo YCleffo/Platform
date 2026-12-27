@@ -35,6 +35,22 @@ function getNativeContext(selector: string): MouseEvent {
 }
 
 describe('shared menus', () => {
+  it('keeps the selected value exact when the trigger has no leading slot', async () => {
+    const wrapper = mount(AppDropdown, {
+      props: { id: 'filter', label: 'Filter', modelValue: 'one', options },
+      global,
+    });
+    try {
+      const trigger = wrapper.get('[data-dropdown-trigger]');
+      expect(trigger.attributes('aria-labelledby')).toBe('filter-label filter-value');
+      expect(trigger.element.textContent).toBe('One');
+      await wrapper.setProps({ modelValue: 'two' });
+      expect(trigger.element.textContent).toBe('Two');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('shows an explicit empty option as the default without a redundant clear button', async () => {
     const wrapper = mount(AppDropdown, {
       props: {
