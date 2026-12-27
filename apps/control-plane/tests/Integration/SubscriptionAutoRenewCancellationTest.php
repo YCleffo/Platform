@@ -135,6 +135,6 @@ final class SubscriptionAutoRenewCancellationTest extends RenewalTestCase
 
     private function entitlements(): EffectiveEntitlements
     {
-        return new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection));
+        return new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300);
     }
 }

@@ -72,7 +72,7 @@ final class DeploymentProvisioningTest extends SubscriptionTestCase
             { return $reference === 'vault://test/provisioning' ? $this->secret : null; }
         };
         $issuer = new DeploymentEntitlementIssuer($this->connection,
-            new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)),
+            new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300),
             new EntitlementSigner($this->connection, $resolver));
         $issued = $issuer->ensureLatest($deployment);
         $signature = base64_decode($issued['signatureBase64'], true);

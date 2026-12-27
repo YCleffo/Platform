@@ -9,6 +9,8 @@ parameters:
     env(CONTROL_PRIVACY_ERASURE_POLICY_APPROVED): 'false'
     env(CONTROL_PRIVACY_IDENTITY_RETENTION_DAYS): '-1'
     env(CONTROL_PRIVACY_BILLING_CONTACT_RETENTION_DAYS): '-1'
+    # Shared with Core: how often an installation pulls its signed rights.
+    env(CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS): '300'
     env(CONTROL_E2E_ISOLATION_NONCE): ''
     control_e2e_isolation_nonce: '%env(CONTROL_E2E_ISOLATION_NONCE)%'
     env(CONTROL_YOOKASSA_WEBHOOK_IPS): ''
@@ -254,6 +256,11 @@ services:
     ControlPlane\Privacy\ControlPrivacyRetentionPolicy:
         arguments:
             $daysByCategory: '%control_privacy_retention_days%'
+
+    ControlPlane\Entitlement\Application\EffectiveEntitlements:
+        arguments:
+            $settlementGraceSeconds: '%env(int:CONTROL_RENEWAL_SETTLEMENT_GRACE_SECONDS)%'
+            $coreSyncSeconds: '%env(int:CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS)%'
 
     ControlPlane\Entitlement\Application\SigningKeyResolver:
         alias: ControlPlane\Entitlement\Application\FileSigningKeyResolver

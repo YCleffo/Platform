@@ -85,7 +85,7 @@ final class CrossPlaneBootstrapTest extends RefundTestCase
             };
             $pullController = new M2mEntitlementController($credentials, new DeploymentScopePolicy(),
                 new DeploymentEntitlementIssuer($this->connection,
-                    new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)),
+                    new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300),
                     new EntitlementSigner($this->connection, $resolver)));
             $puller = new class($pullController) implements \App\PlatformRuntime\DeploymentEntitlementPuller {
                 public function __construct(private M2mEntitlementController $controller) {}

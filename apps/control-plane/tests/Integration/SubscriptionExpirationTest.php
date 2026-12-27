@@ -26,7 +26,7 @@ final class SubscriptionExpirationTest extends SubscriptionTestCase
         self::assertSame($first, $second);
         self::assertSame('active', $this->connection->fetchOne('SELECT status FROM commercial.commercial_accounts WHERE id = ?', [$account]));
         self::assertSame('completed', $this->connection->fetchOne('SELECT onboarding_state FROM commercial.commercial_accounts WHERE id = ?', [$account]));
-        $entitlements = (new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)))->forAccount($owner, $account);
+        $entitlements = (new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300))->forAccount($owner, $account);
         self::assertNull($entitlements['subscription']);
         self::assertInstanceOf(\stdClass::class, $entitlements['features']);
         self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events WHERE actor_type = 'system' AND action = 'subscription.expired' AND resource_id = ?", [$subscription]));

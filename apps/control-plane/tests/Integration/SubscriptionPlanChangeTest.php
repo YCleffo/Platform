@@ -1595,7 +1595,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
     /** @return array<string, mixed>|\stdClass */
     private function features(string $owner, string $account): array|\stdClass
     {
-        return (new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)))
+        return (new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300))
             ->forAccount($owner, $account)['features'];
     }
 

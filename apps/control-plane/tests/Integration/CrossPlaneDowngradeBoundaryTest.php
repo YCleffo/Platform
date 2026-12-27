@@ -94,7 +94,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                 { return $reference === 'vault://test/' . $this->keyId ? $this->secret : null; }
             };
             $issuer = new DeploymentEntitlementIssuer($this->connection,
-                new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)),
+                new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300),
                 new EntitlementSigner($this->connection, $resolver));
             $installations = new PostgresInstallationRepository($core);
             $verifier = new SodiumEntitlementSignatureVerifier(new TrustedEntitlementKeyRegistry([
@@ -151,17 +151,19 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                 self::assertFalse(in_array($this->connection->fetchOne(
                     'SELECT auto_renew_enabled FROM commercial.subscriptions WHERE id=?', [$source]),
                     [true, 't', '1', 1], true));
-                self::assertSame(1, $this->applyDocument($issuer, $deployment, $installationId, $applier));
+                // Without a renewal to settle the rights end with the paid period.
+                self::assertSame(2, $this->applyDocument($issuer, $deployment, $installationId, $applier));
                 self::assertSame(['boundary.' . $suffix . '.old' => true],
                     $runtime->forInstallation($installationId));
                 $this->crossBoundary($source);
+                self::assertSame([], $runtime->forInstallation($installationId));
                 self::assertGreaterThanOrEqual(1, (new ExpireSubscription($this->connection, null, 900))
                     ->expireDue(new \DateTimeImmutable('now'), 100, $this->uuid()));
                 self::assertSame('expired', $this->connection->fetchOne(
                     'SELECT status FROM commercial.subscriptions WHERE id=?', [$source]));
                 self::assertSame(0, (int) $this->connection->fetchOne(
                     "SELECT count(*) FROM commercial.invoices WHERE subscription_id=? AND billing_reason='subscription_renewal'", [$source]));
-                self::assertGreaterThan(1, $this->applyDocument($issuer, $deployment,
+                self::assertGreaterThan(2, $this->applyDocument($issuer, $deployment,
                     $installationId, $applier));
                 self::assertSame([], $runtime->forInstallation($installationId));
                 return;
@@ -242,7 +244,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                     $this->connection->beginTransaction();
                     self::assertSame(['boundary.' . $suffix . '.old' => true],
                         (new EffectiveEntitlements($this->connection,
-                            new AccountAuthorization($this->connection)))->forDeploymentAccount($account)['features']);
+                            new AccountAuthorization($this->connection), 900, 300))->forDeploymentAccount($account)['features']);
                     self::assertGreaterThan(1, $this->applyDocument($issuer, $deployment,
                         $installationId, $applier));
                     self::assertSame(['boundary.' . $suffix . '.old' => true], $runtime->forInstallation($installationId));
@@ -257,17 +259,16 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                     } catch (\DomainException) {
                         self::addToAssertionCount(1);
                     }
-                    $emptySequence = $this->applyDocument($issuer, $deployment,
-                        $installationId, $applier);
-                    self::assertGreaterThan(1, $emptySequence);
-                    self::assertSame([], $runtime->forInstallation($installationId));
+                    // The document received before the boundary covers settlement and the next synchronization.
+                    self::assertSame(['boundary.' . $suffix . '.old' => true], $runtime->forInstallation($installationId));
+                    self::assertSame(1, $this->applyDocument($issuer, $deployment, $installationId, $applier));
                     self::assertSame('expired', $expirer->expire($account, $source,
                         $oldEnd->modify('+901 seconds'), $this->uuid())['status']);
                     self::assertSame(1, (int) $this->connection->fetchOne(
                         "SELECT count(*) FROM commercial.audit_events WHERE action='subscription.expired' AND resource_id=?", [$source]));
                     self::assertSame(1, (int) $this->connection->fetchOne(
                         "SELECT count(*) FROM commercial.outbox_events WHERE event_type='subscription.expired' AND aggregate_id=?", [$source]));
-                    self::assertSame($emptySequence, $this->applyDocument($issuer, $deployment,
+                    self::assertGreaterThan(1, $this->applyDocument($issuer, $deployment,
                         $installationId, $applier));
                     self::assertSame([], $runtime->forInstallation($installationId));
                 }
@@ -291,7 +292,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
                 self::assertSame('payment_required', $this->connection->fetchOne(
                     'SELECT status FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
                 $this->applyDocument($issuer, $deployment, $installationId, $applier);
-                self::assertSame([], $runtime->forInstallation($installationId));
+                self::assertSame(['boundary.' . $suffix . '.old' => true], $runtime->forInstallation($installationId));
                 $invoiceId = (string) $this->connection->fetchOne(
                     'SELECT invoice_id FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]);
                 $paymentId = (string) $this->connection->fetchOne('SELECT id FROM commercial.payments WHERE invoice_id=?', [$invoiceId]);
@@ -312,7 +313,7 @@ final class CrossPlaneDowngradeBoundaryTest extends RefundTestCase
             $feature = $case === 'paid-downgrade' ? 'paid' : 'free';
             self::assertSame(['boundary.' . $suffix . '.' . $feature => true],
                 (new EffectiveEntitlements($this->connection,
-                    new AccountAuthorization($this->connection)))->forDeploymentAccount($account)['features']);
+                    new AccountAuthorization($this->connection), 900, 300))->forDeploymentAccount($account)['features']);
             $this->applyDocument($issuer, $deployment, $installationId, $applier);
             self::assertSame(['boundary.' . $suffix . '.' . $feature => true],
                 $runtime->forInstallation($installationId));

@@ -119,6 +119,8 @@ External compensation restores the corresponding shift `paid_unapplied`. Two dif
 
 Commercial generates an immutable Ed25519 certificate. The same source returns the same bytes, signature, and sequence. The new version atomically creates the certificate and `entitlement.issued`; the outgoing queue contains the ID and hash. The closed key is read from an external file; Core receives only trusted open keys.
 
+Collection for the next period starts after the current one ends. To keep an installation entitled meanwhile, rights of a subscription with automatic renewal stay valid for `CONTROL_RENEWAL_SETTLEMENT_GRACE_SECONDS` plus `CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS` after the period end. The set of rights, `billing_status` and `grace_until` do not change. Without automatic renewal the rights end with the period. An expired or cancelled subscription grants no rights.
+
 During initialization, Core verifies the certificate, checks readiness, and reports the applied sequence to M2M. Commercial accepts readiness only for the appropriate operation and document, activates the installation, and removes initial authority. Rejected data and old sequences cannot be restored.
 
 The local provider of the dedicated installation supports creation, update, and deletion of infrastructure; the current Compose does not include it. HTTP Commercial has no Docker socket. Update changes `current_release_id` only after verification in the new environment; there is no automatic rollback to the database. See [preparation of installations](../operations/PROVISIONING.en.md).

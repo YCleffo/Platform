@@ -135,6 +135,80 @@ final class DeploymentEntitlementIssuerTest extends SubscriptionTestCase
         self::assertSame($features, json_decode($canonical, true, 16, JSON_THROW_ON_ERROR)['features']);
     }
 
+    public function testAutomaticRenewalKeepsRightsWhileTheNextPeriodIsBeingSettled(): void
+    {
+        [$issuer, $deployment, $subscription] = $this->renewalBoundary('signed-renewal-boundary');
+        $this->moveBoundary($subscription, '+10 seconds');
+        $before = $this->document($issuer->ensureLatest($deployment));
+        $boundary = $this->periodEnd($subscription);
+        self::assertSame(['module.education' => true], $before['features']);
+        self::assertEquals($boundary->modify('+1200 seconds'), new \DateTimeImmutable((string) $before['validUntil']));
+
+        $this->moveBoundary($subscription, '-10 minutes');
+        $during = $this->document($issuer->ensureLatest($deployment));
+        self::assertSame(['module.education' => true], $during['features']);
+        self::assertEquals($this->periodEnd($subscription)->modify('+1200 seconds'), new \DateTimeImmutable((string) $during['validUntil']));
+        self::assertSame(['billing_status' => 'current', 'past_due_since' => null, 'grace_until' => null],
+            $this->connection->fetchAssociative('SELECT billing_status, past_due_since, grace_until FROM commercial.subscriptions WHERE id=?', [$subscription]));
+
+        $this->moveBoundary($subscription, '-1201 seconds');
+        $after = $this->document($issuer->ensureLatest($deployment));
+        self::assertSame([], $after['features']);
+        self::assertNull($after['validUntil']);
+    }
+
+    public function testSubscriptionWithoutAutomaticRenewalLosesRightsExactlyAtItsPeriodEnd(): void
+    {
+        [$issuer, $deployment, $subscription] = $this->renewalBoundary('signed-final-boundary');
+        $this->connection->executeStatement('UPDATE commercial.subscriptions SET auto_renew_enabled=false WHERE id=?', [$subscription]);
+        $this->moveBoundary($subscription, '+10 seconds');
+        $before = $this->document($issuer->ensureLatest($deployment));
+        self::assertSame(['module.education' => true], $before['features']);
+        self::assertEquals($this->periodEnd($subscription), new \DateTimeImmutable((string) $before['validUntil']));
+
+        $this->moveBoundary($subscription, '-1 second');
+        self::assertSame([], $this->document($issuer->ensureLatest($deployment))['features']);
+    }
+
+    /** @return array{DeploymentEntitlementIssuer, string, string} issuer, deployment, subscription */
+    private function renewalBoundary(string $suffix): array
+    {
+        [, $account, $profile] = $this->readyAccount($suffix);
+        [, $price] = $this->planPrice($suffix . '-plan', featureValues: [$this->feature('module.education', 'boolean') => true]);
+        $subscription = $this->draftSubscription($account, $profile, [$price]);
+        $this->activatePaid($account, $subscription, $this->activationInstant(), $this->uuid());
+        $deployment = $this->connection->fetchOne("INSERT INTO commercial.deployments
+            (commercial_account_id, installation_id, mode, status) VALUES (?, uuidv7(), 'on_prem', 'active') RETURNING id", [$account]);
+        self::assertIsString($deployment);
+        $pair = sodium_crypto_sign_keypair();
+        $this->connection->executeStatement("INSERT INTO commercial.signing_keys
+            (key_id, algorithm, purpose, public_key, private_key_secret_ref, status, valid_from)
+            VALUES (?, 'Ed25519', 'entitlement', decode(?, 'hex'), 'vault://test/entitlement', 'active', now() - interval '1 day')",
+            [$suffix, bin2hex(sodium_crypto_sign_publickey($pair))]);
+
+        return [$this->issuer(sodium_crypto_sign_secretkey($pair)), $deployment, $subscription];
+    }
+
+    private function moveBoundary(string $subscription, string $offset): void
+    {
+        $this->connection->executeStatement("UPDATE commercial.subscriptions
+            SET current_period_start=date_trunc('second', now())-interval '1 month', current_period_end=date_trunc('second', now())+?::interval
+            WHERE id=?", [$offset, $subscription]);
+    }
+
+    private function periodEnd(string $subscription): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT current_period_end FROM commercial.subscriptions WHERE id=?', [$subscription]));
+    }
+
+    /** @param array{documentBase64: string} $envelope
+     * @return array<string, mixed>
+     */
+    private function document(array $envelope): array
+    {
+        return json_decode((string) base64_decode($envelope['documentBase64'], true), true, 16, JSON_THROW_ON_ERROR);
+    }
+
     private function issuer(string $secret): DeploymentEntitlementIssuer
     {
         $resolver = new class($secret) implements SigningKeyResolver {
@@ -145,7 +219,7 @@ final class DeploymentEntitlementIssuerTest extends SubscriptionTestCase
             }
         };
         return new DeploymentEntitlementIssuer($this->connection,
-            new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)),
+            new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300),
             new EntitlementSigner($this->connection, $resolver));
     }
 }

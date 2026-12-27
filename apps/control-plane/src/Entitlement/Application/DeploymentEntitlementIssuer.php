@@ -30,12 +30,7 @@ SQL, [$deploymentId]);
                 : null;
             $features = $status === 'active' ? $state['features'] : new \stdClass();
             $features = self::canonicalValue($features);
-            $until = null;
-            if ($status === 'active' && $state['subscription'] !== null) {
-                $boundary = $state['subscription']['billing_status'] === 'past_due'
-                    ? $state['subscription']['grace_until'] : $state['subscription']['current_period_end'];
-                $until = self::timestamp(new \DateTimeImmutable((string) $boundary));
-            }
+            $until = isset($state['valid_until']) ? self::timestamp(new \DateTimeImmutable($state['valid_until'])) : null;
             $keyId = $this->signer->activeKeyId();
             $fingerprint = hash('sha256', self::json([
                 'documentVersion' => 1, 'installationId' => $deployment['installation_id'],

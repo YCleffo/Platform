@@ -32,7 +32,7 @@ final class SubscriptionReplacementTest extends SubscriptionTestCase
         self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.subscriptions WHERE commercial_account_id = ? AND status = 'active'", [$account]));
         self::assertSame('active', $this->connection->fetchOne('SELECT status FROM commercial.commercial_accounts WHERE id = ?', [$account]));
         self::assertSame('completed', $this->connection->fetchOne('SELECT onboarding_state FROM commercial.commercial_accounts WHERE id = ?', [$account]));
-        $entitlements = (new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)))->forAccount($owner, $account);
+        $entitlements = (new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300))->forAccount($owner, $account);
         self::assertSame($new, $entitlements['subscription']['id']);
         self::assertSame(['replace.new' => true], $entitlements['features']);
     }

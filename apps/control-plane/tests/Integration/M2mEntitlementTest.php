@@ -45,7 +45,7 @@ final class M2mEntitlementTest extends DatabaseTestCase
                 new TokenCodec('test-only-control-token-secret-at-least-32-chars')));
         $controller = new M2mEntitlementController($credentials, new DeploymentScopePolicy(),
             new DeploymentEntitlementIssuer($this->connection,
-                new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection)),
+                new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300),
                 new EntitlementSigner($this->connection, $resolver)));
         $withoutScope = $credentials->create($first, ['usage.write'], (new \DateTimeImmutable('+1 day'))->format(DATE_ATOM));
         $withScope = $credentials->create($second, ['entitlements.read'], (new \DateTimeImmutable('+1 day'))->format(DATE_ATOM));

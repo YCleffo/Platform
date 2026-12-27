@@ -121,6 +121,6 @@ final class EffectiveEntitlementsTest extends SubscriptionTestCase
 
     private function resolver(): EffectiveEntitlements
     {
-        return new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection));
+        return new EffectiveEntitlements($this->connection, new AccountAuthorization($this->connection), 900, 300);
     }
 }
