@@ -1820,7 +1820,6 @@ final class Platform12WorkspaceTest extends TestCase
                 $route,
                 $this->media,
                 $this->responses,
-                $this->db,
                 $this->authentication,
                 $this->organizations,
                 $this->mediaAuthorizer,
@@ -2108,7 +2107,6 @@ final class Platform12WorkspaceTest extends TestCase
             $route,
             $this->media,
             $this->responses,
-            $this->db,
             $this->authentication,
             $this->organizations,
             $this->mediaAuthorizer,
@@ -2380,6 +2378,38 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryScalar());
     }
 
+    public function testDirectAndRecoveredUploadRejectTheSameInvalidPayloadBeforeBecomingReady(): void
+    {
+        $this->enableModule('media');
+        $org = $this->createOrg('upload-validation');
+        $owner = $this->createMember($org, 'Upload Owner', 'education.teacher')['identity'];
+        $scope = new MediaScope($org, $owner);
+        foreach ([
+            ['short', 'longer', 'size_mismatch'],
+            ['wrong', 'other', 'checksum_mismatch'],
+            ['plain text', 'plain text', 'unsupported_mime_type'],
+        ] as [$body, $expected, $code]) {
+            $asset = $this->media->reserveUpload($scope, 'image', 'image.png', 'image/png', strlen($expected), hash('sha256', $expected));
+            $id = $asset['assetId'];
+            $key = (string) $this->db->createCommand('SELECT storage_key::text FROM media.assets WHERE id = :id', [':id' => $id])->queryScalar();
+            $this->createdStorageKeys[] = $key;
+            $direct = $this->mediaRequest($owner, $org, 'upload', $id, status: 422, bytes: $body);
+            self::assertSame($code, $direct['code']);
+            self::assertFalse($this->storageAdapter->exists($key));
+            $stream = fopen('php://temp', 'w+b');
+            try {
+                fwrite($stream, $body);
+                rewind($stream);
+                $this->storageAdapter->write($key, $stream);
+            } finally {
+                fclose($stream);
+            }
+            $recovered = $this->mediaRequest($owner, $org, 'confirm', $id, status: 422);
+            self::assertSame($code, $recovered['code']);
+            self::assertSame(MediaStatus::Reserved->value, $this->media->asset($scope, $id)['status']);
+        }
+    }
+
     public function testDirectUploadFinishesOnlyTheLinkedOperationAfterReceivingTheBinary(): void
     {
         $this->enableModule('media');
@@ -2410,7 +2440,6 @@ final class Platform12WorkspaceTest extends TestCase
             $route,
             $this->media,
             $this->responses,
-            $this->db,
             $this->authentication,
             $this->organizations,
             $this->mediaAuthorizer,

@@ -17,15 +17,12 @@ use App\Media\Application\MediaAccessAuthorizer;
 use App\Media\Application\MediaError;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
-use App\Media\Domain\MediaKind;
-use App\Media\Domain\MediaStatus;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageFileAdapter;
 use HttpSoft\Message\Response;
 use HttpSoft\Message\Stream;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\CurrentRoute;
 
@@ -36,7 +33,6 @@ final readonly class MediaAction
         CurrentRoute $route,
         MediaService $service,
         ResponseFactory $responses,
-        ConnectionInterface $db,
         AuthenticationService $authentication,
         OrganizationRepository $organizations,
         MediaAccessAuthorizer $authorizer,
@@ -100,116 +96,11 @@ final readonly class MediaAction
 
             $scope = new MediaScope($organizationId, $identity);
 
-            // Binary upload operation: reads body, writes to S3, verifies integrity & sets READY
             if ($operation === 'upload') {
                 if ($id === null) {
                     throw new MediaError(404, 'not_found');
                 }
-                if ($storage === null) {
-                    throw new MediaError(503, 'storage_unavailable');
-                }
-
-                $asset = $db->createCommand(
-                    'SELECT a.id::text, a.kind, a.size_bytes, a.sha256, a.original_mime, a.status,
-                            a.storage_key::text AS storage_key, s.expires_at
-                     FROM media.assets a
-                     LEFT JOIN media.upload_sessions s ON s.asset_id = a.id
-                     WHERE a.id = CAST(:id AS uuid)
-                       AND a.organization_id = CAST(:org AS uuid)
-                       AND a.owner_person_id = CAST(:person AS uuid)',
-                    [':id' => $id, ':org' => $organizationId, ':person' => $personId],
-                )->queryOne();
-
-                if (!is_array($asset)) {
-                    throw new MediaError(404, 'not_found');
-                }
-                if ($asset['status'] === MediaStatus::Ready->value) {
-                    throw new MediaError(409, 'already_ready');
-                }
-                if ($asset['status'] === MediaStatus::Cancelled->value) {
-                    throw new MediaError(409, 'upload_cancelled');
-                }
-                if ($asset['status'] === MediaStatus::Expired->value) {
-                    throw new MediaError(409, 'session_expired');
-                }
-
-                if ($asset['expires_at'] === null) {
-                    throw new MediaError(409, 'session_expired');
-                }
-                $expiresTs = strtotime((string) $asset['expires_at']);
-                if ($expiresTs !== false && time() > $expiresTs) {
-                    throw new MediaError(409, 'session_expired');
-                }
-
-                $bodyStream = $request->getBody();
-                $temp = fopen('php://temp', 'w+b');
-                if ($temp === false) {
-                    throw new MediaError(503, 'temporary_storage_unavailable');
-                }
-
-                $bodyStream->rewind();
-                $totalBytes = 0;
-                $hashContext = hash_init('sha256');
-                while (!$bodyStream->eof()) {
-                    $chunk = $bodyStream->read(65536);
-                    $chunkLen = strlen($chunk);
-                    if ($chunkLen === 0) {
-                        continue;
-                    }
-                    $totalBytes += $chunkLen;
-                    if ($totalBytes > ((int) $asset['size_bytes'] + 1048576)) {
-                        fclose($temp);
-                        throw new MediaError(413, 'size_exceeded');
-                    }
-                    hash_update($hashContext, $chunk);
-                    if (fwrite($temp, $chunk) !== $chunkLen) {
-                        fclose($temp);
-                        throw new MediaError(503, 'temporary_storage_unavailable');
-                    }
-                }
-                $actualSha256 = hash_final($hashContext);
-                rewind($temp);
-
-                if ($totalBytes !== (int) $asset['size_bytes']) {
-                    fclose($temp);
-                    throw new MediaError(422, 'size_mismatch');
-                }
-
-                if (strtolower($actualSha256) !== strtolower((string) $asset['sha256'])) {
-                    fclose($temp);
-                    throw new MediaError(422, 'checksum_mismatch');
-                }
-
-                $sample = fread($temp, 2048);
-                rewind($temp);
-                $finfo = new \finfo(FILEINFO_MIME_TYPE);
-                $detectedMime = $sample !== false ? ($finfo->buffer($sample) ?: (string) $asset['original_mime']) : (string) $asset['original_mime'];
-
-                $mediaKind = MediaKind::tryFrom((string) $asset['kind']);
-                if ($mediaKind !== null && !MediaService::isMimeAllowedForKind($mediaKind, $detectedMime, (string) $asset['original_mime'])) {
-                    fclose($temp);
-                    throw new MediaError(422, 'unsupported_mime_type');
-                }
-                $verifiedMime = $detectedMime === 'application/octet-stream'
-                    ? MediaService::baseMimeType((string) $asset['original_mime'])
-                    : MediaService::baseMimeType($detectedMime);
-
-                $storage->write((string) $asset['storage_key'], $temp);
-                if (!$storage->exists((string) $asset['storage_key'])) {
-                    fclose($temp);
-                    throw new MediaError(503, 'storage_write_failed');
-                }
-                fclose($temp);
-
-                $service->completeDirectUpload($scope, $id, $verifiedMime);
-
-                return $responses->success([
-                    'id' => $id,
-                    'status' => 'READY',
-                    'sizeBytes' => $totalBytes,
-                    'sha256' => $actualSha256,
-                    'verifiedMime' => $verifiedMime,
-                ]);
+                return $responses->success($service->upload($scope, $id, $request->getBody()));
             }
 
             // Range streaming operation: authorized playback with 206 Partial Content

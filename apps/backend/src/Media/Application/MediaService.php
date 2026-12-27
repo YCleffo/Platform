@@ -298,6 +298,110 @@ final readonly class MediaService
         });
     }
 
+    /** @return array{id:string,status:string,sizeBytes:int,sha256:string,verifiedMime:string} */
+    public function upload(MediaScope $scope, string $id, \Psr\Http\Message\StreamInterface $bodyStream): array
+    {
+        if ($this->storage === null) {
+            throw new MediaError(503, 'storage_unavailable');
+        }
+
+        $asset = $this->db->createCommand(
+            'SELECT a.id::text, a.kind, a.size_bytes, a.sha256, a.original_mime, a.status,
+                    a.storage_key::text AS storage_key, s.expires_at
+             FROM media.assets a
+             LEFT JOIN media.upload_sessions s ON s.asset_id = a.id
+             WHERE a.id = CAST(:id AS uuid)
+               AND a.organization_id = CAST(:org AS uuid)
+               AND a.owner_person_id = CAST(:person AS uuid)',
+            [':id' => $id, ':org' => $scope->organizationId, ':person' => $scope->personId],
+        )->queryOne();
+
+        if (!is_array($asset)) {
+            throw new MediaError(404, 'not_found');
+        }
+        if ($asset['status'] === MediaStatus::Ready->value) {
+            throw new MediaError(409, 'already_ready');
+        }
+        if ($asset['status'] === MediaStatus::Cancelled->value) {
+            throw new MediaError(409, 'upload_cancelled');
+        }
+        if ($asset['status'] === MediaStatus::Expired->value) {
+            throw new MediaError(409, 'session_expired');
+        }
+
+        if ($asset['expires_at'] === null) {
+            throw new MediaError(409, 'session_expired');
+        }
+        $expiresTs = strtotime((string) $asset['expires_at']);
+        if ($expiresTs !== false && time() > $expiresTs) {
+            throw new MediaError(409, 'session_expired');
+        }
+
+        $temp = fopen('php://temp', 'w+b');
+        if ($temp === false) {
+            throw new MediaError(503, 'temporary_storage_unavailable');
+        }
+        try {
+            $bodyStream->rewind();
+            $totalBytes = 0;
+            $hashContext = hash_init('sha256');
+            $sample = '';
+            while (!$bodyStream->eof()) {
+                $chunk = $bodyStream->read(65536);
+                $chunkLen = strlen($chunk);
+                if ($chunkLen === 0 && !$bodyStream->eof()) {
+                    throw new MediaError(503, 'storage_read_failed');
+                }
+                $totalBytes += $chunkLen;
+                if ($totalBytes > ((int) $asset['size_bytes'] + 1048576)) {
+                    throw new MediaError(413, 'size_exceeded');
+                }
+                if (strlen($sample) < 2048) {
+                    $sample .= substr($chunk, 0, 2048 - strlen($sample));
+                }
+                hash_update($hashContext, $chunk);
+                if (fwrite($temp, $chunk) !== $chunkLen) {
+                    throw new MediaError(503, 'temporary_storage_unavailable');
+                }
+            }
+            $actualSha256 = hash_final($hashContext);
+            $verifiedMime = self::verifyUpload($asset, $totalBytes, $actualSha256, $sample);
+            rewind($temp);
+            $this->storage->write((string) $asset['storage_key'], $temp);
+            if (!$this->storage->exists((string) $asset['storage_key'])) {
+                throw new MediaError(503, 'storage_write_failed');
+            }
+        } finally {
+            fclose($temp);
+        }
+        $this->completeDirectUpload($scope, $id, $verifiedMime);
+        return ['id' => $id, 'status' => MediaStatus::Ready->value, 'sizeBytes' => $totalBytes,
+            'sha256' => $actualSha256, 'verifiedMime' => $verifiedMime];
+    }
+
+    /** @param array<array-key,mixed> $asset */
+    private static function verifyUpload(array $asset, int $actualBytes, string $actualSha256, string $sample): string
+    {
+        if ($actualBytes !== (int) $asset['size_bytes']) {
+            throw new MediaError(422, 'size_mismatch');
+        }
+        if (strtolower($actualSha256) !== strtolower((string) $asset['sha256'])) {
+            throw new MediaError(422, 'checksum_mismatch');
+        }
+
+        $originalMime = (string) $asset['original_mime'];
+        $probeMime = $sample === '' ? false : (new \finfo(FILEINFO_MIME_TYPE))->buffer($sample);
+        $detectedMime = is_string($probeMime) && $probeMime !== '' ? $probeMime : $originalMime;
+        $mediaKind = MediaKind::tryFrom((string) $asset['kind']);
+        if ($mediaKind !== null && !self::isMimeAllowedForKind($mediaKind, $detectedMime, $originalMime)) {
+            throw new MediaError(422, 'unsupported_mime_type');
+        }
+
+        return $detectedMime === 'application/octet-stream'
+            ? self::baseMimeType($originalMime)
+            : self::baseMimeType($detectedMime);
+    }
+
     /**
      * Confirms that binary upload completed into storage, validates metadata, and transitions status.
      *
@@ -422,24 +526,7 @@ final readonly class MediaService
             }
             $actualSha256 = hash_final($hashCtx);
 
-            if ($actualBytes !== (int) $asset['size_bytes']) {
-                throw new MediaError(422, 'size_mismatch');
-            }
-            if (strtolower($actualSha256) !== strtolower((string) $asset['sha256'])) {
-                throw new MediaError(422, 'checksum_mismatch');
-            }
-
-            $originalMime = (string) $asset['original_mime'];
-            $probeMime = $sample === '' ? false : (new \finfo(FILEINFO_MIME_TYPE))->buffer($sample);
-            $detectedMime = is_string($probeMime) && $probeMime !== '' ? $probeMime : $originalMime;
-            $mediaKind = MediaKind::tryFrom((string) $asset['kind']);
-            if ($mediaKind !== null && !self::isMimeAllowedForKind($mediaKind, $detectedMime, $originalMime)) {
-                throw new MediaError(422, 'unsupported_mime_type');
-            }
-
-            $verifiedMime = $detectedMime === 'application/octet-stream'
-                ? self::baseMimeType($originalMime)
-                : self::baseMimeType($detectedMime);
+            $verifiedMime = self::verifyUpload($asset, $actualBytes, $actualSha256, $sample);
 
             $affected = $this->db->createCommand(
                 'UPDATE media.assets SET
@@ -495,7 +582,7 @@ final readonly class MediaService
     }
 
     /** The caller has verified the binary and stored it at the reserved key. */
-    public function completeDirectUpload(MediaScope $scope, string $assetId, string $verifiedMime): void
+    private function completeDirectUpload(MediaScope $scope, string $assetId, string $verifiedMime): void
     {
         $this->db->transaction(function () use ($scope, $assetId, $verifiedMime): void {
             $owner = $this->db->createCommand(
