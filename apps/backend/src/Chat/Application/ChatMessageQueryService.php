@@ -95,6 +95,7 @@ final readonly class ChatMessageQueryService
             $ascending = true;
         }
 
+        /** @var list<array<string, mixed>> $rows */
         $rows = $this->db->createCommand(
             "SELECT
                 m.id::text,

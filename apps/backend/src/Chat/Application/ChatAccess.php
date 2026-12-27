@@ -168,11 +168,12 @@ final readonly class ChatAccess
     {
         $ids = [];
         foreach ($rows as $row) {
-            if (($row['deletedAt'] ?? null) === null && is_string($row['mediaAssetId'] ?? null)) {
-                $ids[$row['mediaAssetId']] = true;
+            $assetId = $row['mediaAssetId'] ?? null;
+            if (($row['deletedAt'] ?? null) === null && is_string($assetId)) {
+                $ids[$assetId] = $assetId;
             }
         }
-        $media = $this->media?->attachments($identity, $orgId, array_keys($ids)) ?? [];
+        $media = $this->media?->attachments($identity, $orgId, array_values($ids)) ?? [];
         $items = [];
         foreach ($rows as $row) {
             $row['media'] = $media[(string) ($row['mediaAssetId'] ?? '')] ?? null;
