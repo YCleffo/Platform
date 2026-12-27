@@ -103,6 +103,16 @@ return [
         ->middleware(PrivateResponse::class, RequireAuthentication::class)
         ->action(ChatAction::class)
         ->name('chat/update_member'),
+    Route::post('/api/chat/rooms/{id}/transfer-ownership')
+        ->defaults(['operation' => 'transfer_ownership'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/transfer_ownership'),
+    Route::post('/api/chat/rooms/{id}/delete')
+        ->defaults(['operation' => 'delete_room'])
+        ->middleware(PrivateResponse::class, RequireAuthentication::class)
+        ->action(ChatAction::class)
+        ->name('chat/delete_room'),
     Route::post('/api/chat/rooms/{id}/leave')
         ->defaults(['operation' => 'leave_room'])
         ->middleware(PrivateResponse::class, RequireAuthentication::class)

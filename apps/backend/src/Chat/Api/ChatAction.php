@@ -129,6 +129,10 @@ final readonly class ChatAction
                     ($route->getArgument('personId') ?? ''),
                     (string) ($body['role'] ?? ''),
                 ),
+                'transfer_ownership' => $chat->transferOwnership(
+                    $identity, $orgId, $roomId, is_string($body['personId'] ?? null) ? $body['personId'] : '',
+                ),
+                'delete_room' => $chat->deleteRoom($identity, $orgId, $roomId, ($body['confirmed'] ?? null) === true),
                 'leave_room' => $chat->leaveRoom($identity, $orgId, $roomId),
                 default => throw new HttpError(404, 'not_found'),
             };

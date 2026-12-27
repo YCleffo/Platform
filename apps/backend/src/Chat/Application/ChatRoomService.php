@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Chat\Application;
 
+use App\Core\Audit\Application\AuditWriter;
+use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Rbac\Application\PermissionService;
 use App\Realtime\Application\RealtimeEvent;
@@ -25,6 +27,7 @@ final readonly class ChatRoomService
         private ChatAccess $access,
         private ChatMessageService $messages,
         private ChatAfterCommit $afterCommit,
+        private AuditWriter $audit,
     ) {}
 
     /**
@@ -592,6 +595,31 @@ final readonly class ChatRoomService
         return ['added' => true, 'roomId' => $rid, 'personId' => $targetPid];
     }
 
+    public function transferOwnership(AuthenticatedIdentity $identity, string $organizationId, string $roomId, string $targetPersonId): array
+    {
+        $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
+        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $room = RealtimeService::assertUuid($roomId, 'roomId');
+        $target = RealtimeService::assertUuid($targetPersonId, 'personId');
+        $this->db->transaction(function () use ($identity, $org, $room, $person, $target): void {
+            $kind = $this->access->lockRoom($org, $room);
+            $member = $this->access->assertRoomMember($identity, $org, $room);
+            if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
+                throw new HttpError(403, 'cannot_update_member');
+            }
+            if (!isset($this->access->visibility->participants($org, $room, ['chat.use'])[$target])) {
+                throw new HttpError(404, 'member_not_found');
+            }
+            $this->changeRole($identity, $org, $room, $target, 'owner');
+            $this->changeRole($identity, $org, $room, $person, 'member');
+            $this->audit->write(new WriteAuditEventCommand(
+                actorType: 'account', actorAccountId: $identity->accountId, action: 'chat.room.ownership_transferred',
+                resourceType: 'chat.room', resourceId: $room, metadata: ['organizationId' => $org, 'personId' => $target],
+            ));
+        });
+        return ['roomId' => $room, 'ownerPersonId' => $target];
+    }
+
     /** The owner can delegate moderation or make another participant read-only. */
     public function updateMember(
         AuthenticatedIdentity $identity,
@@ -613,27 +641,34 @@ final readonly class ChatRoomService
             if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
                 throw new HttpError(403, 'cannot_update_member');
             }
-            $changed = $this->db->createCommand(
-                "UPDATE chat.members SET role = :role, can_write = :write
-                 WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
-                   AND person_id = CAST(:target AS uuid) AND left_at IS NULL AND role <> 'owner'",
-                [':role' => $role, ':write' => $role !== 'readonly', ':room' => $room, ':org' => $org, ':target' => $target],
-            )->execute();
-            if ($changed === 0) {
-                throw new HttpError(404, 'member_not_found');
-            }
-            $this->realtime->publish(
-                organizationId: $org,
-                channel: 'room:' . $room,
-                eventType: 'chat.member.updated',
-                payload: ['roomId' => $room, 'personId' => $target, 'role' => $role, 'canWrite' => $role !== 'readonly'],
-                actorAccountId: $identity->accountId,
-                actorPersonId: $person,
-                aggregateType: 'chat_room',
-                aggregateId: $room,
-            );
+            $this->changeRole($identity, $org, $room, $target, $role);
         });
         return ['personId' => $target, 'role' => $role, 'canWrite' => $role !== 'readonly'];
+    }
+
+    private function changeRole(AuthenticatedIdentity $actor, string $org, string $room, string $target, string $role): void
+    {
+        $changed = $this->db->createCommand(
+            "UPDATE chat.members SET role = :role, can_write = :write
+             WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
+               AND person_id = CAST(:target AS uuid) AND left_at IS NULL
+               AND (role = 'owner') = :self",
+            [':role' => $role, ':write' => $role !== 'readonly', ':room' => $room, ':org' => $org,
+                ':target' => $target, ':self' => $target === $actor->personId],
+        )->execute();
+        if ($changed === 0) {
+            throw new HttpError(404, 'member_not_found');
+        }
+        $this->realtime->publish(
+            organizationId: $org,
+            channel: 'room:' . $room,
+            eventType: 'chat.member.updated',
+            payload: ['roomId' => $room, 'personId' => $target, 'role' => $role, 'canWrite' => $role !== 'readonly'],
+            actorAccountId: $actor->accountId,
+            actorPersonId: $actor->personId,
+            aggregateType: 'chat_room',
+            aggregateId: $room,
+        );
     }
 
     /**
@@ -677,10 +712,20 @@ final readonly class ChatRoomService
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $this->access->assertRoomMember($identity, $orgId, $rid);
-
-        $this->revokeMemberAccess($orgId, $rid, $personId, $identity->accountId, $personId);
+        $this->revokeMemberAccess($orgId, $rid, $personId, $identity->accountId, $personId, $identity);
         return ['left' => true, 'roomId' => $rid, 'personId' => $personId];
+    }
+
+    public function deleteRoom(AuthenticatedIdentity $identity, string $organizationId, string $roomId, bool $confirmed): array
+    {
+        $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
+        $org = RealtimeService::assertUuid($organizationId, 'organizationId');
+        $room = RealtimeService::assertUuid($roomId, 'roomId');
+        if (!$confirmed) {
+            throw new HttpError(422, 'confirmation_required');
+        }
+        $this->revokeMemberAccess($org, $room, $person, $identity->accountId, $person, $identity, deleteRoom: true);
+        return ['deleted' => true, 'roomId' => $room];
     }
 
     /**
@@ -693,7 +738,8 @@ final readonly class ChatRoomService
         string $personId,
         string $actorAccountId,
         string $actorPersonId,
-        ?AuthenticatedIdentity $moderator = null,
+        ?AuthenticatedIdentity $actor = null,
+        bool $deleteRoom = false,
     ): bool {
         $events = $this->db->transaction(function () use (
             $organizationId,
@@ -701,16 +747,46 @@ final readonly class ChatRoomService
             $personId,
             $actorAccountId,
             $actorPersonId,
-            $moderator,
+            $actor,
+            $deleteRoom,
         ): ?array {
-            $this->access->lockRoom($organizationId, $roomId);
-            if ($moderator !== null) {
-                $member = $this->access->assertRoomMember($moderator, $organizationId, $roomId);
+            $kind = $this->access->lockRoom($organizationId, $roomId);
+            // Mandatory context revocations have no voluntary actor and must never restore access.
+            $member = $actor === null ? null : $this->access->assertRoomMember($actor, $organizationId, $roomId);
+            if ($deleteRoom) {
+                if ($kind === 'direct' || ($member['role'] ?? null) !== 'owner') {
+                    throw new HttpError(403, 'cannot_delete_room');
+                }
+                if ($this->db->createCommand(
+                    'SELECT 1 FROM chat.members WHERE organization_id = CAST(:org AS uuid)
+                       AND room_id = CAST(:room AS uuid) AND person_id <> CAST(:person AS uuid) AND left_at IS NULL LIMIT 1',
+                    [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
+                )->queryScalar()) {
+                    throw new HttpError(409, 'room_not_empty');
+                }
+                $this->db->createCommand(
+                    'UPDATE chat.rooms SET archived_at = now() WHERE organization_id = CAST(:org AS uuid) AND id = CAST(:room AS uuid)',
+                    [':org' => $organizationId, ':room' => $roomId],
+                )->execute();
+                $this->audit->write(new WriteAuditEventCommand(
+                    actorType: 'account', actorAccountId: $actorAccountId, action: 'chat.room.deleted',
+                    resourceType: 'chat.room', resourceId: $roomId, metadata: ['organizationId' => $organizationId],
+                ));
+            } elseif ($actor !== null && $member !== null && $personId !== $actorPersonId) {
                 $target = $this->access->memberState($organizationId, $roomId, $personId);
                 $canRemove = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
-                    || $this->permissions->hasPermission($moderator->accountId, 'chat.manage');
+                    || $this->permissions->hasPermission($actor->accountId, 'chat.manage');
                 if (!$canRemove || $target['role'] === 'owner' || ($target['role'] === 'admin' && $member['role'] === 'moderator')) {
                     throw new HttpError(403, 'cannot_remove_member');
+                }
+            } elseif (($member['role'] ?? null) === 'owner') {
+                $owners = $this->db->createCommand(
+                    "SELECT person_id::text FROM chat.active_members WHERE organization_id = CAST(:org AS uuid)
+                       AND room_id = CAST(:room AS uuid) AND person_id <> CAST(:person AS uuid) AND role = 'owner'",
+                    [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
+                )->queryColumn();
+                if ($owners === [] || !array_intersect($owners, array_keys($this->access->visibility->participants($organizationId, $roomId, ['chat.use'])))) {
+                    throw new HttpError(409, 'room_owner_required');
                 }
             }
             $revoked = $this->db->createCommand(

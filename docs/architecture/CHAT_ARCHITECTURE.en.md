@@ -6,6 +6,8 @@ Messenger uses a public application boundary `App\Chat\Application\ChatService`,
 
 ## Contexts and access
 
+The last owner cannot leave or remove themselves. In non-direct rooms the owner chooses an active participant and confirms the transfer via `POST /api/chat/rooms/{id}/transfer-ownership` with `personId`. The former owner becomes a regular member. A sole remaining owner may close the room via `POST /api/chat/rooms/{id}/delete` with `confirmed: true`. This archives the room and revokes access while retaining history for the usual erasure process. Mandatory revocation on relationship changes still applies. Transfers and closures are audited.
+
 Creating an organization channel with `includeAllOrgMembers` reads every page of eligible contacts. Creation events are written in batches in the same transaction as the memberships.
 
 Inviting a former participant back restores a regular member role with write access and unarchives the room. A repeated invitation keeps an active participant’s role and preferences. Sending, editing and reacting all check write access while holding the room lock.

@@ -95,6 +95,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             $access,
             $messages,
             $afterCommit,
+            $container->get(\App\Core\Audit\Application\AuditWriter::class),
         );
         $discovery = new ChatDiscoveryService($this->db, $access, $this->educationPolicy);
         $this->chat = new ChatService($rooms, $messages, $messageQueries, $discovery, $container->get(CallService::class));
@@ -868,6 +869,47 @@ final class Platform12ChatRealtimeTest extends TestCase
             self::assertTrue($rejoined['canWrite']);
             self::assertNull($rejoined['archivedAt']);
         }
+    }
+
+    public function testLastOwnerMustTransferBeforeLeavingAndCannotBypassViaSelfRemoval(): void
+    {
+        $org = $this->createOrg('ownership');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $other = $this->createMember($org, 'Non-member', 'core.admin');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $this->expectCallFailure(409, 'room_owner_required',
+            fn() => $this->chat->leaveRoom($owner['identity'], $org, $room));
+        $this->expectCallFailure(409, 'room_owner_required',
+            fn() => $this->chat->removeMember($owner['identity'], $org, $room, $owner['personId']));
+        $this->expectCallFailure(409, 'room_not_empty',
+            fn() => $this->chat->deleteRoom($owner['identity'], $org, $room, true));
+        $transfer = fn(array $actor, string $target) => $this->chat->transferOwnership($actor['identity'], $org, $room, $target);
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($peer, $owner['personId']));
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($owner, $owner['personId']));
+        $this->expectCallFailure(404, 'member_not_found', fn() => $transfer($owner, $other['personId']));
+        $this->chat->updateMember($owner['identity'], $org, $room, $peer['personId'], 'readonly');
+        $transfer($owner, $peer['personId']);
+        $details = $this->chat->getRoom($peer['identity'], $org, $room);
+        self::assertSame('owner', $details['myRole']);
+        self::assertTrue($details['canWrite']);
+        self::assertSame('member', $this->chat->getRoom($owner['identity'], $org, $room)['myRole']);
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $transfer($owner, $peer['personId']));
+        self::assertTrue($this->chat->leaveRoom($owner['identity'], $org, $room)['left']);
+        $this->expectCallFailure(404, 'member_not_found', fn() => $transfer($peer, $owner['personId']));
+        $this->expectCallFailure(409, 'room_owner_required', fn() => $this->chat->leaveRoom($peer['identity'], $org, $room));
+        $this->expectCallFailure(422, 'confirmation_required',
+            fn() => $this->chat->deleteRoom($peer['identity'], $org, $room, false));
+        self::assertTrue($this->chat->deleteRoom($peer['identity'], $org, $room, true)['deleted']);
+        self::assertSame(2, (int) $this->db->createCommand(
+            "SELECT count(*) FROM core.audit_events WHERE resource_id = :id
+               AND action IN ('chat.room.ownership_transferred', 'chat.room.deleted')",
+            [':id' => $room],
+        )->queryScalar());
+        $this->expectCallFailure(404, 'room_not_found', fn() => $this->chat->getRoom($peer['identity'], $org, $room));
+        self::assertFalse($this->authorizer->canSubscribe($peer['accountId'], $peer['personId'], $org, 'room:' . $room));
     }
 
     public function testReadonlyMemberCannotEditOrReactUntilWriteAccessIsRestored(): void

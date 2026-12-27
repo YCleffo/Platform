@@ -162,6 +162,16 @@ final readonly class ChatService
         return $this->rooms->leaveRoom($identity, $organizationId, $roomId);
     }
 
+    public function transferOwnership(AuthenticatedIdentity $identity, string $organizationId, string $roomId, string $targetPersonId): array
+    {
+        return $this->rooms->transferOwnership($identity, $organizationId, $roomId, $targetPersonId);
+    }
+
+    public function deleteRoom(AuthenticatedIdentity $identity, string $organizationId, string $roomId, bool $confirmed): array
+    {
+        return $this->rooms->deleteRoom($identity, $organizationId, $roomId, $confirmed);
+    }
+
     public function revokeContextAccess(
         string $organizationId,
         string $contextType,
