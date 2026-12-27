@@ -149,7 +149,7 @@ abstract class HomeworkFixture extends TestCase
         )->queryScalar();
     }
 
-    private function person(string $name): string
+    protected function person(string $name): string
     {
         return (string) $this->db->createCommand("INSERT INTO core.persons(given_name,family_name) VALUES(:name,'QA') RETURNING id::text", [':name' => $name])->queryScalar();
     }
