@@ -26,37 +26,39 @@ final class TrashRestoreName
             return $original;
         }
 
+        $directory = '';
         $base = $original;
         $extension = '';
         if ($field !== 'title') {
             $info = pathinfo($original);
             $directory = $field === 'path' && ($info['dirname'] ?? '.') !== '.' ? $info['dirname'] . '/' : '';
-            $base = $directory . $info['filename'];
+            $base = $info['filename'];
             $extension = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
         }
 
+        $metadata = ['conflictField' => $field, 'existingId' => $existing];
+        $available = $maxLength - mb_strlen($directory) - mb_strlen($extension);
         for ($i = 1; $i <= 51; ++$i) {
             $suffix = match ($i) {
                 1 => ' (restored)',
                 51 => '-' . substr(bin2hex(random_bytes(4)), 0, 6),
                 default => " (restored {$i})",
             };
-            $candidate = $field === 'title'
-                ? mb_substr($base, 0, $maxLength - strlen($suffix)) . $suffix
-                : mb_substr($base . $suffix . $extension, 0, $maxLength);
-            if ($i === 51 || $conflictId($candidate) === false) {
-                break;
+            $remaining = $available - strlen($suffix);
+            if ($remaining < 0) {
+                continue;
             }
+            $candidate = $directory . mb_substr($base, 0, $remaining) . $suffix . $extension;
+            if ($conflictId($candidate) !== false) {
+                continue;
+            }
+            if ($renameOnConflict) {
+                return $candidate;
+            }
+            $metadata['suggestedName'] = $candidate;
+            break;
         }
 
-        if (!$renameOnConflict) {
-            throw new HttpError(409, 'restore_conflict', $message, [
-                'conflictField' => $field,
-                'existingId' => $existing,
-                'suggestedName' => $candidate,
-            ]);
-        }
-
-        return $candidate;
+        throw new HttpError(409, 'restore_conflict', $message, $metadata);
     }
 }

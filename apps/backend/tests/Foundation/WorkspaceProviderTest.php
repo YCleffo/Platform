@@ -15,6 +15,7 @@ use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderRegistry;
+use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
@@ -98,7 +99,10 @@ final class WorkspaceProviderTest extends HomeworkFixture
     {
         yield 'activity' => ['activity.definition', 'Unit 1.2', 'title', 'Unit 1.2 (restored 2)'];
         yield 'homework' => ['education.homework', 'Unit 1.2', 'title', 'Unit 1.2 (restored)'];
+        yield 'second homework collision' => ['education.homework', 'Lesson', 'title', 'Lesson (restored 2)'];
+        yield 'long homework' => ['education.homework', str_repeat('Я', 160), 'title', str_repeat('Я', 149) . ' (restored)'];
         yield 'media' => ['media.asset', 'photo.test.png', 'originalName', 'photo.test (restored 2).png'];
+        yield 'long filename' => ['media.asset', str_repeat('Я', 251) . '.png', 'originalName', str_repeat('Я', 240) . ' (restored).png'];
     }
 
     #[DataProvider('restoredNames')]
@@ -138,6 +142,20 @@ final class WorkspaceProviderTest extends HomeworkFixture
         self::assertSame($id, $restored['entityId']);
         self::assertTrue($restored['renamed']);
         self::assertSame($expected, $restored['restoredTitle']);
+    }
+
+    public function testTrashRestoreNamePreservesTheDirectoryAndChecksTheFinalCandidate(): void
+    {
+        $path = 'notes/' . str_repeat('я', 1014) . '.txt';
+        $conflictId = $this->id();
+        $result = TrashRestoreName::resolve($path, 'path', 1024, true, 'Path conflict',
+            static fn(string $candidate) => $candidate === $path ? $conflictId : false);
+        self::assertSame('notes/' . str_repeat('я', 1003) . ' (restored).txt', $result);
+        $this->denied(
+            static fn() => TrashRestoreName::resolve('notes/file.txt', 'path', 1024, true, 'Path conflict',
+                static fn(string $candidate): string => $conflictId),
+            409,
+        );
     }
 
     public function testCoreTrashDoesNotLoadDisabledEducation(): void

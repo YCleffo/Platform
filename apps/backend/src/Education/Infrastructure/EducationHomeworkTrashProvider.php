@@ -7,6 +7,7 @@ namespace App\Education\Infrastructure;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\TrashProviderInterface;
+use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Domain\WorkspaceAccess;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -92,32 +93,23 @@ final readonly class EducationHomeworkTrashProvider implements TrashProviderInte
         }
 
         $originalTitle = (string) ($payload['title'] ?? $row['title']);
-        $conflictId = $this->db->createCommand(
-            "SELECT id::text FROM education.homework_assignments
-             WHERE organization_id = CAST(:org AS uuid)
-               AND lower(title) = lower(:title)
-               AND deleted_at IS NULL
-               AND archived_at IS NULL
-               AND id <> CAST(:id AS uuid)
-             LIMIT 1",
-            [':org' => $organizationId, ':title' => $originalTitle, ':id' => $entityId],
-        )->queryScalar();
-
-        $targetTitle = $originalTitle;
-        $renamed = false;
-
-        if (is_string($conflictId) && $conflictId !== '') {
-            $suggested = mb_substr($originalTitle . ' (restored)', 0, 160);
-            if (!$renameOnConflict) {
-                throw new HttpError(409, 'restore_conflict', 'Homework title conflict on restore.', [
-                    'conflictField' => 'title',
-                    'existingId' => $conflictId,
-                    'suggestedName' => $suggested,
-                ]);
-            }
-            $targetTitle = $suggested;
-            $renamed = true;
-        }
+        $targetTitle = TrashRestoreName::resolve(
+            $originalTitle,
+            'title',
+            160,
+            $renameOnConflict,
+            'Homework title conflict on restore.',
+            fn(string $candidate): mixed => $this->db->createCommand(
+                "SELECT id::text FROM education.homework_assignments
+                 WHERE organization_id = CAST(:org AS uuid)
+                   AND lower(title) = lower(:title)
+                   AND deleted_at IS NULL
+                   AND archived_at IS NULL
+                   AND id <> CAST(:id AS uuid)
+                 LIMIT 1",
+                [':org' => $organizationId, ':title' => $candidate, ':id' => $entityId],
+            )->queryScalar(),
+        );
 
         $this->db->createCommand(
             'UPDATE education.homework_assignments SET title = :title, deleted_at = NULL WHERE id = CAST(:id AS uuid)',
@@ -127,7 +119,7 @@ final readonly class EducationHomeworkTrashProvider implements TrashProviderInte
         return [
             'entityId' => $entityId,
             'restoredTitle' => $targetTitle,
-            'renamed' => $renamed,
+            'renamed' => $targetTitle !== $originalTitle,
         ];
     }
 
