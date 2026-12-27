@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
+import { loadOrganizationPage } from '@/shared/api/core/organizationPages';
 import { ApiError, ApiResponseError } from '@/shared/api/errors';
 import { writeClipboardText } from '@/shared/browser/clipboard';
 import { coreAdminSession } from '@/core/admin/session';
@@ -10,6 +11,7 @@ import { useToast } from '@/shared/composables/useToast';
 import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import TypedFields from './TypedFields.vue';
 import RecordDetailsDialog from './RecordDetailsDialog.vue';
@@ -44,6 +46,7 @@ const busy = ref(false);
 const preparing = ref(false);
 const ack = ref(false);
 const result = ref<unknown>(null);
+const page = ref<{ total: number; offset: number; limit: number } | null>(null);
 const resultOpen = ref(false);
 const unavailable = ref(false);
 const stepUp = ref(false);
@@ -72,6 +75,10 @@ async function copySecret(): Promise<void> {
 
 async function closeResult(isOpen: boolean): Promise<void> {
   if (isOpen) return;
+  generation++;
+  controller?.abort();
+  busy.value = false;
+  page.value = null;
   result.value = null;
   // Render without the response before the dialog keeps its last frame for the leave animation.
   await nextTick();
@@ -82,6 +89,7 @@ function clear(): void {
   generation++;
   controller?.abort();
   data.value = {};
+  page.value = null;
   result.value = null;
   resultOpen.value = false;
   error.value = '';
@@ -125,7 +133,7 @@ async function prepare(): Promise<void> {
     if (version === generation) preparing.value = false;
   }
 }
-async function submit(): Promise<void> {
+async function submit(offset = 0): Promise<void> {
   const op = props.operation;
   if (
     !op ||
@@ -162,6 +170,19 @@ async function submit(): Promise<void> {
   controller = new AbortController();
   const timer = setTimeout(() => controller?.abort(), 20000);
   try {
+    if (op.method === 'GET' && op.pageSize && !props.run) {
+      const response = await loadOrganizationPage(
+        path,
+        { limit: op.pageSize, offset },
+        controller.signal,
+      );
+      if (version !== generation || epoch !== coreAdminSession.epoch()) return;
+      page.value = { total: response.total, offset: response.offset, limit: op.pageSize };
+      result.value = response.items;
+      open.value = false;
+      resultOpen.value = true;
+      return;
+    }
     const value = props.run
       ? await props.run(op, path, body, controller.signal)
       : op.method === 'GET'
@@ -194,6 +215,10 @@ async function submit(): Promise<void> {
     if (e instanceof ApiError && [403, 404].includes(e.status) && !stepUp.value) {
       data.value = {};
       unavailable.value = true;
+      if (page.value) {
+        page.value = null;
+        result.value = [];
+      }
     }
     if (op.method !== 'GET' && (!(e instanceof ApiError) || e.status >= 500)) {
       uncertain.value = true;
@@ -242,7 +267,7 @@ onBeforeUnmount(clear);
       (operation.danger && !ack) ||
       (uncertain && !reviewed)
     "
-    @submit="submit"
+    @submit="submit()"
     @retry-action="prepare"
   >
     <template
@@ -294,6 +319,19 @@ onBeforeUnmount(clear);
     @update:model-value="closeResult"
   >
     <template #notice>
+      <AppPagination
+        v-if="page"
+        v-bind="page"
+        :label="t('admin.response')"
+        :loading="busy"
+        @update:offset="submit"
+      />
+      <p
+        v-if="operation?.pageSize && error"
+        role="alert"
+      >
+        {{ error }}
+      </p>
       <p
         v-if="mutation"
         role="status"

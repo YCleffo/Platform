@@ -39,6 +39,7 @@ export interface Operation {
   fields: Field[];
   danger?: boolean;
   prepare?: string;
+  pageSize?: number;
   blocked?: (row: Record<string, unknown>) => boolean;
 }
 const codePattern = /^[a-z\d]+(?:[._-][a-z\d]+)*$/;

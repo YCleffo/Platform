@@ -128,6 +128,8 @@ export const coreOperations: CoreOperation[] = [
     'GET',
     '/core/organizations/{id}/members',
     'core.organization_memberships.read',
+    [],
+    { pageSize: 50 },
   ),
   op(
     'organization.add',
