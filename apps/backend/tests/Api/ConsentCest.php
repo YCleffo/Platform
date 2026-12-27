@@ -55,11 +55,11 @@ final readonly class ConsentCest
             null,
         );
         $representations = ApiTester::getTestContainer()->get(\App\Core\Privacy\Application\LegalRepresentationService::class);
-        $declare = static fn(string $person, array $scopes): string => $representations->declare(
+        $declare = static fn(string $person, array $scopes, string $type = 'legal_guardian'): string => $representations->declare(
             $manager,
             $subject,
             $person,
-            'legal_guardian',
+            $type,
             '2020-01-01T00:00:00Z',
             null,
             'test_proof',
@@ -69,9 +69,46 @@ final readonly class ConsentCest
         );
         $grant = $declare($actor, ['privacy.consent.grant']);
         $path = '/api/auth/me/privacy/representations/' . $grant . '/consents/test.processing';
+        $purpose = '?purpose=child-consent';
+        $children = static function () use ($I, $purpose): array {
+            $I->sendGET('/api/auth/me/privacy/representations' . $purpose);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            return json_decode($I->grabResponse(), true, flags: JSON_THROW_ON_ERROR)['data']['items'];
+        };
+        assertSame([], $children());
+        $I->sendPOST($path . $purpose, $review);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->sendPOST($path, $review);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         assertTrue($representations->verify($manager, $grant));
+        $listed = $children();
+        assertSame([$grant], array_column($listed, 'id'));
+        assertSame(['privacy.consent.grant'], $listed[0]['scopes']);
+        assertSame(['id', 'subjectPersonId', 'subjectName', 'validUntil', 'scopes'], array_keys($listed[0]));
+        $expected = [$grant];
+        foreach (['parent', 'adoptive_parent', 'trustee'] as $type) {
+            $id = $declare($actor, ['privacy.consent.grant', 'privacy.request.view'], $type);
+            assertTrue($representations->verify($manager, $id));
+            $expected[] = $id;
+        }
+        $adult = $declare($actor, ['privacy.consent.grant'], 'power_of_attorney');
+        assertTrue($representations->verify($manager, $adult));
+        $unrelated = $declare($actor, ['privacy.request.view'], 'parent');
+        assertTrue($representations->verify($manager, $unrelated));
+        $listed = $children();
+        $ids = array_column($listed, 'id');
+        sort($ids);
+        sort($expected);
+        assertSame($expected, $ids);
+        foreach ($listed as $entry) {
+            assertSame(['privacy.consent.grant'], $entry['scopes']);
+        }
+        $I->sendPOST(str_replace($grant, $adult, $path) . $purpose, $review);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPOST($path . $purpose, [...$review, 'document_version' => 'old']);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+        $I->sendPOST($path . $purpose, $review);
+        $I->seeResponseCodeIs(HttpCode::OK);
         $I->sendPOST($path, []);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->sendPOST($path, [...$review, 'subjectPersonId' => $actor]);
@@ -86,11 +123,19 @@ final readonly class ConsentCest
         )->queryScalar());
         $withdraw = $declare($actor, ['privacy.consent.withdraw']);
         assertTrue($representations->verify($manager, $withdraw));
+        assertTrue(in_array($withdraw, array_column($children(), 'id'), true));
         $I->sendDELETE(str_replace($grant, $withdraw, $path));
         $I->seeResponseCodeIs(HttpCode::OK);
         assertTrue($representations->revoke($manager, $grant, 'test.revoked'));
+        assertFalse(in_array($grant, array_column($children(), 'id'), true));
+        $I->sendPOST($path . $purpose, $review);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->sendPOST($path, $review);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPOST(str_replace($grant, $adult, $path), $review);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE(str_replace($grant, $withdraw, $path) . $purpose);
+        $I->seeResponseCodeIs(HttpCode::OK);
     }
 
     public function selfConsentLifecycleAndAuthorization(ApiTester $I): void

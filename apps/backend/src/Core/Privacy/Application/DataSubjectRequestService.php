@@ -319,7 +319,7 @@ final readonly class DataSubjectRequestService
     }
 
     /** @return list<array{id:string,subjectPersonId:string,subjectName:?string,validUntil:?string,scopes:list<string>}> */
-    public function ownRepresentations(AuthenticatedIdentity $actor): array
+    public function ownRepresentations(AuthenticatedIdentity $actor, bool $childConsent = false): array
     {
         $this->assertHumanActor($actor);
         $rows = $this->db->createCommand(<<<'SQL'
@@ -331,17 +331,25 @@ final readonly class DataSubjectRequestService
             JOIN core.legal_representation_scopes s ON s.representation_id = a.id
             WHERE a.representative_person_id = CAST(:person AS uuid)
               AND a.subject_person_id <> CAST(:person AS uuid)
-              AND EXISTS (SELECT 1 FROM core.legal_representation_scopes visible
-                  WHERE visible.representation_id = a.id AND visible.scope_code IN
-                  ('privacy.request.submit', 'privacy.request.view', 'privacy.export.request',
-                   'privacy.correction.request', 'privacy.processing_restriction.request',
-                   'privacy.processing_termination.request', 'privacy.erasure.request', 'privacy.consent.withdraw'))
-              AND a.status = 'verified' AND a.revoked_at IS NULL
+              AND CASE WHEN CAST(:childTypes AS text) IS NOT NULL THEN
+                  a.authority_type = ANY(string_to_array(:childTypes, ','))
+                  AND s.scope_code IN ('privacy.consent.grant', 'privacy.consent.withdraw')
+              ELSE EXISTS (SELECT 1 FROM core.legal_representation_scopes visible
+                      WHERE visible.representation_id = a.id AND visible.scope_code IN
+                      ('privacy.request.submit', 'privacy.request.view', 'privacy.export.request',
+                       'privacy.correction.request', 'privacy.processing_restriction.request',
+                       'privacy.processing_termination.request', 'privacy.erasure.request', 'privacy.consent.withdraw'))
+              END
+              AND a.status = 'verified' AND a.verified_at IS NOT NULL AND a.revoked_at IS NULL
               AND a.valid_from <= CAST(:now AS timestamptz)
               AND (a.valid_until IS NULL OR a.valid_until >= CAST(:now AS timestamptz))
             GROUP BY a.id, p.id
             ORDER BY a.valid_until NULLS LAST, a.id
-            SQL, [':person' => $actor->personId, ':now' => $this->clock->now()->format(DATE_ATOM)])->queryAll();
+            SQL, [
+                ':person' => $actor->personId,
+                ':now' => $this->clock->now()->format(DATE_ATOM),
+                ':childTypes' => $childConsent ? implode(',', LegalRepresentationService::CHILD_CONSENT_AUTHORITIES) : null,
+            ])->queryAll();
         $result = [];
         foreach ($rows as $row) {
             $decoded = json_decode((string) $row['scopes'], true, 32, JSON_THROW_ON_ERROR);

@@ -27,7 +27,10 @@ final readonly class OwnPrivacyRequestsAction
         $operation = (string) $route->getArgument('operation');
         try {
             if ($operation === 'representations') {
-                return $responses->success(['items' => $service->ownRepresentations($actor)]);
+                return $responses->success(['items' => $service->ownRepresentations(
+                    $actor,
+                    PrivacyRequestInput::childConsent($request->getQueryParams()),
+                )]);
             }
             if ($operation === 'submit') {
                 $input = $request->getParsedBody();

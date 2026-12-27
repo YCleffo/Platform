@@ -28,6 +28,10 @@ The profile submits consent to `POST /api/v2/auth/me/consents/{code}`. Both vers
 
 `legacy_record=true` means an old certificate without a complete set of subject and objective; it is not considered a current consent for the objective. Ordinary modification or deletion of certificates blocks SQL protection restrictions. Rejecting consent does not delete the Account or cancel other applicable processing bases.
 
+For child consent, the profile calls `GET /api/auth/me/privacy/representations?purpose=child-consent`. An operator with `core.privacy.representations.manage` verifies an authority in the existing registry. The supported types are `parent`, `adoptive_parent`, `legal_guardian` and `trustee`. The evidence type and a reference or hash suffice. The profile does not request scans. A family link in Education alone grants no authority.
+
+Grant and withdrawal use the same `purpose=child-consent` and the representation ID. The server checks the authority type, scope for the requested action and eligibility of the processing purpose. The profile displays the published document and represented person's name without fetching their consent history. Generic representation without this parameter stays unchanged. A family link does not establish age.
+
 ## Subject requests
 
 `data_subject_requests` stores the subject separately from the issuer. Events, deadlines, and execution certificates are located in separate tables. Request types: `access`, `processing_information`, `correction`, `restriction`, `processing_termination`, `erasure`, `export`, `consent_withdrawal`.

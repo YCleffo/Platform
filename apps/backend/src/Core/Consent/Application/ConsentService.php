@@ -7,6 +7,7 @@ namespace App\Core\Consent\Application;
 use App\Core\Audit\Application\AuditService;
 use App\Core\Audit\Application\WriteAuditEventCommand;
 use App\Core\Privacy\Application\RepresentativeAuthorityPolicy;
+use App\Core\Privacy\Application\LegalRepresentationService;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Time\Application\ClockInterface;
 use DomainException;
@@ -193,17 +194,18 @@ final readonly class ConsentService
     }
 
     /** Resolve the subject from the session-bound authority. Grant and withdrawal recheck scope under lock. */
-    public function representedSubject(string $accountId, string $representationId): string
+    public function representedSubject(string $accountId, string $representationId, bool $childConsent = false): string
     {
         $subject = $this->db->createCommand(
-            'SELECT subject_person_id::text FROM core.legal_representations
+            'SELECT subject_person_id::text, authority_type FROM core.legal_representations
              WHERE id = CAST(:id AS uuid) AND representative_person_id = CAST(:person AS uuid)',
             [':id' => $representationId, ':person' => $this->personForAccount($accountId)],
-        )->queryScalar();
-        if (!is_string($subject)) {
+        )->queryOne();
+        if (!is_array($subject)
+            || ($childConsent && !in_array($subject['authority_type'], LegalRepresentationService::CHILD_CONSENT_AUTHORITIES, true))) {
             throw new DomainException('Representation is unavailable.');
         }
-        return $subject;
+        return (string) $subject['subject_person_id'];
     }
 
     private function personForAccount(string $accountId): string

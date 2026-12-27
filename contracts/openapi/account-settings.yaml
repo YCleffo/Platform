@@ -326,6 +326,13 @@ paths:
           description: Неверный ввод или неподходящий аккаунт
   /api/auth/me/privacy/representations/{representationId}/consents/{code}:
     parameters:
+      - name: purpose
+        in: query
+        schema: { type: string, enum: [child-consent] }
+        description: >-
+          Для child-consent требуется подтверждённое полномочие родителя, усыновителя,
+          опекуна или попечителя на соответствующее действие. Без параметра сохраняется
+          общий порядок представительства.
       - name: code
         in: path
         required: true

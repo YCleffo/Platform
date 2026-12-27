@@ -13,6 +13,8 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class LegalRepresentationService
 {
+    public const array CHILD_CONSENT_AUTHORITIES = ['parent', 'adoptive_parent', 'legal_guardian', 'trustee'];
+
     public function __construct(
         private ConnectionInterface $db,
         private AuditService $audit,

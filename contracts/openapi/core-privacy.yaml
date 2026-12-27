@@ -13,7 +13,10 @@ paths:
     post:
       operationId: declareRepresentation
       summary: Заявить полномочия представителя
-      description: Требуется core.privacy.representations.manage.
+      description: >-
+        Требуется core.privacy.representations.manage. Для согласия за ребёнка используются
+        authorityType parent, adoptive_parent, legal_guardian или trustee.
+        Проверка полномочия требует типа доказательства и ссылки или SHA-256 без вложений.
       requestBody:
         required: true
         content:
@@ -388,8 +391,16 @@ paths:
   /api/auth/me/privacy/representations:
     get:
       operationId: listOwnPrivacyRepresentations
+      parameters:
+        - name: purpose
+          in: query
+          schema: { type: string, enum: [child-consent] }
+          description: >-
+            Для child-consent возвращаются только подтверждённые полномочия родителя,
+            усыновителя, опекуна или попечителя и только доступные действия
+            privacy.consent.grant и privacy.consent.withdraw.
       description: >-
-        Только проверенные, действующие, неотозванные полномочия текущего Person с правами запросов ПД. Без
+        Только проверенные, действующие, неотозванные полномочия текущего Person. По умолчанию для запросов ПД. Без
         доказательств, ссылок на них или поиска посторонних лиц. Доступность на клиенте подсказочная; сервер
         перепроверяет полномочия при действии.
       responses:

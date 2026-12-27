@@ -6,6 +6,18 @@ namespace App\Core\Privacy\Api;
 
 final class PrivacyRequestInput
 {
+    /** @param array<array-key, mixed> $query */
+    public static function childConsent(array $query): bool
+    {
+        if (!array_key_exists('purpose', $query)) {
+            return false;
+        }
+        if ($query['purpose'] !== 'child-consent') {
+            throw new \DomainException('Invalid representation purpose.');
+        }
+        return true;
+    }
+
     /** @param mixed $input @param list<string> $keys @psalm-assert-if-true array<string, mixed> $input */
     public static function keys(mixed $input, array $keys): bool
     {

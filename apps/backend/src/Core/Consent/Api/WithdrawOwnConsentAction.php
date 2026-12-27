@@ -34,7 +34,11 @@ final readonly class WithdrawOwnConsentAction
                 ? $consents->withdraw($accountId, $code)
                 : $consents->withdrawForSubject(
                     $accountId,
-                    $consents->representedSubject($accountId, $representation),
+                    $consents->representedSubject(
+                        $accountId,
+                        $representation,
+                        \App\Core\Privacy\Api\PrivacyRequestInput::childConsent($request->getQueryParams()),
+                    ),
                     $code,
                     $representation,
                 );

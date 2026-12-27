@@ -48,7 +48,11 @@ final readonly class GrantOwnConsentAction
                 ? $consents->grant($accountId, $code, $locale, $context->requestId, $version, $hash)
                 : $consents->grantForSubject(
                     $accountId,
-                    $consents->representedSubject($accountId, $representation),
+                    $consents->representedSubject(
+                        $accountId,
+                        $representation,
+                        \App\Core\Privacy\Api\PrivacyRequestInput::childConsent($request->getQueryParams()),
+                    ),
                     $code,
                     $locale,
                     $context->requestId,
