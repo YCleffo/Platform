@@ -25,6 +25,8 @@ import {
   stableScreenshot,
 } from './e2e-support.mjs';
 
+import { dismiss, fill, openRowMenu, save, selectRowAction, tab } from './e2e-operator-support.mjs';
+
 await guard();
 const catalog = fixture('catalog');
 const owner = await actor('paid-owner');
@@ -337,6 +339,18 @@ try {
   // Refund allocations are real HTTP/DB mutations; the provider refund and fiscal wire remain synthetic.
   const line = invoice.lines.find((item) => item.unit_amount_minor > 0);
   assert.ok(line);
+  const reviewer = await actor('paid-reviewer');
+  sql(`INSERT INTO commercial.financial_operators(control_user_id, authorization_reference)
+    VALUES ('${reviewer.id}', 'urn:test:financial-authorization')`);
+  const reviewContext = await createContext();
+  const review = await reviewContext.newPage();
+  review.on('pageerror', (error) => errors.push(error.message));
+  const [login] = await Promise.all([
+    review.waitForResponse((response) => response.url().endsWith('/api/control/auth/mfa/login/verify') && response.ok()),
+    uiLogin(review, reviewer, true),
+  ]);
+  const { access_token: reviewerToken } = await login.json();
+  assert.equal(await review.getByRole('tab', { name: 'Subject requests' }).count(), 0);
   for (let index = 0; index < 2; index++) {
     const refund = await browserApi(page, owner, `/api/control/accounts/${account}/payments/${payment.id}/refunds`, {
       method: 'POST',
@@ -348,11 +362,36 @@ try {
         ],
       },
     });
+    assert.equal(refund.review_status, 'requested');
+    const approve = `/api/control/finance/refund-requests/${refund.id}/approve`;
+    await api(approve, { token: owner.token, method: 'POST', body: {}, expected: 403 });
+    const sent = () => provider().calls.filter((call) => call.path === '/v3/refunds' && call.method === 'POST').length;
+    const before = sent();
     command('control:payments:reconcile-yookassa-refunds');
+    const waiting = await get(`/api/control/accounts/${account}/refunds/${refund.id}`);
+    assert.equal(waiting.status, 'pending');
+    assert.equal(waiting.review_status, 'requested');
+    assert.equal(waiting.provider_refund_id, null);
+    assert.equal(sent(), before);
+
+    if (index === 0) await tab(review, 'Refund requests');
+    else await review.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await selectRowAction(review, 'Approve refund', refund.id);
+    const dialog = review.getByRole('dialog');
+    await dialog.getByText(payment.id, { exact: false }).first().waitFor();
+    assert.equal(await dialog.getByRole('button', { name: 'Save', exact: true }).isDisabled(), true);
+    const decision = await save(review, [200]);
+    assert.equal(new URL(decision.url()).pathname, approve);
+    assert.deepEqual(await decision.json(), { id: refund.id, review_status: 'approved' });
+    await dismiss(review);
+    command('control:payments:reconcile-yookassa-refunds');
+    assert.equal(sent(), before + 1);
     const read = await get(`/api/control/accounts/${account}/refunds/${refund.id}`);
+    assert.equal(read.review_status, 'approved');
     assert.equal(read.status, 'succeeded');
     assert.equal(read.amount_minor, 1000);
   }
+  states.push('only independent MFA finance approval releases each refund for provider and fiscal processing');
   const refunds = await get(`/api/control/accounts/${account}/payments/${payment.id}/refunds`);
   assert.equal(
     refunds.items
@@ -380,7 +419,7 @@ try {
   states.push(
     'partial plus remaining full refund, successful provider/fiscal processing, exact 2000 minor units, immutable paid invoice and independent active entitlement',
   );
-  for (const mode of ['uncertain', 'declined', 'capture']) {
+  for (const mode of ['uncertain', 'declined', 'capture', 'review']) {
     await navigateClientSide(page, '/cabinet');
     const target = await createCommercialAccount(page, `${mode}-${suffix}`, `${mode} ${suffix}`);
     if (mode === 'uncertain') await selectCatalogAccount(catalog.downgrade, target, account);
@@ -398,7 +437,7 @@ try {
       states.push('Catalog checks billing permissions, selects a sole account, asks with two, and preserves the exact price');
     }
     await selectDropdown(page, 'billing-plan', catalog.initial);
-    provider({ next_payment: mode });
+    provider({ next_payment: mode === 'review' ? 'uncertain' : mode });
     const response = page.waitForResponse(
       (r) => r.url().endsWith('/checkout') && r.request().method() === 'POST',
     );
@@ -408,7 +447,7 @@ try {
     const result = await response;
     assert.equal(
       result.status(),
-      mode === 'uncertain' ? 503 : 200,
+      mode === 'uncertain' || mode === 'review' ? 503 : 200,
       mode + ': ' + JSON.stringify(await result.json()),
     );
     const request = {
@@ -423,7 +462,36 @@ try {
     );
     // Capture is nonterminal at the local attempt boundary, so it stays pending.
     assert.equal(attempt, mode === 'declined' ? 'cancelled' : 'pending');
-    if (mode === 'uncertain') {
+    if (mode === 'review') {
+      const attemptId = sql(
+        `SELECT id FROM commercial.payment_attempts WHERE payment_id='${id}' AND reconciliation_status='pending_reconciliation'`,
+      );
+      assert.match(attemptId, /^[0-9a-f-]{36}$/);
+      const [reference] = Object.entries(provider().payments).find(([, item]) => item.metadata.attempt_id === attemptId);
+      await tab(review, 'Payment reconciliation');
+      const menu = await openRowMenu(review, attemptId);
+      const verify = menu.getByRole('menuitem', { name: 'Verify payment with provider', exact: true });
+      await verify.waitFor();
+      assert.equal(await menu.getByRole('menuitem', { name: 'Close: provider has no payment', exact: true }).count(), 0);
+      await api(`/api/control/finance/payment-reconciliations/${attemptId}/close-missing`, {
+        token: reviewerToken,
+        method: 'POST',
+        body: {},
+        expected: 409,
+      });
+      assert.equal(sql(`SELECT status FROM commercial.payment_attempts WHERE id='${attemptId}'`), 'pending');
+      await verify.click();
+      await fill(review, { providerPaymentId: reference });
+      const verification = await save(review, [200]);
+      assert.equal(new URL(verification.url()).pathname, `/api/control/finance/payment-reconciliations/${attemptId}/reconcile`);
+      assert.deepEqual(verification.request().postDataJSON(), { providerPaymentId: reference });
+      const result = await verification.json();
+      assert.equal(result.selected, 1);
+      assert.equal(result.failed, 0);
+      await dismiss(review);
+      assert.equal((await get(`/api/control/accounts/${target}/entitlements`)).subscription, null);
+      states.push('operator cannot close an active request as missing and can verify the provider reference without granting early entitlement');
+    } else if (mode === 'uncertain') {
       const recovered = await browserApi(page, owner, request.path, {
         method: 'POST',
         key: request.key,
@@ -448,6 +516,7 @@ try {
   states.push(
     'real gateway uncertain response with same-key recovery, authoritative decline and waiting-for-capture; none grants early entitlement; settlement converges without a second provider payment; over-refund denied',
   );
+  await reviewContext.close();
   assert.deepEqual(errors, []);
   writeFileSync(
     'screenshots/billing-paid-results.json',
