@@ -19,6 +19,9 @@ final readonly class ControlPrivacyCleanup
             throw new \InvalidArgumentException('Cleanup limit must be 1..1000.');
         }
         $days = $this->policy->days($category);
+        if (!in_array($category, ControlPrivacyRetentionPolicy::cleanupCategories(), true)) {
+            throw new \DomainException('Control Plane retention category is not eligible for direct cleanup.');
+        }
         [$table, $key, $eligible] = match ($category) {
             'verification' => ['control_user_email_verifications', 'id', "t.expires_at < now() - (? * interval '1 day') AND NOT EXISTS (SELECT 1 FROM commercial.privacy_holds h WHERE h.control_user_id = t.control_user_id AND h.released_at IS NULL)"],
             'password_reset' => ['control_user_password_resets', 'id', "t.expires_at < now() - (? * interval '1 day') AND NOT EXISTS (SELECT 1 FROM commercial.privacy_holds h WHERE h.control_user_id = t.control_user_id AND h.released_at IS NULL)"],

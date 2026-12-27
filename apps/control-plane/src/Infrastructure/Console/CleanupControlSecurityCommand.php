@@ -22,7 +22,7 @@ final class CleanupControlSecurityCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('category', null, InputOption::VALUE_REQUIRED, 'Configured category, or all', 'all');
+        $this->addOption('category', null, InputOption::VALUE_REQUIRED, 'Direct cleanup category, or all eligible categories', 'all');
         $this->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Maximum records per category', '100');
         $this->addOption('execute', null, InputOption::VALUE_NONE, 'Delete eligible records; default is dry-run');
     }
@@ -30,7 +30,7 @@ final class CleanupControlSecurityCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $requested = (string) $input->getOption('category');
-        $categories = $requested === 'all' ? ControlPrivacyRetentionPolicy::categories() : [$requested];
+        $categories = $requested === 'all' ? ControlPrivacyRetentionPolicy::cleanupCategories() : [$requested];
         $limit = filter_var($input->getOption('limit'), FILTER_VALIDATE_INT);
         if ($limit === false || $limit < 1 || $limit > 1000) {
             $output->writeln('Invalid limit (1..1000).');

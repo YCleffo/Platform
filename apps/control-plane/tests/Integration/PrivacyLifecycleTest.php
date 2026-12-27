@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Infrastructure\Console\CleanupControlSecurityCommand;
 use ControlPlane\Privacy\ControlPrivacyCleanup;
 use ControlPlane\Privacy\ControlPrivacyRetentionPolicy;
 use ControlPlane\Privacy\ControlPersonalDataExporter;
@@ -11,9 +12,28 @@ use ControlPlane\Privacy\IdentityPersonalDataContributor;
 use ControlPlane\Privacy\SecurityPersonalDataContributor;
 use ControlPlane\Privacy\CommercialPersonalDataContributor;
 use ControlPlane\Privacy\ControlUserErasure;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 
 final class PrivacyLifecycleTest extends DatabaseTestCase
 {
+    public function testFinancialRetentionNeverEnablesDirectCleanup(): void
+    {
+        $policy = new ControlPrivacyRetentionPolicy(array_fill_keys(ControlPrivacyRetentionPolicy::categories(), 1));
+        $cleanup = new ControlPrivacyCleanup($this->connection, $policy);
+        $command = new CommandTester(new CleanupControlSecurityCommand($cleanup));
+        self::assertSame(Command::SUCCESS, $command->execute(['--category' => 'all']));
+        self::assertStringContainsString('"category":"audit"', $command->getDisplay());
+        self::assertStringNotContainsString('financial_documents', $command->getDisplay());
+        foreach ([false, true] as $execute) {
+            self::assertSame(Command::FAILURE, $command->execute(['--category' => 'financial_documents', '--execute' => $execute]));
+            self::assertStringContainsString('not eligible for direct cleanup', $command->getDisplay());
+        }
+        self::assertSame(0, (int) $this->connection->fetchOne(
+            "SELECT count(*) FROM commercial.privacy_lifecycle_runs WHERE category='financial_documents'",
+        ));
+    }
+
     public function testAuditMetadataRejectsUnlistedPersonalData(): void
     {
         $user = $this->user();

@@ -53,7 +53,7 @@ final class SchedulerRunCommand extends Command implements SignalableCommandInte
             $subscriptionLimit = Config::integer('CONTROL_SUBSCRIPTION_BATCH_LIMIT', 100);
             $reconcileLimit = Config::integer('CONTROL_RECONCILIATION_BATCH_LIMIT', 100);
             $cleanupLimit = Config::integer('CONTROL_PRIVACY_CLEANUP_BATCH_LIMIT', 100);
-            $categories = ControlPrivacyRetentionPolicy::categories();
+            $categories = ControlPrivacyRetentionPolicy::cleanupCategories();
             $categoryIndex = 0;
             $jobs = [
                 new ScheduledJob('process_plan_changes', Config::integer('CONTROL_PLAN_CHANGES_INTERVAL_SECONDS', 60, 1, 86400),

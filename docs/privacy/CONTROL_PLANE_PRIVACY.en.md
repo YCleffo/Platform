@@ -12,7 +12,7 @@
 | Email confirmations | Token hash and duration | Hash not uploaded. Clearing after expiration and additional approved time |
 | `commercial_account_memberships` | User connection and account, role | Only own memberships. The single active owner blocks destruction until ownership is transferred |
 | `billing_profiles` | Contact name/email, legal entity, tax and address fields | Contacts are uploaded when the sender's email matches. Destruction clears the matching modified contacts while preserving the business profile |
-| `invoices`, `receipts` | Unchangeable contact photos of account and receipt | Only matching contact fields with the subject. Financial documents are preserved; the duration is not generated |
+| `invoices`, `receipts` | Immutable contact snapshots on invoices and receipts | Only fields matching the subject are exported. The separate `financial_documents` retention category applies |
 | Payment and fiscal records | Provider links, amounts, payment proof and fiscalization | Financial policy of storage is required. Deleting the user does not remove these records |
 | `checkout_acceptances`, `legal_publications` | Author, attempt, version, offer acceptance time and separate recurring instruction | Immutable snapshots. Only merchant details and document text appear in the public version |
 | `receipt_fiscal_data` | Time with offset, storage and document numbers, fiscal signature, register and tax system | The payment or refund receipt belongs to the source account. The API checks `account.read` |
@@ -26,7 +26,11 @@
 
 For a linked account's financial history, the personal connection remains with result `partially_completed`; without it, email is replaced by a stable pseudonym. Pseudonymization does not equate to anonymity: references in documents, audits, and other records may remain.
 
-`control:security:cleanup` works by default without deletion, accepts category and limited batch size, only displays counters. `control_privacy_retention_days` contains verified positive durations; unknown category blocks action. Database lifecycle configuration does not separate roles. Production installation must limit the command by role as operator/BDB and protect copies and destruction after restoration.
+Set `financial_documents` in the `CONTROL_PRIVACY_RETENTION_DAYS` JSON object to the approved financial document retention period as a positive integer number of days. There is no default. When the field is absent, `control:privacy:check` reports `retention.financial_documents`. The period for editable billing contacts in `CONTROL_PRIVACY_BILLING_CONTACT_RETENTION_DAYS` does not apply to documents.
+
+The period is used for readiness checks. Until the starting event and handling of expired documents are approved, the system preserves financial history without calculating a destruction date. The scheduler and `control:security:cleanup --category=all` exclude this category. An explicit `--category=financial_documents` is rejected both in dry runs and with `--execute`.
+
+`control:security:cleanup` defaults to a dry run, accepts a category and bounded batch size, and reports only counts. Each eligible category requires an approved positive duration. Production deployments must restrict the command by operator role and database privileges, protect backups and reapply deletions after restoration.
 
 Verified own export: `GET /api/control/privacy/me/export`, response `no-store`. Approved destruction initiates a privileged operator through `control:privacy:erase`. Until the policy flag and explicit identity/contact dates, it is blocked. Zero days means approved deletion by event; positive date requires an earlier established date `archived_at` that has already passed.
 
