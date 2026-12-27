@@ -117,5 +117,5 @@ $processor = new ProcessAuthoritativeProviderPayment($connection, $binder, $comp
         new ApplyAuthoritativeReceipt($connection)), new RecordSavedPaymentMethod($connection));
 (new StartPayment($connection, new AccountAuthorization($connection),
     new ProviderAccountLocator($connection), new BeginPaymentAttempt($connection),
-    $binder, $completer, $processor, $gateway))->start($userId, $accountId, $paymentId,
+    $completer, $processor, $gateway))->start($userId, $accountId, $paymentId,
         'yookassa', 'sbp', false, $idempotencyKey, $correlationId);

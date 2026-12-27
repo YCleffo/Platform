@@ -39,6 +39,7 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway, Paymen
     public array $getCalls = [];
 
     public ?PaymentProviderException $createFailure = null;
+    public ?ProviderPayment $createResponse = null;
     public ?ProviderPaymentFailure $createCancellation = null;
 
     /** @var ?\Closure(ProviderPaymentRequest): void Runs after the call is recorded; may throw to simulate a crash. */
@@ -78,6 +79,9 @@ final class FakePaymentProviderGateway implements PaymentProviderGateway, Paymen
             $failure = $this->createFailure;
             $this->createFailure = null;
             throw $failure;
+        }
+        if ($this->createResponse !== null) {
+            return $this->createResponse;
         }
         if ($this->createCancellation !== null) {
             $failure = $this->createCancellation;

@@ -81,6 +81,28 @@ final class RenewalCollectionTest extends RenewalTestCase
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payments WHERE invoice_id=?', [$renewal['id']]));
     }
 
+    public function testMismatchedRenewalResponseCannotBindAnotherChargeToAnUnresolvedAttempt(): void
+    {
+        [, , , $invoice] = $this->activeWithSavedCard('renewal-mismatch');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->createResponse = new ProviderPayment('foreign-charge', 'pending', false, 1000, 'RUB',
+            ['invoice_id' => $invoice, 'payment_id' => $this->uuid(), 'attempt_id' => $this->uuid()], null, null);
+        $collector = $this->collector($gateway);
+        try {
+            $collector->collect($invoice, $this->uuid());
+            self::fail('A different attempt must not be accepted.');
+        } catch (\DomainException) {
+            $request = $gateway->createCalls[0][1];
+            self::assertNull($this->connection->fetchOne('SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$request->attemptId]));
+        }
+        $gateway->lookupPages = ['' => ['ids' => ['actual-charge'], 'cursor' => null]];
+        $gateway->payments['actual-charge'] = new ProviderPayment('actual-charge', 'pending', false, 1000, 'RUB',
+            ['invoice_id' => $invoice, 'payment_id' => $request->paymentId, 'attempt_id' => $request->attemptId], null, null);
+        self::assertSame(1, $this->yooKassaReconciliation($gateway)->reconcile(10, $this->uuid())['pending']);
+        self::assertSame('actual-charge', $this->connection->fetchOne('SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$request->attemptId]));
+        self::assertCount(1, $gateway->createCalls);
+    }
+
     public function testUnknownRenewalOutsideProviderWindowNeverReissuesCreate(): void
     {
         [, $account, , $renewal] = $this->activeWithSavedCard('renewal-expired-key');
@@ -525,7 +547,7 @@ SQL);
 
     private function collector(FakePaymentProviderGateway $gateway): CollectRenewalInvoice
     {
-        return new CollectRenewalInvoice($this->connection, $this->attemptBeginner(), $this->attemptBinder(), $this->attemptCompleter(),
+        return new CollectRenewalInvoice($this->connection, $this->attemptBeginner(), $this->attemptCompleter(),
             $this->authoritativeProcessor(), $gateway, new PaymentCreator($this->settlement()), $this->renewalLifecycle());
     }
 

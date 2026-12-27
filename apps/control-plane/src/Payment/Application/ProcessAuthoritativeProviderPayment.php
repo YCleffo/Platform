@@ -63,11 +63,11 @@ SQL, [$attemptId]);
             return ['attempt_id' => $attemptId, 'payment_id' => $paymentId, 'provider_status' => $providerPayment->status, 'changed' => false];
         }
 
-        $this->binder->bind($attemptId, $providerPayment->id);
         if ($providerPayment->status === 'succeeded') {
             if (!$providerPayment->paid || $providerPayment->capturedAt === null) {
                 throw new \DomainException('Provider payment is not authoritatively settled.');
             }
+            $this->binder->bind($attemptId, $providerPayment->id);
             $this->completer->complete($attemptId, 'succeeded', null, $providerPayment->capturedAt, $correlationId);
             $this->savedMethods->record($account, $providerPayment, $attemptId);
             try {
@@ -79,6 +79,7 @@ SQL, [$attemptId]);
             return ['attempt_id' => $attemptId, 'payment_id' => $paymentId, 'provider_status' => 'succeeded', 'changed' => $local['attempt_status'] === 'pending'];
         }
         if ($providerPayment->status === 'canceled') {
+            $this->binder->bind($attemptId, $providerPayment->id);
             $this->completer->complete(
                 $attemptId, 'cancelled', null, $observedAt, $correlationId,
                 $providerPayment->failure ?? new ProviderPaymentFailure(ProviderPaymentFailure::UNKNOWN, 'provider_cancelled'),

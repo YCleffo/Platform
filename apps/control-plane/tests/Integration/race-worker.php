@@ -454,7 +454,6 @@ function renewalCollector(\Doctrine\DBAL\Connection $connection, ?FakePaymentPro
     return new CollectRenewalInvoice(
         $connection,
         new BeginPaymentAttempt($connection),
-        new BindPaymentAttemptProviderReference($connection),
         $completer,
         $processor,
         $gateway ?? new FakePaymentProviderGateway(),

@@ -82,6 +82,9 @@ final readonly class ReceiveYooKassaWebhook
                 return ['status' => 'processed'];
             }
             $providerPayment = $this->gateway->getPayment($account, $providerObjectId);
+            if ($providerPayment->id !== $providerObjectId) {
+                throw new \DomainException('Provider returned a different payment.');
+            }
             if (in_array($providerPayment->status, ['pending', 'waiting_for_capture'], true)) {
                 throw PaymentProviderException::uncertain('provider_state_not_final');
             }

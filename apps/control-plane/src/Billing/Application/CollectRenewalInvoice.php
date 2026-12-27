@@ -7,7 +7,6 @@ namespace ControlPlane\Billing\Application;
 use ControlPlane\Billing\Domain\Money;
 use ControlPlane\Identity\Domain\EmailPolicy;
 use ControlPlane\Payment\Application\BeginPaymentAttempt;
-use ControlPlane\Payment\Application\BindPaymentAttemptProviderReference;
 use ControlPlane\Payment\Application\CompletePaymentAttempt;
 use ControlPlane\Payment\Application\ProcessAuthoritativeProviderPayment;
 use ControlPlane\Payment\Application\PaymentCreator;
@@ -33,7 +32,6 @@ final readonly class CollectRenewalInvoice
     public function __construct(
         private Connection $connection,
         private BeginPaymentAttempt $attempts,
-        private BindPaymentAttemptProviderReference $binder,
         private CompletePaymentAttempt $completer,
         private ProcessAuthoritativeProviderPayment $processor,
         private PaymentProviderGateway $gateway,
@@ -93,7 +91,9 @@ final readonly class CollectRenewalInvoice
         } finally {
             RenewalExecutionLock::release($this->connection, $prepared['subscription_id']);
         }
-        $this->binder->bind($attempt['attempt_id'], $providerPayment->id);
+        if (($providerPayment->metadata['attempt_id'] ?? null) !== $attempt['attempt_id']) {
+            throw new \DomainException('Provider payment does not match the renewal attempt.');
+        }
         $this->processor->process($prepared['account'], $providerPayment, $correlationId, $instant);
 
         $state = match ($providerPayment->status) {

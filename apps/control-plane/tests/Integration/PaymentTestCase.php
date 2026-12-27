@@ -107,7 +107,6 @@ abstract class PaymentTestCase extends InvoiceTestCase
             new AccountAuthorization($this->connection),
             new ProviderAccountLocator($this->connection),
             $this->attemptBeginner(),
-            $this->attemptBinder(),
             $this->attemptCompleter(),
             $this->authoritativeProcessor(),
             $gateway,

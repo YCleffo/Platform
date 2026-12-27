@@ -124,6 +124,34 @@ final class YooKassaWebhookTest extends PaymentTestCase
         $this->expectDatabaseRejection(fn () => $this->connection->executeStatement('DELETE FROM commercial.saved_payment_methods WHERE commercial_account_id = ?', [$account]));
     }
 
+    public function testUnverifiedWebhookReferenceAndInvalidSettlementNeverBindAnAttempt(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-webhook-object');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-object', $this->uuid());
+        $attempt = $this->attemptBeginner()->begin($payment['id'], $this->yooKassaProviderAccount(), 'sbp', $this->uuid());
+        $gateway = new FakePaymentProviderGateway();
+        $receiver = $this->yooKassaWebhook($gateway);
+        $body = $this->webhookBody('payment.succeeded', 'expected');
+        $metadata = ['payment_id' => $payment['id'], 'attempt_id' => $attempt['attempt_id'], 'invoice_id' => $invoice['id']];
+        foreach ([
+            $this->providerPayment('different', 'succeeded', $payment['id'], $attempt['attempt_id'], $invoice['id'], 1000),
+            new ProviderPayment('expected', 'succeeded', false, 1000, 'RUB', $metadata, null, null),
+        ] as $invalid) {
+            $gateway->payments['expected'] = $invalid;
+            try {
+                $receiver->receive($body, 'application/json', $this->uuid());
+                self::fail('A webhook cannot settle an unverified object.');
+            } catch (PaymentProviderException $exception) {
+                self::assertSame('provider_state_mismatch', $exception->errorCode);
+            }
+            self::assertNull($this->connection->fetchOne('SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$attempt['attempt_id']]));
+            self::assertSame('pending', $this->paymentReader()->get($owner, $account, $payment['id'])['status']);
+        }
+        $gateway->payments['expected'] = $this->providerPayment('expected', 'succeeded', $payment['id'], $attempt['attempt_id'], $invoice['id'], 1000);
+        self::assertSame('processed', $receiver->receive($body, 'application/json', $this->uuid())['status']);
+        self::assertSame('succeeded', $this->paymentReader()->get($owner, $account, $payment['id'])['status']);
+    }
+
     public function testMoneyMismatchFailsClosedWithoutSettlement(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-money-mismatch');

@@ -25,7 +25,6 @@ final readonly class StartPayment
         private AccountAuthorization $authorization,
         private ProviderAccountLocator $accounts,
         private BeginPaymentAttempt $attempts,
-        private BindPaymentAttemptProviderReference $binder,
         private CompletePaymentAttempt $completer,
         private ProcessAuthoritativeProviderPayment $processor,
         private PaymentProviderGateway $gateway,
@@ -90,7 +89,6 @@ final readonly class StartPayment
                 throw $exception;
             }
             $this->validateCheckoutResponse($providerPayment, $request);
-            $this->binder->bind((string) $attempt['id'], $providerPayment->id);
         }
 
         $this->processor->process($account, $providerPayment, $correlationId);
