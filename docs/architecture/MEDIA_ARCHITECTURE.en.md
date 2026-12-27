@@ -92,6 +92,8 @@ The `workspace.export` contributor includes `drive_folder` records with `organiz
 
 ## Processing Queue and Worker
 
+Moving an original to the trash cancels unfinished processing and sets `media_state` to `CANCELLED` in the same transaction. Restoring the original requeues interrupted processing. Completed variants remain intact. A stale worker cannot start or cancel another worker’s job.
+
 `media.processing_jobs` is the only Media queue. It is a PostgreSQL lease queue:
 
 - Claim uses `FOR UPDATE SKIP LOCKED`.

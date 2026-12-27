@@ -177,14 +177,14 @@ final readonly class MediaProcessingQueue
         )->execute();
     }
 
-    public function cancel(string $jobId, string $reason): void
+    public function cancel(string $jobId, string $workerId, string $reason): void
     {
         $this->db->createCommand(
             "UPDATE media.processing_jobs
              SET state = 'CANCELLED', finished_at = now(), lease_expires_at = NULL,
                  error_code = :reason, updated_at = now()
-             WHERE id = CAST(:id AS uuid) AND state IN ('PENDING', 'RUNNING')",
-            [':id' => $jobId, ':reason' => mb_substr($reason, 0, 64)],
+             WHERE id = CAST(:id AS uuid) AND state = 'RUNNING' AND worker_id = :worker",
+            [':id' => $jobId, ':worker' => $workerId, ':reason' => mb_substr($reason, 0, 64)],
         )->execute();
     }
 
@@ -214,7 +214,7 @@ final readonly class MediaProcessingQueue
         return $row;
     }
 
-    public function markAssetProcessing(string $assetId): bool
+    public function markAssetProcessing(string $assetId, string $jobId, string $workerId): bool
     {
         $affected = $this->db->createCommand(
             "UPDATE media.assets
@@ -222,8 +222,11 @@ final readonly class MediaProcessingQueue
              WHERE id = CAST(:id AS uuid)
                AND deleted_at IS NULL
                AND status = 'READY'
-               AND media_state IN ('PENDING', 'PROCESSING', 'FAILED', 'NONE')",
-            [':id' => $assetId],
+               AND media_state IN ('PENDING', 'PROCESSING', 'FAILED', 'NONE')
+               AND EXISTS (SELECT 1 FROM media.processing_jobs
+                           WHERE id = CAST(:job AS uuid) AND asset_id = CAST(:id AS uuid)
+                             AND state = 'RUNNING' AND worker_id = :worker)",
+            [':id' => $assetId, ':job' => $jobId, ':worker' => $workerId],
         )->execute();
         return $affected > 0;
     }
@@ -272,12 +275,23 @@ final readonly class MediaProcessingQueue
         )->execute();
     }
 
+    /** Called under the asset lock when moving an original to the trash. */
     public function markAssetCancelled(string $assetId): void
     {
         $this->db->createCommand(
-            "UPDATE media.assets SET media_state = 'CANCELLED', updated_at = now()
-             WHERE id = CAST(:id AS uuid)",
-            [':id' => $assetId],
+            "WITH cancelled AS (
+                UPDATE media.processing_jobs j
+                SET state = 'CANCELLED', error_code = 'asset_trashed', finished_at = now(),
+                    lease_expires_at = NULL, updated_at = now()
+                FROM media.assets a
+                WHERE a.id = CAST(:id AS uuid) AND a.deleted_at IS NOT NULL
+                  AND a.media_state IN ('PENDING', 'PROCESSING')
+                  AND j.asset_id = a.id AND j.profile = :profile AND j.state IN ('PENDING', 'RUNNING')
+                RETURNING j.asset_id
+             )
+             UPDATE media.assets SET media_state = 'CANCELLED', updated_at = now()
+             WHERE id IN (SELECT asset_id FROM cancelled)",
+            [':id' => $assetId, ':profile' => MediaProfile::JOB_PROFILE],
         )->execute();
     }
 

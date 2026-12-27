@@ -17,6 +17,7 @@ use App\Education\Infrastructure\EducationDashboardProvider;
 use App\Education\Infrastructure\EducationHomeworkTrashProvider;
 use App\Education\Infrastructure\EducationSearchProvider;
 use App\Education\Infrastructure\WorkspaceEducationRoles;
+use App\Media\Application\MediaProcessingQueue;
 use App\Media\Application\MediaService;
 use App\Media\Application\MediaUploadObserver;
 use App\Media\Infrastructure\MediaAssetTrashProvider;
@@ -80,11 +81,12 @@ return [
         RealtimeService $realtime,
         ActivityPluginAvailability $activityPlugins,
         MediaAssetPurger $mediaPurger,
+        MediaProcessingQueue $processing,
         \App\Storage\Infrastructure\StorageCapacity $capacity,
     ) use ($educationEnabled): TrashProviderRegistry {
         return new TrashProviderRegistry([
             new StorageFileTrashProvider($db, $access, $realtime, $capacity),
-            new MediaAssetTrashProvider($db, $access, $mediaPurger, $capacity),
+            new MediaAssetTrashProvider($db, $access, $mediaPurger, $capacity, $processing),
             new ActivityItemTrashProvider($db, $access, $activityPlugins),
             ...($educationEnabled ? [new EducationHomeworkTrashProvider($db, $access, $capacity)] : []),
         ]);

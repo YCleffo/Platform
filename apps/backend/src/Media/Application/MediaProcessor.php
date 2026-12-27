@@ -53,24 +53,21 @@ final readonly class MediaProcessor
 
         $asset = $this->queue->asset($assetId);
         if ($asset === null || ($asset['deletedAt'] ?? null) !== null) {
-            $this->queue->cancel($jobId, 'asset_missing');
+            $this->queue->cancel($jobId, $workerId, 'asset_missing');
             return 'cancelled';
         }
         if ($asset['status'] !== 'READY' || ($asset['mediaState'] ?? '') === 'CANCELLED') {
-            $this->queue->cancel($jobId, 'asset_unavailable');
+            $this->queue->cancel($jobId, $workerId, 'asset_unavailable');
             return 'cancelled';
         }
         $kind = MediaKind::tryFrom((string) $asset['kind']);
         if ($kind === null || $kind === MediaKind::Document) {
-            $this->queue->cancel($jobId, 'not_media');
+            $this->queue->cancel($jobId, $workerId, 'not_media');
             return 'cancelled';
         }
-        if (!$this->queue->markAssetProcessing($assetId)) {
-            $current = $this->queue->asset($assetId);
-            if ($current === null || ($current['deletedAt'] ?? null) !== null) {
-                $this->queue->cancel($jobId, 'asset_missing');
-                return 'cancelled';
-            }
+        if (!$this->queue->markAssetProcessing($assetId, $jobId, $workerId)) {
+            $this->queue->cancel($jobId, $workerId, 'stale_job');
+            return 'cancelled';
         }
         $this->publish($asset, 'media.processing.started', [
             'assetId' => $assetId,
@@ -148,19 +145,20 @@ final readonly class MediaProcessor
                 $publishedKeys,
                 $oldKeys,
             ): bool {
-                $owner = $this->db->createCommand(
-                    "SELECT state, worker_id FROM media.processing_jobs
-                     WHERE id = CAST(:id AS uuid) FOR UPDATE",
-                    [':id' => $jobId],
-                )->queryOne();
-                if (!is_array($owner) || $owner['state'] !== 'RUNNING' || (string) $owner['worker_id'] !== $workerId) {
-                    return false;
-                }
+                // Lock in the same order as enqueue and trash to avoid a worker/restore deadlock.
                 $current = $this->db->createCommand(
                     'SELECT deleted_at, status FROM media.assets WHERE id = CAST(:id AS uuid) FOR UPDATE',
                     [':id' => $assetId],
                 )->queryOne();
-                if (!is_array($current) || $current['deleted_at'] !== null || $current['status'] === 'CANCELLED') {
+                if (!is_array($current) || $current['deleted_at'] !== null || $current['status'] !== 'READY') {
+                    return false;
+                }
+                $owner = $this->db->createCommand(
+                    "SELECT state, worker_id FROM media.processing_jobs
+                     WHERE id = CAST(:id AS uuid) AND asset_id = CAST(:asset AS uuid) FOR UPDATE",
+                    [':id' => $jobId, ':asset' => $assetId],
+                )->queryOne();
+                if (!is_array($owner) || $owner['state'] !== 'RUNNING' || (string) $owner['worker_id'] !== $workerId) {
                     return false;
                 }
                 foreach ($artifacts as $artifact) {
@@ -226,7 +224,7 @@ final readonly class MediaProcessor
                 foreach ($uploadedKeys as $key) {
                     $this->discardKey($key);
                 }
-                $this->queue->cancel($jobId, 'stale_job');
+                $this->queue->cancel($jobId, $workerId, 'stale_job');
                 return 'cancelled';
             }
 

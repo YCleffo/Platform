@@ -3379,6 +3379,62 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryScalar());
     }
 
+    public function testTrashCancelsOnlyUnfinishedDerivativesAndStaleWorkersCannotCancelRestoredJobs(): void
+    {
+        $org = $this->createOrg('media-restore');
+        $owner = $this->createMember($org, 'Owner', 'education.teacher')['identity'];
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $queue = $container->get(\App\Media\Application\MediaProcessingQueue::class);
+        $processor = $container->get(\App\Media\Application\MediaProcessor::class);
+        $scope = new MediaScope($org, $owner);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', true);
+        $id = $this->media->reserveUpload($scope, 'image', 'original.png', 'image/png', strlen($bytes), hash('sha256', $bytes))['id'];
+        $key = $queue->asset($id)['storageKey'];
+        $this->createdStorageKeys[] = $key;
+        $stream = (new ServerRequest())->getBody();
+        $stream->write($bytes);
+        $this->media->upload($scope, $id, $stream);
+        self::assertSame('PENDING', $queue->asset($id)['mediaState']);
+        $job = $this->db->createCommand(
+            "UPDATE media.processing_jobs SET state='RUNNING', worker_id='old', attempt_count=1,
+                lease_expires_at=now()+interval '1 minute' WHERE asset_id=:id RETURNING id::text",
+            [':id' => $id],
+        )->queryScalar();
+        $old = $queue->job($job);
+        self::assertNotNull($old);
+        $state = fn(): array => [$queue->job($job)['state'], $queue->asset($id)['mediaState']];
+        $item = $this->trash->moveToTrash($owner, $org, 'media.asset', $id);
+        self::assertSame(['CANCELLED', 'CANCELLED'], $state());
+        self::assertSame('cancelled', $processor->process($old, 'old'));
+        $this->trash->restore($owner, $org, $item['id']);
+        self::assertSame(['PENDING', 'PENDING'], $state());
+        self::assertSame('cancelled', $processor->process($old, 'old'));
+        self::assertSame(['PENDING', 'PENDING'], $state());
+        $this->db->createCommand(
+            "UPDATE media.processing_jobs SET state='RUNNING', worker_id='new', attempt_count=1,
+                lease_expires_at=now()+interval '1 minute' WHERE id=:id",
+            [':id' => $job],
+        )->execute();
+        self::assertSame('cancelled', $processor->process($old, 'old'));
+        self::assertSame(['RUNNING', 'PENDING'], $state());
+        self::assertTrue($this->storageAdapter->exists($key));
+        $processed = $processor->process($queue->job($job), 'new');
+        $variants = $this->db->createCommand(
+            'SELECT storage_key::text FROM media.variants WHERE asset_id = :id',
+            [':id' => $id],
+        )->queryColumn();
+        array_push($this->createdStorageKeys, ...$variants);
+        self::assertSame('ready', $processed, (string) $this->db->createCommand(
+            'SELECT error_code FROM media.processing_jobs WHERE id = :job',
+            [':job' => $job],
+        )->queryScalar());
+        self::assertCount(1, $variants);
+        $item = $this->trash->moveToTrash($owner, $org, 'media.asset', $id);
+        $this->trash->restore($owner, $org, $item['id']);
+        self::assertSame(['READY', 'READY'], $state());
+        self::assertTrue($this->storageAdapter->exists($variants[0]));
+    }
+
     public function testMediaInboxResolvesCurrentFileNamesOnlyForLivePersonalTargets(): void
     {
         $org = $this->createOrg('media-inbox');

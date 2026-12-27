@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Media\Infrastructure;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Media\Application\MediaProcessingQueue;
 use App\Shared\Application\HttpError;
 use App\Storage\Application\StorageBudget;
 use App\Workspace\Application\TrashProviderInterface;
@@ -19,6 +20,7 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
         private TrashAccess $access,
         private MediaAssetPurger $purger,
         private StorageBudget $capacity,
+        private MediaProcessingQueue $processing,
     ) {}
 
     public function entityType(): string
@@ -61,6 +63,7 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
             'UPDATE media.assets SET deleted_at = now(), updated_at = now() WHERE id = CAST(:id AS uuid)',
             [':id' => $entityId],
         )->execute();
+        $this->processing->markAssetCancelled($entityId);
 
         return [
             'title' => (string) $row['originalName'],
@@ -87,7 +90,7 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
 
         $row = $this->db->createCommand(
             'SELECT id::text, owner_person_id::text AS "ownerPersonId", original_name AS "originalName",
-                    storage_key::text AS "storageKey", size_bytes AS "sizeBytes"
+                    storage_key::text AS "storageKey", size_bytes AS "sizeBytes", media_state AS "mediaState"
              FROM media.assets
              WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
              FOR UPDATE',
@@ -124,6 +127,9 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
             'UPDATE media.assets SET original_name = :name, deleted_at = NULL, updated_at = now() WHERE id = CAST(:id AS uuid)',
             [':name' => $targetName, ':id' => $entityId],
         )->execute();
+        if ($row['mediaState'] === 'CANCELLED') {
+            $this->processing->enqueue($entityId);
+        }
 
         return [
             'entityId' => $entityId,
