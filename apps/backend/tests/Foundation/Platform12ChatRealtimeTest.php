@@ -824,6 +824,56 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->expectCallFailure(404, 'message_not_found', fn() => $this->chat->editMessage($author['identity'], $org, $room, $id, 'late'));
     }
 
+    public function testRejoiningResetsOldPrivilegeButRetryKeepsAnActiveRole(): void
+    {
+        $org = $this->createOrg('rejoin');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        foreach (['moderator', 'readonly'] as $role) {
+            $this->chat->updateMember($owner['identity'], $org, $room, $peer['personId'], $role);
+            $this->chat->updateRoomPreferences($peer['identity'], $org, $room, ['archived' => true]);
+            $cursor = $this->realtime->latestSeq($org);
+            $this->chat->addMember($owner['identity'], $org, $room, $peer['personId']);
+            $active = $this->chat->getRoom($peer['identity'], $org, $room);
+            self::assertSame($role, $active['myRole']);
+            self::assertNotNull($active['archivedAt']);
+            self::assertSame($cursor, $this->realtime->latestSeq($org));
+            $this->chat->removeMember($owner['identity'], $org, $room, $peer['personId']);
+            $this->chat->addMember($owner['identity'], $org, $room, $peer['personId']);
+            $rejoined = $this->chat->getRoom($peer['identity'], $org, $room);
+            self::assertSame('member', $rejoined['myRole']);
+            self::assertTrue($rejoined['canWrite']);
+            self::assertNull($rejoined['archivedAt']);
+        }
+    }
+
+    public function testReadonlyMemberCannotEditOrReactUntilWriteAccessIsRestored(): void
+    {
+        $org = $this->createOrg('readonly');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $id = (string) $this->chat->sendMessage($peer['identity'], $org, $room, ['body' => 'original'])['id'];
+        $this->chat->updateMember($owner['identity'], $org, $room, $peer['personId'], 'readonly');
+        $edit = fn(): array => $this->chat->editMessage($peer['identity'], $org, $room, $id, 'changed');
+        $react = fn(): array => $this->chat->toggleReaction($peer['identity'], $org, $room, $id, '👍');
+        $this->expectCallFailure(403, 'room_read_only', $edit);
+        $this->expectCallFailure(403, 'room_read_only', $react);
+        $this->chat->updateMember($owner['identity'], $org, $room, $peer['personId'], 'member');
+        self::assertSame('changed', $edit()['body']);
+        self::assertTrue($react()['reacted']);
+        $this->chat->deleteMessage($peer['identity'], $org, $room, $id);
+        $this->expectCallFailure(404, 'message_not_found', $react);
+        $this->chat->removeMember($owner['identity'], $org, $room, $peer['personId']);
+        $this->expectCallFailure(404, 'room_not_found', $edit);
+        $this->expectCallFailure(404, 'room_not_found', $react);
+    }
+
     public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
     {
         $org = $this->createOrg('history');

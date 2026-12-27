@@ -82,6 +82,13 @@ final readonly class ChatAccess
         return $this->memberState($organizationId, $roomId, $identity->personId);
     }
 
+    public function assertCanWrite(AuthenticatedIdentity $identity, string $organizationId, string $roomId): void
+    {
+        if (!$this->assertRoomMember($identity, $organizationId, $roomId)['canWrite']) {
+            throw new HttpError(403, 'room_read_only');
+        }
+    }
+
     /** @return array{role: string, canWrite: bool} */
     public function memberState(string $organizationId, string $roomId, string $personId): array
     {

@@ -80,10 +80,7 @@ final readonly class ChatMessageService
             $metadata,
         ): void {
             $this->access->lockRoom($orgId, $rid);
-            $membership = $this->access->assertRoomMember($identity, $orgId, $rid);
-            if (!$membership['canWrite']) {
-                throw new HttpError(403, 'room_read_only');
-            }
+            $this->access->assertCanWrite($identity, $orgId, $rid);
             if ($clientKey !== null) {
                 $existing = $this->db->createCommand(
                     'SELECT id::text FROM chat.messages
@@ -260,8 +257,6 @@ final readonly class ChatMessageService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $mid = RealtimeService::assertUuid($messageId, 'messageId');
-        $this->access->assertRoomMember($identity, $orgId, $rid);
-
         $trimmed = trim($newBody);
         if ($trimmed === '' || mb_strlen($trimmed) > 10000) {
             throw new HttpError(422, 'invalid_message_body');
@@ -272,6 +267,7 @@ final readonly class ChatMessageService
         $publishedEvents = [];
         $this->db->transaction(function () use (&$updated, &$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $trimmed): void {
             $this->access->lockRoom($orgId, $rid);
+            $this->access->assertCanWrite($identity, $orgId, $rid);
             $existing = $this->db->createCommand(
                 'SELECT sender_person_id::text AS "senderPersonId", body, deleted_at
                  FROM chat.visible_messages message
@@ -406,8 +402,6 @@ final readonly class ChatMessageService
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
         $mid = RealtimeService::assertUuid($messageId, 'messageId');
-        $this->access->assertRoomMember($identity, $orgId, $rid);
-
         $cleanEmoji = trim($emoji);
         if ($cleanEmoji === '' || mb_strlen($cleanEmoji) > 16) {
             throw new HttpError(422, 'invalid_emoji');
@@ -417,9 +411,15 @@ final readonly class ChatMessageService
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
         $this->db->transaction(function () use (&$result, &$publishedEvents, $identity, $orgId, $rid, $mid, $personId, $cleanEmoji): void {
+            $this->access->lockRoom($orgId, $rid);
+            $this->access->assertCanWrite($identity, $orgId, $rid);
             $existsMsg = $this->db->createCommand(
-                'SELECT 1 FROM chat.messages WHERE id = CAST(:id AS uuid) AND room_id = CAST(:room AS uuid) AND deleted_at IS NULL',
-                [':id' => $mid, ':room' => $rid],
+                'SELECT 1 FROM chat.visible_messages m
+                 WHERE m.id = CAST(:id AS uuid) AND m.room_id = CAST(:room AS uuid) AND m.organization_id = CAST(:org AS uuid)
+                   AND m.deleted_at IS NULL AND NOT EXISTS (
+                       SELECT 1 FROM chat.message_deletions d WHERE d.message_id = m.id AND d.person_id = CAST(:person AS uuid)
+                   )',
+                [':id' => $mid, ':room' => $rid, ':org' => $orgId, ':person' => $personId],
             )->queryScalar();
             if ($existsMsg === false) {
                 throw new HttpError(404, 'message_not_found');

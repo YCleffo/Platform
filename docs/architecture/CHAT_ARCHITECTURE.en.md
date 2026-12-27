@@ -6,6 +6,8 @@ Messenger uses a public application boundary `App\Chat\Application\ChatService`,
 
 ## Contexts and access
 
+Inviting a former participant back restores a regular member role with write access and unarchives the room. A repeated invitation keeps an active participant’s role and preferences. Sending, editing and reacting all check write access while holding the room lock.
+
 When `chat` is disabled, the Chat API returns `404 module_unavailable`. Saved links cannot open a room. The server hides conversations, attachments and message notifications and stops delivering chat events. History is preserved. After the module is enabled again, access depends on current permissions and room membership.
 
 The room has a type `direct`, `group`, `organization`, `support`, or `context`. The domain passes `contextType` and `contextId` and defines allowed participants through `ChatContextPolicyInterface`. The family room passes the identifier of the selected student in all requests for the list, search, and room opening. When canceling guardianship or removing a student from the Education group, membership is canceled through the Chat Engine. Explicitly added participants must have an active membership in the organization and an active profile; this is verified on the server and when creating a room, and when adding a participant.

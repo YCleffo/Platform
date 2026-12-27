@@ -514,12 +514,7 @@ final readonly class ChatRoomService
             throw new HttpError(422, 'cannot_add_self');
         }
 
-        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
-        $isModerator = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
-            || $this->permissions->hasPermission($identity->accountId, 'chat.manage');
-        if (!$isModerator) {
-            throw new HttpError(403, 'cannot_add_member');
-        }
+        $this->access->assertRoomMember($identity, $orgId, $rid);
 
         $room = $this->db->createCommand(
             'SELECT room_type AS "roomType", title, context_type AS "contextType", context_id::text AS "contextId"
@@ -538,19 +533,30 @@ final readonly class ChatRoomService
         $contextId = $room['contextId'] ?? null;
         $ctxType = is_string($contextType) ? $contextType : null;
         $ctxId = is_string($contextId) ? $contextId : null;
-        if (!$this->contextPolicy->canCreateRoomWith($identity, $orgId, $roomType, [$targetPid], $ctxType, $ctxId)) {
-            throw new HttpError(403, 'chat_context_denied');
-        }
 
         /** @var list<RealtimeEvent> $publishedEvents */
         $publishedEvents = [];
         $this->db->transaction(function () use (&$publishedEvents, $identity, $orgId, $rid, $actorPersonId, $targetPid, $room, $roomType, $ctxType, $ctxId): void {
-            $this->db->createCommand(
+            $this->access->lockRoom($orgId, $rid);
+            $member = $this->access->assertRoomMember($identity, $orgId, $rid);
+            if (!in_array($member['role'], ['owner', 'admin', 'moderator'], true)
+                && !$this->permissions->hasPermission($identity->accountId, 'chat.manage')) {
+                throw new HttpError(403, 'cannot_add_member');
+            }
+            if (!$this->contextPolicy->canCreateRoomWith($identity, $orgId, $roomType, [$targetPid], $ctxType, $ctxId)) {
+                throw new HttpError(403, 'chat_context_denied');
+            }
+            $added = $this->db->createCommand(
                 "INSERT INTO chat.members (room_id, organization_id, person_id, role, can_write, left_at)
                  VALUES (CAST(:room AS uuid), CAST(:org AS uuid), CAST(:target AS uuid), 'member', true, NULL)
-                 ON CONFLICT (room_id, person_id) DO UPDATE SET left_at = NULL",
+                 ON CONFLICT (room_id, person_id) DO UPDATE
+                 SET left_at = NULL, joined_at = now(), archived_at = NULL, role = EXCLUDED.role, can_write = EXCLUDED.can_write
+                 WHERE chat.members.left_at IS NOT NULL",
                 [':room' => $rid, ':org' => $orgId, ':target' => $targetPid],
             )->execute();
+            if ($added === 0) {
+                return;
+            }
 
             $publishedEvents = $this->realtime->publishBatch([
                 [
@@ -604,10 +610,7 @@ final readonly class ChatRoomService
             throw new HttpError(422, 'invalid_chat_member_role');
         }
         $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $role): void {
-            $kind = $this->db->createCommand(
-                'SELECT room_type FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
-                [':room' => $room, ':org' => $org],
-            )->queryScalar();
+            $kind = $this->access->lockRoom($org, $room);
             $member = $this->access->assertRoomMember($identity, $org, $room);
             if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
                 throw new HttpError(403, 'cannot_update_member');
@@ -657,16 +660,7 @@ final readonly class ChatRoomService
             return ['removed' => true, 'roomId' => $rid, 'personId' => $targetPid];
         }
 
-        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
-        $isModerator = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
-            || $this->permissions->hasPermission($identity->accountId, 'chat.manage');
-        $targetMembership = $this->access->memberState($orgId, $rid, $targetPid);
-        if (!$isModerator || $targetMembership['role'] === 'owner'
-            || ($targetMembership['role'] === 'admin' && $member['role'] === 'moderator')) {
-            throw new HttpError(403, 'cannot_remove_member');
-        }
-
-        if (!$this->revokeMemberAccess($orgId, $rid, $targetPid, $identity->accountId, $actorPersonId)) {
+        if (!$this->revokeMemberAccess($orgId, $rid, $targetPid, $identity->accountId, $actorPersonId, $identity)) {
             throw new HttpError(404, 'member_not_found');
         }
         return ['removed' => true, 'roomId' => $rid, 'personId' => $targetPid];
@@ -699,8 +693,9 @@ final readonly class ChatRoomService
         string $organizationId,
         string $roomId,
         string $personId,
-        ?string $actorAccountId = null,
-        ?string $actorPersonId = null,
+        string $actorAccountId,
+        string $actorPersonId,
+        ?AuthenticatedIdentity $moderator = null,
     ): bool {
         $events = $this->db->transaction(function () use (
             $organizationId,
@@ -708,11 +703,18 @@ final readonly class ChatRoomService
             $personId,
             $actorAccountId,
             $actorPersonId,
+            $moderator,
         ): ?array {
-            $this->db->createCommand(
-                'SELECT id FROM chat.rooms WHERE id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid) FOR UPDATE',
-                [':room' => $roomId, ':org' => $organizationId],
-            )->queryScalar();
+            $this->access->lockRoom($organizationId, $roomId);
+            if ($moderator !== null) {
+                $member = $this->access->assertRoomMember($moderator, $organizationId, $roomId);
+                $target = $this->access->memberState($organizationId, $roomId, $personId);
+                $canRemove = in_array($member['role'], ['owner', 'admin', 'moderator'], true)
+                    || $this->permissions->hasPermission($moderator->accountId, 'chat.manage');
+                if (!$canRemove || $target['role'] === 'owner' || ($target['role'] === 'admin' && $member['role'] === 'moderator')) {
+                    throw new HttpError(403, 'cannot_remove_member');
+                }
+            }
             $revoked = $this->db->createCommand(
                 'UPDATE chat.members SET left_at = now()
                  WHERE room_id = CAST(:room AS uuid)

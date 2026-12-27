@@ -44,11 +44,7 @@ final readonly class ChatMessageComposer
         $personId = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $rid = RealtimeService::assertUuid($roomId, 'roomId');
-        $member = $this->access->assertRoomMember($identity, $orgId, $rid);
-
-        if (!$member['canWrite']) {
-            throw new HttpError(403, 'room_read_only');
-        }
+        $this->access->assertCanWrite($identity, $orgId, $rid);
 
         $rawKind = $input['kind'] ?? null;
         $kind = is_string($rawKind) && trim($rawKind) !== '' ? trim($rawKind) : 'text';
