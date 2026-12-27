@@ -384,21 +384,26 @@ final readonly class PostgresAuthRepository implements
         return $this->findByAccountProvider((string) $row['account_id'], (string) $row['provider_id']);
     }
 
-    public function unlink(string $accountId, string $providerId): ?ExternalIdentity
+    public function unlink(string $accountId, string $providerId, string $identityId): ?ExternalIdentity
     {
-        $identity = $this->findByAccountProvider($accountId, $providerId);
-        if ($identity === null) {
-            return null;
-        }
-        $deleted = $this->db->createCommand(
+        $row = $this->db->createCommand(
             <<<'SQL'
-            DELETE FROM core.auth_external_identities
-            WHERE id = CAST(:id AS uuid) AND account_id = CAST(:account_id AS uuid)
-            SQL,
-            [':id' => $identity->id, ':account_id' => $accountId],
-        )->execute();
+            WITH removed AS (
+                DELETE FROM core.auth_external_identities
+                WHERE id = CAST(:id AS uuid) AND account_id = CAST(:account AS uuid)
+                  AND provider_id = CAST(:provider AS uuid)
+                RETURNING *
+            )
 
-        return $deleted === 1 ? $identity : null;
+            SQL . self::EXTERNAL_IDENTITY_COLUMNS . <<<'SQL'
+
+            FROM removed identity
+            JOIN core.auth_providers provider ON provider.id = identity.provider_id
+            SQL,
+            [':id' => $identityId, ':account' => $accountId, ':provider' => $providerId],
+        )->queryOne();
+
+        return is_array($row) ? self::externalIdentity($row) : null;
     }
 
     public function countByAccount(string $accountId, ?string $exceptProviderId = null): int

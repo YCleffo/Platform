@@ -95,7 +95,7 @@ final readonly class VerifiedExternalIdentityService
                     $exception,
                 );
             }
-            if ($this->identities->unlink($accountId, $provider->id) === null) {
+            if ($this->identities->unlink($accountId, $provider->id, $identity->id) === null) {
                 throw new ExternalAuthenticationException('External identity could not be unlinked.');
             }
             $this->audit->record(new SecurityAuditCommand(

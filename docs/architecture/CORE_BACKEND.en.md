@@ -43,7 +43,7 @@ The Person/Account validation conforms to database constraints on lists, length,
 - The uniqueness of incoming events according to `(event_id, consumer)` ensures idempotency.
 - Audit records are added without any usual change; there is no update or deletion service.
 - The completion of MFA, the binding/ungbinding of external record, the inclusion/ exclusion of TOTP, the replacement of backup codes, and email recovery are all performed transactionally with audit and outgoing notification.
-- Access keys are serialized: the verification request is performed by atomic comparison and CAS replacement; the hardware counter is protected by `sign_count = :expected`. The key revocation and external record deletion use `CredentialMutationGuard` with `SELECT ... FOR UPDATE NOWAIT`, preserving the last login method during competitive requests.
+- Access keys are serialized: the verification request is performed by atomic comparison and CAS replacement; the hardware counter is protected by `sign_count = :expected`. The key revocation and external record deletion use `CredentialMutationGuard` with `SELECT ... FOR UPDATE NOWAIT`, preserving the last login method during competitive requests. An active transaction is mandatory. The removal matches the account, provider and verified identity ID so a replaced link survives a stale request.
 
 Universal repository and custom transaction manager were not introduced. The overall code is limited by pagination, UUID, and conflict exclusion.
 

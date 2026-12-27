@@ -233,6 +233,29 @@ final readonly class PasskeyConcurrencyCest
         assertSame(1, (int) $second->createCommand('SELECT count(*) FROM core.accounts WHERE id = :id', [':id' => $account])->queryScalar());
     }
 
+    public function testStaleUnlinkDoesNotRemoveTheReplacementIdentity(FunctionalTester $I): void
+    {
+        [$container, $db] = $this->createRuntime();
+        [$account] = $this->createAccount($db);
+        $identities = $container->get(ExternalIdentityRepository::class);
+        $provider = (string) $db->createCommand("SELECT id FROM core.auth_providers WHERE code = 'google'")->queryScalar();
+        $profile = static fn() => new ExternalIdentityProfile(
+            'replace-' . bin2hex(random_bytes(8)),
+            'synthetic@example.test',
+            true,
+            'Test',
+            null,
+            [],
+        );
+        $old = $identities->link($account, $provider, $profile());
+        [$other] = $this->createRuntime();
+        $second = $other->get(ExternalIdentityRepository::class);
+        assertSame($old->id, $second->unlink($account, $provider, $old->id)?->id);
+        $replacement = $second->link($account, $provider, $profile());
+        assertSame(null, $identities->unlink($account, $provider, $old->id));
+        assertSame($replacement->id, $identities->findByAccountProvider($account, $provider)?->id);
+    }
+
     public function testDisabledProviderIsNotAnAlternativeToTheLastCredential(FunctionalTester $I): void
     {
         [$container, $db, , , , , , $guard] = $this->createRuntime();

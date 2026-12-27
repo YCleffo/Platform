@@ -335,7 +335,7 @@ final readonly class ExternalAuthService
                 throw new ExternalIdentityLastMethodException('Cannot unlink the last usable authentication method.', $e->getCode(), $e);
             }
 
-            if ($this->identities->unlink($accountId, $provider->id) === null) {
+            if ($this->identities->unlink($accountId, $provider->id, $identity->id) === null) {
                 throw new ExternalAuthenticationException();
             }
             $this->audit->record(new SecurityAuditCommand(
