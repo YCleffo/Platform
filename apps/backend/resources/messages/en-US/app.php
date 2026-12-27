@@ -6,6 +6,8 @@ return [
     'chat.room.organization' => 'Organization channel',
     'chat.room.direct' => 'Direct chat',
     'media.file.copy' => 'copy',
+    'workspace.trash.restored' => 'restored',
+    'workspace.trash.restored_number' => 'restored {number}',
     'notifications.email.homework_published' => 'Homework published',
     'notifications.email.homework_deadline_changed' => 'Homework deadline changed',
     'notifications.email.homework_submitted' => 'Homework submitted',

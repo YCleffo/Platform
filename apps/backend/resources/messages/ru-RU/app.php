@@ -6,6 +6,8 @@ return [
     'chat.room.organization' => 'Канал организации',
     'chat.room.direct' => 'Личный чат',
     'media.file.copy' => 'копия',
+    'workspace.trash.restored' => 'восстановлено',
+    'workspace.trash.restored_number' => 'восстановлено {number}',
     'notifications.email.homework_published' => 'Опубликовано домашнее задание',
     'notifications.email.homework_deadline_changed' => 'Изменился срок сдачи домашнего задания',
     'notifications.email.homework_submitted' => 'Домашнее задание сдано',

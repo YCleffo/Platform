@@ -1877,11 +1877,13 @@ final class Platform12WorkspaceTest extends TestCase
             self::assertSame('path', $e->meta['conflictField'] ?? null);
             self::assertSame((string) $file2['id'], $e->meta['existingId'] ?? null);
             self::assertNotEmpty($e->meta['suggestedName'] ?? null);
+            self::assertSame('notes/essay-unique (восстановлено).txt', $e->meta['suggestedName']);
         }
 
         // 4. Restore with renameOnConflict = true -> succeeds and reappears in search!
         $restored = $this->trash->restore($student['identity'], $orgId, (string) $trashedFile['id'], true);
         self::assertTrue($restored['renamed']);
+        self::assertSame('essay-unique (восстановлено).txt', $restored['restoredTitle']);
         self::assertTrue($read($student)['resourceAvailable']);
         $searchRestored = $this->search->search($student['identity'], $orgId, ['q' => 'essay-unique']);
         self::assertGreaterThanOrEqual(2, $searchRestored['total']);

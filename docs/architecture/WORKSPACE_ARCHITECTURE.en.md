@@ -65,6 +65,8 @@ Undoing a preference change compares the owner, scope, key, identifier, value an
 
 ## Trash
 
+When names collide, Workspace suggests an available name with a suffix in the restoring user’s language. File paths retain the directory and extension. Without a conflict the original name stays intact.
+
 `GET /trash` enforces ownership and organization management scope. Supported types are `media.asset`, `storage.file`, `activity.definition` and `education.homework`. Both `activities` and `tests` select activities, and `homework` selects assignments. Reads also accept `activity.item`. The `category` and `entityType` filters apply together. Incompatible values yield an empty page with `total=0` and `hasMore=false`.
 
 The client distinguishes the trash entry identifier from the underlying resource’s `entityId`. The `thumbnailAvailable` flag reflects the owner’s access to the Media thumbnail. On `409 restore_conflict`, the client displays `error.meta.suggestedName` and repeats the restore with `renameOnConflict=true` after the user agrees.

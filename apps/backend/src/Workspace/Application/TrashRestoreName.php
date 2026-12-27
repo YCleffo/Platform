@@ -4,20 +4,27 @@ declare(strict_types=1);
 
 namespace App\Workspace\Application;
 
+use App\Core\Internationalization\Application\TranslationService;
+use App\Shared\Application\FileName;
 use App\Shared\Application\HttpError;
 
 /** Providers own their conflict queries. The trash owns naming and the HTTP conflict response. */
-final class TrashRestoreName
+final readonly class TrashRestoreName
 {
+    public function __construct(
+        private TranslationService $translations,
+        private ?string $locale,
+        private bool $renameOnConflict,
+    ) {}
+
     /**
      * @param 'title'|'originalName'|'path' $field
      * @param callable(string): mixed $conflictId
      */
-    public static function resolve(
+    public function resolve(
         string $original,
         string $field,
         int $maxLength,
-        bool $renameOnConflict,
         string $message,
         callable $conflictId,
     ): string {
@@ -26,33 +33,24 @@ final class TrashRestoreName
             return $original;
         }
 
-        $directory = '';
-        $base = $original;
-        $extension = '';
-        if ($field !== 'title') {
-            $info = pathinfo($original);
-            $directory = $field === 'path' && ($info['dirname'] ?? '.') !== '.' ? $info['dirname'] . '/' : '';
-            $base = $info['filename'];
-            $extension = isset($info['extension']) && $info['extension'] !== '' ? '.' . $info['extension'] : '';
-        }
-
         $metadata = ['conflictField' => $field, 'existingId' => $existing];
-        $available = $maxLength - mb_strlen($directory) - mb_strlen($extension);
         for ($i = 1; $i <= 51; ++$i) {
             $suffix = match ($i) {
-                1 => ' (restored)',
+                1 => ' (' . $this->translations->forAccount('workspace.trash.restored', $this->locale) . ')',
                 51 => '-' . substr(bin2hex(random_bytes(4)), 0, 6),
-                default => " (restored {$i})",
+                default => ' (' . $this->translations->forAccount('workspace.trash.restored_number', $this->locale, ['number' => $i]) . ')',
             };
-            $remaining = $available - strlen($suffix);
+            $remaining = $maxLength - mb_strlen($suffix);
             if ($remaining < 0) {
                 continue;
             }
-            $candidate = $directory . mb_substr($base, 0, $remaining) . $suffix . $extension;
-            if ($conflictId($candidate) !== false) {
+            $candidate = $field === 'title'
+                ? mb_substr($original, 0, $remaining) . $suffix
+                : FileName::withSuffix($original, $suffix, $maxLength);
+            if ($candidate === null || $conflictId($candidate) !== false) {
                 continue;
             }
-            if ($renameOnConflict) {
+            if ($this->renameOnConflict) {
                 return $candidate;
             }
             $metadata['suggestedName'] = $candidate;

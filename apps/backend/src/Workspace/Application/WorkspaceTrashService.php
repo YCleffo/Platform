@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Workspace\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Media\Application\MediaService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
@@ -26,6 +27,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         private WorkspaceAudit $audit,
         private RealtimeService $realtime,
         private StorageCleanup $cleanup,
+        private TranslationService $translations,
         private ?MediaService $media = null,
     ) {}
 
@@ -376,7 +378,8 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         }
 
         $provider = $this->providers->get((string) $item['entityType']);
-        $restored = $provider->restore($orgId, $item, $renameOnConflict);
+        $names = new TrashRestoreName($this->translations, $identity->locale, $renameOnConflict);
+        $restored = $provider->restore($orgId, $item, $names);
 
         $this->db->createCommand(
             "UPDATE workspace.trash_items

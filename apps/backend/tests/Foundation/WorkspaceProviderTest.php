@@ -8,6 +8,7 @@ use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Education\Application\ParentReadService;
 use App\Media\Infrastructure\MediaAssetPurger;
@@ -44,7 +45,7 @@ final class WorkspaceProviderTest extends HomeworkFixture
         $this->org = $this->teacher->organizationId;
     }
 
-    private function teacherIdentity(?string $extraRole = null): AuthenticatedIdentity
+    private function teacherIdentity(?string $extraRole = null, string $locale = 'en-US'): AuthenticatedIdentity
     {
         $roles = ['education.teacher'];
         if ($extraRole !== null) {
@@ -55,7 +56,7 @@ final class WorkspaceProviderTest extends HomeworkFixture
                 [':account' => $this->teacher->accountId, ':role' => $extraRole],
             )->execute();
         }
-        return new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), $roles, [], 'en-US', 'UTC');
+        return new AuthenticatedIdentity($this->teacher->accountId, $this->teacher->personId, $this->id(), $roles, [], $locale, 'UTC');
     }
 
     private function denied(callable $action, int ...$statuses): void
@@ -105,12 +106,20 @@ final class WorkspaceProviderTest extends HomeworkFixture
         yield 'long homework' => ['education.homework', str_repeat('Я', 160), 'title', str_repeat('Я', 149) . ' (restored)'];
         yield 'media' => ['media.asset', 'photo.test.png', 'originalName', 'photo.test (restored 2).png'];
         yield 'long filename' => ['media.asset', str_repeat('Я', 251) . '.png', 'originalName', str_repeat('Я', 240) . ' (restored).png'];
+        yield 'ru activity' => ['activity.definition', 'Unit 1.2', 'title', 'Unit 1.2 (восстановлено 2)', 'ru-RU'];
+        yield 'ru long homework' => ['education.homework', str_repeat('Я', 160), 'title', str_repeat('Я', 144) . ' (восстановлено)', 'ru-RU'];
+        yield 'ru media' => ['media.asset', 'photo (restored).png', 'originalName', 'photo (restored) (восстановлено).png', 'ru-RU'];
     }
 
     #[DataProvider('restoredNames')]
-    public function testTrashConflictsOfferTheSameNameThatWillBeRestored(string $type, string $original, string $field, string $expected): void
-    {
-        $teacher = $this->teacherIdentity();
+    public function testTrashConflictsOfferTheSameNameThatWillBeRestored(
+        string $type,
+        string $original,
+        string $field,
+        string $expected,
+        string $locale = 'en-US',
+    ): void {
+        $teacher = $this->teacherIdentity(locale: $locale);
         $trash = $this->container->get(WorkspaceTrashService::class);
         $create = fn(string $name): string => match ($type) {
             'activity.definition' => $this->container->get(ActivityEngineService::class)->createActivity(
@@ -133,6 +142,9 @@ final class WorkspaceProviderTest extends HomeworkFixture
         if (str_contains($expected, '(restored 2)')) {
             $create(str_replace('(restored 2)', '(restored)', $expected));
         }
+        if (str_contains($expected, '(восстановлено 2)')) {
+            $create(str_replace('(восстановлено 2)', '(восстановлено)', $expected));
+        }
         try {
             $trash->restore($teacher, $this->org, $removed['id']);
             self::fail('A conflict must leave the item in the trash.');
@@ -153,21 +165,20 @@ final class WorkspaceProviderTest extends HomeworkFixture
     {
         $path = 'notes/' . str_repeat('я', 1014) . '.txt';
         $conflictId = $this->id();
-        $result = TrashRestoreName::resolve(
+        $names = new TrashRestoreName($this->container->get(TranslationService::class), 'en-US', true);
+        $result = $names->resolve(
             $path,
             'path',
             1024,
-            true,
             'Path conflict',
             static fn(string $candidate) => $candidate === $path ? $conflictId : false,
         );
         self::assertSame('notes/' . str_repeat('я', 1003) . ' (restored).txt', $result);
         $this->denied(
-            static fn() => TrashRestoreName::resolve(
+            static fn() => $names->resolve(
                 'notes/file.txt',
                 'path',
                 1024,
-                true,
                 'Path conflict',
                 static fn(string $candidate): string => $conflictId,
             ),

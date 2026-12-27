@@ -93,7 +93,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
         ];
     }
 
-    public function restore(string $organizationId, array $trashItem, bool $renameOnConflict): array
+    public function restore(string $organizationId, array $trashItem, TrashRestoreName $names): array
     {
         $entityId = (string) ($trashItem['entityId'] ?? '');
         /** @var array<string, mixed> $payload */
@@ -122,11 +122,10 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             throw new HttpError(404, 'source_entity_missing');
         }
 
-        $targetPath = TrashRestoreName::resolve(
+        $targetPath = $names->resolve(
             $originalPath,
             'path',
             1024,
-            $renameOnConflict,
             'File path conflict on restore.',
             fn(string $candidate): mixed => $this->db->createCommand(
                 'SELECT id::text FROM storage.files

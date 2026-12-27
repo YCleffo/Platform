@@ -79,7 +79,7 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
         ];
     }
 
-    public function restore(string $organizationId, array $trashItem, bool $renameOnConflict): array
+    public function restore(string $organizationId, array $trashItem, TrashRestoreName $names): array
     {
         $entityId = (string) ($trashItem['entityId'] ?? '');
         /** @var array<string, mixed> $payload */
@@ -101,11 +101,10 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
         $ownerPersonId = (string) ($payload['ownerPersonId'] ?? $row['ownerPersonId']);
         $originalName = (string) ($payload['originalName'] ?? $row['originalName']);
 
-        $targetName = TrashRestoreName::resolve(
+        $targetName = $names->resolve(
             $originalName,
             'originalName',
             255,
-            $renameOnConflict,
             'Media asset name conflict on restore.',
             fn(string $candidate): mixed => $this->db->createCommand(
                 "SELECT id::text FROM media.assets

@@ -27,7 +27,7 @@ interface TrashProviderInterface
      * @param array<string, mixed> $trashItem
      * @return array{entityId: string, restoredTitle: string, renamed: bool}
      */
-    public function restore(string $organizationId, array $trashItem, bool $renameOnConflict): array;
+    public function restore(string $organizationId, array $trashItem, TrashRestoreName $names): array;
 
     /**
      * Permanently removes DB rows for the entity and returns candidate keys for the Storage reference check.

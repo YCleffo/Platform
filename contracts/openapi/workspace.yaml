@@ -600,7 +600,7 @@ components:
               properties:
                 conflictField: { type: string }
                 existingId: { type: string, format: uuid }
-                suggestedName: { type: string }
+                suggestedName: { type: string, description: Свободное имя с пометкой на языке учётной записи пользователя }
     Fields:
       description: Объект свойств. Пустое значение также может сериализоваться как пустой массив.
       oneOf:
@@ -895,7 +895,7 @@ components:
         id: { type: string, format: uuid }
         entityType: { $ref: '#/components/schemas/TrashEntityType' }
         entityId: { type: string, format: uuid }
-        restoredTitle: { type: string }
+        restoredTitle: { type: string, description: Итоговое название после восстановления. Для файлов без пути к каталогу. }
         renamed: { type: boolean }
         restoreStatus: { type: string, enum: [restored] }
     PurgeResult:

@@ -91,7 +91,7 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         ];
     }
 
-    public function restore(string $organizationId, array $trashItem, bool $renameOnConflict): array
+    public function restore(string $organizationId, array $trashItem, TrashRestoreName $names): array
     {
         $entityId = (string) ($trashItem['entityId'] ?? '');
         /** @var array<string, mixed> $payload */
@@ -110,11 +110,10 @@ final readonly class ActivityItemTrashProvider implements TrashProviderInterface
         $this->availability->lockEnabled($organizationId, (string) $row['pluginCode']);
 
         $originalTitle = (string) ($payload['title'] ?? $row['title']);
-        $targetTitle = TrashRestoreName::resolve(
+        $targetTitle = $names->resolve(
             $originalTitle,
             'title',
             200,
-            $renameOnConflict,
             'Activity title conflict on restore.',
             fn(string $candidate): mixed => $this->db->createCommand(
                 "SELECT id::text FROM activity.items

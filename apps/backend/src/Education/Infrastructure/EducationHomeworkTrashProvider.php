@@ -74,7 +74,7 @@ final readonly class EducationHomeworkTrashProvider implements TrashProviderInte
         ];
     }
 
-    public function restore(string $organizationId, array $trashItem, bool $renameOnConflict): array
+    public function restore(string $organizationId, array $trashItem, TrashRestoreName $names): array
     {
         if (!$this->access->tableExists('education.homework_assignments')) {
             throw new HttpError(404, 'module_unavailable');
@@ -95,11 +95,10 @@ final readonly class EducationHomeworkTrashProvider implements TrashProviderInte
         }
 
         $originalTitle = (string) ($payload['title'] ?? $row['title']);
-        $targetTitle = TrashRestoreName::resolve(
+        $targetTitle = $names->resolve(
             $originalTitle,
             'title',
             160,
-            $renameOnConflict,
             'Homework title conflict on restore.',
             fn(string $candidate): mixed => $this->db->createCommand(
                 "SELECT id::text FROM education.homework_assignments

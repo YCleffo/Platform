@@ -8,6 +8,7 @@ use App\Activity\Infrastructure\ActivityItemTrashProvider;
 use App\Activity\Infrastructure\ActivitySearchProvider;
 use App\Chat\Infrastructure\ChatDashboardProvider;
 use App\Chat\Infrastructure\ChatSearchProvider;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Organization\Infrastructure\CoreDashboardProvider;
 use App\Core\Organization\Infrastructure\CoreDirectorySearchProvider;
 use App\DeviceManagement\Infrastructure\DeviceDashboardProvider;
@@ -97,6 +98,7 @@ return [
         RealtimeService $realtime,
         MediaService $media,
         StorageCleanup $cleanup,
+        TranslationService $translations,
     ): WorkspaceTrashService {
         return new WorkspaceTrashService(
             $db,
@@ -105,6 +107,7 @@ return [
             $audit,
             $realtime,
             $cleanup,
+            $translations,
             $media,
         );
     },
