@@ -131,14 +131,87 @@ final class TypingClockTest extends ActivityEngineFixture
         self::assertSame($before, $this->savedAttempt($id));
     }
 
-    private function speedGoal(string $mode = 'words'): array
+    private function speedGoal(string $mode = 'words', int $wordCount = 50): array
     {
         $activity = $this->engine->createActivity($this->teacherIdentity(), $this->org, [
             'title' => 'Typing before the first-key observation', 'pluginCode' => 'platform-typing', 'publish' => true,
-            'config' => ['language' => 'en', 'submode' => $mode, 'timeLimitSeconds' => 60, 'wordCount' => 50, 'targetWpm' => 55],
+            'config' => ['language' => 'en', 'submode' => $mode, 'timeLimitSeconds' => 60, 'wordCount' => $wordCount, 'targetWpm' => 55],
         ]);
 
         return $this->engine->startAttempt($this->actor, $this->org, $activity['id']);
+    }
+
+    public static function rapidTyping(): iterable
+    {
+        yield 'single key then full submission' => [300, 1.5, false];
+        yield 'exact upper limit' => [70, 2.0, true];
+        yield 'minimum after a minute' => [10, 60.0, false];
+    }
+
+    #[DataProvider('rapidTyping')]
+    public function testMeasuredPaceProtectsGradesAndRecords(int $size, float $seconds, bool $eligible): void
+    {
+        $attempt = $this->speedGoal(wordCount: 250);
+        $id = $attempt['id'];
+        $text = mb_substr($attempt['exercise']['promptText'], 0, $size);
+        self::assertSame($size, mb_strlen($text));
+        $first = $this->engine->saveDraft($this->actor, $this->org, $id, [
+            'revision' => $attempt['revision'], 'answers' => ['typedText' => mb_substr($text, 0, 1)],
+        ]);
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET typing_started_at=now()-make_interval(secs => :seconds)-interval '10 seconds',
+                typing_pause_duration=interval '10 seconds' WHERE id=CAST(:id AS uuid)",
+            [':id' => $id, ':seconds' => $seconds],
+        )->execute();
+        $input = [
+            'revision' => $first['revision'], 'idempotencyKey' => 'pace',
+            'submission' => ['typedText' => $text, 'elapsedSeconds' => 12, '_recordedSpeed' => ['wpm' => 100]],
+            'telemetry' => ['speedMeasured' => true, 'wpmSamples' => [70]],
+        ];
+        $result = $this->engine->submitAttempt($this->actor, $this->org, $id, $input);
+        $metrics = $result['evaluation']['metrics'];
+        self::assertSame($eligible, $metrics['speedMeasured']);
+        self::assertSame($eligible, $result['passed']);
+        self::assertEquals($eligible ? 420 : 0, $result['rawScore']);
+        self::assertEquals(100, $result['percentage']);
+        self::assertEquals($size, $metrics['correctChars']);
+        self::assertSame($eligible ? 1 : 0, $metrics['incentiveCurrency']);
+        self::assertSame($text, json_decode($this->savedAttempt($id)['answers'], true, 512, JSON_THROW_ON_ERROR)['typedText']);
+        $replay = $this->engine->submitAttempt($this->actor, $this->org, $id, $input);
+        self::assertSame($metrics, $replay['evaluation']['metrics']);
+        $regraded = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+        self::assertSame($metrics, $regraded['evaluation']['metrics']);
+        $summary = $this->engine->analytics($this->actor, $this->org, ['pluginCode' => 'platform-typing'])['summary'];
+        self::assertEquals($eligible ? 420 : null, $summary['typingBestWpm']);
+        self::assertEquals($eligible ? 420 : null, $summary['typingAverageWpm']);
+        $history = $this->education->read('student_typing_history', $this->learner['scope'], []);
+        self::assertSame($eligible, $history['items'][0]['speedMeasured']);
+        if (!$eligible) {
+            self::assertNull($history['best']);
+            self::assertNull($summary['typingBestWpm']);
+            self::assertNull($summary['typingAverageWpm']);
+        }
+    }
+
+    public function testRegradeDoesNotApplyTheNewPaceRuleToAnExistingMeasurement(): void
+    {
+        $attempt = $this->speedGoal();
+        $id = $attempt['id'];
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET state='EVALUATED', raw_score=600, max_score=600, percentage=100, passed=true,
+                typing_started_at=now()-interval '1 second', typing_first_key_observed=true, submitted_at=now(), evaluated_at=now(),
+                answers=jsonb_build_object('typedText',left(draft_state->>'promptText', 50)),
+                evaluation='{"metrics":{"wpm":600,"accuracy":100,"elapsedSeconds":1,"speedMeasured":true,"incentiveCurrency":1},"passed":true}'
+            WHERE id=CAST(:id AS uuid)
+            SQL,
+            [':id' => $id],
+        )->execute();
+        $result = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+        self::assertEquals(600, $result['rawScore']);
+        self::assertTrue($result['passed']);
+        self::assertTrue($result['evaluation']['metrics']['speedMeasured']);
+        self::assertSame(1, $result['evaluation']['metrics']['incentiveCurrency']);
     }
 
     public static function priorClocks(): iterable

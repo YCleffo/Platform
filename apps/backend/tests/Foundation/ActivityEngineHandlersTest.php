@@ -6,10 +6,64 @@ namespace App\Tests\Foundation;
 
 use App\Activity\Infrastructure\Plugins\LogicActivityPlugin;
 use App\Activity\Infrastructure\Plugins\TypingActivityPlugin;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ActivityEngineHandlersTest extends TestCase
 {
+    public static function typingRates(): iterable
+    {
+        yield 'upper limit included' => [70, 2.0, true];
+        yield 'over upper limit' => [71, 2.0, false];
+        yield 'shorter than a second' => [18, 0.5, false];
+        yield 'no measurable time' => [2, 0.0, false];
+        yield 'short beginner exercise' => [2, 59.999, true];
+        yield 'minute boundary' => [10, 60.0, false];
+        yield 'just above minimum' => [11, 60.0, true];
+        yield 'second minute threshold' => [20, 120.0, false];
+        yield 'above second minute threshold' => [21, 120.0, true];
+    }
+
+    #[DataProvider('typingRates')]
+    public function testTypingRateUsesGraphemesAndUnroundedServerTime(int $characters, float $seconds, bool $eligible): void
+    {
+        $text = str_repeat("e\u{0301}", $characters);
+        $result = (new TypingActivityPlugin())->evaluate(
+            ['targetWpm' => 1],
+            ['promptText' => $text, 'submode' => 'words', '_activeSeconds' => $seconds, '_speedMeasured' => true],
+            ['typedText' => $text, 'elapsedSeconds' => 8, 'speedMeasured' => true],
+            ['elapsedSeconds' => 8, 'wpmSamples' => [20]],
+        );
+        $metrics = $result['metrics'];
+        self::assertSame($characters, $metrics['totalTypedChars']);
+        self::assertSame(100.0, $metrics['accuracy']);
+        self::assertSame($eligible, $metrics['speedMeasured']);
+        if ($eligible) {
+            self::assertGreaterThan(0, $metrics['wpm']);
+        } else {
+            self::assertFalse($result['passed']);
+            self::assertSame(0.0, $result['rawScore']);
+            self::assertNull($metrics['wpm']);
+            self::assertNull($metrics['rawWpm']);
+            self::assertNull($metrics['cpm']);
+            self::assertNull($metrics['estimatedWpm']);
+            self::assertSame([], $metrics['wpmSamples']);
+        }
+    }
+
+    public function testTypingRateCountsMistakesAgainstTheUpperLimit(): void
+    {
+        $result = (new TypingActivityPlugin())->evaluate(
+            ['targetWpm' => 1, 'minAccuracy' => 80],
+            ['promptText' => str_repeat('a', 36), 'submode' => 'words', '_activeSeconds' => 1, '_speedMeasured' => true],
+            ['typedText' => str_repeat('a', 35) . 'x'],
+        );
+        self::assertEquals(35, $result['metrics']['correctChars']);
+        self::assertEquals(97.22, $result['percentage']);
+        self::assertFalse($result['metrics']['speedMeasured']);
+        self::assertFalse($result['passed']);
+    }
+
     public function testCanonicalTypingPluginEvaluatesMetricsFromServerExercise(): void
     {
         $plugin = new TypingActivityPlugin();

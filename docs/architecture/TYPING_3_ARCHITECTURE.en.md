@@ -26,7 +26,9 @@ Migration 014 compares the start of typing or submission time with the applicati
 
 An unmeasured result retains accuracy and completion. Speed contributes no score and cannot meet a speed target, earn incentives or count towards records or average speed. Activity returns `null` for `wpm`, `rawWpm` and `cpm`. For a multi-character first draft the personal `estimatedWpm` uses server time since issue minus explicit pauses. Direct timed submissions use the full limit for the estimate. Direct untimed submissions keep client duration for reference and provide no estimate. The numeric `wpm` in the existing Education API carries the estimate or zero. The UI marks `speedMeasured=false` as unconfirmed.
 
-An observed start cannot prove manual input of the remaining text. The module does not impose a maximum typing speed.
+On first grading the server counts every Unicode grapheme in the submitted text, including mistakes. The average pace over active time must be at most 35 characters per second. From 60 active seconds onward, it must also exceed 10 characters per minute. The comparison uses unrounded server time. Explicit pauses are excluded and idle time while the clock is running counts.
+
+Outside those limits the server keeps the text and accuracy, returns `speedMeasured=false` and provides no speed estimate. Regrading preserves previously credited measurements. An average pace check cannot prove that the whole text was typed manually.
 
 The `typing.incentive` module setting controls the reward for a passing attempt in an eligible mode with at least 20 correct characters. The default award is 1 and the maximum positive value is 100. These are non-transferable practice points, not money. The result stores `incentiveCurrency` once, even if the submission is retried. [Reward rule](../../apps/backend/src/Activity/Application/TypingIncentive.php)
 

@@ -9,6 +9,9 @@ use App\Activity\Application\ActivityPluginInterface;
 
 final class TypingActivityPlugin implements ActivityPluginInterface
 {
+    private const MAX_CHARACTERS_PER_SECOND = 35;
+    private const EXCLUDED_CHARACTERS_PER_MINUTE = 10;
+
     public function code(): string
     {
         return 'platform-typing';
@@ -264,7 +267,11 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             $accuracy = $actualLen > 0 ? round(($correctChars / $actualLen) * 100.0, 2) : 0.0;
         }
 
-        $measured = $recorded !== [] || ($exercise['_speedMeasured'] ?? true);
+        // Use all submitted graphemes, even mistakes, and the server interval
+        // before display rounding or the one-second WPM denominator floor.
+        $eligibleStart = ($exercise['_speedMeasured'] ?? true) === true;
+        $measured = $recorded !== [] || ($eligibleStart
+            && self::withinSpeedLimits($actualLen, (float) ($activeSeconds ?? $durationSec)));
         $accuracy = (float) ($recorded['accuracy'] ?? $accuracy);
         $minutes = $durationSec / 60.0;
         // The old timed Education client displays a personal estimate for a full
@@ -297,7 +304,7 @@ final class TypingActivityPlugin implements ActivityPluginInterface
             'breakdown' => [],
             'metrics' => $recorded !== [] ? $recorded : [
                 'speedMeasured' => $measured,
-                'estimatedWpm' => !$measured && $estimateSeconds > 0 ? round($correctChars * 12 / $estimateSeconds, 1) : null,
+                'estimatedWpm' => !$measured && !$eligibleStart && $estimateSeconds > 0 ? round($correctChars * 12 / $estimateSeconds, 1) : null,
                 'wpm' => $measured ? $netWpm : null,
                 'rawWpm' => $measured ? $rawWpm : null,
                 'cpm' => $measured ? $cpm : null,
@@ -319,6 +326,13 @@ final class TypingActivityPlugin implements ActivityPluginInterface
                 ? "Target met: {$netWpm} WPM ({$cpm} CPM) at {$accuracy}% accuracy."
                 : "Completed at {$netWpm} WPM ({$cpm} CPM, {$accuracy}% accuracy)."),
         ];
+    }
+
+    private static function withinSpeedLimits(int $characters, float $seconds): bool
+    {
+        return $seconds > 0
+            && $characters <= self::MAX_CHARACTERS_PER_SECOND * $seconds
+            && ($seconds < 60 || $characters * 60 > self::EXCLUDED_CHARACTERS_PER_MINUTE * $seconds);
     }
 
     /** @return list<string> */

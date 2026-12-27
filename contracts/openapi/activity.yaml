@@ -1384,8 +1384,12 @@ components:
         evaluation:
           description: >-
             For new platform-typing results metrics.speedMeasured is true only with a server-observed
-            start. Otherwise wpm, rawWpm and cpm are null, estimatedWpm is a nullable personal estimate
-            and elapsedSeconds for a direct submission is for reference only. Accuracy is still computed.
+            start and an eligible average pace. At first grading, all submitted graphemes including
+            mistakes must average at most 35 per active second and, from 60 active seconds onward,
+            more than 10 per minute. Previously credited measurements survive regrading.
+            Without a measurement wpm, rawWpm and cpm are null. The optional personal estimate
+            estimatedWpm is null for an ineligible pace. Direct submission elapsedSeconds is for
+            reference only. Accuracy is still computed.
           allOf: [{ $ref: '#/components/schemas/Record' }]
         resultsPublished: { type: boolean }
         canRevealAnswers: { type: boolean }

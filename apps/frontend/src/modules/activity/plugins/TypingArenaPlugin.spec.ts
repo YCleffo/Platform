@@ -301,5 +301,25 @@ describe('TypingArenaPlugin', () => {
     });
     expect(wrapper.text()).toContain(i18n.global.t('activity.typingSpeedUnconfirmed'));
     expect(wrapper.text()).not.toContain('55');
+    await wrapper.setProps({
+      attempt: {
+        ...evaluatedAttempt,
+        evaluation: {
+          metrics: {
+            speedMeasured: false,
+            estimatedWpm: null,
+            accuracy: 100,
+            totalTypedChars: 300,
+            elapsedSeconds: 1.5,
+            incentiveCurrency: 0,
+          },
+        },
+      },
+    });
+    expect(wrapper.text()).toContain(i18n.global.t('activity.typingNoSpeed'));
+    expect(wrapper.text()).toContain(i18n.global.t('activity.typingEstimateNote'));
+    expect(wrapper.text()).toMatch(/темп|pace/i);
+    expect(wrapper.text()).not.toContain('2400');
+    expect(wrapper.find('svg.app-time-series__svg').exists()).toBe(false);
   });
 });

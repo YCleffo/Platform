@@ -115,7 +115,7 @@ const dict = {
     typingSpeedUnconfirmed: 'Скорость не подтверждена',
     typingNoSpeed: 'Нет замера',
     typingEstimateNote:
-      'Сервер не зафиксировал первый символ отдельно. Скорость не влияет на рекорды, нормативы и награды.',
+      'Для замера нужны отдельный первый символ и допустимый темп печати. Точность сохранена. Скорость не учитывается в рекордах, нормативах и наградах.',
     typingRaw: 'Скорость без учёта ошибок',
     typingCpm: 'Знаков/мин',
     typingAccuracy: 'Точность',
@@ -534,7 +534,7 @@ const dict = {
     typingSpeedUnconfirmed: 'Unconfirmed speed',
     typingNoSpeed: 'Not measured',
     typingEstimateNote:
-      'The server did not receive the first character separately. Speed does not count toward records, targets or rewards.',
+      'Measuring speed requires a separate first character and a valid typing pace. Accuracy is saved. Speed does not count toward records, targets or rewards.',
     typingRaw: 'Raw WPM',
     typingCpm: 'CPM',
     typingAccuracy: 'Accuracy',

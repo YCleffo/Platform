@@ -521,13 +521,15 @@ final readonly class ActivityGradingService
                 $submission = ActivityPayload::draftSubmission($plugin->code(), $submission);
             }
             $exercise = $this->rows->measuredExercise($attId, $plugin->code(), $exercise);
-            if ($plugin->code() === 'platform-typing' && $row['beforeObservation'] === true) {
-                // Older scores were rounded independently of elapsed time. Some
-                // imported results have only aggregate metrics and no typed text.
+            if ($plugin->code() === 'platform-typing') {
+                // First grading establishes speed eligibility. A later change in
+                // rate limits must not revoke a previously recorded measurement.
                 $recorded = ActivityPayload::assoc($prevEval['metrics'] ?? null);
+                $historical = $row['beforeObservation'] === true && !array_key_exists('speedMeasured', $recorded);
+                $measured = ($exercise['_speedMeasured'] ?? false) === true && ($recorded['speedMeasured'] ?? null) === true;
                 $automatic = ($row['reviewed'] ?? null) === false;
                 $wpm = $recorded['wpm'] ?? ($automatic ? $row['prevScore'] : null);
-                if (!array_key_exists('speedMeasured', $recorded) && is_numeric($wpm)) {
+                if (($historical || $measured) && is_numeric($wpm)) {
                     // Education imports can keep WPM and accuracy only in the score columns.
                     $recorded['wpm'] = (float) $wpm;
                     $accuracy = $recorded['accuracy'] ?? ($automatic ? $row['prevPct'] : null);
