@@ -71,7 +71,7 @@ final readonly class BeginPaymentAttempt
                         'attempt_id' => $existing['id'],
                         'payment_id' => $existing['payment_id'],
                         'provider_account_id' => $existing['provider_account_id'],
-                        'provider_request_key' => $existing['provider_request_key'],
+                        'provider_request_key' => IdentifierPolicy::opaqueKey($existing['provider_request_key']),
                         'status' => 'pending',
                     ];
                 }

@@ -6,9 +6,48 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Subscription\Application\CancelSubscription;
+use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 
 final class PaymentSettlementTest extends PaymentTestCase
 {
+    public function testMalformedPersistedProviderKeyCannotBeReusedOrReplaced(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('stored-key');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'stored-key-create', $this->uuid());
+        $provider = $this->providerAccount('stored-key');
+        $this->connection->executeStatement("INSERT INTO commercial.payment_attempts
+            (payment_id, provider_account_id, method_type, provider_request_key)
+            VALUES (?, ?, 'card', 'invalid key')", [$payment['id'], $provider]);
+        try {
+            $this->attemptBeginner()->beginOrReuse($payment['id'], $provider, 'card', $this->uuid());
+            self::fail('A malformed provider request key must not be reused or replaced.');
+        } catch (\InvalidArgumentException) {
+            self::assertSame(['invalid key'], $this->connection->fetchFirstColumn(
+                'SELECT provider_request_key FROM commercial.payment_attempts WHERE payment_id=?', [$payment['id']],
+            ));
+        }
+    }
+
+    public function testCheckoutRejectsInvalidClientKeysBeforeAllocatingAnyProviderIdentity(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('client-key');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'client-key-create', $this->uuid());
+        $this->yooKassaProviderAccount('client-key');
+        $gateway = new FakePaymentProviderGateway();
+        $checkout = $this->yooKassaCheckout($gateway);
+        foreach (['', 'invalid key', str_repeat('a', 201)] as $invalid) {
+            try {
+                $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, $invalid, $this->uuid());
+                self::fail('Invalid checkout request identity was accepted.');
+            } catch (\InvalidArgumentException) {
+                self::assertSame([], $gateway->createCalls);
+                self::assertSame(0, $this->connection->fetchOne(
+                    'SELECT count(*) FROM commercial.payment_attempts WHERE payment_id = ?', [$payment['id']],
+                ));
+            }
+        }
+    }
+
     public function testInvalidExplicitKeyCannotFallBackToAutomaticPaymentIdentity(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('invalid-explicit-key');
