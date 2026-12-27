@@ -87,6 +87,14 @@ export function isSessionTokens(value: unknown): value is SessionTokens {
   if (!isRecord(value) || !isString(value.access_token) || !isString(value.refresh_token)) {
     return false;
   }
+  if (
+    !value.access_token ||
+    !value.refresh_token ||
+    value.status === 'mfa_required' ||
+    'challenge_token' in value
+  ) {
+    return false;
+  }
   if (value.access_expires_in !== undefined && !isNumber(value.access_expires_in)) {
     return false;
   }
@@ -101,7 +109,10 @@ export function isMfaChallenge(value: unknown): value is MfaChallenge {
     isRecord(value) &&
     value.status === 'mfa_required' &&
     isString(value.challenge_token) &&
-    isNumber(value.expires_in)
+    value.challenge_token.length > 0 &&
+    !('access_token' in value) &&
+    !('refresh_token' in value) &&
+    (value.expires_in === undefined || isNumber(value.expires_in))
   );
 }
 

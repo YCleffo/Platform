@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { createHttpClient } from '@/shared/api/http';
+import { isLoginResult, isSessionTokens } from '@/shared/api/guards';
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 import type { SessionTokens } from '@/shared/types';
 import { authenticatePasskey, isRequestOptions, type RequestOptionsJson } from '@/shared/webauthn';
@@ -20,14 +21,6 @@ const tokens = ref<SessionTokens | ScopedAccess | null>(null);
 export const operatorIdentity = ref<OperatorIdentity | null>(null);
 export const operatorEpoch = ref(0);
 export const operatorChallenge = ref('');
-function isTokens(value: unknown): value is SessionTokens {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    typeof (value as SessionTokens).access_token === 'string' &&
-    typeof (value as SessionTokens).refresh_token === 'string'
-  );
-}
 export function clearOperator(): void {
   operatorEpoch.value++;
   tokens.value = null;
@@ -58,7 +51,7 @@ const rawOperatorHttp = createHttpClient({
       if (!('refresh_token' in previous)) return { status: 'expired' };
       const value = await auth('/refresh', { refresh_token: previous.refresh_token });
       if (expected !== operatorEpoch.value || tokens.value !== previous) return { status: 'stale' };
-      if (!isTokens(value)) throw new ApiResponseError('/auth/refresh');
+      if (!isSessionTokens(value)) throw new ApiResponseError('/auth/refresh');
       tokens.value = value;
       return { status: 'refreshed', tokens: value };
     } catch (error) {
@@ -150,7 +143,7 @@ async function establish(
   onVerified?: () => Promise<void> | undefined,
 ): Promise<void> {
   if (epoch !== operatorEpoch.value) throw new SupersededOperationError();
-  if (!isTokens(value)) throw new ApiResponseError('/auth/login');
+  if (!isSessionTokens(value)) throw new ApiResponseError('/auth/login');
   tokens.value = value;
   return verifyAccess(epoch, onVerified);
 }
@@ -236,18 +229,12 @@ export async function loginOperatorWithPasskey(
 }
 async function acceptOperatorLogin(value: unknown, epoch: number): Promise<void> {
   if (epoch !== operatorEpoch.value) {
-    if (isTokens(value)) await revokeOperatorToken(value.access_token);
+    if (isSessionTokens(value)) await revokeOperatorToken(value.access_token);
     throw new SupersededOperationError();
   }
-  if (
-    value &&
-    typeof value === 'object' &&
-    (value as { status?: string }).status === 'mfa_required'
-  ) {
-    const token = (value as { challenge_token?: string }).challenge_token;
-    if (typeof token !== 'string' || !token || isTokens(value))
-      throw new ApiResponseError('/auth/login');
-    operatorChallenge.value = token;
+  if (!isLoginResult(value)) throw new ApiResponseError('/auth/login');
+  if ('challenge_token' in value) {
+    operatorChallenge.value = value.challenge_token;
     return;
   }
   await establish(value, epoch);

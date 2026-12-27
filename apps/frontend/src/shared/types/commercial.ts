@@ -16,7 +16,8 @@ export interface SessionTokens {
 export interface MfaChallenge {
   status: 'mfa_required';
   challenge_token: string;
-  expires_in: number;
+  /** Operator login consumes only the challenge. Its expiry is enforced by the server. */
+  expires_in?: number;
 }
 
 export type LoginResult = SessionTokens | MfaChallenge;

@@ -10,7 +10,7 @@ import {
   operatorChallenge,
   verifyOperator,
 } from './session';
-import { SupersededOperationError } from '@/shared/api/errors';
+import { ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 const response = (body: unknown, status = 200) =>
   new Response(body === undefined ? null : JSON.stringify(body), {
     status,
@@ -42,6 +42,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe('operator access from a signed-in workspace', () => {
+  it.each([
+    { ...tokens('bad'), session_expires_in: 'forever' },
+    { ...tokens('bad'), status: 'mfa_required', challenge_token: 'bad', expires_in: 300 },
+    { status: 'mfa_required', challenge_token: '', expires_in: 300 },
+    { status: 'mfa_required', challenge_token: 'bad', expires_in: 'bad' },
+  ])('rejects malformed or mixed operator credentials %o', async (body) => {
+    const fetch = vi.fn().mockResolvedValue(response(body));
+    vi.stubGlobal('fetch', fetch);
+    await expect(loginOperator('reader@example.test', 'pass')).rejects.toBeInstanceOf(
+      ApiResponseError,
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(operatorChallenge.value).toBe('');
+    expect(operatorIdentity.value).toBeNull();
+  });
   it('keeps rate limit details on a rejected login without retrying or sending cookies', async () => {
     const denied = response(
       { error: { code: 'limited', message: 'retry', meta: { scope: 'login' } } },
