@@ -48,7 +48,7 @@ final readonly class RuntimeEntitlementsCest
                 new PostgresEntitlementDocumentRepository($db),
                 $verifier,
             );
-            $access = new \App\PlatformRuntime\InstallationAccess($db, $effective);
+            $access = new \App\PlatformRuntime\InstallationAccess($db, $effective, new \App\PlatformRuntime\ControlPlaneConnection('', ''));
             assertSame(false, $access->allows('module.crm'));
             $active = $this->document($installation, 1, 'active', (object) ['module.crm' => true]);
             $signature = sodium_crypto_sign_detached($active, $secret);

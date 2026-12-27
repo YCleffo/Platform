@@ -65,6 +65,25 @@ class RuntimeComposeTest(unittest.TestCase):
         self.assertEqual("true", SETTINGS["MEDIA_WORKER_ENABLED"])
         self.assert_runtime(environments({}), SETTINGS)
 
+    def test_the_example_describes_standalone_core(self) -> None:
+        example = dict(
+            re.findall(
+                r"^((?:PLATFORM|CONTROL_PLANE)_[A-Z_]+)=(.*)$",
+                (ROOT / ".env.example").read_text(encoding="utf-8"),
+                re.MULTILINE,
+            )
+        )
+        services = environments(example)
+        for service in ("backend", "backend-scheduler", "backend-realtime"):
+            for key in (
+                "PLATFORM_INSTALLATION_ID",
+                "PLATFORM_DEPLOYMENT_MODE",
+                "CONTROL_PLANE_URL",
+                "CONTROL_PLANE_DEPLOYMENT_CREDENTIAL_REF",
+            ):
+                self.assertEqual("", example[key], key)
+                self.assertEqual("", services[service][key], f"{service}: {key}")
+
     def test_local_readiness_can_require_the_enabled_worker(self) -> None:
         self.assert_runtime(
             environments({"MEDIA_WORKER_REQUIRED": "true"}),

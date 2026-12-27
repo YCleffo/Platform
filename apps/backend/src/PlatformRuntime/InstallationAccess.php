@@ -13,6 +13,7 @@ final readonly class InstallationAccess
     public function __construct(
         private ConnectionInterface $db,
         private EffectiveRuntimeEntitlements $entitlements,
+        private ControlPlaneConnection $controlPlane,
     ) {}
 
     public function allows(string $code): bool
@@ -74,7 +75,7 @@ final readonly class InstallationAccess
         )->queryScalar();
         if (!is_string($id)) {
             return $expected === '' && trim((string) getenv('PLATFORM_DEPLOYMENT_MODE')) === ''
-                && trim((string) getenv('CONTROL_PLANE_DEPLOYMENT_CREDENTIAL_REF')) === '' ? null : [];
+                && !$this->controlPlane->configured() ? null : [];
         }
         if ($lock && $this->db->getTransaction() === null) {
             throw new LogicException('Managed quota checks require the resource transaction.');

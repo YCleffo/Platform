@@ -12,21 +12,20 @@ final readonly class RuntimeEntitlementSynchronizer
         private InstallationRepository $installations,
         private EntitlementApplier $applier,
         private DeploymentEntitlementPuller $puller,
-        private string $controlPlaneUrl,
-        private string $credentialReference,
+        private ControlPlaneConnection $controlPlane,
         private RuntimeSecretResolver $secrets,
     ) {}
 
     public function configured(): bool
     {
-        return $this->controlPlaneUrl !== '' && $this->credentialReference !== '';
+        return $this->controlPlane->configured();
     }
 
     public function sync(): int
     {
-        $secret = $this->secrets->deploymentCredential($this->credentialReference);
+        $secret = $this->secrets->deploymentCredential($this->controlPlane->credentialReference);
         $id = $this->installations->localId();
-        $envelope = $this->puller->pull($this->controlPlaneUrl, 'Service ' . $secret);
+        $envelope = $this->puller->pull($this->controlPlane->url, 'Service ' . $secret);
         if (count($envelope) !== 3 || !isset($envelope['documentBase64'], $envelope['signatureBase64'], $envelope['keyId'])
             || !is_string($envelope['documentBase64']) || !is_string($envelope['signatureBase64'])
             || !is_string($envelope['keyId'])) {

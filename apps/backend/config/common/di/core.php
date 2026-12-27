@@ -118,7 +118,7 @@ use App\PlatformRuntime\PostgresEffectiveRuntimeEntitlements;
 use App\PlatformRuntime\TrustedEntitlementKeyRegistry;
 use App\PlatformRuntime\DeploymentEntitlementPuller;
 use App\PlatformRuntime\HttpDeploymentEntitlementPuller;
-use App\PlatformRuntime\RuntimeEntitlementSynchronizer;
+use App\PlatformRuntime\ControlPlaneConnection;
 use App\PlatformRuntime\DeploymentStatusReporter;
 use App\PlatformRuntime\HttpDeploymentStatusReporter;
 use App\Core\Communication\Application\ProductNotificationEmailGuard;
@@ -147,9 +147,9 @@ return [
             'credentialReference' => $params['runtimeDeploymentCredentialReference'] ?? '',
         ],
     ],
-    RuntimeEntitlementSynchronizer::class => [
+    ControlPlaneConnection::class => [
         '__construct()' => [
-            'controlPlaneUrl' => $params['runtimeControlPlaneUrl'] ?? '',
+            'url' => $params['runtimeControlPlaneUrl'] ?? '',
             'credentialReference' => $params['runtimeDeploymentCredentialReference'] ?? '',
         ],
     ],

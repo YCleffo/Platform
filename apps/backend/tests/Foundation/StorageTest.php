@@ -23,6 +23,7 @@ use App\Environment;
 use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Infrastructure\MediaStorageReferences;
+use App\PlatformRuntime\ControlPlaneConnection;
 use App\PlatformRuntime\EffectiveRuntimeEntitlements;
 use App\PlatformRuntime\InstallationAccess;
 use App\PlatformRuntime\PlanLimitExceeded;
@@ -182,7 +183,7 @@ final class StorageTest extends TestCase
         $this->manageInstallation();
         $entitlements = $this->createStub(EffectiveRuntimeEntitlements::class);
         $entitlements->method('forInstallation')->willReturn(['limit.storage_bytes' => $baseline + 19]);
-        $managed = new StorageCapacity($this->db, new InstallationAccess($this->db, $entitlements), [
+        $managed = new StorageCapacity($this->db, new InstallationAccess($this->db, $entitlements, new ControlPlaneConnection('', '')), [
             $this->container->get(MediaStorageReferences::class),
             $this->container->get(EducationStorageReferences::class),
         ]);

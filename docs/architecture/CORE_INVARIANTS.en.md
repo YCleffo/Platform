@@ -41,7 +41,7 @@ This document is mandatory when changes to Core, Commercial Control Plane, their
 
 ### Installation limits and optional features
 
-Signed deployment documents use boolean `module.<code>` and `feature.<code>` values. On managed installations an optional module requires explicit entitlement and local activation. A missing, invalid, expired or suspended document denies optional access and resource growth. Standalone Core with no deployment configuration and no installation row keeps local controls. The authorization and privacy checks still apply.
+Signed deployment documents use boolean `module.<code>` and `feature.<code>` values. On managed installations an optional module requires explicit entitlement and local activation. A missing, invalid, expired or suspended document denies optional access and resource growth. Standalone Core keeps local controls. It has no `platform_runtime.installations` row, `PLATFORM_INSTALLATION_ID`, `PLATFORM_DEPLOYMENT_MODE` or Control Plane connection. A connection needs both the address and the credential reference, exactly as entitlement synchronization does. The authorization and privacy checks still apply.
 
 The installed plan can limit unarchived human accounts (`limit.users`), unarchived organizations (`limit.organizations`) and registered classroom devices (`limit.devices`). Positive growth is checked under the installation lock inside the write transaction. New counters require an explicit check at the owner of the resource.
 

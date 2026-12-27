@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Core;
 
+use App\PlatformRuntime\ControlPlaneConnection;
 use App\PlatformRuntime\DeploymentEntitlementPuller;
 use App\PlatformRuntime\EntitlementApplier;
 use App\PlatformRuntime\InstallationRepository;
@@ -22,8 +23,7 @@ final class RuntimeEntitlementSynchronizerTest extends TestCase
             $installations,
             $applier,
             $puller,
-            $url,
-            $reference,
+            new ControlPlaneConnection($url, $reference),
             new RuntimeSecretResolver(),
         );
 

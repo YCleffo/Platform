@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Environment;
+use App\PlatformRuntime\ControlPlaneConnection;
 use App\PlatformRuntime\DeploymentEntitlementPuller;
 use App\PlatformRuntime\DeploymentStatusReporter;
 use App\PlatformRuntime\PostgresEntitlementApplier;
@@ -79,8 +80,7 @@ final readonly class RuntimeBootstrapSyncCest
                 new PostgresInstallationRepository($db),
                 new PostgresEntitlementApplier($db, new SodiumEntitlementSignatureVerifier($keys)),
                 $puller,
-                'https://control.example',
-                'env:TEST_BOOTSTRAP_CREDENTIAL',
+                new ControlPlaneConnection('https://control.example', 'env:TEST_BOOTSTRAP_CREDENTIAL'),
                 new \App\PlatformRuntime\RuntimeSecretResolver(),
             );
             try {
