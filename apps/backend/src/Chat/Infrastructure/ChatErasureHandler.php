@@ -6,13 +6,14 @@ namespace App\Chat\Infrastructure;
 
 use App\Chat\Application\ChatMessagePrivacy;
 use App\Chat\Application\ChatRoomVisibility;
+use App\Core\Privacy\Application\IdentityErasureGuard;
 use App\Core\Privacy\Infrastructure\SubjectErasureHandler;
 use App\Notifications\Application\NotificationDeliveryService;
 use App\Realtime\Application\RealtimeService;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
-final readonly class ChatErasureHandler extends SubjectErasureHandler
+final readonly class ChatErasureHandler extends SubjectErasureHandler implements IdentityErasureGuard
 {
     public function __construct(
         ConnectionInterface $db,
@@ -25,18 +26,20 @@ final readonly class ChatErasureHandler extends SubjectErasureHandler
         parent::__construct($db, $inventory);
     }
 
-    protected function erase(string $subject): void
+    public function assertCanEraseIdentity(string $subject, ?string $organization = null): void
     {
-        $params = [':subject' => $subject];
+        $params = [':subject' => $subject, ':org' => $organization];
         // Room membership and call transitions use this same lock.
         $this->db->createCommand(
             'SELECT r.id FROM chat.rooms r JOIN chat.members m ON m.room_id = r.id
-             WHERE m.person_id = :subject ORDER BY r.id FOR UPDATE OF r, m',
+             WHERE m.person_id = :subject AND (CAST(:org AS uuid) IS NULL OR r.organization_id = CAST(:org AS uuid))
+             ORDER BY r.id FOR UPDATE OF r, m',
             $params,
         )->queryAll();
         $owned = $this->db->createCommand(
             "SELECT r.id, r.organization_id FROM chat.rooms r JOIN chat.members m ON m.room_id = r.id
              WHERE m.person_id = :subject AND m.role = 'owner' AND m.left_at IS NULL
+               AND (CAST(:org AS uuid) IS NULL OR r.organization_id = CAST(:org AS uuid))
                AND r.archived_at IS NULL AND r.room_type <> 'direct'",
             $params,
         )->queryAll();
@@ -45,6 +48,12 @@ final readonly class ChatErasureHandler extends SubjectErasureHandler
                 throw new DomainException('Chat room ownership must be resolved before erasure.');
             }
         }
+    }
+
+    protected function erase(string $subject): void
+    {
+        $this->assertCanEraseIdentity($subject);
+        $params = [':subject' => $subject];
         if ($this->db->createCommand(
             "SELECT 1 FROM chat.calls c JOIN chat.call_members m ON m.call_id = c.id
              WHERE c.state <> 'ended' AND m.person_id = :subject LIMIT 1",

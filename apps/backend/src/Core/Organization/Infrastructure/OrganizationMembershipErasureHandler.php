@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Core\Organization\Infrastructure;
 
+use App\Core\Privacy\Application\IdentityErasureGuard;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class OrganizationMembershipErasureHandler implements PersonalDataErasureHandler
 {
-    public function __construct(private ConnectionInterface $db) {}
+    /** @param list<IdentityErasureGuard> $guards */
+    public function __construct(private ConnectionInterface $db, private array $guards) {}
 
     public function code(): string
     {
@@ -41,6 +43,17 @@ final readonly class OrganizationMembershipErasureHandler implements PersonalDat
     {
         if ($action !== 'delete') {
             throw new DomainException('Unsupported membership erasure action.');
+        }
+        $organization = $this->db->createCommand(
+            'SELECT organization_id::text FROM core.organization_memberships
+             WHERE id = CAST(:id AS uuid) AND person_id = CAST(:subject AS uuid) FOR UPDATE',
+            [':id' => $resourceId, ':subject' => $subjectPersonId],
+        )->queryScalar();
+        if (!is_string($organization)) {
+            throw new DomainException('Membership ownership changed.');
+        }
+        foreach ($this->guards as $guard) {
+            $guard->assertCanEraseIdentity($subjectPersonId, $organization);
         }
         $deleted = $this->db->createCommand(<<<'SQL'
             DELETE FROM core.organization_memberships

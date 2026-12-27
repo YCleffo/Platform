@@ -6,6 +6,7 @@ namespace App\Core\Privacy\Infrastructure;
 
 use App\Core\Account\Application\AccountLifecycleRepository;
 use App\Core\Auth\Application\AuthCleanupRepository;
+use App\Core\Privacy\Application\IdentityErasureGuard;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use App\Core\Rbac\Application\RoleRepository;
 use DomainException;
@@ -14,11 +15,13 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 /** Uses the existing lifecycle and Auth cleanup boundary; machine accounts are excluded. */
 final readonly class CoreHumanAccountAnonymizationHandler implements PersonalDataErasureHandler
 {
+    /** @param list<IdentityErasureGuard> $guards */
     public function __construct(
         private ConnectionInterface $db,
         private AccountLifecycleRepository $lifecycle,
         private AuthCleanupRepository $auth,
         private RoleRepository $roles,
+        private array $guards,
     ) {}
 
     public function code(): string
@@ -75,6 +78,9 @@ final readonly class CoreHumanAccountAnonymizationHandler implements PersonalDat
         }
         if (is_array($current) && $this->tombstoned($current)) {
             return 'anonymized';
+        }
+        foreach ($this->guards as $guard) {
+            $guard->assertCanEraseIdentity($subjectPersonId);
         }
         $status = $this->db->createCommand(
             'SELECT status::text FROM core.accounts WHERE id = CAST(:id AS uuid) FOR UPDATE',

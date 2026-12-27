@@ -1041,6 +1041,54 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testCoreErasurePreservesAccessUntilTheSoleOwnerTransfersTheRoom(): void
+    {
+        $org = $this->createOrg('erasure-access');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $room = $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $person = $owner['personId'];
+        $membershipId = (string) $this->db->createCommand(
+            'SELECT id::text FROM core.organization_memberships WHERE organization_id = :org AND person_id = :person',
+            [':org' => $org, ':person' => $person],
+        )->queryScalar();
+        $registry = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+        $account = $registry->forAction('core.human_account', 'anonymize');
+        $membership = $registry->forAction('core.organization_membership', 'delete');
+        self::assertNotNull($account);
+        self::assertNotNull($membership);
+        $tx = $this->db->beginTransaction();
+        try {
+            $removeMembership = fn() => $membership->execute($person, $membershipId, 'delete', $membershipId);
+            $anonymize = fn() => $account->execute($person, $owner['accountId'], 'anonymize', $owner['accountId']);
+            foreach ([$removeMembership, $anonymize] as $erase) {
+                try {
+                    $erase();
+                    self::fail('Erasure must preserve the sole owner’s ability to transfer the room.');
+                } catch (\DomainException $e) {
+                    self::assertSame('Chat room ownership must be resolved before erasure.', $e->getMessage());
+                }
+            }
+            self::assertTrue($this->organizations->activeMember($person, $org));
+            self::assertTrue($this->permissions->hasPermission($owner['accountId'], 'chat.use'));
+            self::assertSame('active', $this->db->createCommand(
+                'SELECT status::text FROM core.accounts WHERE id = :id',
+                [':id' => $owner['accountId']],
+            )->queryScalar());
+            $this->chat->transferOwnership($owner['identity'], $org, $room, $peer['personId']);
+            self::assertSame('deleted', $removeMembership());
+            self::assertSame('anonymized', $anonymize());
+            self::assertSame([$peer['personId']], $this->db->createCommand(
+                "SELECT person_id::text FROM chat.members WHERE room_id = :room AND role = 'owner'",
+                [':room' => $room],
+            )->queryColumn());
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
     public function testChatErasureWaitsForAnExplicitOwnershipDecisionAndRejectsWrongItems(): void
     {
         $org = $this->createOrg('erasure-owner');

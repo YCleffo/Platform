@@ -10,8 +10,8 @@ use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Organization\Application\OrganizationService;
 use App\Core\Organization\Api\OrganizationAction;
 use App\Core\Auth\Application\AuthenticatedIdentity;
-use App\Core\Organization\Infrastructure\OrganizationMembershipErasureHandler;
 use App\Core\Organization\Infrastructure\OrganizationMembershipPersonalDataContributor;
+use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Privacy\Application\PersonalDataExportContext;
 use App\Environment;
 use App\Tests\Support\FunctionalTester;
@@ -102,7 +102,8 @@ final readonly class OrganizationFoundationCest
             } catch (DomainException) {
                 // Privileged access still requires an active person.
             }
-            $handler = new OrganizationMembershipErasureHandler($db);
+            $handler = $container->get(PersonalDataErasureHandlerRegistry::class)->forAction('core.organization_membership', 'delete');
+            assertTrue($handler !== null);
             assertTrue($handler->owns($person, $membership));
             assertFalse($handler->owns($outside, $membership));
             assertSame('deleted', $handler->execute($person, $membership, 'delete', $membership));

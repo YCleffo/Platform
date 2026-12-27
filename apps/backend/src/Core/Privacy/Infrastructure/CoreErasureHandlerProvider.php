@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Infrastructure;
 
+use App\Core\Privacy\Application\IdentityErasureGuard;
 use App\Core\Privacy\Application\PersonalDataErasureHandler;
 use App\Core\Organization\Infrastructure\OrganizationMembershipErasureHandler;
 use App\Core\Account\Application\AccountLifecycleRepository;
@@ -28,13 +29,19 @@ final readonly class CoreErasureHandlerProvider implements IteratorAggregate
     /** @return Traversable<int, PersonalDataErasureHandler> */
     public function getIterator(): Traversable
     {
+        $guards = [];
+        foreach ($this->moduleHandlers as $handler) {
+            if ($handler instanceof IdentityErasureGuard) {
+                $guards[] = $handler;
+            }
+            yield $handler;
+        }
         yield new CorePersonContactErasureHandler($this->db);
-        yield new OrganizationMembershipErasureHandler($this->db);
+        yield new OrganizationMembershipErasureHandler($this->db, $guards);
         yield new CoreAccountSettingsErasureHandler($this->db);
         if ($this->accounts !== null && $this->auth !== null && $this->roles !== null) {
-            yield new CoreHumanAccountAnonymizationHandler($this->db, $this->accounts, $this->auth, $this->roles);
+            yield new CoreHumanAccountAnonymizationHandler($this->db, $this->accounts, $this->auth, $this->roles, $guards);
         }
         yield new CorePersonAnonymizationHandler($this->db);
-        yield from $this->moduleHandlers;
     }
 }
