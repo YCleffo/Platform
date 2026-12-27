@@ -6,6 +6,9 @@ namespace App\DeviceManagement\Application;
 
 interface DeviceSyncAccess
 {
+    /** @param list<array{organizationId:string,studentId:string}> $students */
+    public function hasUnclosedSession(array $students): bool;
+
     /**
      * Lock a confirmed device and its current assignment before locking any storage space.
      * The caller must own the transaction until the manifest operation commits.

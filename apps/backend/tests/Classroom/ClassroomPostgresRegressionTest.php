@@ -17,6 +17,7 @@ use App\Tests\Storage02\ObservedS3Objects;
 
 require_once dirname(__DIR__) . '/Storage02/ObservedS3Objects.php';
 use App\Storage\Infrastructure\PostgresStorageStore;
+use App\Storage\Infrastructure\RecoveryDependencyContributor;
 use PHPUnit\Framework\TestCase;
 use Yiisoft\Db\Pgsql\Connection;
 use Yiisoft\Db\Transaction\TransactionInterface;
@@ -684,6 +685,23 @@ final class ClassroomPostgresRegressionTest extends TestCase
         self::assertNotSame('AVAILABLE', $this->devices->device($this->scope, $case['device'])['status']);
     }
 
+    public function testRecoveryMatchesStudentAndOrganizationAsAPair(): void
+    {
+        [$device] = $this->enrolledDevice();
+        $this->ready($device);
+        $this->start($device);
+        $sync = new PostgresDeviceSyncAccess(self::$db);
+        $others = [
+            ['organizationId' => $this->id(), 'studentId' => $this->student],
+            ['organizationId' => $this->scope->organizationId, 'studentId' => $this->id()],
+        ];
+        self::assertFalse($sync->hasUnclosedSession([]));
+        self::assertFalse($sync->hasUnclosedSession($others));
+        self::assertTrue($sync->hasUnclosedSession([...$others,
+            ['organizationId' => $this->scope->organizationId, 'studentId' => $this->student],
+        ]));
+    }
+
     public function testPrivacyErasureCannotDeleteOnlyCopyDuringPendingRecovery(): void
     {
         $this->upload('unsaved.txt', 'only retained version');
@@ -692,7 +710,7 @@ final class ClassroomPostgresRegressionTest extends TestCase
         $this->ready($device);
         $session = $this->start($device);
         $this->devices->transitionSession($device, $session['id'], 'RECOVERY_REQUIRED');
-        $recovery = new \App\Storage\Infrastructure\RecoveryDependencyContributor(self::$db);
+        $recovery = new RecoveryDependencyContributor(self::$db, new PostgresDeviceSyncAccess(self::$db));
         self::assertTrue($recovery->hasPendingRecovery($this->scope->personId));
         $handler = new \App\Storage\Infrastructure\SpaceErasureHandler(self::$db, $recovery);
         try {
@@ -711,7 +729,8 @@ final class ClassroomPostgresRegressionTest extends TestCase
         $this->upload('erased.txt', 'authorized erasure content');
         $space = $this->storage->space($this->storageScope);
         $item = $this->id();
-        $handler = new \App\Storage\Infrastructure\SpaceErasureHandler(self::$db, new \App\Storage\Infrastructure\RecoveryDependencyContributor(self::$db));
+        $recovery = new RecoveryDependencyContributor(self::$db, new PostgresDeviceSyncAccess(self::$db));
+        $handler = new \App\Storage\Infrastructure\SpaceErasureHandler(self::$db, $recovery);
         self::assertSame('deleted', $handler->execute($this->scope->personId, $space['id'], 'delete', $item));
         self::assertSame('deleted', $handler->execute($this->scope->personId, $space['id'], 'delete', $item));
         self::assertCount(1, $this->files->keys() ?: [], 'Binary deletion must wait for committed erasure metadata.');

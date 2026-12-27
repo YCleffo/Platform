@@ -11,6 +11,20 @@ final readonly class PostgresDeviceSyncAccess implements DeviceSyncAccess
 {
     public function __construct(private ConnectionInterface $db) {}
 
+    public function hasUnclosedSession(array $students): bool
+    {
+        if ($students === []) {
+            return false;
+        }
+        $found = $this->db->createCommand(<<<'SQL'
+            SELECT 1 FROM device_management.device_sessions s
+            JOIN jsonb_to_recordset(CAST(:students AS jsonb)) AS target("organizationId" uuid, "studentId" uuid)
+                ON target."organizationId"=s.organization_id AND target."studentId"=s.student_id
+            WHERE s.status<>'CLOSED' LIMIT 1
+            SQL, [':students' => json_encode($students, JSON_THROW_ON_ERROR)])->queryScalar();
+        return $found !== false && $found !== null;
+    }
+
     public function lockSession(string $deviceId, string $organizationId, string $studentId): ?array
     {
         if ($this->db->getTransaction() === null) {
