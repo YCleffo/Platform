@@ -31,6 +31,7 @@ final readonly class ChatRoomService
         private ChatAfterCommit $afterCommit,
         private AuditWriter $audit,
         private TranslationService $translations,
+        private ChatOwnershipRecovery $recovery,
     ) {}
 
     /**
@@ -244,6 +245,10 @@ final readonly class ChatRoomService
 
         $room['members'] = $members;
         $room['memberCount'] = count($members);
+        $version = $this->recovery->version($orgId, $rid, $personId, (string) $room['myRole']);
+        if ($version !== null) {
+            $room['ownershipRecoveryVersion'] = $version;
+        }
         if ($room['roomType'] === 'direct') {
             foreach ($members as $member) {
                 if ($member['personId'] !== $personId) {
@@ -601,23 +606,33 @@ final readonly class ChatRoomService
         return ['added' => true, 'roomId' => $rid, 'personId' => $targetPid];
     }
 
-    public function transferOwnership(AuthenticatedIdentity $identity, string $organizationId, string $roomId, string $targetPersonId): array
-    {
+    public function transferOwnership(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $roomId,
+        string $targetPersonId,
+        ?string $recoveryVersion = null,
+    ): array {
         $person = $this->access->assertAccess($identity, $organizationId, 'chat.use');
         $org = Uuid::assertAny($organizationId, 'organizationId');
         $room = Uuid::assertAny($roomId, 'roomId');
         $target = Uuid::assertAny($targetPersonId, 'personId');
-        $this->db->transaction(function () use ($identity, $org, $room, $person, $target): void {
+        $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $recoveryVersion): void {
             $kind = $this->access->lockRoom($org, $room)['type'];
             $member = $this->access->assertRoomMember($identity, $org, $room);
-            if ($kind === 'direct' || $member['role'] !== 'owner' || $target === $person) {
+            if ($kind === 'direct' || $target === $person || ($recoveryVersion === null && $member['role'] !== 'owner')) {
                 throw new HttpError(403, 'cannot_update_member');
+            }
+            $owner = $person;
+            if ($recoveryVersion !== null) {
+                $owner = $this->recovery->resolve($org, $room, $person, $member['role'], $target, $recoveryVersion);
+                $this->access->assertRoomMember($identity, $org, $room);
             }
             if (!isset($this->access->visibility->participants($org, $room, ['chat.use'])[$target])) {
                 throw new HttpError(404, 'member_not_found');
             }
             $this->changeRole($identity, $org, $room, $target, 'owner');
-            $this->changeRole($identity, $org, $room, $person, 'member');
+            $this->changeRole($identity, $org, $room, $owner, 'member', demoteOwner: true);
             $this->audit->write(new WriteAuditEventCommand(
                 actorType: 'account',
                 actorAccountId: $identity->accountId,
@@ -656,18 +671,28 @@ final readonly class ChatRoomService
         return ['personId' => $target, 'role' => $role, 'canWrite' => $role !== 'readonly'];
     }
 
-    private function changeRole(AuthenticatedIdentity $actor, string $org, string $room, string $target, string $role): void
-    {
+    private function changeRole(
+        AuthenticatedIdentity $actor,
+        string $org,
+        string $room,
+        string $target,
+        string $role,
+        bool $demoteOwner = false,
+    ): void {
         $changed = $this->db->createCommand(
             "UPDATE chat.members SET role = :role, can_write = :write
              WHERE room_id = CAST(:room AS uuid) AND organization_id = CAST(:org AS uuid)
                AND person_id = CAST(:target AS uuid) AND left_at IS NULL
-               AND (role = 'owner') = :self",
+               AND (role = 'owner') = :demoteOwner",
             [':role' => $role, ':write' => $role !== 'readonly', ':room' => $room, ':org' => $org,
-                ':target' => $target, ':self' => $target === $actor->personId],
+                ':target' => $target, ':demoteOwner' => $demoteOwner],
         )->execute();
         if ($changed === 0) {
             throw new HttpError(404, 'member_not_found');
+        }
+        // The new owner's update refreshes the directory. Do not broadcast an inaccessible former member's ID.
+        if ($demoteOwner && $target !== $actor->personId) {
+            return;
         }
         $this->realtime->publish(
             organizationId: $org,

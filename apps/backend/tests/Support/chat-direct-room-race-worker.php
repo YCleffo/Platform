@@ -5,15 +5,16 @@ declare(strict_types=1);
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Environment;
+use App\Shared\Application\HttpError;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
 $orgId = (string) ($argv[1] ?? '');
-$actorPersonId = (string) ($argv[2] ?? '');
-$actorAccountId = (string) ($argv[3] ?? '');
-$peerPersonId = (string) ($argv[4] ?? '');
-$startAt = (int) ($argv[5] ?? 0);
+$startAt = (int) ($argv[2] ?? 0);
+$actorPersonId = (string) ($argv[3] ?? '');
+$actorAccountId = (string) ($argv[4] ?? '');
+$peerPersonId = (string) ($argv[5] ?? '');
 
 Environment::prepare();
 $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
@@ -36,6 +37,18 @@ $identity = new AuthenticatedIdentity(
 );
 
 try {
+    if (isset($argv[6], $argv[7])) {
+        try {
+            $result = $chat->transferOwnership($identity, $orgId, $argv[6], $peerPersonId, $argv[7]);
+            echo json_encode(['id' => $result['ownerPersonId']], JSON_THROW_ON_ERROR);
+        } catch (HttpError $e) {
+            if ($e->status !== 409) {
+                throw $e;
+            }
+            echo json_encode(['error' => $e->reason], JSON_THROW_ON_ERROR);
+        }
+        exit;
+    }
     $room = $chat->createRoom($identity, $orgId, [
         'roomType' => 'direct',
         'memberPersonIds' => [$peerPersonId],

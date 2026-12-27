@@ -120,6 +120,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             $afterCommit,
             $container->get(\App\Core\Audit\Application\AuditWriter::class),
             $container->get(\App\Core\Internationalization\Application\TranslationService::class),
+            $container->get(\App\Chat\Application\ChatOwnershipRecovery::class),
         );
         $discovery = new ChatDiscoveryService($this->db, $access, $this->educationPolicy);
         $this->chat = new ChatService($rooms, $messages, $messageQueries, $discovery, $container->get(CallService::class));
@@ -1553,6 +1554,108 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertTrue($close()['deleted']);
     }
 
+    public function testManualOwnershipRecoveryRequiresUnavailableOwnerAuthorizedActorAndActiveTarget(): void
+    {
+        $org = $this->createOrg('recover-owner');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $admin = $this->createMember($org, 'Room admin', 'core.member');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $teacher = $this->createMember($org, 'Teacher', 'education.teacher');
+        $outside = $this->createMember($org, 'Non-member', 'core.admin');
+        $foreign = $this->createMember($this->createOrg('foreign-room'), 'Other organization', 'core.admin');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$admin['personId'], $target['personId'], $teacher['personId']],
+        ])['id'];
+        $role = fn(string $role) => $this->db->createCommand(
+            'UPDATE chat.members SET role = :role WHERE room_id = :room AND person_id = :admin',
+            [':role' => $role, ':room' => $room, ':admin' => $admin['personId']],
+        )->execute();
+        $role('admin');
+        $details = fn(array $member): array => $this->chat->getRoom($member['identity'], $org, $room);
+        $recover = fn(array $member, string $id, string $version): array => $this->chat->transferOwnership(
+            $member['identity'],
+            $org,
+            $room,
+            $id,
+            $version,
+        );
+        $setAccount = fn(array $member, string $status) => $this->db->createCommand(
+            'UPDATE core.accounts SET status = :status, locked_until = NULL WHERE id = :account',
+            [':account' => $member['accountId'], ':status' => $status],
+        )->execute();
+        self::assertArrayNotHasKey('ownershipRecoveryVersion', $details($admin));
+        $this->db->createCommand(
+            "UPDATE core.accounts SET locked_until = now() + interval '5 minutes' WHERE id = :account",
+            [':account' => $owner['accountId']],
+        )->execute();
+        self::assertArrayNotHasKey('ownershipRecoveryVersion', $details($admin));
+        $setAccount($owner, 'disabled');
+        $roomData = $details($admin);
+        $version = $roomData['ownershipRecoveryVersion'] ?? null;
+        self::assertIsString($version);
+        self::assertStringNotContainsString($owner['personId'], json_encode($roomData, JSON_THROW_ON_ERROR));
+        self::assertArrayNotHasKey('ownershipRecoveryVersion', $details($teacher));
+        $id = $target['personId'];
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $this->chat->transferOwnership($admin['identity'], $org, $room, $id));
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $recover($teacher, $id, $version));
+        $this->expectCallFailure(403, 'organization_access_denied', fn() => $recover($foreign, $id, $version));
+        $this->expectCallFailure(404, 'room_not_found', fn() => $recover($outside, $id, $version));
+        $this->expectCallFailure(404, 'member_not_found', fn() => $recover($admin, $outside['personId'], $version));
+        $this->expectCallFailure(404, 'member_not_found', fn() => $recover($admin, $foreign['personId'], $version));
+        $this->expectCallFailure(409, 'room_ownership_changed', fn() => $recover($admin, $id, str_repeat('0', 64)));
+        $setAccount($target, 'disabled');
+        $this->expectCallFailure(404, 'member_not_found', fn() => $recover($admin, $id, $version));
+        $setAccount($target, 'active');
+        $role('member');
+        $this->expectCallFailure(403, 'cannot_update_member', fn() => $recover($admin, $id, $version));
+        $role('admin');
+        $setAccount($owner, 'active');
+        $this->expectCallFailure(409, 'room_ownership_changed', fn() => $recover($admin, $id, $version));
+        self::assertSame('owner', $details($owner)['myRole']);
+        $setAccount($owner, 'disabled');
+        $this->chat->leaveRoom($teacher['identity'], $org, $room);
+        $this->expectCallFailure(404, 'member_not_found', fn() => $recover($admin, $teacher['personId'], $version));
+        $api = function (mixed $revision) use ($org, $room, $admin, $id) {
+            $request = (new \HttpSoft\Message\ServerRequest(method: 'POST'))
+                ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $admin['identity'])
+                ->withHeader('X-Platform-Organization', $org)
+                ->withParsedBody(['personId' => $id, 'ownershipRecoveryVersion' => $revision]);
+            $route = new \Yiisoft\Router\CurrentRoute();
+            $route->setRouteWithArguments(\Yiisoft\Router\Route::post('/transfer-ownership'), [
+                'operation' => 'transfer_ownership', 'id' => $room,
+            ]);
+            return (new \App\Chat\Api\ChatAction())(
+                $request,
+                $route,
+                $this->chat,
+                $this->container->get(\App\Api\Shared\ResponseFactory::class),
+                $this->container->get(\App\Core\Security\Application\RateLimiterInterface::class),
+            );
+        };
+        self::assertSame(422, $api([])->getStatusCode());
+        $response = $api($version);
+        self::assertSame(200, $response->getStatusCode());
+        $stream = $response->getBody();
+        self::assertInstanceOf(\Yiisoft\DataResponse\DataStream\DataStream::class, $stream);
+        self::assertSame(['roomId' => $room, 'ownerPersonId' => $id], $stream->getData()['data']);
+        $this->expectCallFailure(409, 'room_ownership_changed', fn() => $recover($admin, $id, $version));
+        self::assertArrayNotHasKey('ownershipRecoveryVersion', $details($admin));
+        self::assertSame('admin', $details($admin)['myRole']);
+        self::assertSame('owner', $details($target)['myRole']);
+        $this->expectCallFailure(409, 'room_owner_required', fn() => $this->chat->leaveRoom($target['identity'], $org, $room));
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM core.audit_events WHERE resource_id = :room AND actor_account_id = :actor
+                AND action = 'chat.room.ownership_transferred'",
+            [':room' => $room, ':actor' => $admin['accountId']],
+        )->queryScalar());
+        self::assertSame([$id], $this->db->createCommand(
+            "SELECT payload->>'personId' FROM realtime.outbox_events WHERE aggregate_id = :room AND event_type = 'chat.member.updated'",
+            [':room' => $room],
+        )->queryColumn());
+        $setAccount($owner, 'active');
+        self::assertSame('member', $details($owner)['myRole']);
+    }
+
     public function testLastOwnerMustTransferBeforeLeavingAndCannotBypassViaSelfRemoval(): void
     {
         $org = $this->createOrg('ownership');
@@ -2562,27 +2665,23 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
-    /** @return list<array{id?: string, error?: string}> */
-    private function raceDirectRooms(
-        string $orgId,
-        string $actorA,
-        string $accountA,
-        string $actorB,
-        string $accountB,
-    ): array {
+    /**
+     * @param list<array{0:string,1:string,2:string,3?:string,4?:string}> $operations
+     * @return list<array{id?:string,error?:string}>
+     */
+    private function raceRooms(string $orgId, array $operations): array
+    {
         $startAt = (int) (microtime(true) * 1_000_000) + 1_500_000;
         $workers = [];
-        foreach ([[$actorA, $accountA, $actorB], [$actorB, $accountB, $actorA]] as [$actor, $account, $peer]) {
+        foreach ($operations as $operation) {
             $pipes = [];
             $process = proc_open(
                 [
                     PHP_BINARY,
                     dirname(__DIR__) . '/Support/chat-direct-room-race-worker.php',
                     $orgId,
-                    $actor,
-                    $account,
-                    $peer,
                     (string) $startAt,
+                    ...$operation,
                 ],
                 [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
                 $pipes,
@@ -2611,19 +2710,55 @@ final class Platform12ChatRealtimeTest extends TestCase
         return $results;
     }
 
+    public function testConcurrentOwnershipRecoveryAfterOrganizationDepartureHasOneWinner(): void
+    {
+        $org = $this->createOrg('owner-race');
+        $owner = $this->createMember($org, 'Former member', 'core.admin');
+        $one = $this->createMember($org, 'Admin one', 'core.member');
+        $two = $this->createMember($org, 'Admin two', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$one['personId'], $two['personId']],
+        ])['id'];
+        $this->db->createCommand("UPDATE chat.members SET role = 'admin' WHERE room_id = :room AND role = 'member'", [
+            ':room' => $room,
+        ])->execute();
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'left', left_at = now()
+             WHERE organization_id = :org AND person_id = :owner",
+            [':org' => $org, ':owner' => $owner['personId']],
+        )->execute();
+        $operations = [];
+        foreach ([[$one, $two], [$two, $one]] as [$admin, $target]) {
+            $details = $this->chat->getRoom($admin['identity'], $org, $room);
+            $revision = $details['ownershipRecoveryVersion'] ?? null;
+            self::assertIsString($revision);
+            $operations[] = [$admin['personId'], $admin['accountId'], $target['personId'], $room, $revision];
+        }
+        $results = $this->raceRooms($org, $operations);
+        $winners = array_column($results, 'id');
+        self::assertCount(1, $winners);
+        self::assertContains($winners[0], [$one['personId'], $two['personId']]);
+        self::assertSame(['room_ownership_changed'], array_column($results, 'error'));
+        self::assertSame($winners, $this->db->createCommand(
+            "SELECT person_id FROM chat.members WHERE room_id = :room AND role = 'owner'",
+            [':room' => $room],
+        )->queryColumn());
+        self::assertSame(1, (int) $this->db->createCommand(
+            "SELECT count(*) FROM core.audit_events WHERE resource_id = :room AND action = 'chat.room.ownership_transferred'",
+            [':room' => $room],
+        )->queryScalar());
+    }
+
     public function testConcurrentDirectRoomCreationReturnsOneRoom(): void
     {
         $org = $this->createOrg('direct-race');
         $actorA = $this->createMember($org, 'Direct Race A', 'core.admin');
         $actorB = $this->createMember($org, 'Direct Race B', 'core.admin');
 
-        $results = $this->raceDirectRooms(
-            $org,
-            $actorA['personId'],
-            $actorA['accountId'],
-            $actorB['personId'],
-            $actorB['accountId'],
-        );
+        $results = $this->raceRooms($org, [
+            [$actorA['personId'], $actorA['accountId'], $actorB['personId']],
+            [$actorB['personId'], $actorB['accountId'], $actorA['personId']],
+        ]);
         self::assertArrayHasKey('id', $results[0]);
         self::assertArrayHasKey('id', $results[1]);
         self::assertSame($results[0]['id'], $results[1]['id']);

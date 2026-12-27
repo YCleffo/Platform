@@ -50,6 +50,7 @@ final readonly class ChatAction
             /** @var array<string, mixed> $body */
             $body = is_array($body) ? $body : [];
             $targetPersonId = $body['personId'] ?? null;
+            $recovery = $body['ownershipRecoveryVersion'] ?? null;
             /** @var array<string, mixed> $query */
             $query = $request->getQueryParams();
 
@@ -135,6 +136,7 @@ final readonly class ChatAction
                     $orgId,
                     $roomId,
                     is_string($targetPersonId) ? $targetPersonId : '',
+                    array_key_exists('ownershipRecoveryVersion', $body) ? (is_string($recovery) ? $recovery : '') : null,
                 ),
                 'delete_room' => $chat->deleteRoom($identity, $orgId, $roomId, ($body['confirmed'] ?? null) === true),
                 'leave_room' => $chat->leaveRoom($identity, $orgId, $roomId),
