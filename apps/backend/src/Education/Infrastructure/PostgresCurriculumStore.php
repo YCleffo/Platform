@@ -214,14 +214,18 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
             if ($count === 0) {
                 throw new EducationError(409, 'program_has_no_lessons');
             }
+            $snapshot = json_encode($program, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            // Compare JSONB values to ignore object key order while preserving types and list order.
             $active = $this->all(
-                'SELECT id::text,program_id::text AS "programId",snapshot::text FROM education.group_programs
-                WHERE organization_id=CAST(:org AS uuid) AND group_id=CAST(:id AS uuid) AND ended_at IS NULL FOR UPDATE',
-                [':org' => $scope->organizationId, ':id' => $groupId],
+                'SELECT id::text,program_id::text AS "programId",program_version AS "programVersion",
+                        snapshot::text,assigned_at::text AS "assignedAt",ended_at::text AS "endedAt"
+                 FROM education.group_programs
+                 WHERE organization_id=CAST(:org AS uuid) AND group_id=CAST(:id AS uuid) AND ended_at IS NULL
+                   AND program_id=CAST(:program AS uuid) AND snapshot=CAST(:snapshot AS jsonb) FOR UPDATE',
+                [':org' => $scope->organizationId, ':id' => $groupId, ':program' => $programId, ':snapshot' => $snapshot],
             );
-            if ($active !== [] && $active[0]['programId'] === $programId
-                && json_decode(PostgresValue::text($active[0]['snapshot']), true, flags: JSON_THROW_ON_ERROR) === $program) {
-                return $this->groupPrograms($scope, $groupId)[0];
+            if ($active !== []) {
+                return self::assignment($active[0]);
             }
             $this->db->createCommand(
                 'UPDATE education.group_programs SET ended_at=now()
@@ -234,7 +238,7 @@ final readonly class PostgresCurriculumStore implements CurriculumStore
                 RETURNING id::text,program_id::text AS "programId",program_version AS "programVersion",snapshot::text,
                 assigned_at::text AS "assignedAt",ended_at::text AS "endedAt"',
                 [':org' => $scope->organizationId, ':group' => $groupId, ':program' => $programId, ':version' => $program['version'],
-                    ':snapshot' => json_encode($program, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), ':actor' => $scope->accountId],
+                    ':snapshot' => $snapshot, ':actor' => $scope->accountId],
             );
             return self::assignment($row);
         });

@@ -106,6 +106,17 @@ final class CurriculumFoundationTest extends TestCase
         )->queryScalar());
     }
 
+    public function testRepeatedAssignmentOfTheSameSnapshotPreservesGroupProgress(): void
+    {
+        $first = $this->assign();
+        $lesson = $this->lesson('2001-01-01');
+        $this->education->write('complete_lesson', $this->teacher, [], $lesson['id']);
+        self::assertSame($first['id'], $this->assign()['id']);
+        $programs = $this->curriculum->read('group_progress', $this->teacher, $this->group['id'])['programs'];
+        self::assertCount(1, $programs);
+        self::assertSame(100, $programs[0]['percent']);
+    }
+
     public function testResultsDriveStudentProgressAndRepeatedSessionsCountOnce(): void
     {
         $this->assign();
