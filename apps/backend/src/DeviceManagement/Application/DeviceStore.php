@@ -30,14 +30,20 @@ interface DeviceStore
      * @param list<string> $ids
      * @return list<string>
      */
-    public function visibleResourceIds(Scope $scope, string $type, array $ids): array;
+    public function ownedDeviceIds(Scope $scope, array $ids): array;
+    /**
+     * @param list<string> $ids
+     * @return array<string,string> Owned session ID => student ID
+     */
+    public function sessionStudents(Scope $scope, array $ids): array;
     /** @return list<string> Student IDs for authorization, never a public roster. */
     public function deviceSessionStudentIds(Scope $scope, string $deviceId): array;
     /**
      * @param list<string> $allowedStudentIds
+     * @param list<string> $excludedSessionIds
      * @return list<array<string,mixed>>
      */
-    public function deviceSessions(Scope $scope, string $deviceId, array $allowedStudentIds, int $offset = 0): array;
+    public function deviceSessions(Scope $scope, string $deviceId, array $allowedStudentIds, array $excludedSessionIds, int $offset = 0): array;
     /**
      * @return array<string,mixed>
      */

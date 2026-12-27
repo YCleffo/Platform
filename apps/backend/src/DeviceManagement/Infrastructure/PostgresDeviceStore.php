@@ -221,22 +221,26 @@ final readonly class PostgresDeviceStore implements DeviceStore
         );
     }
 
-    public function visibleResourceIds(Scope $scope, string $type, array $ids): array
+    public function ownedDeviceIds(Scope $scope, array $ids): array
     {
-        $resource = match ($type) {
-            'device' => 'SELECT d.id::text FROM device_management.devices d WHERE ' . self::where('d') . ' AND d.id',
-            'classroom.session' => 'SELECT s.id::text' . self::ownedSessions() . ' AND s.id',
-            default => null,
-        };
-        if ($resource === null || $ids === []) {
-            return [];
-        }
         /** @var list<string> $visible */
         $visible = $this->db->createCommand(
-            $resource . ' IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+            'SELECT d.id::text FROM device_management.devices d WHERE ' . self::where('d') . '
+            AND d.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
             [...self::owner($scope), ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
         )->queryColumn();
         return $visible;
+    }
+
+    public function sessionStudents(Scope $scope, array $ids): array
+    {
+        /** @var list<array{id:string,student_id:string}> $sessions */
+        $sessions = $this->db->createCommand(
+            'SELECT s.id::text, s.student_id::text' . self::ownedSessions() . '
+            AND s.id IN (SELECT jsonb_array_elements_text(CAST(:ids AS jsonb))::uuid)',
+            [...self::owner($scope), ':ids' => json_encode($ids, JSON_THROW_ON_ERROR)],
+        )->queryAll();
+        return array_column($sessions, 'student_id', 'id');
     }
 
     private static function ownedSessions(): string
@@ -261,7 +265,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
         return $ids;
     }
 
-    public function deviceSessions(Scope $scope, string $deviceId, array $allowedStudentIds, int $offset = 0): array
+    public function deviceSessions(Scope $scope, string $deviceId, array $allowedStudentIds, array $excludedSessionIds, int $offset = 0): array
     {
         if ($allowedStudentIds === []) {
             return [];
@@ -272,9 +276,11 @@ final readonly class PostgresDeviceStore implements DeviceStore
             s.started_at::text AS "startedAt",s.ended_at::text AS "endedAt",s.created_at::text AS "createdAt"'
             . self::sessionScope() . '
             AND s.student_id IN (SELECT jsonb_array_elements_text(CAST(:allowed AS jsonb))::uuid)
+            AND s.id NOT IN (SELECT jsonb_array_elements_text(CAST(:excluded AS jsonb))::uuid)
             ORDER BY s.created_at DESC,s.id DESC LIMIT 51 OFFSET :offset',
             [...self::owner($scope), ':device' => $deviceId, ':offset' => $offset,
-                ':allowed' => json_encode($allowedStudentIds, JSON_THROW_ON_ERROR)],
+                ':allowed' => json_encode($allowedStudentIds, JSON_THROW_ON_ERROR),
+                ':excluded' => json_encode($excludedSessionIds, JSON_THROW_ON_ERROR)],
         );
     }
 

@@ -390,6 +390,11 @@ final class DeviceManagementTest extends TestCase
         $this->assertError(409, fn() => $this->service->write('device_session', $this->scope, ['studentId' => $student['id']], $device['id']), 'device_not_ready');
         $this->service->agentHeartbeat($device['id'], ['state' => ['machineReady' => true]]);
 
+        $blocks = $this->container->get(ProcessingBlockService::class);
+        $restriction = $blocks->createBlock($this->teacher, $person, 'resource', null, 'device.account', $person, 'test.restriction');
+        $this->assertError(403, fn() => $this->service->write('device_session', $this->scope, ['studentId' => $student['id']], $device['id']), 'access_denied');
+        self::assertSame([], $this->service->agentCommands($device['id'])['items']);
+        self::assertTrue($blocks->releaseBlock($this->teacher, $restriction, 'test.release'));
         $session = $this->service->write('device_session', $this->scope, ['studentId' => $student['id']], $device['id']);
         self::assertSame('AUTHORIZED', $session['status']);
         self::assertSame($person, $session['studentPersonId']);
@@ -449,8 +454,16 @@ final class DeviceManagementTest extends TestCase
         $this->assertError(409, fn() => $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'CLEANUP']), 'invalid_transition');
         $this->assertError(422, fn() => $this->service->agentSessionState($device['id'], $session['id'], ['status' => 'NONSENSE']));
 
-        $blocks = $this->container->get(ProcessingBlockService::class);
+        foreach (['device.account' => $person, 'classroom.session' => $session['id']] as $type => $resource) {
+            $restriction = $blocks->createBlock($this->teacher, $person, 'resource', null, $type, $resource, 'test.restriction');
+            self::assertSame([], $this->service->read('device_sessions', $this->scope, [], $device['id'])['items']);
+            self::assertSame([], $this->access->visibleResourceIds($this->teacher, $this->organization, 'classroom.session', [$session['id']]));
+            self::assertNotContains('classroom.session.updated', $history());
+            self::assertTrue($blocks->releaseBlock($this->teacher, $restriction, 'test.release'));
+            self::assertContains('classroom.session.updated', $history());
+        }
         $block = $blocks->createBlock($this->teacher, $person, 'resource', null, 'education.student', $student['id'], 'test.restriction');
+        self::assertNotContains('classroom.session.updated', $history());
         $detail = $this->service->read('device', $this->scope, [], $device['id']);
         self::assertSame([], $detail['sessions']);
         self::assertSame('ACTIVE', $detail['activeSession']['status']);
@@ -501,6 +514,16 @@ final class DeviceManagementTest extends TestCase
             FROM generate_series(1,50) i
             SQL, [':device' => $id, ':student' => $visible['id'], ':org' => $this->organization, ':actor' => $this->scope->accountId])->execute();
         self::assertSame(50, $this->service->read('device_sessions', $this->scope, [], $id)['nextOffset']);
+        $blocks = $this->container->get(ProcessingBlockService::class);
+        $wrong = $blocks->createBlock($this->teacher, $other, 'resource', null, 'classroom.session', $session['id'], 'test.restriction');
+        self::assertSame(50, $this->service->read('device_sessions', $this->scope, [], $id)['nextOffset']);
+        self::assertTrue($blocks->releaseBlock($this->teacher, $wrong, 'test.release'));
+        $restriction = $blocks->createBlock($this->teacher, $person, 'resource', null, 'classroom.session', $session['id'], 'test.restriction');
+        $restricted = $this->service->read('device_sessions', $this->scope, [], $id);
+        self::assertCount(50, $restricted['items']);
+        self::assertNull($restricted['nextOffset']);
+        self::assertNotContains($session['id'], array_column($restricted['items'], 'id'));
+        self::assertTrue($blocks->releaseBlock($this->teacher, $restriction, 'test.release'));
         $membership = $this->container->get(OrganizationRepository::class)->leave($this->organization, $person);
         self::assertNotNull($membership);
         $this->service->agentEvent($id, ['kind' => 'agent_error', 'payload' => [

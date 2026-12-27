@@ -1652,6 +1652,7 @@
       "get": {
         "operationId": "device_sessions",
         "summary": "История сессий устройства",
+        "description": "До разбиения истории на страницы сервер проверяет доступ к ученику, ограничения обработки данных устройств и запреты для конкретных сеансов.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"

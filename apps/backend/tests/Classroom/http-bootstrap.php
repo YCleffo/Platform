@@ -57,8 +57,16 @@ function classroomHttpRuntime(): array
     $deviceService = new DeviceService(
         $deviceStore,
         $container->get(App\DeviceManagement\Application\Mutation::class),
-        $container->get(App\Education\Application\EducationStore::class),
-        $container->get(App\Education\Application\EducationAccess::class),
+        new App\DeviceManagement\Application\DeviceAccess(
+            $container->get(App\Core\Module\Application\ModuleRepository::class),
+            $container->get(App\Core\Organization\Application\OrganizationRepository::class),
+            $container->get(App\Core\Rbac\Application\PermissionService::class),
+            $container->get(App\Core\Privacy\Application\PrivacyResourceUsePolicy::class),
+            $container->get(App\Core\Account\Application\GetAccount::class),
+            $deviceStore,
+            $container->get(App\Education\Application\EducationStore::class),
+            $container->get(App\Education\Application\EducationAccess::class),
+        ),
     );
     $files = $container->get(StorageFileAdapter::class);
     $storageService = new StorageService(

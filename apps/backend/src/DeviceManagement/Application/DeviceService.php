@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Application;
 
-use App\Education\Application\EducationAccess;
-use App\Education\Application\EducationStore;
-use App\Education\Application\Scope as EducationScope;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -15,8 +12,7 @@ final readonly class DeviceService
     public function __construct(
         private DeviceStore $store,
         private Mutation $mutations,
-        private EducationStore $educationStore,
-        private EducationAccess $educationAccess,
+        private DeviceAccess $access,
     ) {}
 
     /** @return array<string,mixed> */
@@ -145,35 +141,19 @@ final readonly class DeviceService
     private function sessions(Scope $scope, string $deviceId, int $offset): array
     {
         $ids = $this->store->deviceSessionStudentIds($scope, $deviceId);
-        $students = $this->visibleStudents($scope, $ids);
+        $students = $this->access->visibleStudents($scope, $ids);
+        $excluded = $this->access->excludedSessions($scope, $students);
+        if ($excluded === null) {
+            return [];
+        }
         // Filter before LIMIT/OFFSET so pagination never counts hidden students.
-        $sessions = $this->store->deviceSessions($scope, $deviceId, array_keys($students), $offset);
+        $sessions = $this->store->deviceSessions($scope, $deviceId, array_keys($students), $excluded, $offset);
         $visible = [];
         foreach ($sessions as $session) {
             $student = $students[(string) $session['studentId']] ?? throw new DeviceError(403, 'access_denied');
             $visible[] = [...$session, 'studentPersonId' => $student['personId'], 'studentName' => $student['name']];
         }
         return $visible;
-    }
-
-    /**
-     * @param list<string> $ids
-     * @return array<string,array{personId:string,name:string}>
-     */
-    private function visibleStudents(Scope $scope, array $ids, bool $requireStudent = false): array
-    {
-        $educationScope = new EducationScope(
-            $scope->organizationId,
-            $scope->accountId,
-            $scope->personId,
-            $scope->locale,
-            $scope->timezone,
-        );
-        $students = $this->educationStore->studentPersonIds($educationScope, $ids);
-        if ($requireStudent && $students === []) {
-            throw new DeviceError(404, 'not_found');
-        }
-        return $this->educationAccess->visibleStudents($students, $scope->organizationId);
     }
 
     /** @return array<string,mixed> */
@@ -197,7 +177,7 @@ final readonly class DeviceService
     private function startSession(Scope $scope, string $deviceId, array $body): array
     {
         $studentId = strtolower(self::uuid($body['studentId'] ?? null));
-        $student = $this->visibleStudents($scope, [$studentId], requireStudent: true)[$studentId]
+        $student = $this->access->visibleStudents($scope, [$studentId], requireStudent: true)[$studentId]
             ?? throw new DeviceError(403, 'access_denied');
         return $this->mutations->run(
             $scope,
