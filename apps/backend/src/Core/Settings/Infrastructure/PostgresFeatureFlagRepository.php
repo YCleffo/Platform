@@ -30,6 +30,12 @@ final readonly class PostgresFeatureFlagRepository implements FeatureFlagReposit
 
     public function __construct(private ConnectionInterface $db) {}
 
+    public function codes(): array
+    {
+        /** @var list<string> */
+        return $this->db->createCommand('SELECT code FROM core.feature_flags ORDER BY code')->queryColumn();
+    }
+
     public function findAll(): array
     {
         $rows = $this->db->createCommand(

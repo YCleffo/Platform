@@ -6,6 +6,9 @@ namespace App\Core\Settings\Application;
 
 interface FeatureFlagRepository
 {
+    /** @return list<string> */
+    public function codes(): array;
+
     /** @return list<FeatureFlag> */
     public function findAll(): array;
 

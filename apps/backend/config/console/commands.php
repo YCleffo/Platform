@@ -51,6 +51,7 @@ return [
     'runtime:release:apply' => Console\RuntimeReleaseApplyCommand::class,
     'runtime:release:verify' => Console\RuntimeReleaseVerifyCommand::class,
     'runtime:migrations:validate-history' => Console\RuntimeMigrationsValidateHistoryCommand::class,
+    'runtime:feature-flags:preflight' => Console\RuntimeFeatureFlagsPreflightCommand::class,
     'runtime:migrations:apply' => Console\RuntimeMigrationsApplyCommand::class,
     'runtime:entitlements:sync' => Console\RuntimeEntitlementsSyncCommand::class,
     'communication:process-email' => Console\ProcessEmailOutboxCommand::class,

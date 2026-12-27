@@ -10,6 +10,16 @@ Record the active Compose files, profiles, and module flags. Use the same settin
 
 For a local update affecting shared sign-in, build both images with `docker compose --profile control build backend control-plane`. Before stopping services, validate the target image with `docker compose --profile control run --rm --no-deps -T backend php yii runtime:migrations:validate-history`. Source synchronization alone does not apply migrations or reconfigure running container networks.
 
+Before upgrading Core, check saved feature flags with the target image. Repeat the check after migrations and before reopening traffic because the set of registered modules may have changed.
+
+```powershell
+docker compose --profile control run --rm --no-deps -T backend php yii runtime:feature-flags:preflight
+```
+
+The command reads codes only. `Review saved flags` lists every saved code recognized by a consumer in the target release. This includes disabled flags and zero-percent rollouts, which can also restrict access. `Unrecognized codes` reports only the number of other codes. The output omits configuration, authors and account IDs. On `read_failed`, verify the connection and read access to `core.modules` and `core.feature_flags`, then repeat the check.
+
+If the current release supports the check, compare both lists against the same database. Review any newly recognized codes. On the first run, review the full list in Core Settings using the [flag evaluation rules](../architecture/CORE_INVARIANTS.en.md#installation-limits-and-optional-features). Effective access depends on scope, permissions and plan entitlements. The check makes no changes.
+
 Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
 
 ```powershell
