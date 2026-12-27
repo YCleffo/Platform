@@ -15,6 +15,7 @@ use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
 
@@ -36,6 +37,7 @@ final readonly class SubmitRefund
         // can be submitted immediately. The last error timestamp must never extend this window.
         $create = $reference === null && !ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']));
         $first = false;
+        $dispatched = false;
         try {
             if ($create) {
                 if ($this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE payment_id=? AND last_error_code=? LIMIT 1',
@@ -60,6 +62,7 @@ SQL, [$refundId]);
                 if ($dispatch === false) {
                     return false;
                 }
+                $dispatched = true;
                 $first = (bool) $dispatch['first_dispatch'];
                 $provider = $this->gateway->createRefund($account, $request);
             } else {
@@ -80,7 +83,7 @@ SQL, [$refundId]);
                 $this->cancelDefinitive($refundId, $exception->errorCode, $correlationId);
             } else {
                 // A rejection on GET or a replay cannot prove that the original refund failed.
-                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review', $originalReference);
+                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review', $originalReference, dispatchPending: $create && !$dispatched);
             }
             throw $exception;
         } catch (\DomainException|\InvalidArgumentException $exception) {
@@ -210,13 +213,15 @@ SQL, [$refundId]);
         return $changed;
     }
 
-    private function recordError(string $refundId, string $code, ?string $originalReference, ?string $completedLookup = null): void
+    private function recordError(string $refundId, string $code, ?string $originalReference, ?string $completedLookup = null, bool $dispatchPending = false): void
     {
         // The provider may have answered a webhook or a review while the list was being read.
         // Attach evidence only to the exact transition that still owns the original reference.
+        // A failed check before the POST must not be mistaken for a dispatched refund.
         $this->connection->executeStatement(<<<'SQL'
 WITH held AS (
-    UPDATE commercial.refunds SET last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now()
+    UPDATE commercial.refunds SET last_attempted_at = CASE WHEN ? THEN last_attempted_at ELSE clock_timestamp() END,
+        last_error_code = ?, updated_at = now()
     WHERE id = ? AND status = 'pending' AND provider_refund_id IS NOT DISTINCT FROM ?
       AND last_error_code IS DISTINCT FROM 'refund_manual_review'
     RETURNING id, commercial_account_id, last_attempted_at, ?::uuid AS lookup_id
@@ -225,7 +230,7 @@ INSERT INTO commercial.audit_events
     (occurred_at, actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome)
 SELECT last_attempted_at, 'system', commercial_account_id, 'refund.lookup.marker_not_found', 'refund', id, lookup_id, 'success'
 FROM held WHERE lookup_id IS NOT NULL
-SQL, [$code, $refundId, $originalReference, $completedLookup]);
+SQL, [$dispatchPending, $code, $refundId, $originalReference, $completedLookup], [ParameterType::BOOLEAN]);
     }
 
     private function cancelDefinitive(string $refundId, string $code, string $correlationId, ?string $actorId = null): void

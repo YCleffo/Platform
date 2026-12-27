@@ -26,7 +26,7 @@ final readonly class ReconcileRefunds
         }
         $ids = $this->connection->fetchFirstColumn("SELECT id FROM commercial.refunds WHERE status = 'pending'
             AND (review_status IS NULL OR review_status='approved') AND last_error_code IS DISTINCT FROM 'refund_manual_review'
-            ORDER BY COALESCE(last_attempted_at, created_at), id LIMIT ?", [$limit], [ParameterType::INTEGER]);
+            ORDER BY GREATEST(COALESCE(last_attempted_at, created_at), updated_at), id LIMIT ?", [$limit], [ParameterType::INTEGER]);
         $result = ['selected' => count($ids), 'completed' => 0, 'pending' => 0, 'failed' => 0];
         $result['failed'] = $this->batch->run('refund.reconcile', $correlationId, $ids, function (string $id) use ($correlationId, &$result): void {
             ++$result[$this->submission->submit($id, $correlationId) ? 'completed' : 'pending'];

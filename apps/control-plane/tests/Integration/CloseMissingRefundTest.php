@@ -186,4 +186,35 @@ final class CloseMissingRefundTest extends RefundTestCase
         self::assertSame([], $gateway->createCalls);
         self::assertSame('bound-during-check', $this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refunds WHERE id=?', [$new]));
     }
+
+    public function testRejectionOfTheFirstPostReleasesTheReservationAfterAnInterruptedFreshCheck(): void
+    {
+        [$id, $actor, , $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        $new = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'interrupted-new-request', $this->uuid())['id'];
+        $this->approveRefund($new);
+        $gateway->lookupFailure = PaymentProviderException::uncertain();
+        try {
+            $service->submit($new, $this->uuid());
+            self::fail('An unavailable history must delay the payout.');
+        } catch (PaymentProviderException) {
+            self::assertSame([], $gateway->createCalls);
+            self::assertNull($this->connection->fetchOne('SELECT last_attempted_at FROM commercial.refunds WHERE id=?', [$new]));
+        }
+        $gateway->lookupFailure = null;
+        $gateway->createFailure = PaymentProviderException::definitive('refund_rejected');
+        try {
+            $service->submit($new, $this->uuid());
+            self::fail('The provider rejection must be reported.');
+        } catch (PaymentProviderException $failure) {
+            self::assertSame('refund_rejected', $failure->errorCode);
+        }
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame('canceled', $this->refundReader()->one($owner, $account, $new)['status']);
+        self::assertSame(2000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+    }
 }
