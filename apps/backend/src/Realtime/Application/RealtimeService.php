@@ -419,7 +419,7 @@ final readonly class RealtimeService
     }
 
     /**
-     * Replays missed events strictly ordered by `seq > sinceSeq`.
+     * A reconnect rescans the end of this channel once. HTTP continuation pages remain strictly forward.
      *
      * @return list<array<string, mixed>>
      */
@@ -430,9 +430,22 @@ final readonly class RealtimeService
         string $channel,
         int $sinceSeq,
         int $limit = 200,
+        bool $reconnect = false,
     ): array {
         if (!$this->authorizer->canSubscribe($accountId, $personId, $organizationId, $channel)) {
             throw new HttpError(403, 'channel_forbidden');
+        }
+
+        if ($reconnect && $sinceSeq > 0) {
+            // Count channel rows, not sequence numbers. Other channels and rolled-back transactions create gaps.
+            $sinceSeq = (int) $this->db->createCommand(
+                'SELECT COALESCE(min(seq) - 1, :cursor) FROM (
+                    SELECT seq FROM realtime.outbox_events
+                    WHERE organization_id = CAST(:org AS uuid) AND channel = :channel AND seq <= :cursor
+                    ORDER BY seq DESC LIMIT 500
+                 ) recent',
+                [':org' => $organizationId, ':channel' => $channel, ':cursor' => $sinceSeq],
+            )->queryScalar();
         }
 
         $sql = <<<'SQL'

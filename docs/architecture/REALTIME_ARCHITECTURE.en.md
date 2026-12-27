@@ -6,6 +6,8 @@ PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pu
 
 ## Access and Restoration
 
+On resubscription with `sinceSeq`, the server rereads up to 500 rows in that channel ending at the cursor. This recovers late commits within the window under the same access checks. Subsequent HTTP pages move strictly forward. Clients also need to reconcile state with the data owner when a commit falls outside that window.
+
 Live delivery and history replay on a `user:` channel check module availability and current grants. Chat events require `chat.use`, notification events require `notifications.use`, and message notifications require both grants. The author of a private draft must still have access to the room. Disabling a module leaves the connection open for other authorized events.
 
 - `POST /api/realtime/ticket` issues a short-lived ticket for the current session and organization. The ticket contains `jti` and is accepted by the WebSocket Gateway only once: reuse is rejected through Redis `SET NX` with TTL longer than the ticket's lifespan. `GET /api/realtime/events` rechecks the channel permission and returns the event page after `sinceSeq`.

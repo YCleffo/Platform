@@ -536,6 +536,7 @@ final class WebSocketServer
                     $client['org'],
                     $channel,
                     $sinceSeq,
+                    reconnect: true,
                 );
                 foreach ($missed as $ev) {
                     $seq = (int) ($ev['seq'] ?? 0);

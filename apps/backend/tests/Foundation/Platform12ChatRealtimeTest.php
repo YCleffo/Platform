@@ -874,6 +874,44 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->expectCallFailure(404, 'room_not_found', $react);
     }
 
+    public function testReconnectRescansTheChannelForCommitsBelowCursor(): void
+    {
+        $org = $this->createOrg('late-commit');
+        $member = $this->createMember($org, 'Reconnect', 'core.admin');
+        $channel = 'user:' . $member['personId'];
+        $other = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))
+            ->getContainer()->get(RealtimeService::class);
+        $tx = $this->db->beginTransaction();
+        try {
+            $late = $this->realtime->publish($org, $channel, 'test.late', []);
+            $other->publish($org, $channel, 'test.hidden', [], targetPersonIds: [$org]);
+            $cursor = $other->publish($org, $channel, 'test.cursor', []);
+            $first = $other->sinceSeq($member['accountId'], $member['personId'], $org, $channel, 0);
+            self::assertSame([$cursor->eventId], array_column($first, 'eventId'));
+            $tx->commit();
+        } catch (\Throwable $error) {
+            $tx->rollBack();
+            throw $error;
+        }
+        $new = $this->realtime->publish($org, $channel, 'test.new', []);
+        [$server, $serverSock, $clientSock] = $this->connectedUserSocket($org, $member);
+        try {
+            $subscribe = new ReflectionMethod(WebSocketServer::class, 'handleJsonCommand');
+            $subscribe->invoke($server, (int) $serverSock, json_encode([
+                'type' => 'subscribe', 'channel' => $channel, 'sinceSeq' => $cursor->seq,
+            ], JSON_THROW_ON_ERROR));
+            $raw = (string) stream_get_contents($clientSock);
+            self::assertStringContainsString($late->eventId, $raw);
+            self::assertStringNotContainsString('test.hidden', $raw);
+            self::assertStringContainsString($new->eventId, $raw);
+            $next = $this->realtime->sinceSeq($member['accountId'], $member['personId'], $org, $channel, $cursor->seq);
+            self::assertSame([$new->eventId], array_column($next, 'eventId'));
+        } finally {
+            fclose($serverSock);
+            fclose($clientSock);
+        }
+    }
+
     public function testLargeHistoryUsesStableCursorsAndKeepsDeletedMessagesOutOfReplay(): void
     {
         $org = $this->createOrg('history');
