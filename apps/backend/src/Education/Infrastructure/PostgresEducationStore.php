@@ -1280,9 +1280,14 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function studentAssignments(Scope $scope): array
     {
+        $assignments = ActivityReadProjection::activeAssignments(
+            $scope->organizationId,
+            $this->activityPlugins->enabledCodes($scope->organizationId),
+            hideTrashed: true,
+        );
         return $this->all(
-            "SELECT a.id::text, a.activity_id::text AS \"activityId\", i.plugin_code AS \"activityCode\",
-                       i.title AS \"activityName\",
+            "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.plugin_code AS \"activityCode\",
+                       a.title AS \"activityName\",
                        CASE WHEN a.target_type = 'group' THEN a.target_id::text ELSE NULL END AS \"groupId\",
                        g.name AS \"groupName\",
                        CASE WHEN a.target_type IN ('student', 'homework') THEN a.target_id::text ELSE :student END AS \"studentId\",
@@ -1291,13 +1296,9 @@ final readonly class PostgresEducationStore implements EducationStore
                        NULL::jsonb AS completion, a.created_at::text AS \"createdAt\",
                        CASE WHEN EXISTS(SELECT 1 FROM education.homework_recipients r WHERE r.activity_assignment_id = a.id)
                             THEN 'homework' ELSE 'learning' END AS origin
-                FROM activity.assignments a
-                JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id AND i.deleted_at IS NULL
+                FROM ({$assignments->sql}) a
                 LEFT JOIN education.groups g ON a.target_type = 'group' AND g.id = a.target_id AND g.organization_id = a.organization_id
                 WHERE a.organization_id = CAST(:org AS uuid)
-                  AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
-                  AND a.status = 'ACTIVE'
-                  AND a.revoked_at IS NULL
                   AND (
                       (a.target_type IN ('student', 'homework') AND a.target_id = CAST(:student AS uuid))
                       OR (a.target_type = 'person' AND a.target_id = CAST(:person AS uuid))
@@ -1321,7 +1322,7 @@ final readonly class PostgresEducationStore implements EducationStore
                 ORDER BY \"createdAt\", id",
             [
                 ':org' => $scope->organizationId, ':student' => (string) $scope->studentId, ':person' => $scope->personId,
-                ':plugins' => json_encode($this->activityPlugins->enabledCodes($scope->organizationId), JSON_THROW_ON_ERROR),
+                ...$assignments->params,
             ],
         );
     }
@@ -1384,8 +1385,12 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function assignments(Scope $scope, int $offset, ?string $groupId = null): array
     {
-        $params = [...self::owner($scope), ':person' => $scope->personId, ':offset' => $offset];
-        $params[':plugins'] = json_encode($this->activityPlugins->enabledCodes($scope->organizationId), JSON_THROW_ON_ERROR);
+        $assignments = ActivityReadProjection::activeAssignments(
+            $scope->organizationId,
+            $this->activityPlugins->enabledCodes($scope->organizationId),
+            hideTrashed: false,
+        );
+        $params = [...$assignments->params, ...self::owner($scope), ':person' => $scope->personId, ':offset' => $offset];
         $filter = '';
         if ($groupId !== null) {
             $params[':group'] = $groupId;
@@ -1397,8 +1402,8 @@ final readonly class PostgresEducationStore implements EducationStore
                 ))';
         }
         return $this->all(
-            "SELECT a.id::text, a.activity_id::text AS \"activityId\", i.plugin_code AS \"activityCode\",
-                       i.title AS \"activityName\",
+            "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.plugin_code AS \"activityCode\",
+                       a.title AS \"activityName\",
                        CASE WHEN a.target_type = 'group' THEN a.target_id::text ELSE NULL END AS \"groupId\",
                        g.name AS \"groupName\",
                        CASE WHEN a.target_type IN ('student', 'homework') THEN a.target_id::text ELSE s.id::text END AS \"studentId\",
@@ -1406,17 +1411,13 @@ final readonly class PostgresEducationStore implements EducationStore
                        a.config_override AS config,
                        a.opens_at::text AS \"opensAt\", a.due_at::text AS \"dueAt\",
                        NULL::jsonb AS completion, a.created_at::text AS \"createdAt\"
-                FROM activity.assignments a
-                JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                FROM ({$assignments->sql}) a
                 LEFT JOIN education.groups g ON a.target_type = 'group' AND g.id = a.target_id AND g.organization_id = a.organization_id
                 LEFT JOIN education.students s ON (
                     (a.target_type IN ('student', 'homework') AND s.id = a.target_id AND s.organization_id = a.organization_id)
                     OR (a.target_type = 'person' AND s.person_id = a.target_id AND s.organization_id = a.organization_id)
                 )
                 WHERE a.organization_id = CAST(:org AS uuid)
-                  AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
-                  AND a.status = 'ACTIVE'
-                  AND a.revoked_at IS NULL
                   AND (
                       a.assigned_by_person_id = CAST(:person AS uuid)
                       OR (a.target_type = 'group' AND education.can_teach_group(a.organization_id, CAST(:actor AS uuid), a.target_id))
@@ -1444,7 +1445,8 @@ final readonly class PostgresEducationStore implements EducationStore
             return [];
         }
         $filters = '';
-        $params = [...self::owner($scope), ':group' => $groupId, ':code' => $activityCode, ':offset' => $offset];
+        $attempts = ActivityReadProjection::instructorResults($scope->organizationId, $activityCode);
+        $params = [...$attempts->params, ...self::owner($scope), ':group' => $groupId, ':offset' => $offset];
         if ($studentId !== null) {
             $filters .= ' AND gs.student_id = CAST(:student AS uuid)';
             $params[':student'] = $studentId;
@@ -1460,35 +1462,13 @@ final readonly class PostgresEducationStore implements EducationStore
 
         return $this->all(
             "SELECT a.id::text, s.id::text AS \"studentId\", s.person_id::text AS \"personId\",
-                       CASE
-                           WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN 'revoked'
-                           WHEN a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED') THEN 'finished'
-                           ELSE 'running'
-                       END AS status,
-                       'browser' AS source,
-                       a.started_at::text AS \"startedAt\",
-                       COALESCE(a.evaluated_at, a.submitted_at)::text AS \"finishedAt\",
-                       CASE WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN a.updated_at::text ELSE NULL END AS \"revokedAt\",
-                       COALESCE(
-                           NULLIF(a.evaluation->'metrics'->>'durationSeconds', '')::int,
-                           ROUND(NULLIF(a.evaluation->'metrics'->>'elapsedSeconds', '')::numeric)::int
-                       ) AS \"durationSeconds\",
-                       COALESCE(a.evaluation->'metrics'->>'language', a.runtime_config->>'language') AS language,
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'totalTypedChars', '')::int, NULLIF(a.evaluation->'metrics'->>'typedCharacters', '')::int) AS keystrokes,
-                       NULLIF(a.evaluation->'metrics'->>'correctChars', '')::int AS \"correctChars\",
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'errorCount', '')::int, NULLIF(a.evaluation->'metrics'->>'errors', '')::int) AS errors,
-                       NULLIF(a.evaluation->'metrics'->>'wpm', '')::float AS wpm,
-                       COALESCE(a.percentage, NULLIF(a.evaluation->'metrics'->>'accuracy', '')::numeric)::float AS accuracy,
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'correctAnswers', '')::int, NULLIF(a.evaluation->'metrics'->>'correct', '')::int) AS \"correctAnswers\",
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'totalRounds', '')::int, NULLIF(a.evaluation->'metrics'->>'total', '')::int) AS \"totalRounds\",
-                       COALESCE(ROUND(a.raw_score)::int, NULLIF(a.evaluation->'metrics'->>'score', '')::int) AS score,
-                       a.passed
-                FROM activity.attempts a
-                JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                    a.status, a.source, a.\"startedAt\", a.\"finishedAt\", a.\"revokedAt\", a.\"durationSeconds\",
+                    a.language, a.keystrokes, a.\"correctChars\", a.errors, a.wpm, a.accuracy,
+                    a.\"correctAnswers\", a.\"totalRounds\", a.score, a.passed
+                FROM ({$attempts->sql}) a
                 JOIN education.students s ON s.person_id = a.participant_person_id AND s.organization_id = a.organization_id
                 JOIN education.group_students gs ON gs.student_id = s.id AND gs.group_id = CAST(:group AS uuid)
                 WHERE a.organization_id = CAST(:org AS uuid)
-                  AND i.plugin_code = :code
                   AND gs.organization_id = CAST(:org AS uuid)
                   AND education.can_teach_group(gs.organization_id, CAST(:actor AS uuid), gs.group_id){$filters}
                 ORDER BY \"startedAt\" DESC, id DESC LIMIT 51 OFFSET :offset",

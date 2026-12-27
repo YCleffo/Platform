@@ -114,4 +114,56 @@ final readonly class ActivityReadProjection
                   AND a.organization_id = CAST(:activityOrg AS uuid)",
         );
     }
+
+    /** @param list<string> $plugins */
+    public static function activeAssignments(string $organizationId, array $plugins, bool $hideTrashed): self
+    {
+        $visibility = $hideTrashed ? ' AND i.deleted_at IS NULL' : '';
+        return new self(
+            $organizationId,
+            "SELECT a.id, a.organization_id, a.activity_id, a.target_id, a.target_type, a.assigned_by_person_id,
+                    a.config_override, a.opens_at, a.due_at, a.created_at, i.title, i.plugin_code
+             FROM activity.assignments a
+             JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
+             WHERE a.organization_id=CAST(:activityOrg AS uuid) AND a.status='ACTIVE' AND a.revoked_at IS NULL
+               AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:activityPlugins AS jsonb))){$visibility}",
+            [':activityPlugins' => json_encode($plugins, JSON_THROW_ON_ERROR)],
+        );
+    }
+
+    /** Group instructors have access to unpublished results within their authorized roster. */
+    public static function instructorResults(string $organizationId, string $pluginCode): self
+    {
+        return new self(
+            $organizationId,
+            "SELECT a.id, a.organization_id, a.participant_person_id, a.started_at,
+                       CASE
+                           WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN 'revoked'
+                           WHEN a.state IN ('EVALUATED', 'COMPLETED', 'EXPIRED') THEN 'finished'
+                           ELSE 'running'
+                       END AS status,
+                       'browser' AS source,
+                       a.started_at::text AS \"startedAt\",
+                       COALESCE(a.evaluated_at, a.submitted_at)::text AS \"finishedAt\",
+                       CASE WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN a.updated_at::text ELSE NULL END AS \"revokedAt\",
+                       COALESCE(
+                           NULLIF(a.evaluation->'metrics'->>'durationSeconds', '')::int,
+                           ROUND(NULLIF(a.evaluation->'metrics'->>'elapsedSeconds', '')::numeric)::int
+                       ) AS \"durationSeconds\",
+                       COALESCE(a.evaluation->'metrics'->>'language', a.runtime_config->>'language') AS language,
+                       COALESCE(NULLIF(a.evaluation->'metrics'->>'totalTypedChars', '')::int, NULLIF(a.evaluation->'metrics'->>'typedCharacters', '')::int) AS keystrokes,
+                       NULLIF(a.evaluation->'metrics'->>'correctChars', '')::int AS \"correctChars\",
+                       COALESCE(NULLIF(a.evaluation->'metrics'->>'errorCount', '')::int, NULLIF(a.evaluation->'metrics'->>'errors', '')::int) AS errors,
+                       NULLIF(a.evaluation->'metrics'->>'wpm', '')::float AS wpm,
+                       COALESCE(a.percentage, NULLIF(a.evaluation->'metrics'->>'accuracy', '')::numeric)::float AS accuracy,
+                       COALESCE(NULLIF(a.evaluation->'metrics'->>'correctAnswers', '')::int, NULLIF(a.evaluation->'metrics'->>'correct', '')::int) AS \"correctAnswers\",
+                       COALESCE(NULLIF(a.evaluation->'metrics'->>'totalRounds', '')::int, NULLIF(a.evaluation->'metrics'->>'total', '')::int) AS \"totalRounds\",
+                       COALESCE(ROUND(a.raw_score)::int, NULLIF(a.evaluation->'metrics'->>'score', '')::int) AS score,
+                       a.passed
+                FROM activity.attempts a
+                JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                WHERE a.organization_id=CAST(:activityOrg AS uuid) AND i.plugin_code=:activityCode",
+            [':activityCode' => $pluginCode],
+        );
+    }
 }
