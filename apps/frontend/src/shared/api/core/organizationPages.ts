@@ -17,7 +17,8 @@ interface OrganizationPageOptions {
   sort?: { key: OrganizationSortKey; direction: 'asc' | 'desc' };
 }
 
-type OrganizationPageRequest = OrganizationPageOptions | { restorePreferences: true; search?: string };
+type OrganizationPageRequest =
+  OrganizationPageOptions | { restorePreferences: true; search?: string };
 
 export function organizationPagePath(path: string, options: OrganizationPageOptions): string {
   const search = new URLSearchParams({
