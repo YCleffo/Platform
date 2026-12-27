@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Core\Auth\Application\AuthenticationMethod;
+use App\Core\Auth\Application\AuthProviderRepository;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -18,6 +20,7 @@ final class DbCheckCommand extends Command
 {
     public function __construct(
         private readonly ConnectionInterface $db,
+        private readonly AuthProviderRepository $providers,
         /** @var array<string, array<string, ?string>> */
         private readonly array $externalProviderConfiguration = [],
     ) {
@@ -100,9 +103,7 @@ final class DbCheckCommand extends Command
               )
             SQL,
         )->queryScalar();
-        $enabledProviders = $this->db->createCommand(
-            "SELECT code FROM core.auth_providers WHERE enabled = true AND code IN ('google', 'telegram') ORDER BY code",
-        )->queryColumn();
+        $enabledProviders = $this->providers->findEnabled();
 
         $output->writeln("Database: {$database}");
         $output->writeln("Core tables: {$coreTables}");
@@ -147,14 +148,17 @@ final class DbCheckCommand extends Command
             return Command::FAILURE;
         }
         foreach ($enabledProviders as $provider) {
-            $configuration = $this->externalProviderConfiguration[(string) $provider] ?? [];
+            if (!in_array($provider->code, [AuthenticationMethod::GOOGLE, AuthenticationMethod::TELEGRAM], true)) {
+                continue;
+            }
+            $configuration = $this->externalProviderConfiguration[$provider->code] ?? [];
             if (($configuration['clientId'] ?? null) === null
                 || ($configuration['clientSecret'] ?? null) === null
                 || ($configuration['redirectUri'] ?? null) === null
             ) {
                 $output->writeln(sprintf(
                     '<error>Enabled provider "%s" has incomplete environment configuration.</error>',
-                    (string) $provider,
+                    $provider->code,
                 ));
                 return Command::FAILURE;
             }
