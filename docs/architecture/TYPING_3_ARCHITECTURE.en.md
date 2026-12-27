@@ -33,3 +33,24 @@ Outside those limits the server keeps the text and accuracy, returns `speedMeasu
 The `typing.incentive` module setting controls the reward for a passing attempt in an eligible mode with at least 20 correct characters. The default award is 1 and the maximum positive value is 100. These are non-transferable practice points, not money. The result stores `incentiveCurrency` once, even if the submission is retried. [Reward rule](../../apps/backend/src/Activity/Application/TypingIncentive.php)
 
 The Records and statistics tab displays the personal best WPM, average speed, accuracy, consistency, number of published completed sessions and practice-point balance in the current organization. `GET /api/activity/analytics?pluginCode=platform-typing` computes all-time statistics from authorized results. The table and charts display the 30 latest results. Expired partial attempts appear in recent history under the existing Activity rules.
+
+## Checking regrades between migrations 013 and 014
+
+Migration 014 preserves the current score, including a zero from an earlier regrade. After 014, use the [Activity event query](../../apps/backend/resources/diagnostics/typing_regrades.sql) to check the entire installation. This requires authorization to read across organizations and access to `activity.module_migrations`, `activity.attempt_events`, `activity.attempts` and `activity.items`. Run these commands in a dedicated `psql` session started from the repository root for the Core database under review.
+
+```sql
+\set ON_ERROR_STOP on
+BEGIN READ ONLY;
+\i apps/backend/resources/diagnostics/typing_regrades.sql
+COMMIT;
+```
+
+The query returns only counts of distinct attempts in each group. It covers historical typing attempts with `typing_first_key_observed IS NULL` and `regrade` events from the application timestamp of 013 inclusive to that of 014 exclusive.
+
+- `regraded` counts all such attempts.
+- `positive_to_zero` counts positive scores that dropped to zero with `resetManual=false`. Of these, `still_zero` counts current scores of zero and `pass_lost` counts cases where the same regrade changed `passed` from `true` to `false`.
+- `reset_to_zero` counts similar drops with an explicit manual grade reset. Review them separately.
+
+Missing or reversed timestamps produce no row. Equal timestamps mean an empty interval. Timestamps reflect transaction start times. Deleted events, incomplete grade metadata and transactions overlapping deployment can leave gaps. Zero counts cannot rule out losses.
+
+The event records previous and new scores, percentages and pass status. It lacks a full copy of the original evaluation. Another regrade may compute speed again from a surviving timer or leave the score at zero. Do not use it for recovery. Check an authorized historical source before deciding how to handle affected grades.
