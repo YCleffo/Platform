@@ -415,7 +415,7 @@ final readonly class ActivityAttemptService
      * Lists attempts for an activity (for teachers/authors/reviewers), including manual review queue filtering.
      *
      * @param array<string, mixed> $query
-     * @return array{items: list<array<string, mixed>>}
+     * @return array{items: list<array<string, mixed>>, offset:int, limit:int, nextOffset:?int}
      */
     public function listActivityAttempts(AuthenticatedIdentity $identity, string $organizationId, string $activityId, array $query = []): array
     {
@@ -462,9 +462,20 @@ final readonly class ActivityAttemptService
             $params,
         )->query();
 
+        [$offset, $limit] = ActivityPayload::pagination($query);
         $visible = [];
+        $skip = $offset;
+        $nextOffset = null;
         /** @var iterable<array<string, mixed>> $rows */
         foreach ($this->access->reviewableAttempts($identity, $orgId, $rows) as $r) {
+            if ($skip > 0) {
+                --$skip;
+                continue;
+            }
+            if (count($visible) === $limit) {
+                $nextOffset = $offset + $limit;
+                break;
+            }
             unset($r['authorPersonId']);
             $r['rawScore'] = $r['rawScore'] !== null ? (float) $r['rawScore'] : null;
             $r['maxScore'] = $r['maxScore'] !== null ? (float) $r['maxScore'] : null;
@@ -472,12 +483,9 @@ final readonly class ActivityAttemptService
             $r['passed'] = $r['passed'] !== null ? (bool) $r['passed'] : null;
             $r['requiresManualReview'] = (bool) ($r['requiresManualReview'] ?? false);
             $visible[] = ActivityPayload::assoc($r);
-            if (count($visible) === 200) {
-                break;
-            }
         }
 
-        return ['items' => $visible];
+        return ['items' => $visible, 'offset' => $offset, 'limit' => $limit, 'nextOffset' => $nextOffset];
     }
 
     /** @return array<string, mixed> */

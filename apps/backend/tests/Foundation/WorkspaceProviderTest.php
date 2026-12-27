@@ -221,6 +221,11 @@ final class WorkspaceProviderTest extends HomeworkFixture
         $attempt = $hidden[204];
         $before = $engine->listActivityAttempts($teacher, $this->org, $activity['id']);
         self::assertCount(200, $before['items']);
+        self::assertSame(200, $before['nextOffset']);
+        $next = $engine->listActivityAttempts($teacher, $this->org, $activity['id'], ['offset' => '200']);
+        self::assertCount(6, $next['items']);
+        self::assertNull($next['nextOffset']);
+        self::assertSame([], array_intersect(array_column($before['items'], 'id'), array_column($next['items'], 'id')));
         self::assertSame($attempt, $before['items'][0]['id']);
         self::assertSame('PENDING_REVIEW', $engine->getAttempt($teacher, $this->org, $attempt)['state']);
         if ($reason === 'membership') {
@@ -230,6 +235,7 @@ final class WorkspaceProviderTest extends HomeworkFixture
         }
         $after = $engine->listActivityAttempts($teacher, $this->org, $activity['id']);
         self::assertSame($visible, array_column($after['items'], 'id'));
+        self::assertNull($after['nextOffset']);
         $dashboard = $this->dashboard->getDashboard($teacher, $this->org);
         $widgets = array_column($dashboard['widgets'], 'data', 'id');
         self::assertSame($visible, array_column($widgets['education.overview']['pendingManualGrading'], 'attemptId'));

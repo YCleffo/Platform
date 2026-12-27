@@ -151,6 +151,61 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertCount(1, $engine->listQuestionBank($teacher, $org)['items']);
     }
 
+    public function testQuestionValidationAndLiteralSearchMatchTheCatalog(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $this->assertActivityError(422, 'invalid_answer_key', fn() => $engine->createQuestionBankItem($teacher, $org, [
+            'questionType' => 'true_false', 'content' => ['prompt' => 'Invalid'], 'answerKey' => 'false',
+        ]));
+        foreach (['Find!%_', 'Find!!A', 'Find!A_', 'Find!%B'] as $title) {
+            $engine->createQuestionBankItem($teacher, $org, ['questionType' => 'long_text', 'content' => ['prompt' => $title]]);
+            $engine->createActivity($teacher, $org, ['title' => $title]);
+        }
+        $query = ['q' => '!%_'];
+        self::assertSame(['Find!%_'], array_column($engine->listActivities($teacher, $org, $query)['items'], 'title'));
+        $questions = $engine->listQuestionBank($teacher, $org, $query)['items'];
+        self::assertCount(1, $questions);
+        self::assertSame('Find!%_', $questions[0]['content']['prompt']);
+    }
+
+    public function testQuestionBankPagesRespectAuthorAndFilter(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $question = fn(string $title) => ['questionType' => 'long_text', 'content' => ['prompt' => $title]];
+        $engine->createQuestionBankItem($this->teacherIdentity($this->colleague), $org, $question('Hidden'));
+        $engine->importQuestionBank($teacher, $org, ['items' => [$question('One'), $question('Two'), $question('Three')]]);
+        $first = $engine->listQuestionBank($teacher, $org, ['limit' => '2']);
+        self::assertCount(2, $first['items']);
+        self::assertSame(2, $first['nextOffset']);
+        $last = $engine->listQuestionBank($teacher, $org, ['limit' => '2', 'offset' => '2']);
+        self::assertCount(1, $last['items']);
+        self::assertNull($last['nextOffset']);
+        self::assertNotContains($last['items'][0]['id'], array_column($first['items'], 'id'));
+        $this->assertActivityError(422, 'invalid_pagination', fn() => $engine->listQuestionBank($teacher, $org, ['limit' => '201']));
+    }
+
+    public function testUpdatingTagsAndCheckingAssignmentDates(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $id = $engine->createActivity($teacher, $org, ['title' => 'Tagged', 'pluginCode' => 'platform-typing', 'tags' => ['old']])['id'];
+        $engine->updateActivity($teacher, $org, $id, ['tags' => ['new']]);
+        $published = $engine->updateActivity($teacher, $org, $id, ['publish' => true]);
+        self::assertSame(['new'], $published['tags']);
+        $assignment = ['targetType' => 'student', 'targetId' => $this->learner['id'], 'opensAt' => '2027-06-01T08:00:00Z'];
+        $this->assertActivityError(422, 'invalid_range', fn() => $engine->assignActivity($teacher, $org, $id, [
+            ...$assignment, 'dueAt' => '2027-06-01T09:00:00+02:00',
+        ]));
+        self::assertNotEmpty($engine->assignActivity($teacher, $org, $id, [
+            ...$assignment, 'dueAt' => '2027-06-01T11:00:00+02:00',
+        ])['id']);
+    }
+
     public function testCatalogPagesCountOnlyVisibleItems(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

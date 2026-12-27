@@ -94,6 +94,10 @@ keeps that version. Republishing creates a new version so the published snapshot
 Editors send the last `updatedAt` as `expectedUpdatedAt`. A mismatch returns HTTP 409
 (`activity_changed`). Attempts use their own optimistic revision.
 
+The question bank and reviewable attempts accept `offset` and `limit` for up to 200 records per page.
+The server applies filters and permissions before calculating `nextOffset`, which is null on the last page.
+Manual and imported questions use the same validation. Catalog and question searches treat `%` and `_` literally.
+
 `GET /api/activity/items` counts only items the caller can access. Use `offset` and `limit`
 (1–100, default 100) and follow `nextOffset` until it is null. Items in the trash are excluded
 from the catalog and cannot be edited, assigned or started until restored.

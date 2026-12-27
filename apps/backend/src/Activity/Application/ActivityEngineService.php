@@ -107,7 +107,7 @@ final readonly class ActivityEngineService
     {
         return $this->grading->invalidateAttempt($identity, $organizationId, $attemptId, $reason);
     }
-    /** @param array<string, mixed> $query @return array{items: list<array<string, mixed>>} */
+    /** @param array<string, mixed> $query @return array{items: list<array<string, mixed>>, offset:int, limit:int, nextOffset:?int} */
     public function listActivityAttempts(AuthenticatedIdentity $identity, string $organizationId, string $activityId, array $query = []): array
     {
         return $this->attempts->listActivityAttempts($identity, $organizationId, $activityId, $query);

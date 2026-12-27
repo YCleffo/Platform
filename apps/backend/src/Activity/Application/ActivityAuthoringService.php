@@ -10,6 +10,7 @@ use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\SearchSqlHelper;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
@@ -35,11 +36,7 @@ final readonly class ActivityAuthoringService
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
 
-        $offset = filter_var($query['offset'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => PHP_INT_MAX - 100]]);
-        $limit = filter_var($query['limit'] ?? 100, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
-        if ($offset === false || $limit === false) {
-            throw new HttpError(422, 'invalid_pagination');
-        }
+        [$offset, $limit] = ActivityPayload::pagination($query, 100);
 
         $where = 'i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId];
@@ -59,8 +56,8 @@ final readonly class ActivityAuthoringService
         }
         $rawSearch = $query['q'] ?? null;
         if (is_string($rawSearch) && trim($rawSearch) !== '') {
-            $where .= ' AND (i.title ILIKE :q OR i.description ILIKE :q)';
-            $params[':q'] = '%' . trim($rawSearch) . '%';
+            $where .= " AND (i.title ILIKE :q ESCAPE '!' OR i.description ILIKE :q ESCAPE '!')";
+            $params[':q'] = SearchSqlHelper::escapeLike(trim($rawSearch));
         }
 
         $select = "SELECT
@@ -444,9 +441,11 @@ final readonly class ActivityAuthoringService
         }
 
         $this->db->createCommand(
-            'UPDATE activity.items SET title = :title, description = :desc, status = :status, visibility = :vis, active_version_id = CAST(:vid AS uuid), updated_at = clock_timestamp()
+            'UPDATE activity.items SET title = :title, description = :desc, status = :status, visibility = :vis,
+                    tags = CAST(:tags AS jsonb), active_version_id = CAST(:vid AS uuid), updated_at = clock_timestamp()
              WHERE id = CAST(:aid AS uuid) AND organization_id = CAST(:org AS uuid)',
-            [':title' => mb_substr($title, 0, 200), ':desc' => $description, ':status' => $newStatus, ':vis' => $visibility, ':vid' => $vid, ':aid' => $aid, ':org' => $orgId],
+            [':title' => mb_substr($title, 0, 200), ':desc' => $description, ':status' => $newStatus, ':vis' => $visibility,
+                ':tags' => json_encode(ActivityPayload::stringList($input['tags'] ?? $current['tags']), JSON_THROW_ON_ERROR), ':vid' => $vid, ':aid' => $aid, ':org' => $orgId],
         )->execute();
     }
 
@@ -557,6 +556,15 @@ final readonly class ActivityAuthoringService
 
         $opensAt = is_string($input['opensAt'] ?? null) && $input['opensAt'] !== '' ? $input['opensAt'] : null;
         $dueAt = is_string($input['dueAt'] ?? null) && $input['dueAt'] !== '' ? $input['dueAt'] : null;
+        try {
+            $opens = $opensAt === null ? null : new \DateTimeImmutable($opensAt);
+            $due = $dueAt === null ? null : new \DateTimeImmutable($dueAt);
+        } catch (\DateMalformedStringException) {
+            throw new HttpError(422, 'invalid_time');
+        }
+        if ($opens !== null && $due !== null && $opens >= $due) {
+            throw new HttpError(422, 'invalid_range');
+        }
         $allowLate = ($input['allowLate'] ?? false) === true;
 
         [$assignmentId, $activity, $versionId] = $this->db->transaction(function () use (

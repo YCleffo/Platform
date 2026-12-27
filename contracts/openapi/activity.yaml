@@ -395,6 +395,10 @@ paths:
     get:
       operationId: listActivityAttempts
       summary: List reviewable attempts for an Activity
+      parameters:
+        - { in: query, name: state, schema: { type: string } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
@@ -407,7 +411,13 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ActivityList'
+                        type: object
+                        required: [items, offset, limit, nextOffset]
+                        properties:
+                          offset: { type: integer, minimum: 0 }
+                          limit: { type: integer, minimum: 1, maximum: 200 }
+                          nextOffset: { type: integer, minimum: 0, nullable: true }
+                          items: { $ref: '#/components/schemas/Records' }
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/attempts/{id}:
@@ -591,6 +601,8 @@ paths:
       operationId: listActivityQuestionBank
       summary: List question bank entries available to the author
       parameters:
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
         - { in: query, name: archived, schema: { type: string, enum: ['0', '1'] } }
         - { in: query, name: category, schema: { type: string } }
         - { in: query, name: difficulty, schema: { type: integer } }
@@ -609,8 +621,11 @@ paths:
                     properties:
                       data:
                         type: object
-                        required: [items]
+                        required: [items, offset, limit, nextOffset]
                         properties:
+                          offset: { type: integer, minimum: 0 }
+                          limit: { type: integer, minimum: 1, maximum: 200 }
+                          nextOffset: { type: integer, minimum: 0, nullable: true }
                           items:
                             type: array
                             maxItems: 200
@@ -1229,6 +1244,7 @@ components:
       properties:
         pluginCode: { type: string }
         title: { type: string }
+        tags: { type: array, items: { type: string } }
         description: { type: string }
         instructions: { type: string }
         content: { $ref: '#/components/schemas/Record' }
@@ -1245,6 +1261,9 @@ components:
       properties:
         targetType: { type: string }
         targetId: { type: string, format: uuid }
+        opensAt: { type: string, format: date-time, nullable: true }
+        dueAt: { type: string, format: date-time, nullable: true, description: Must follow opensAt when both are set. }
+        allowLate: { type: boolean }
     AttemptStart:
       type: object
       properties:

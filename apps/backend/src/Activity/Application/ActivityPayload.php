@@ -4,11 +4,27 @@ declare(strict_types=1);
 
 namespace App\Activity\Application;
 
+use App\Shared\Application\HttpError;
+
 /**
  * Shared typed payload normalization helpers for the Universal Activity Engine and its plugins.
  */
 final class ActivityPayload
 {
+    /**
+     * @param array<string, mixed> $query
+     * @return array{int, int}
+     */
+    public static function pagination(array $query, int $maximum = 200): array
+    {
+        $offset = filter_var($query['offset'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => PHP_INT_MAX - $maximum]]);
+        $limit = filter_var($query['limit'] ?? $maximum, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $maximum]]);
+        if ($offset === false || $limit === false) {
+            throw new HttpError(422, 'invalid_pagination');
+        }
+        return [$offset, $limit];
+    }
+
     /**
      * A draft contains answers directly. A submitted attempt already has the
      * plugin envelope. Typing always consumes its text and timing at the root.

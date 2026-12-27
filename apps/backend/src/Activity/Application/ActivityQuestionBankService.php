@@ -8,6 +8,7 @@ use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Realtime\Application\RealtimeService;
 use App\Shared\Application\HttpError;
+use App\Workspace\Application\SearchSqlHelper;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
@@ -37,6 +38,7 @@ final readonly class ActivityQuestionBankService
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.create');
         $orgId = RealtimeService::assertUuid($organizationId, 'organizationId');
         $this->assertAvailable($orgId);
+        [$offset, $limit] = ActivityPayload::pagination($query);
         $includeArchived = ($query['archived'] ?? '') === '1';
         $isAdmin = $this->access->isOrgAdmin($identity->accountId);
 
@@ -60,18 +62,23 @@ final readonly class ActivityQuestionBankService
         }
         $rawQ = $query['q'] ?? $query['search'] ?? null;
         if (is_string($rawQ) && trim($rawQ) !== '') {
-            $where .= " AND (content->>'prompt' ILIKE :q OR explanation ILIKE :q)";
-            $params[':q'] = '%' . trim($rawQ) . '%';
+            $where .= " AND (content->>'prompt' ILIKE :q ESCAPE '!' OR explanation ILIKE :q ESCAPE '!')";
+            $params[':q'] = SearchSqlHelper::escapeLike(trim($rawQ));
         }
 
         $rows = $this->db->createCommand(
             "SELECT id::text, category, tags::text AS \"tagsJson\", difficulty, question_type AS \"questionType\",
                     content::text AS \"contentJson\", answer_key::text AS \"answerKeyJson\", explanation,
                     default_points AS \"defaultPoints\", archived_at::text AS \"archivedAt\", updated_at::text AS \"updatedAt\"
-             FROM activity.question_bank WHERE {$where} ORDER BY updated_at DESC, id DESC LIMIT 200",
-            $params,
+             FROM activity.question_bank WHERE {$where} ORDER BY updated_at DESC, id DESC LIMIT :limit OFFSET :offset",
+            $params + [':limit' => $limit + 1, ':offset' => $offset],
         )->queryAll();
 
+        $nextOffset = null;
+        if (count($rows) > $limit) {
+            array_pop($rows);
+            $nextOffset = $offset + $limit;
+        }
         foreach ($rows as &$r) {
             $r['tags'] = json_decode((string) ($r['tagsJson'] ?? '[]'), true) ?: [];
             $r['content'] = json_decode((string) ($r['contentJson'] ?? '{}'), true) ?: [];
@@ -80,7 +87,7 @@ final readonly class ActivityQuestionBankService
         }
         unset($r);
 
-        return ['items' => $rows];
+        return ['items' => $rows, 'offset' => $offset, 'limit' => $limit, 'nextOffset' => $nextOffset];
     }
 
     /** @param array<string, mixed> $input */
@@ -114,11 +121,13 @@ final readonly class ActivityQuestionBankService
             || !is_array($content) || array_is_list($content)) {
             throw new HttpError(422, 'invalid_question_structure');
         }
-        return [
+        $question = [
             'questionType' => $qtype, 'category' => trim($category) ?: 'general', 'tags' => $tags,
             'difficulty' => $difficulty, 'defaultPoints' => $points, 'content' => $content,
             'explanation' => $explanation, 'answerKey' => $input['answerKey'] ?? null,
         ];
+        $this->validateQuestion($question);
+        return $question;
     }
 
     /**
@@ -222,9 +231,7 @@ SQL, [':org' => $org, ':person' => $person, ':items' => $payload, ':import' => $
                 if (!is_array($item) || array_is_list($item)) {
                     throw new HttpError(422, 'invalid_question_structure');
                 }
-                $question = $this->normalizeQuestion(ActivityPayload::assoc($item));
-                $this->validateImport($question);
-                $questions[] = $question;
+                $questions[] = $this->normalizeQuestion(ActivityPayload::assoc($item));
             } catch (HttpError $error) {
                 throw new HttpError($error->status, $error->reason, meta: ['itemNumber' => $index + 1]);
             }
@@ -234,7 +241,7 @@ SQL, [':org' => $org, ':person' => $person, ':items' => $payload, ':import' => $
     }
 
     /** @param array<string, mixed> $question */
-    private function validateImport(array $question): void
+    private function validateQuestion(array $question): void
     {
         $content = ActivityPayload::assoc($question['content']);
         $answer = $question['answerKey'];
