@@ -1248,6 +1248,33 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testReconnectWithAnErasedCursorDoesNotReplayTheWholeHistory(): void
+    {
+        $org = $this->createOrg('erased-cursor');
+        $member = $this->createMember($org, 'Reconnect', 'core.admin');
+        $channel = 'user:' . $member['personId'];
+        [$old, $late, $before, $cursor, $new] = array_map(
+            fn(string $type) => $this->realtime->publish($org, $channel, $type, []),
+            ['test.old', 'test.late', 'test.before', 'test.cursor', 'test.new'],
+        );
+        foreach ([[$old, '5 days', '5 days'], [$late, '3 days', '0 days'], [$before, '2 days', '2 days']] as [$event, $created, $sent]) {
+            $this->db->createCommand(
+                'UPDATE realtime.outbox_events SET created_at = now() - CAST(:created AS interval),
+                    dispatched_at = now() - CAST(:sent AS interval) WHERE seq = :seq',
+                [':created' => $created, ':sent' => $sent, ':seq' => $event->seq],
+            )->execute();
+        }
+        $this->db->createCommand('DELETE FROM realtime.outbox_events WHERE seq = :seq', [':seq' => $cursor->seq])->execute();
+        self::assertSame([$late->eventId, $before->eventId, $new->eventId], array_column($this->realtime->sinceSeq(
+            $member['accountId'],
+            $member['personId'],
+            $org,
+            $channel,
+            0,
+            resumeSeq: $cursor->seq,
+        ), 'eventId'));
+    }
+
     public function testReconnectRecoversACommitBeforeHundredsOfAlreadyDeliveredEvents(): void
     {
         $org = $this->createOrg('delayed-dispatch');

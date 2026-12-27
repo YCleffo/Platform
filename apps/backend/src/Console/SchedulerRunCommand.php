@@ -228,7 +228,7 @@ final class SchedulerRunCommand extends Command
                 new ScheduledJob(
                     'storage_cleanup',
                     Config::integer('STORAGE_CLEANUP_INTERVAL_SECONDS', 3600, 60, 86400),
-                    $enabled && Config::enabled('STORAGE_CLEANUP_ENABLED', true),
+                    $enabled && Config::enabled('STORAGE_CLEANUP_ENABLED', false),
                     Config::integer('STORAGE_CLEANUP_BATCH_LIMIT', 100, 1, 500),
                     $this->storageCleanup->drain(...),
                 ),

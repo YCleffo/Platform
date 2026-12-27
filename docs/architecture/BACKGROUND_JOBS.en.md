@@ -28,7 +28,7 @@
 | `activity_mafia_advance` | Core | Advance game phases | 1 s | 50 | No | `scheduler:core:activity_mafia_advance` | Retry on the next interval |
 | `workspace_operations_process` | Core | Process workspace operations | 5 s | 100 | Depends on operation | `scheduler:core:workspace_operations_process` | Retry on the next interval |
 | `workspace_trash_cleanup` | Core | Purge expired trash items | 3600 s | 100 | Through the resource owner | `scheduler:core:workspace_trash_cleanup` | Retry on the next interval |
-| `storage_cleanup` | Core | Drain each of the two Storage queues | 3600 s | 100 | Only after checking references and the backup lock | `scheduler:core:storage_cleanup` | Retry on the next interval |
+| `storage_cleanup` | Core | Drain each of the two Storage queues. Off by default | 3600 s | 100 | Only after checking references and the backup lock | `scheduler:core:storage_cleanup` | Retry on the next interval |
 | `media_cleanup` | Core | Overdue upload sessions and exhausted Media jobs attempts | 3600 s | 100 lines | Expired reservations; S3 — through the common outbox | `scheduler:core:media_cleanup` | Repeat in the next interval |
 | `activity_attempts_expire` | Core | Finalize overdue attempts from saved answers and update the journal | 30 s | 50 attempts | No | `scheduler:core:activity_attempts_expire` | Recheck under the attempt lock and retry on the next run |
 | `notifications_web_push` | Core | Delivery of one limited amount of Push deliveries | 10 s | 10 deliveries | No | `scheduler:core:notifications_web_push` | Limited retry with backoff; invalid subscription is canceled |

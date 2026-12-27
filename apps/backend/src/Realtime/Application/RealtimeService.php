@@ -448,21 +448,9 @@ final readonly class RealtimeService
             throw new HttpError(403, 'channel_forbidden');
         }
 
-        $sql = <<<'SQL'
-            SELECT
-                seq, event_id::text AS "eventId", organization_id::text AS "organizationId",
-                channel, event_type AS "eventType", aggregate_type AS "aggregateType", aggregate_id AS "aggregateId",
-                actor_account_id::text AS "actorAccountId", actor_person_id::text AS "actorPersonId",
-                payload::text AS "payloadJson", target_person_ids::text AS "targetsJson",
-                created_at::text AS "createdAt"
-            FROM realtime.outbox_events own_event
-            WHERE organization_id = CAST(:org AS uuid)
+        $visible = <<<'SQL'
+            organization_id = CAST(:org AS uuid)
               AND channel = :channel
-              AND seq > :sinceSeq
-              AND (seq > :resumeSeq OR dispatched_at IS NULL OR dispatched_at >= COALESCE((
-                  SELECT marker.created_at FROM realtime.outbox_events marker
-                  WHERE marker.organization_id = CAST(:org AS uuid) AND marker.seq = :resumeSeq
-              ), '-infinity'::timestamptz))
               AND (target_person_ids IS NULL OR target_person_ids @> CAST(:personJson AS jsonb))
               AND (event_type NOT LIKE 'workspace.%' OR :workspaceAllowed = 1)
               AND (event_type NOT IN ('activity.modules.changed', 'activity.mafia.lobbies.changed') OR :activityAllowed = 1)
@@ -473,6 +461,34 @@ final readonly class RealtimeService
                       AND (payload->>'targetAccountId' IS NULL OR payload->>'targetAccountId' = :viewerAccount)))
               AND (channel NOT LIKE 'user:%' OR event_type NOT IN (SELECT jsonb_array_elements_text(CAST(:roomEvents AS jsonb)))
                    OR payload->>'roomId' = ANY(CAST(:visibleRooms AS text[])))
+            SQL;
+        // The late part is found through its dispatch time, never by reading the history below the cursor.
+        // The cursor row may be gone after erasure: its closest predecessor with a day of margin stands in for it.
+        $sql = <<<SQL
+            WITH late AS MATERIALIZED (
+                SELECT * FROM realtime.outbox_events own_event
+                WHERE {$visible}
+                  AND seq > :sinceSeq AND seq <= :resumeSeq
+                  AND (dispatched_at IS NULL OR dispatched_at >= COALESCE((
+                      SELECT CASE WHEN marker.seq = :resumeSeq THEN marker.created_at
+                                  ELSE marker.created_at - interval '1 day' END
+                      FROM realtime.outbox_events marker
+                      WHERE marker.organization_id = CAST(:org AS uuid) AND marker.seq <= :resumeSeq
+                      ORDER BY marker.seq DESC LIMIT 1
+                  ), '-infinity'::timestamptz))
+            ), tail AS (
+                SELECT * FROM realtime.outbox_events own_event
+                WHERE {$visible}
+                  AND seq > GREATEST(CAST(:sinceSeq AS bigint), CAST(:resumeSeq AS bigint))
+                ORDER BY seq LIMIT :limit
+            )
+            SELECT
+                seq, event_id::text AS "eventId", organization_id::text AS "organizationId",
+                channel, event_type AS "eventType", aggregate_type AS "aggregateType", aggregate_id AS "aggregateId",
+                actor_account_id::text AS "actorAccountId", actor_person_id::text AS "actorPersonId",
+                payload::text AS "payloadJson", target_person_ids::text AS "targetsJson",
+                created_at::text AS "createdAt"
+            FROM (SELECT * FROM late UNION ALL SELECT * FROM tail) events
             ORDER BY seq ASC
             LIMIT :limit
             SQL;
