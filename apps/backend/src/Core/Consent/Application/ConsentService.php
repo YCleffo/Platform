@@ -55,7 +55,7 @@ final readonly class ConsentService
             }
             $definition = $this->definitions->get($code);
             $row['current'] = $row['withdrawn_at'] === null
-                && $definition?->documentText !== null
+                && $definition !== null && $definition->documentText !== null
                 && self::hasReviewEvidence((string) $row['source'])
                 && $row['purpose_code'] === $definition->purposeCode
                 && $row['document_version'] === $definition->currentDocumentVersion

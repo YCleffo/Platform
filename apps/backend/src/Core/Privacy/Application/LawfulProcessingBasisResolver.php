@@ -44,7 +44,7 @@ final readonly class LawfulProcessingBasisResolver
                 }
                 if (in_array($source, ['reviewed_self', 'reviewed_representative'], true)) {
                     $definition = $this->definitions?->get((string) $row['consent_code']);
-                    if ($definition?->documentText === null || $definition->purposeCode !== $candidate->purposeCode
+                    if ($definition === null || $definition->documentText === null || $definition->purposeCode !== $candidate->purposeCode
                         || $definition->currentDocumentVersion !== $row['document_version']
                         || $definition->currentDocumentSha256Hex !== $row['digest']) {
                         continue;
