@@ -15,6 +15,7 @@ use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
+use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Shared\Application\BatchIncomplete;
@@ -67,6 +68,10 @@ final readonly class CollectRenewalInvoice
         try {
             $current = $this->revalidateExecution($invoiceId, $prepared['payment_id'], $attempt['attempt_id'], $prepared['saved_method_id'], $prepared['provider_method_reference'], $prepared['account']->id);
             if ($current === false) return ['state' => 'ineligible', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
+            if ($current['provider_payment_id'] === null && ProviderRequestWindow::expired($current['created_at'], $instant)) {
+                $this->lifecycle->defer($invoiceId, $instant, 'reconciliation_required');
+                return ['state' => 'reconciliation_required', 'invoice_id' => $invoiceId, 'payment_id' => $prepared['payment_id'], 'attempt_id' => $attempt['attempt_id']];
+            }
             $request = new ProviderPaymentRequest($prepared['amount_minor'], $prepared['currency'], $attempt['provider_request_key'],
                 'Renewal invoice ' . $invoiceId, $prepared['payment_id'], $attempt['attempt_id'], $invoiceId, $prepared['method_type'], false, $prepared['provider_method_reference']);
             $providerPayment = is_string($current['provider_payment_id'])
@@ -207,7 +212,7 @@ SQL, [$invoice['commercial_account_id']]);
             $invoice = $db->fetchAssociative('SELECT status FROM commercial.invoices WHERE id=? FOR UPDATE', [$invoiceId]);
             $payment = $db->fetchAssociative('SELECT status FROM commercial.payments WHERE id=? AND invoice_id=? FOR UPDATE', [$paymentId, $invoiceId]);
             $collection = $db->fetchAssociative('SELECT state FROM commercial.renewal_collection_states WHERE invoice_id=? FOR UPDATE', [$invoiceId]);
-            $attempt = $db->fetchAssociative('SELECT status, provider_payment_id, provider_account_id FROM commercial.payment_attempts WHERE id=? AND payment_id=? FOR UPDATE', [$attemptId, $paymentId]);
+            $attempt = $db->fetchAssociative('SELECT status, provider_payment_id, provider_account_id, created_at FROM commercial.payment_attempts WHERE id=? AND payment_id=? FOR UPDATE', [$attemptId, $paymentId]);
             if ($subscription === false || $subscription['status'] !== 'active' || !in_array($subscription['auto_renew_enabled'], [true, 't', '1', 1], true) || $invoice === false || $invoice['status'] !== 'issued'
                 || $payment === false || $payment['status'] !== 'pending' || $collection === false || $collection['state'] !== 'collecting'
                 || $attempt === false || $attempt['status'] !== 'pending' || $attempt['provider_account_id'] !== $providerAccountId) return false;

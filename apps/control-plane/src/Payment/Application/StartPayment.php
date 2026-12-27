@@ -12,6 +12,7 @@ use ControlPlane\Payment\Provider\PaymentProviderGateway;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderPaymentRequest;
+use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Shared\Domain\IdentifierPolicy;
 use Doctrine\DBAL\Connection;
@@ -19,8 +20,6 @@ use Symfony\Component\Uid\Uuid;
 
 final readonly class StartPayment
 {
-    private const IDEMPOTENCY_WINDOW_SECONDS = 86400;
-
     public function __construct(
         private Connection $connection,
         private AccountAuthorization $authorization,
@@ -76,8 +75,7 @@ final readonly class StartPayment
             if ($attempt['status'] !== 'pending') {
                 throw new \DomainException('A terminal checkout attempt has no provider reference.');
             }
-            $createdAt = new \DateTimeImmutable((string) $attempt['created_at']);
-            if ($createdAt->getTimestamp() < time() - self::IDEMPOTENCY_WINDOW_SECONDS) {
+            if (ProviderRequestWindow::expired((string) $attempt['created_at'])) {
                 throw new \DomainException('Payment attempt requires reconciliation.');
             }
             try {

@@ -80,6 +80,30 @@ final class RenewalCollectionTest extends RenewalTestCase
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payments WHERE invoice_id=?', [$renewal['id']]));
     }
 
+    public function testUnknownRenewalOutsideProviderWindowNeverReissuesCreate(): void
+    {
+        [, $account, , $renewal] = $this->activeWithSavedCard('renewal-expired-key');
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->createFailure = \ControlPlane\Payment\Provider\PaymentProviderException::uncertain('transport_timeout');
+        $collector = $this->collector($gateway);
+        $first = $this->collectionIdentity($collector->collect($renewal, $this->uuid()));
+        $created = new \DateTimeImmutable((string) $this->connection->fetchOne('SELECT created_at FROM commercial.payment_attempts WHERE id=?', [$first['attempt_id']]));
+        $afterWindow = $created->modify('+25 hours');
+        $second = $collector->collect($renewal, $this->uuid(), $afterWindow);
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame('reconciliation_required', $second['state']);
+        self::assertSame($first, $this->collectionIdentity($second));
+        self::assertSame(['pending'], $this->connection->fetchFirstColumn('SELECT status FROM commercial.payment_attempts WHERE payment_id=?', [$first['payment_id']]));
+
+        $this->attemptBinder()->bind($first['attempt_id'], 'late-reference');
+        $gateway->payments['late-reference'] = new ProviderPayment('late-reference', 'pending', false, 1000, 'RUB',
+            ['invoice_id' => $renewal, 'payment_id' => $first['payment_id'], 'attempt_id' => $first['attempt_id']], null, null);
+        self::assertSame('pending', $collector->collect($renewal, $this->uuid(), $afterWindow)['state']);
+        self::assertCount(1, $gateway->createCalls);
+        self::assertCount(1, $gateway->getCalls);
+        self::assertSame($account, $this->connection->fetchOne('SELECT commercial_account_id FROM commercial.payments WHERE id=?', [$first['payment_id']]));
+    }
+
     public function testUncertainCreateReusesAttemptAndProviderRequestKey(): void
     {
         [, $account, , $renewal] = $this->activeWithSavedCard('renewal-uncertain');
