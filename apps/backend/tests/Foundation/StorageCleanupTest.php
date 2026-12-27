@@ -77,6 +77,21 @@ final class StorageCleanupTest extends TestCase
         self::assertSame([$other], $this->cleanup->deleteQueued([$other]));
     }
 
+    public function testScheduledBatchOnlyDrainsCommittedCandidatesThatAreDue(): void
+    {
+        $due = $this->writeBinary();
+        $later = $this->writeBinary();
+        $unlisted = $this->writeBinary();
+        $this->cleanup->queue([$due]);
+        $this->cleanup->queue([$later], 3600);
+
+        self::assertInstanceOf(BinaryCleanup::class, $this->cleanup);
+        self::assertGreaterThanOrEqual(1, $this->cleanup->drain(100));
+        self::assertFalse($this->files->exists($due));
+        self::assertTrue($this->files->exists($later));
+        self::assertTrue($this->files->exists($unlisted));
+    }
+
     public function testBrandingCleanupAcceptsOnlyIconUuidsAndKeepsTheStagingDelay(): void
     {
         $id = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();

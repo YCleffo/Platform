@@ -24,6 +24,7 @@ use App\PlatformRuntime\Scheduler\ScheduledJob;
 use App\PlatformRuntime\Scheduler\SchedulerConfig as Config;
 use App\PlatformRuntime\Scheduler\SchedulerLoop;
 use App\PlatformRuntime\Scheduler\BackgroundJobStatusRecorder;
+use App\Storage\Infrastructure\BinaryCleanup;
 use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspaceTrashService;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -49,6 +50,7 @@ final class SchedulerRunCommand extends Command
         private readonly RuntimeEntitlementSynchronizer $entitlements,
         private readonly BackgroundJobStatusRecorder $status,
         private readonly WebPushDelivery $webPush,
+        private readonly BinaryCleanup $storageCleanup,
         private readonly ?WorkspaceOperationService $workspaceOperations = null,
         private readonly ?WorkspaceTrashService $workspaceTrash = null,
         private readonly ?MediaCleanupService $mediaCleanup = null,
@@ -222,6 +224,13 @@ final class SchedulerRunCommand extends Command
                         }
                         return $this->workspaceTrash->cleanupExpired($limit);
                     },
+                ),
+                new ScheduledJob(
+                    'storage_cleanup',
+                    Config::integer('STORAGE_CLEANUP_INTERVAL_SECONDS', 3600, 60, 86400),
+                    $enabled && Config::enabled('STORAGE_CLEANUP_ENABLED', true),
+                    Config::integer('STORAGE_CLEANUP_BATCH_LIMIT', 100, 1, 500),
+                    $this->storageCleanup->drain(...),
                 ),
                 new ScheduledJob(
                     'media_cleanup',

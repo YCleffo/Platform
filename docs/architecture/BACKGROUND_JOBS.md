@@ -24,6 +24,11 @@
 | `mark_failed_plan_change_compensations` | Control | Передача отменённых компенсационных возвратов оператору | 120 с | 100 изменений | Нет | `scheduler:control:mark_failed_plan_change_compensations` | Повтор на следующем интервале |
 | `reconcile_yookassa_receipts` | Control | Сверка чеков | 120 с | 100 чеков | Нет | `scheduler:control:reconcile_yookassa_receipts` | Правила повторов остаются в сервисе провайдера |
 | `control_privacy_cleanup` | Control | Одна настроенная категория за цикл | 3600 с | 100 строк | Да, по умолчанию выключено | `scheduler:control:control_privacy_cleanup` | Без политики пропуск; иначе повтор |
+| `chat_calls` | Core | Обработка звонков с наступившим сроком проверки | 5 с | 30 | Нет | `scheduler:core:chat_calls` | Повтор на следующем интервале |
+| `activity_mafia_advance` | Core | Переходы между фазами игры | 1 с | 50 | Нет | `scheduler:core:activity_mafia_advance` | Повтор на следующем интервале |
+| `workspace_operations_process` | Core | Очередь операций рабочей области | 5 с | 100 | По типу операции | `scheduler:core:workspace_operations_process` | Повтор на следующем интервале |
+| `workspace_trash_cleanup` | Core | Очистка просроченных элементов корзины | 3600 с | 100 | Через поставщика объекта | `scheduler:core:workspace_trash_cleanup` | Повтор на следующем интервале |
+| `storage_cleanup` | Core | Обработка каждой из двух очередей Storage | 3600 с | 100 | Только после проверки ссылок и блокировки резервного копирования | `scheduler:core:storage_cleanup` | Повтор на следующем интервале |
 | `media_cleanup` | Core | Просроченные upload sessions и исчерпавшие попытки Media jobs | 3600 с | 100 строк | Истёкшие резервации; S3 — через общий outbox | `scheduler:core:media_cleanup` | Повтор на следующем интервале |
 | `activity_attempts_expire` | Core | Завершение просроченных попыток по сохранённым ответам и обновление журнала | 30 с | 50 попыток | Нет | `scheduler:core:activity_attempts_expire` | Проверка под блокировкой попытки, повтор при следующем запуске |
 | `notifications_web_push` | Core | Выдача одной ограниченной порции Push-доставок | 10 с | 10 доставок | Нет | `scheduler:core:notifications_web_push` | Ограниченный повтор с backoff; недействительная подписка отзывается |
