@@ -9,6 +9,27 @@ use ControlPlane\Subscription\Application\CancelSubscription;
 
 final class PaymentSettlementTest extends PaymentTestCase
 {
+    public function testProviderRequestIdentityIsStableAndCannotBeReplacedOnRetry(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedInvoiceContext('request-key');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'request-key-create', $this->uuid());
+        $provider = $this->providerAccount('request-key');
+        $beginner = $this->attemptBeginner();
+        $key = $this->uuid();
+        $first = $beginner->beginOrReuseWithRequestKey($payment['id'], $provider, 'card', $this->uuid(), $key);
+        self::assertSame($key, $first['provider_request_key']);
+        self::assertSame($first, $beginner->beginOrReuseWithRequestKey($payment['id'], $provider, 'card', $this->uuid(), $key));
+        try {
+            $beginner->beginOrReuseWithRequestKey($payment['id'], $provider, 'card', $this->uuid(), $this->uuid());
+            self::fail('A retry must not replace the pending provider request.');
+        } catch (\DomainException $error) {
+            self::assertSame('A payment attempt is already in progress.', $error->getMessage());
+        }
+        self::assertSame([$key], $this->connection->fetchFirstColumn(
+            'SELECT provider_request_key FROM commercial.payment_attempts WHERE payment_id = ?', [$payment['id']],
+        ));
+    }
+
     public function testProviderSuccessAtomicallyPaysAndActivatesWithStableRetry(): void
     {
         [$owner, $account, , , , $subscription, $invoice] = $this->issuedInvoiceContext('payment-settle');
