@@ -87,6 +87,7 @@ $workspaceParams = class_exists(\App\Workspace\Infrastructure\Configuration::cla
 $mediaPrivacy = class_exists(\App\Media\Infrastructure\MediaRetention::class) ? [
     'additionalDataCategoryDefinitions' => [new \App\Core\Privacy\Domain\DataCategoryDefinition('media')],
     'retentionCandidateContributors' => [\Yiisoft\Definitions\Reference::to(\App\Media\Infrastructure\MediaRetention::class)],
+    'personalDataErasureHandlers' => [\Yiisoft\Definitions\Reference::to(\App\Media\Infrastructure\MediaErasureHandler::class)],
     'personalDataContributors' => [\Yiisoft\Definitions\Reference::to(\App\Media\Infrastructure\MediaPrivacyContributor::class)],
 ] : [];
 $chatPrivacy = class_exists(\App\Chat\Infrastructure\ChatPrivacyContributor::class) ? [

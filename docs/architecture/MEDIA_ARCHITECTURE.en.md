@@ -68,6 +68,10 @@ The upload endpoint never trusts the client MIME. The detected MIME (`verified_m
 
 Storage's own direct-to-S3 multipart transfers (student documents and the Windows Agent) remain owned by the Storage module. Media does not duplicate that transfer protocol.
 
+For `media.account`, Core evaluates the configured erasure policy. The `delete` handler selects only files owned by the subject, including trashed files. Chat removes the corresponding attachments while preserving peer captions. Open timelines receive `chat.message.updated` with `attachmentErased=true` or `chat.message.deleted` for a message with no remaining text.
+
+Permanent trash cleanup and approved erasure share `MediaAssetPurger`. Core erasure queues original, variant and staging objects for Storage in the same transaction as the data changes and the item's `subject_deleted_at` receipt. Rollback preserves files. Retrying the item leaves later uploads alone. After commit Storage checks remaining references and deletes only unused objects.
+
 ## Drive folders
 
 The [Media API](../../contracts/openapi/media.yaml) derives ownership from the current session and checks active membership in the selected organization. The preferred header is `X-Platform-Organization`. Personal folders are isolated by person and organization. A recipient of a shared file sees only authorized metadata, with `metadata.folderPath` omitted.

@@ -19,6 +19,7 @@ use App\Chat\Application\ChatAfterCommit;
 use App\Chat\Application\ChatContextPolicyInterface;
 use App\Chat\Application\ChatDiscoveryService;
 use App\Chat\Application\ChatMessageComposer;
+use App\Chat\Application\ChatMessagePrivacy;
 use App\Chat\Application\ChatMessageQueryService;
 use App\Chat\Application\ChatMessageService;
 use App\Chat\Application\ChatRoomService;
@@ -35,6 +36,10 @@ use App\Education\Infrastructure\NotificationEducationAdapter;
 use App\Media\Application\MediaAccessAuthorizer;
 use App\Media\Application\MediaService;
 use App\Media\Infrastructure\ChatMediaAdapter;
+use App\Media\Infrastructure\MediaAssetPurger;
+use App\Media\Infrastructure\MediaErasureHandler;
+use App\Media\Infrastructure\MediaRetention;
+use App\Storage\Application\StorageCleanup;
 use App\Media\Infrastructure\NotificationMediaAdapter;
 use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\NotificationsAvailability;
@@ -181,6 +186,16 @@ return [
     ChatContextPolicyInterface::class => getenv('EDUCATION_ENABLED') === '1' && class_exists(EducationChatContextPolicy::class)
         ? \Yiisoft\Definitions\Reference::to(EducationChatContextPolicy::class)
         : \Yiisoft\Definitions\Reference::to(DefaultChatContextPolicy::class),
+    MediaErasureHandler::class => static function (
+        ConnectionInterface $db,
+        MediaRetention $inventory,
+        MediaAssetPurger $purger,
+        StorageCleanup $cleanup,
+        ContainerInterface $container,
+    ): MediaErasureHandler {
+        $chat = class_exists(ChatMessagePrivacy::class) ? $container->get(ChatMessagePrivacy::class) : null;
+        return new MediaErasureHandler($db, $inventory, $purger, $cleanup, $chat === null ? null : $chat->detachAsset(...));
+    },
     MediaAccessAuthorizer::class => static function (
         ConnectionInterface $db,
         ChatRoomVisibility $visibility,

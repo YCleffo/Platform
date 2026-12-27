@@ -49,11 +49,26 @@ final readonly class ChatMessagePrivacy
             SQL, $params)->queryAll();
         $this->db->createCommand('DELETE FROM chat.message_edits WHERE editor_person_id = :subject', $params)->execute();
         $this->db->createCommand('UPDATE chat.messages SET pinned_by_person_id = NULL WHERE pinned_by_person_id = :subject', $params)->execute();
-        $this->invalidate($rows);
+        $this->invalidate($rows, false);
+    }
+
+    public function detachAsset(string $organizationId, string $assetId): void
+    {
+        $rows = $this->db->createCommand(<<<'SQL'
+            UPDATE chat.messages
+            SET media_asset_id = NULL,
+                metadata = metadata - ARRAY['media', 'mediaAssetId', 'fileName', 'filename', 'mime', 'attachment'],
+                kind = CASE WHEN body IS NOT NULL THEN 'text' ELSE kind END,
+                deleted_at = CASE WHEN body IS NULL THEN coalesce(deleted_at, now()) ELSE deleted_at END,
+                deleted_for_all = deleted_for_all OR body IS NULL, updated_at = now()
+            WHERE organization_id = :org AND media_asset_id = :asset
+            RETURNING id, organization_id, room_id, deleted_for_all, false AS anonymous
+            SQL, [':org' => $organizationId, ':asset' => $assetId])->queryAll();
+        $this->invalidate($rows, true);
     }
 
     /** @param array<array-key, array<array-key, mixed>> $rows */
-    private function invalidate(array $rows): void
+    private function invalidate(array $rows, bool $attachment): void
     {
         foreach ($rows as $row) {
             $org = (string) $row['organization_id'];
@@ -72,7 +87,8 @@ final readonly class ChatMessagePrivacy
                 channel: 'room:' . $room,
                 eventType: $row['deleted_for_all'] ? 'chat.message.deleted' : 'chat.message.updated',
                 payload: ['roomId' => $room, 'messageId' => $id, 'mode' => 'for_all',
-                    'authorErased' => (bool) $row['anonymous'], 'bodyErased' => true],
+                    'authorErased' => (bool) $row['anonymous'], 'bodyErased' => !$attachment,
+                    'attachmentErased' => $attachment],
                 aggregateType: 'chat_message',
                 aggregateId: $id,
             );

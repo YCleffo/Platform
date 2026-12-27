@@ -33,6 +33,7 @@ use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
 use App\Realtime\Infrastructure\WebSocketServer;
 use App\Shared\Application\HttpError;
+use App\Storage\Infrastructure\S3Objects;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Predis\ClientInterface;
@@ -858,6 +859,86 @@ final class Platform12ChatRealtimeTest extends TestCase
              SELECT id, :type, :person, 'test.approved', 'delete', 'in_progress', now(), now() FROM c RETURNING id::text",
             [':person' => $member['personId'], ':actor' => $member['accountId'], ':type' => $type],
         )->queryScalar();
+    }
+
+    public function testAuthorizedMediaErasureQueuesPersonalAttachmentsWithoutRemovingPeerFilesOrCaptions(): void
+    {
+        $org = $this->createOrg('attachment-erasure');
+        $user = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Peer', 'core.admin');
+        $subject = $user['personId'];
+        $room = $this->chat->createRoom($peer['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$subject],
+        ])['id'];
+        $tx = $this->db->beginTransaction();
+        try {
+            $seed = fn(array $member): array => $this->db->createCommand(
+                "INSERT INTO media.assets (organization_id, owner_person_id, owner_account_id, kind,
+                     original_name, original_mime, size_bytes, sha256, storage_key, status)
+                 VALUES (:org, :person, :account, 'image', 'personal.png', 'image/png', 10, repeat('a', 64), uuidv7(), 'READY')
+                 RETURNING id::text, storage_key::text",
+                [':org' => $org, ':person' => $member['personId'], ':account' => $member['accountId']],
+            )->queryOne();
+            $mine = $seed($user);
+            $other = $seed($peer);
+            $variant = $this->db->createCommand(
+                "INSERT INTO media.variants (asset_id, variant_key, storage_key, mime_type, size_bytes)
+                 VALUES (:asset, 'thumb', uuidv7(), 'image/png', 1) RETURNING storage_key::text", [':asset' => $mine['id']],
+            )->queryScalar();
+            $source = $this->chat->sendMessage($user['identity'], $org, $room, [
+                'kind' => 'image', 'mediaAssetId' => $mine['id'],
+            ])['id'];
+            $this->chat->sendMessage($peer['identity'], $org, $room, [
+                'forwardedFromMessageId' => $source, 'body' => 'My own caption',
+            ]);
+            $this->chat->sendMessage($peer['identity'], $org, $room, [
+                'kind' => 'image', 'mediaAssetId' => $other['id'],
+            ]);
+            $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('media.account', 'delete');
+            self::assertNotNull($handler);
+            $item = $this->erasureItem($user, 'media.account');
+            $originalKey = S3Objects::objectKey($mine['storage_key']);
+            $variantKey = S3Objects::objectKey($variant);
+            $stage = $this->db->createCommand(
+                "INSERT INTO media.upload_sessions(asset_id, staging_key, token_hash, expires_at)
+                 VALUES (:asset, 'staging/' || uuidv7(), encode(sha256(uuid_send(uuidv7())), 'hex'), now())
+                 RETURNING staging_key", [':asset' => $mine['id']],
+            )->queryScalar();
+            $keys = fn(): array => $this->db->createCommand(
+                'SELECT object_key FROM storage.object_cleanup WHERE object_key IN (:original, :variant, :stage, :peer)
+                   AND completed_at IS NULL',
+                [':original' => $originalKey, ':variant' => $variantKey, ':stage' => $stage,
+                    ':peer' => S3Objects::objectKey($other['storage_key'])],
+            )->queryColumn();
+            $rollback = $this->db->beginTransaction();
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
+            $rollback->rollBack();
+            self::assertNull($handler->reconcile($item));
+            self::assertSame([], $keys());
+            self::assertTrue($handler->owns($subject, $subject));
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
+            self::assertSame('deleted', $handler->reconcile($item));
+            $later = $seed($user);
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $item));
+            self::assertEqualsCanonicalizing([$originalKey, $variantKey, $stage], $keys());
+            self::assertEqualsCanonicalizing([$later['id'], $other['id']], $this->db->createCommand(
+                'SELECT id::text FROM media.assets WHERE organization_id = :org', [':org' => $org],
+            )->queryColumn());
+            self::assertSame([$other['id']], $this->db->createCommand(
+                'SELECT media_asset_id::text FROM chat.messages WHERE room_id = :room AND media_asset_id IS NOT NULL',
+                [':room' => $room],
+            )->queryColumn());
+            self::assertSame('My own caption', $this->db->createCommand(
+                'SELECT body FROM chat.messages WHERE room_id = :room AND body IS NOT NULL AND deleted_at IS NULL',
+                [':room' => $room],
+            )->queryScalar());
+            self::assertSame(0, (int) $this->db->createCommand(
+                'SELECT count(*) FROM realtime.outbox_events WHERE organization_id = :org AND payload::text LIKE :asset',
+                [':org' => $org, ':asset' => '%' . $mine['id'] . '%'],
+            )->queryScalar());
+        } finally {
+            $tx->rollBack();
+        }
     }
 
     public function testAuthorizedChatErasureRedactsOnlyTheSubjectAndPreservesPeersAndCallHistory(): void
