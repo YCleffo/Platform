@@ -17,7 +17,7 @@ final readonly class InvitationEmailProcessor extends AccountLinkEmailProcessor
             'commercial_account.invitation_requested', ControlEmailPurpose::Invitation);
     }
 
-    protected function render(array $payload): array
+    protected function render(array $payload, string $event): array
     {
         $invitationId = $payload['invitation_id'] ?? null;
         $accountId = $payload['account_id'] ?? null;

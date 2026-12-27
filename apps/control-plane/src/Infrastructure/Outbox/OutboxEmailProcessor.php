@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Outbox;
 
 use ControlPlane\Privacy\ControlEmailPurpose;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
@@ -13,12 +14,14 @@ abstract readonly class OutboxEmailProcessor implements EmailEventProcessor
     private const MAX_ATTEMPTS = 5;
     private const LEASE_SECONDS = 60;
 
+    protected const string TRANSPORT_FAILURE = 'transport_failure';
+
+    /** @param non-empty-array<string, ControlEmailPurpose> $purposes Event type to approved purpose. */
     public function __construct(
         protected Connection $connection,
         private EmailTransport $transport,
         private string $messageIdDomain,
-        private string $event,
-        private ControlEmailPurpose $purpose,
+        private array $purposes,
     ) {
         if (preg_match('/^[a-z0-9.-]+$/i', $messageIdDomain) !== 1) {
             throw new \InvalidArgumentException('Invalid Message-ID domain.');
@@ -41,7 +44,7 @@ abstract readonly class OutboxEmailProcessor implements EmailEventProcessor
                     $message['text'],
                     $message['html'],
                     $message['message_id'],
-                    ...$this->purpose->transfer(),
+                    ...$message['purpose']->transfer(),
                 );
             }
             $this->connection->executeStatement(<<<'SQL'
@@ -55,7 +58,7 @@ SQL, [$claim['id'], $claim['lock_token']]);
         } catch (\Throwable) {
             // Never persist/log a transport exception: it can contain credentials,
             // recipient data or message content.
-            $this->fail($claim, false, 'transport_failure');
+            $this->fail($claim, false, static::TRANSPORT_FAILURE);
         }
 
         return true;
@@ -65,22 +68,24 @@ SQL, [$claim['id'], $claim['lock_token']]);
     private function claim(): ?array
     {
         return $this->connection->transactional(function (Connection $connection): ?array {
+            $params = [array_keys($this->purposes), self::MAX_ATTEMPTS, self::LEASE_SECONDS];
+            $types = [ArrayParameterType::STRING];
             $connection->executeStatement(<<<'SQL'
 UPDATE commercial.outbox_events
 SET status = 'dead', locked_at = NULL, lock_token = NULL, last_error = 'attempts_exhausted'
-WHERE event_type = ? AND status IN ('failed','processing') AND attempts >= ?
+WHERE event_type IN (?) AND status IN ('failed','processing') AND attempts >= ?
   AND (status = 'failed' OR locked_at < now() - (? * interval '1 second'))
-SQL, [$this->event, self::MAX_ATTEMPTS, self::LEASE_SECONDS]);
+SQL, $params, $types);
             $row = $connection->fetchAssociative(<<<'SQL'
-SELECT id, event_id, schema_version, payload, attempts
+SELECT id, event_id, event_type, schema_version, payload, attempts
 FROM commercial.outbox_events
-WHERE event_type = ? AND attempts < ?
+WHERE event_type IN (?) AND attempts < ?
   AND ((status IN ('pending','failed') AND available_at <= now())
        OR (status = 'processing' AND locked_at < now() - (? * interval '1 second')))
 ORDER BY available_at, id
 FOR UPDATE SKIP LOCKED
 LIMIT 1
-SQL, [$this->event, self::MAX_ATTEMPTS, self::LEASE_SECONDS]);
+SQL, $params, $types);
             if ($row === false) {
                 return null;
             }
@@ -99,32 +104,42 @@ SQL, [$lockToken, $row['id']]);
     }
 
     /** @param array<string, mixed> $claim
-     *  @return array{recipient: string, subject: string, text: string, html: string, message_id: string}|null
+     *  @return array{recipient: string, subject: string, text: string, html: string, message_id: string, purpose: ControlEmailPurpose}|null
      */
     private function message(array $claim): ?array
     {
-        if ((int) $claim['schema_version'] !== 1 || !is_string($claim['payload'])) {
+        $event = $claim['event_type'];
+        if (!is_string($event) || !isset($this->purposes[$event])
+            || (int) $claim['schema_version'] !== 1 || !is_string($claim['payload'])) {
             throw new InvalidEmailEvent();
         }
         $payload = json_decode($claim['payload'], true);
         if (!is_array($payload)) {
             throw new InvalidEmailEvent();
         }
-        $message = $this->render($payload);
-        return $message === null ? null : $message + ['message_id' => (string) $claim['event_id'] . '@' . $this->messageIdDomain];
+        $message = $this->render($payload, $event);
+        return $message === null ? null : [
+            'message_id' => (string) $claim['event_id'] . '@' . $this->messageIdDomain,
+            'purpose' => $this->purposes[$event],
+        ] + $message;
     }
 
     /**
      * @param array<mixed> $payload
      * @return array{recipient:string,subject:string,text:string,html:string}|null Null consumes an obsolete notice without sending.
      */
-    abstract protected function render(array $payload): ?array;
+    abstract protected function render(array $payload, string $event): ?array;
+
+    protected function retryDelay(int $attempt): int
+    {
+        return min(3600, 30 * (2 ** max(0, $attempt - 1)));
+    }
 
     /** @param array<string, mixed> $claim */
     private function fail(array $claim, bool $permanent, string $code): void
     {
         $dead = $permanent || (int) $claim['attempts'] >= self::MAX_ATTEMPTS;
-        $delay = min(3600, 30 * (2 ** max(0, (int) $claim['attempts'] - 1)));
+        $delay = $this->retryDelay((int) $claim['attempts']);
         $this->connection->executeStatement(<<<'SQL'
 UPDATE commercial.outbox_events
 SET status = ?, available_at = now() + (? * interval '1 second'),

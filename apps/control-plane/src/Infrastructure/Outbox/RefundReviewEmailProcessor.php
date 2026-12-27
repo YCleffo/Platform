@@ -13,10 +13,10 @@ final readonly class RefundReviewEmailProcessor extends OutboxEmailProcessor
 {
     public function __construct(Connection $connection, EmailTransport $transport, string $messageIdDomain)
     {
-        parent::__construct($connection, $transport, $messageIdDomain, ReviewRefund::NOTIFICATION, ControlEmailPurpose::RefundReview);
+        parent::__construct($connection, $transport, $messageIdDomain, [ReviewRefund::NOTIFICATION => ControlEmailPurpose::RefundReview]);
     }
 
-    protected function render(array $payload): ?array
+    protected function render(array $payload, string $event): ?array
     {
         $refund = $payload['refund_id'] ?? null;
         $operator = $payload['operator_id'] ?? null;

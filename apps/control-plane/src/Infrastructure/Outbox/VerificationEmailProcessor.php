@@ -17,7 +17,7 @@ final readonly class VerificationEmailProcessor extends AccountLinkEmailProcesso
             'control_user.email_verification_requested', ControlEmailPurpose::Verification);
     }
 
-    protected function render(array $payload): array
+    protected function render(array $payload, string $event): array
     {
         $verificationId = $payload['verification_id'] ?? null;
         $userId = $payload['user_id'] ?? null;

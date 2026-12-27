@@ -22,6 +22,6 @@ abstract readonly class AccountLinkEmailProcessor extends OutboxEmailProcessor
         if (!str_starts_with($linkUrl, 'https://') && !str_starts_with($linkUrl, 'http://localhost:')) {
             throw new \InvalidArgumentException('Account link URL must use HTTPS outside localhost.');
         }
-        parent::__construct($connection, $transport, $messageIdDomain, $event, $purpose);
+        parent::__construct($connection, $transport, $messageIdDomain, [$event => $purpose]);
     }
 }
