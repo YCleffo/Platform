@@ -15,6 +15,46 @@ final readonly class ActivityOverview
 
     public function __construct(private ConnectionInterface $db, private ActivityAccess $access) {}
 
+    /**
+     * Authorized consumers use only grading data. The caller verifies access to the assignment or participant.
+     * @return array<string,mixed>|null
+     */
+    public function attemptResult(string $organizationId, string $attemptId, bool $publishedOnly): ?array
+    {
+        $engine = $this->db->createCommand(
+            'SELECT a.id::text AS "attemptId", i.plugin_code AS "pluginCode",
+                    a.raw_score AS "rawScore", a.max_score AS "maxScore",
+                    a.percentage, a.passed, a.state, a.evaluation->\'metrics\' AS metrics,
+                    CASE WHEN i.plugin_code=\'platform-logic\' THEN a.evaluation->\'breakdown\' END AS rounds,
+                    a.results_published_at::text AS "resultsPublishedAt"
+             FROM activity.attempts a
+             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+             WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
+               AND a.state IN (\'EVALUATED\', \'COMPLETED\', \'EXPIRED\')',
+            [':id' => $attemptId, ':org' => $organizationId],
+        )->queryOne();
+        /** @var array<string,mixed>|false $engine */
+        if (!is_array($engine) || ($publishedOnly && $engine['resultsPublishedAt'] === null)
+            || !$this->access->availability->isEnabled($organizationId, (string) $engine['pluginCode'])) {
+            return null;
+        }
+        $engine['metrics'] = ActivityPayload::decodeObject((string) ($engine['metrics'] ?? '{}'));
+        if (is_string($engine['rounds'])) {
+            $engine['rounds'] = json_decode($engine['rounds'], true, flags: JSON_THROW_ON_ERROR);
+        }
+        return $engine;
+    }
+
+    public function assignmentAttemptCount(string $organizationId, string $assignmentId): int
+    {
+        return (int) $this->db->createCommand(
+            "SELECT count(*) FROM activity.attempts
+             WHERE organization_id=CAST(:org AS uuid) AND assignment_id=CAST(:id AS uuid)
+               AND state NOT IN ('CANCELLED', 'INVALIDATED')",
+            [':org' => $organizationId, ':id' => $assignmentId],
+        )->queryScalar();
+    }
+
     /** @return \Generator<int, array<string, mixed>> */
     public function pending(AuthenticatedIdentity $identity, string $organizationId): \Generator
     {

@@ -16,6 +16,20 @@ abstract class ActivityEngineFixture extends HomeworkFixture
 {
     use ObservedTyping;
 
+    protected function grantModuleManagement(): string
+    {
+        return (string) $this->db->createCommand(
+            "WITH extra AS (
+                INSERT INTO core.roles(code,name) VALUES(:code,'Organization manager') RETURNING id
+             ), grants AS (
+                INSERT INTO core.role_permissions(role_id,permission_id) SELECT extra.id,p.id FROM extra CROSS JOIN core.permissions p
+                WHERE p.code='core.organizations.manage'
+             )
+             INSERT INTO core.account_roles(account_id,role_id) SELECT CAST(:account AS uuid),id FROM extra RETURNING role_id::text",
+            [':code' => 'test.activity.manager.' . bin2hex(random_bytes(6)), ':account' => $this->teacher->accountId],
+        )->queryScalar();
+    }
+
     protected function teacherIdentity(?Scope $scope = null): AuthenticatedIdentity
     {
         $scope ??= $this->teacher;

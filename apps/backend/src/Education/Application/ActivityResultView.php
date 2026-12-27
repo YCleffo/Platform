@@ -4,35 +4,22 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Activity\Application\ActivityOverview;
 use App\Activity\Application\ActivityPayload;
-use App\Activity\Application\ActivityPluginAvailability;
-use Yiisoft\Db\Connection\ConnectionInterface;
 
 /** Safe projection. Callers authorize the student/assignment before reading it. */
 final readonly class ActivityResultView
 {
-    public function __construct(private ConnectionInterface $db, private ActivityPluginAvailability $activityPlugins) {}
+    public function __construct(private ActivityOverview $overview) {}
 
     /** @return array<string, mixed>|null */
     public function forAttempt(string $organizationId, string $attemptId, bool $publishedOnly = false): ?array
     {
-        $engine = $this->db->createCommand(
-            'SELECT a.id::text AS "attemptId", i.plugin_code AS "pluginCode",
-                    a.raw_score AS "rawScore", a.max_score AS "maxScore",
-                    a.percentage, a.passed, a.state, a.evaluation::text AS "evJson",
-                    a.results_published_at::text AS "resultsPublishedAt"
-             FROM activity.attempts a
-             JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
-             WHERE a.id = CAST(:id AS uuid) AND a.organization_id = CAST(:org AS uuid)
-               AND a.state IN (\'EVALUATED\', \'COMPLETED\', \'EXPIRED\')',
-            [':id' => $attemptId, ':org' => $organizationId],
-        )->queryOne();
-        if (!is_array($engine) || ($publishedOnly && $engine['resultsPublishedAt'] === null)
-            || !$this->activityPlugins->isEnabled($organizationId, (string) $engine['pluginCode'])) {
+        $engine = $this->overview->attemptResult($organizationId, $attemptId, $publishedOnly);
+        if ($engine === null) {
             return null;
         }
-        $eval = Input::json($engine['evJson'] ?? []);
-        $metrics = ActivityPayload::assoc($eval['metrics'] ?? null);
+        $metrics = ActivityPayload::assoc($engine['metrics']);
         $score = (float) ($engine['rawScore'] ?? ($metrics['score'] ?? 0));
         $maxScore = (float) ($engine['maxScore'] ?? ($metrics['maxScore'] ?? 0));
         $typedChars = $metrics['typedCharacters'] ?? $metrics['totalTypedChars'] ?? $metrics['keystrokes'] ?? null;
@@ -61,8 +48,8 @@ final readonly class ActivityResultView
         if (!isset($out['durationSeconds']) && isset($metrics['elapsedSeconds'])) {
             $out['durationSeconds'] = (int) round((float) $metrics['elapsedSeconds']);
         }
-        if ($engine['pluginCode'] === 'platform-logic' && is_array($eval['breakdown'] ?? null)) {
-            $out['rounds'] = $eval['breakdown'];
+        if ($engine['pluginCode'] === 'platform-logic' && is_array($engine['rounds'] ?? null)) {
+            $out['rounds'] = $engine['rounds'];
         }
 
         return $out;

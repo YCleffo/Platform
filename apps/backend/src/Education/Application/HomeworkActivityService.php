@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Activity\Application\ActivityOverview;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -14,6 +15,7 @@ final readonly class HomeworkActivityService
         private HomeworkService $homework,
         private EducationService $education,
         private HomeworkAttemptLinker $links,
+        private ActivityOverview $overview,
     ) {}
 
     public function start(Scope $scope, string $id, ?AuthenticatedIdentity $identity = null): array
@@ -48,12 +50,7 @@ final readonly class HomeworkActivityService
             }
 
             $activityAssignmentId = (string) $recipient['activity_assignment_id'];
-            $count = (int) $this->db->createCommand(
-                "SELECT count(*) FROM activity.attempts
-                 WHERE assignment_id = CAST(:id AS uuid)
-                   AND state NOT IN ('CANCELLED', 'INVALIDATED')",
-                [':id' => $activityAssignmentId],
-            )->queryScalar();
+            $count = $this->overview->assignmentAttemptCount($scope->organizationId, $activityAssignmentId);
 
             if ($count >= (int) $detail['assignment']['maxAttempts']) {
                 throw new EducationError(409, 'attempt_limit_reached');
