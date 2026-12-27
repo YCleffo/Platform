@@ -29,6 +29,12 @@ final readonly class ErasureExecutor
         private ?LegalDestructionPackageService $legalPackages = null,
     ) {}
 
+    /** @return list<string> Module resources whose referencing rows must be released first. */
+    public function referencedResourceTypes(): array
+    {
+        return $this->handlers->referencedResourceTypes();
+    }
+
     /** @return array{status:string,completed:int,blocked:int,failed:int,pending:int} */
     public function executeBatch(AuthenticatedIdentity $actor, string $caseId, int $limit = 25): array
     {
@@ -54,8 +60,10 @@ final readonly class ErasureExecutor
                 SELECT id::text FROM core.privacy_erasure_items WHERE case_id = CAST(:case AS uuid)
                     AND status <> 'completed'
                 ORDER BY CASE resource_type WHEN 'core.person' THEN 2
-                    WHEN 'core.human_account' THEN 1 ELSE 0 END, attempts, id LIMIT :limit
-                SQL, [':case' => $caseId, ':limit' => $limit])->queryAll();
+                    WHEN 'core.human_account' THEN 1 ELSE 0 END, attempts,
+                    jsonb_exists(CAST(:referenced AS jsonb), resource_type), id LIMIT :limit
+                SQL, [':case' => $caseId, ':limit' => $limit,
+                ':referenced' => json_encode($this->referencedResourceTypes(), JSON_THROW_ON_ERROR)])->queryAll();
             foreach ($items as $item) {
                 try {
                     $this->executeItem($actor, $caseId, (string) $item['id']);
@@ -90,8 +98,20 @@ final readonly class ErasureExecutor
             if (!is_array($item) || $item['status'] !== 'completed') {
                 throw new DomainException(is_array($item) ? (string) $item['failure_code'] : 'item_missing');
             }
-            $summary = $this->refreshCase($actor, $caseId);
-            $this->requests->completeIfReady($actor, $caseId, $summary);
+        });
+    }
+
+    /** All evidenced siblings must be processed before finalizing a case absent from the snapshot. */
+    public function finishReplay(AuthenticatedIdentity $actor, string $caseId): void
+    {
+        $this->db->transaction(function () use ($actor, $caseId): void {
+            $this->db->createCommand('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', [
+                ':key' => 'privacy.erasure.execute:' . $caseId,
+            ])->queryScalar();
+            if ($this->summary($caseId)['status'] !== 'completed') {
+                $summary = $this->refreshCase($actor, $caseId);
+                $this->requests->completeIfReady($actor, $caseId, $summary);
+            }
         });
     }
 

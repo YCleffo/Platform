@@ -34,8 +34,8 @@ final readonly class ErasureRestoreJournal
                 AND e.resource_type=i.resource_type AND e.policy_code=i.policy_code AND e.action=i.planned_action
             WHERE EXISTS (SELECT 1 FROM core.privacy_erasure_items done WHERE done.case_id=i.case_id AND done.status='completed')
             ORDER BY CASE i.resource_type WHEN 'core.person' THEN 2 WHEN 'core.human_account' THEN 1 ELSE 0 END,
-                e.executed_at, i.id
-            SQL)->queryAll();
+                jsonb_exists(CAST(:referenced AS jsonb), i.resource_type), e.executed_at, i.id
+            SQL, [':referenced' => json_encode($this->executor->referencedResourceTypes(), JSON_THROW_ON_ERROR)])->queryAll();
         foreach ($items as $item) {
             if ($item['status'] !== 'completed') {
                 continue;
@@ -93,7 +93,7 @@ final readonly class ErasureRestoreJournal
                 }
             }
             $replayed = $absent = 0;
-            $unresolved = [];
+            $unresolved = $restored = $incomplete = [];
             foreach ($items as $item) {
                 if (!self::evidenced($item)) {
                     continue;
@@ -104,15 +104,22 @@ final readonly class ErasureRestoreJournal
                 }
                 try {
                     $replayed += $this->db->transaction(fn(): int => $this->replayItem($actor, $item));
+                    $restored[(string) $item['case_id']] = true;
                 } catch (RestoredResourceAbsent) {
                     $absent++;
                 } catch (\Throwable $error) {
+                    $incomplete[(string) $item['case_id']] = true;
                     $unresolved[] = [
                         'case' => (string) $item['case_id'],
                         'resource' => (string) $item['resource_type'],
                         'reason' => $error instanceof DomainException ? $error->getMessage() : 'handler_failed',
                     ];
                 }
+            }
+            // Items absent from the backup are inserted separately. Never close a case
+            // while a later item may still be inserted or a legal hold needs resolution.
+            foreach (array_diff_key($restored, $incomplete) as $caseId => $_) {
+                $this->executor->finishReplay($actor, $caseId);
             }
             return new ErasureReplayResult($replayed, $absent, $unresolved);
         } finally {

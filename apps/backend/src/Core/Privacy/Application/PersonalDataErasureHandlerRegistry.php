@@ -41,6 +41,21 @@ final readonly class PersonalDataErasureHandlerRegistry
         return $found;
     }
 
+    /** @return list<string> */
+    public function referencedResourceTypes(): array
+    {
+        $types = [];
+        foreach ($this->handlers as $handler) {
+            if ($handler instanceof ReleasesErasureReferences) {
+                foreach ($handler->referencedResourceTypes() as $type) {
+                    MachineCode::assert($type);
+                    $types[$type] = true;
+                }
+            }
+        }
+        return array_keys($types);
+    }
+
     public function available(): bool
     {
         return $this->handlers !== [];

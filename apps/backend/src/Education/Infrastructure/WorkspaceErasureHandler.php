@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
-use App\Core\Privacy\Application\PersonalDataErasureHandler;
+use App\Activity\Application\ActivityPrivacyService;
+use App\Core\Privacy\Application\ReleasesErasureReferences;
 use App\Education\Application\FileStore;
 use App\Education\Application\Input;
 use App\Notifications\Application\NotificationPrivacy;
@@ -15,7 +16,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
  * Deletes one subject-owned Education workspace, including external file bytes.
  * The receipt is written last so a retry can prove completion by item ID.
  */
-final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandler
+final readonly class WorkspaceErasureHandler implements ReleasesErasureReferences
 {
     public function __construct(
         private ConnectionInterface $db,
@@ -35,6 +36,11 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
     public function resourceType(): string
     {
         return 'education.workspace';
+    }
+
+    public function referencedResourceTypes(): array
+    {
+        return [ActivityPrivacyService::RESOURCE];
     }
 
     public function supportsAction(string $action): bool
