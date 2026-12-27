@@ -57,9 +57,19 @@ final class ErasureJournalCommand extends Command
                 return Command::SUCCESS;
             }
             $actor = new AuthenticatedIdentity($account, null, '', [], [], null, null);
-            $count = $this->journal->replay($installation, $actor, trim($sealed));
-            $output->writeln('Replayed erasures: ' . $count);
-            return Command::SUCCESS;
+            $result = $this->journal->replay($installation, $actor, trim($sealed));
+            $output->writeln('Replayed erasures: ' . $result->replayed);
+            if ($result->absent > 0) {
+                $output->writeln('Not in the restored snapshot: ' . $result->absent);
+            }
+            foreach ($result->unresolved as $item) {
+                $output->writeln('Unresolved: ' . implode(' ', $item));
+            }
+            if ($result->unresolved === []) {
+                return Command::SUCCESS;
+            }
+            $output->writeln('Resolve the listed cases and replay the journal again. Keep the restored instance isolated.');
+            return Command::FAILURE;
         } catch (\Throwable) {
             $output->writeln('Destruction journal unavailable or incomplete. Keep the restored instance isolated.');
             return Command::FAILURE;

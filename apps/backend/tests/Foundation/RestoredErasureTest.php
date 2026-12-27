@@ -77,34 +77,38 @@ final class RestoredErasureTest extends TestCase
             $purposes = new ProcessingPurposeRegistry([
                 new ProcessingPurposeDefinition('restore.contact', 'consent', true, false, ['identity'], ['person'], 'restore.contact', 'operator'),
             ], $categories, $policies);
-            $candidates = new RetentionCandidateContributorRegistry([
-                new class ($subject, $contact) implements RetentionCandidateContributor {
-                    public function __construct(private string $subject, private string $contact) {}
-                    public function code(): string
-                    {
-                        return 'restore.contact';
+            $source = new class ($subject, $contact) implements RetentionCandidateContributor {
+                /** @var array<string, array<string, ?DateTimeImmutable>> trigger dates by subject and contact */
+                public array $contacts;
+                public function __construct(string $subject, string $contact)
+                {
+                    $this->contacts = [$subject => [$contact => new DateTimeImmutable('2026-01-01T00:00:00Z')]];
+                }
+                public function code(): string
+                {
+                    return 'restore.contact';
+                }
+                public function supportsPurpose(string $purposeCode): bool
+                {
+                    return $purposeCode === $this->code();
+                }
+                public function candidates(int $limit, ?string $subjectPersonId = null): iterable
+                {
+                    foreach ($this->contacts[$subjectPersonId] ?? [] as $contact => $triggeredAt) {
+                        yield new RetentionCandidate(
+                            (string) $subjectPersonId,
+                            'core.person_contact',
+                            $contact,
+                            $this->code(),
+                            $this->code(),
+                            'purpose_completed',
+                            $triggeredAt,
+                            $this->code(),
+                        );
                     }
-                    public function supportsPurpose(string $purposeCode): bool
-                    {
-                        return $purposeCode === $this->code();
-                    }
-                    public function candidates(int $limit, ?string $subjectPersonId = null): iterable
-                    {
-                        if ($subjectPersonId === $this->subject) {
-                            yield new RetentionCandidate(
-                                $this->subject,
-                                'core.person_contact',
-                                $this->contact,
-                                $this->code(),
-                                $this->code(),
-                                'purpose_completed',
-                                new DateTimeImmutable('2026-01-01T00:00:00Z'),
-                                $this->code(),
-                            );
-                        }
-                    }
-                },
-            ]);
+                }
+            };
+            $candidates = new RetentionCandidateContributorRegistry([$source]);
             $calendar = $container->get(PrivacyDeadlinePolicy::class);
             self::assertInstanceOf(PrivacyDeadlinePolicy::class, $calendar);
             $evaluator = new RetentionEvaluator(
@@ -140,7 +144,7 @@ final class RestoredErasureTest extends TestCase
                 $completion,
                 $legal,
             );
-            $journal = new ErasureRestoreJournal($db, $policy, $executor);
+            $journal = new ErasureRestoreJournal($db, $policy, $executor, $holds);
             $system = (string) $db->createCommand("INSERT INTO core.accounts (account_type, status, label)
                 VALUES ('system', 'active', 'Privacy automation') RETURNING id::text")->queryScalar();
             $local = $this->createStub(InstallationRepository::class);
@@ -174,12 +178,10 @@ final class RestoredErasureTest extends TestCase
                 }
             }
             $hold = $holds->create($actor, $subject, 'resource', null, 'core.person_contact', $contact, 'review');
-            try {
-                $journal->replay($installation, $actor, $sealed);
-                self::fail('A legal hold must prevent replay.');
-            } catch (DomainException) {
-                self::assertTrue($exists());
-            }
+            $held = $journal->replay($installation, $actor, $sealed);
+            self::assertSame([['case' => $case, 'resource' => 'core.person_contact', 'reason' => 'blocked_by_legal_hold']], $held->unresolved);
+            self::assertSame(0, $held->replayed);
+            self::assertTrue($exists());
             $holds->release($actor, $hold, 'review_complete');
             $command->setInputs([$sealed]);
             self::assertSame(0, $command->execute(['operation' => 'verify', '--executor-account' => $system]));
@@ -188,8 +190,47 @@ final class RestoredErasureTest extends TestCase
             self::assertSame(0, $command->execute(['operation' => 'replay', '--executor-account' => $system]));
             self::assertSame('Replayed erasures: 1', trim($command->getDisplay()));
             self::assertFalse($exists());
-            self::assertSame(0, $journal->replay($installation, $actor, $sealed));
+            self::assertSame(0, $journal->replay($installation, $actor, $sealed)->replayed);
             self::assertSame(1, (int) $db->createCommand('SELECT count(*) FROM core.privacy_destruction_evidence WHERE case_id=CAST(:case AS uuid)', [':case' => $case])->queryScalar());
+
+            // The source goes on after this snapshot: facts, resources and cases appear that the snapshot has never seen.
+            $person = fn(string $name): string => (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name)
+                VALUES (:name, 'Fixture') RETURNING id::text", [':name' => $name])->queryScalar();
+            $addContact = fn(string $owner, string $value): string => (string) $db->createCommand("INSERT INTO core.person_contacts
+                (person_id, contact_type, value, normalized_value) VALUES (CAST(:s AS uuid), 'email', :value, :value) RETURNING id::text", [':s' => $owner, ':value' => $value])->queryScalar();
+            $remaining = fn(): array => $db->createCommand("SELECT value FROM core.person_contacts WHERE value LIKE '%@replay.test' ORDER BY value")->queryColumn();
+            $due = new DateTimeImmutable('2026-01-01T00:00:00Z');
+            [$held, $free] = [$person('Held'), $person('Free')];
+            $heldContact = $addContact($held, 'held@replay.test');
+            $freeContact = $addContact($free, 'free@replay.test');
+            $unfinished = $addContact($free, 'unfinished@replay.test');
+            $snapshot = $db->beginTransaction();
+            $newcomer = $person('Newcomer');
+            $source->contacts = [
+                $held => [$heldContact => $due],
+                $free => [$freeContact => $due, $addContact($free, 'late@replay.test') => $due, $unfinished => null],
+                $newcomer => [$addContact($newcomer, 'newcomer@replay.test') => $due],
+            ];
+            $statuses = [];
+            foreach ([$held, $free, $newcomer] as $owner) {
+                $statuses[$owner] = $executor->executeBatch($actor, $cases->create($actor, $owner, 'verified_erasure'))['status'];
+            }
+            self::assertSame([$held => 'completed', $free => 'partially_completed', $newcomer => 'completed'], $statuses);
+            self::assertSame(['unfinished@replay.test'], $remaining());
+            $sealed = $journal->export($installation);
+            $snapshot->rollBack();
+            $source->contacts = [$free => [$freeContact => null, $unfinished => null]];
+            $holds->create($actor, $held, 'subject', null, null, null, 'review');
+
+            $result = $journal->replay($installation, $actor, $sealed);
+            self::assertSame(1, $result->replayed);
+            self::assertSame(2, $result->absent);
+            self::assertSame(['blocked_by_legal_hold'], array_column($result->unresolved, 'reason'));
+            self::assertSame(['held@replay.test', 'unfinished@replay.test'], $remaining());
+            self::assertSame('partially_completed', $db->createCommand('SELECT status FROM core.privacy_erasure_cases WHERE subject_person_id=CAST(:id AS uuid)', [':id' => $free])->queryScalar());
+            $command->setInputs([$sealed]);
+            self::assertSame(1, $command->execute(['operation' => 'replay', '--executor-account' => $system]));
+            self::assertStringContainsString('Unresolved: ', $command->getDisplay());
         } finally {
             $transaction->rollBack();
         }

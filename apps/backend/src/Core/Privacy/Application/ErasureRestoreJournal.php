@@ -18,24 +18,28 @@ final readonly class ErasureRestoreJournal
         private ConnectionInterface $db,
         private DestructionEvidencePolicy $policy,
         private ErasureExecutor $executor,
+        private LegalHoldService $holds,
     ) {}
 
     public function export(string $installationId): string
     {
         $items = $this->db->createCommand(<<<'SQL'
             SELECT i.case_id::text, i.id::text, c.subject_person_id::text, c.reason_code,
-                i.resource_type, i.resource_id::text, i.planned_action, i.policy_code, e.resource_reference_hash,
+                i.status, i.resource_type, i.resource_id::text, i.planned_action, i.policy_code, e.resource_reference_hash,
                 (SELECT jsonb_agg(to_jsonb(p) - 'item_id' ORDER BY p.purpose_code, p.contributor_code)::text
                  FROM core.privacy_erasure_item_purposes p WHERE p.item_id=i.id) AS purposes
             FROM core.privacy_erasure_items i
             JOIN core.privacy_erasure_cases c ON c.id=i.case_id
             LEFT JOIN core.privacy_destruction_evidence e ON e.item_id=i.id AND e.case_id=i.case_id
                 AND e.resource_type=i.resource_type AND e.policy_code=i.policy_code AND e.action=i.planned_action
-            WHERE i.status='completed'
+            WHERE EXISTS (SELECT 1 FROM core.privacy_erasure_items done WHERE done.case_id=i.case_id AND done.status='completed')
             ORDER BY CASE i.resource_type WHEN 'core.person' THEN 2 WHEN 'core.human_account' THEN 1 ELSE 0 END,
                 e.executed_at, i.id
             SQL)->queryAll();
         foreach ($items as $item) {
+            if ($item['status'] !== 'completed') {
+                continue;
+            }
             if (!is_string($item['purposes']) || !is_string($item['resource_reference_hash'])
                 || !hash_equals(
                     $this->policy->referenceHash((string) $item['resource_type'], (string) $item['resource_id']),
@@ -59,7 +63,9 @@ final readonly class ErasureRestoreJournal
             if (!is_array($item) || !isset($item['id']) || !is_string($item['id'])) {
                 throw new DomainException('Invalid restore journal entry.');
             }
-            $known[$item['id']] = true;
+            if (self::evidenced($item)) {
+                $known[$item['id']] = true;
+            }
         }
         $completed = $this->db->createCommand("SELECT id::text FROM core.privacy_erasure_items WHERE status='completed'")->queryAll();
         foreach ($completed as $row) {
@@ -71,26 +77,88 @@ final readonly class ErasureRestoreJournal
         return $items;
     }
 
-    public function replay(string $installationId, AuthenticatedIdentity $actor, string $sealed): int
+    /**
+     * Every item is committed on its own: one unresolved subject must not bring back the data of all the others.
+     */
+    public function replay(string $installationId, AuthenticatedIdentity $actor, string $sealed): ErasureReplayResult
     {
         $items = $this->verify($installationId, $sealed);
-        return $this->db->transaction(function () use ($items, $actor): int {
-            $this->db->createCommand("SELECT pg_advisory_xact_lock(hashtextextended('privacy.erasure.restore', 0))")->queryScalar();
-            $pending = [];
+        $lock = "hashtextextended('privacy.erasure.restore', 0)";
+        $this->db->createCommand("SELECT pg_advisory_lock($lock)")->queryScalar();
+        try {
+            // Unfinished work first, otherwise its case would be completed by the items that are already evidenced.
             foreach ($items as $item) {
-                if ($this->prepare($actor, $item)) {
-                    $pending[] = [(string) $item['case_id'], (string) $item['id']];
+                if (!self::evidenced($item) && $this->knowsSubject($item)) {
+                    $this->db->transaction(fn() => $this->insert($actor, $item));
                 }
             }
-            foreach ($pending as [$case, $itemId]) {
-                $this->executor->replayItem($actor, $case, $itemId);
+            $replayed = $absent = 0;
+            $unresolved = [];
+            foreach ($items as $item) {
+                if (!self::evidenced($item)) {
+                    continue;
+                }
+                if (!$this->knowsSubject($item)) {
+                    $absent++;
+                    continue;
+                }
+                try {
+                    $replayed += $this->db->transaction(fn(): int => $this->replayItem($actor, $item));
+                } catch (RestoredResourceAbsent) {
+                    $absent++;
+                } catch (\Throwable $error) {
+                    $unresolved[] = [
+                        'case' => (string) $item['case_id'],
+                        'resource' => (string) $item['resource_type'],
+                        'reason' => $error instanceof DomainException ? $error->getMessage() : 'handler_failed',
+                    ];
+                }
             }
-            return count($pending);
-        });
+            return new ErasureReplayResult($replayed, $absent, $unresolved);
+        } finally {
+            $this->db->createCommand("SELECT pg_advisory_unlock($lock)")->queryScalar();
+        }
     }
 
     /** @param array<array-key,mixed> $item */
-    private function prepare(AuthenticatedIdentity $actor, array $item): bool
+    private function replayItem(AuthenticatedIdentity $actor, array $item): int
+    {
+        if (!$this->prepare($actor, $item)) {
+            return 0;
+        }
+        /** @var list<array{purpose_code: string}> $purposes */
+        $purposes = json_decode((string) $item['purposes'], true, 8, JSON_THROW_ON_ERROR);
+        foreach ($purposes as $purpose) {
+            if ($this->holds->findForResource(
+                (string) $item['subject_person_id'],
+                (string) $item['resource_type'],
+                (string) $item['resource_id'],
+                $purpose['purpose_code'],
+            ) !== null) {
+                throw new DomainException('blocked_by_legal_hold');
+            }
+        }
+        $this->executor->replayItem($actor, (string) $item['case_id'], (string) $item['id']);
+        return 1;
+    }
+
+    /** Journals sealed by earlier versions contain only completed items and no status. @param array<array-key,mixed> $item */
+    private static function evidenced(array $item): bool
+    {
+        return ($item['status'] ?? 'completed') === 'completed';
+    }
+
+    /** @param array<array-key,mixed> $item */
+    private function knowsSubject(array $item): bool
+    {
+        return $this->db->createCommand(
+            'SELECT EXISTS (SELECT 1 FROM core.persons WHERE id=CAST(:id AS uuid))',
+            [':id' => $item['subject_person_id']],
+        )->queryScalar() === true;
+    }
+
+    /** @param array<array-key,mixed> $item */
+    private function insert(AuthenticatedIdentity $actor, array $item): void
     {
         $ids = [':case' => $item['case_id'], ':subject' => $item['subject_person_id']];
         $this->db->createCommand(<<<'SQL'
@@ -115,6 +183,20 @@ final readonly class ErasureRestoreJournal
                 FROM jsonb_populate_recordset(NULL::core.privacy_erasure_item_purposes, CAST(:purposes AS jsonb))
                 SQL, [':id' => $item['id'], ':purposes' => $item['purposes']])->execute();
         }
+    }
+
+    /** @param array<array-key,mixed> $item */
+    private function prepare(AuthenticatedIdentity $actor, array $item): bool
+    {
+        $this->insert($actor, $item);
+        $params = [':case' => $item['case_id'], ':id' => $item['id'], ':type' => $item['resource_type'],
+            ':resource' => $item['resource_id'], ':policy' => $item['policy_code'], ':action' => $item['planned_action']];
+        // The snapshot may keep the item as it was before the source had decided on it.
+        $this->db->createCommand(<<<'SQL'
+            UPDATE core.privacy_erasure_items SET policy_code=:policy, planned_action=:action
+            WHERE id=CAST(:id AS uuid) AND case_id=CAST(:case AS uuid) AND status<>'completed'
+                AND resource_type=:type AND resource_id=CAST(:resource AS uuid)
+            SQL, $params)->execute();
         $row = $this->db->createCommand(<<<'SQL'
             SELECT i.status, e.resource_reference_hash FROM core.privacy_erasure_items i
             JOIN core.privacy_erasure_cases c ON c.id=i.case_id
@@ -123,9 +205,9 @@ final readonly class ErasureRestoreJournal
                 AND i.resource_type=:type AND i.resource_id=CAST(:resource AS uuid)
                 AND i.planned_action=:action AND i.policy_code=:policy
             FOR UPDATE OF c,i
-            SQL, $params + $ids)->queryOne();
+            SQL, $params + [':subject' => $item['subject_person_id']])->queryOne();
         if (!is_array($row) || ($row['status'] === 'completed' && $row['resource_reference_hash'] !== $item['resource_reference_hash'])) {
-            throw new DomainException('Restored resource does not match destruction evidence.');
+            throw new DomainException('evidence_mismatch');
         }
         return $row['status'] !== 'completed';
     }

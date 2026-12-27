@@ -71,29 +71,33 @@ final readonly class ErasureExecutor
         }
     }
 
-    /** Replay only the item evidenced by the source, never other pending work in a restored case. */
+    /**
+     * Replays only the item evidenced by the source, never other pending work in a restored case.
+     * The source has already decided to destroy it. A snapshot may predate the facts of that decision,
+     * such as a withdrawn consent, so they are not evaluated again; the caller checks legal holds.
+     */
     public function replayItem(AuthenticatedIdentity $actor, string $caseId, string $itemId): void
     {
         $this->db->transaction(function () use ($actor, $caseId, $itemId): void {
             $this->db->createCommand('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', [
                 ':key' => 'privacy.erasure.execute:' . $caseId,
             ])->queryScalar();
-            $this->executeItem($actor, $caseId, $itemId);
-            $status = $this->db->createCommand(
-                'SELECT status FROM core.privacy_erasure_items WHERE id=CAST(:id AS uuid)',
+            $this->executeItem($actor, $caseId, $itemId, evidenced: true);
+            $item = $this->db->createCommand(
+                'SELECT status, failure_code FROM core.privacy_erasure_items WHERE id=CAST(:id AS uuid)',
                 [':id' => $itemId],
-            )->queryScalar();
-            if ($status !== 'completed') {
-                throw new DomainException('Restored erasure requires manual resolution.');
+            )->queryOne();
+            if (!is_array($item) || $item['status'] !== 'completed') {
+                throw new DomainException(is_array($item) ? (string) $item['failure_code'] : 'item_missing');
             }
             $summary = $this->refreshCase($actor, $caseId);
             $this->requests->completeIfReady($actor, $caseId, $summary);
         });
     }
 
-    private function executeItem(AuthenticatedIdentity $actor, string $caseId, string $itemId): void
+    private function executeItem(AuthenticatedIdentity $actor, string $caseId, string $itemId, bool $evidenced = false): void
     {
-        $this->db->transaction(function () use ($actor, $caseId, $itemId): void {
+        $this->db->transaction(function () use ($actor, $caseId, $itemId, $evidenced): void {
             $case = $this->db->createCommand(<<<'SQL'
                 SELECT subject_person_id::text, source_request_id::text, status, started_at
                 FROM core.privacy_erasure_cases WHERE id = CAST(:id AS uuid) FOR UPDATE
@@ -145,6 +149,18 @@ final readonly class ErasureExecutor
             }
             if (!$this->evidencePolicy->available()) {
                 $this->block($actor, $itemId, 'evidence_policy_missing', (string) $item['resource_type']);
+                return;
+            }
+            if ($evidenced) {
+                if ($handler === null) {
+                    $this->block($actor, $itemId, 'unsupported_handler', (string) $item['resource_type']);
+                    return;
+                }
+                if (!$handler->owns($subject, (string) $item['resource_id'])) {
+                    throw new RestoredResourceAbsent('Restored snapshot does not hold the evidenced resource.');
+                }
+                $result = $handler->execute($subject, (string) $item['resource_id'], (string) $item['planned_action'], $itemId);
+                $this->finishItem($actor, $caseId, $itemId, $item, $result, $subjectName);
                 return;
             }
             if (!$this->candidates->coversAll($this->purposes->codes())) {
