@@ -139,7 +139,12 @@ describe('workspace Messenger', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
       await flushPromises();
-      button(chatT('reviewRecovery'))!.click();
+      const form = document.querySelector<HTMLInputElement>('#ownership-successor')!.form!;
+      const review = button(chatT('reviewRecovery'))!;
+      expect(form.id).not.toBe('');
+      expect(review.type).toBe('submit');
+      expect(review.getAttribute('form')).toBe(form.id);
+      review.click();
       await flushPromises();
       const headers = { 'X-Platform-Organization': second.id };
       expect(request).toHaveBeenCalledExactlyOnceWith(
@@ -147,7 +152,10 @@ describe('workspace Messenger', () => {
         expect.objectContaining({ method: 'GET', headers }),
       );
       expect(document.body.textContent).toContain(personId);
-      button(chatT('transferOwner'))!.click();
+      const transfer = button(chatT('transferOwner'))!;
+      expect(transfer.type).toBe('submit');
+      expect(transfer.getAttribute('form')).toBe(form.id);
+      transfer.click();
       await flushPromises();
       expect(request).toHaveBeenLastCalledWith(
         path,

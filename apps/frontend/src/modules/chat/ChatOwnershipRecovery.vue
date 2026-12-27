@@ -4,7 +4,7 @@ import { isUuid } from '@/shared/api/guards';
 import { useToast } from '@/shared/composables/useToast';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { chatApi } from './chatApi';
 import { chatT } from './chatI18n';
 
@@ -93,16 +93,17 @@ async function submit() {
   >
     {{ chatT('recoverRoom') }}
   </AppButton>
-  <AppConfirmDialog
+  <AppFormDialog
     v-model="open"
     :title="chatT(pending ? 'confirmTransfer' : 'recoverRoom')"
     :description="chatT(pending ? 'recoveryEffect' : 'recoveryScope')"
-    :confirm-label="chatT(pending ? 'transferOwner' : 'reviewRecovery')"
-    :confirm-disabled="!valid"
+    :submit-label="chatT(pending ? 'transferOwner' : 'reviewRecovery')"
+    :submit-disabled="!valid"
     :action-error="failed ? chatT('recoveryFailed') : null"
-    :busy="busy"
-    :danger="!!pending"
-    @confirm="submit"
+    :submitting="busy"
+    :submit-variant="pending ? 'danger' : 'primary'"
+    size="s"
+    @submit="submit"
   >
     <div
       v-if="pending"
@@ -111,11 +112,7 @@ async function submit() {
       <p>{{ chatT('recoveryRoomId') }} · {{ pending.room }}</p>
       <p>{{ chatT('recoveryMemberId') }} · {{ pending.successor }}</p>
     </div>
-    <form
-      v-else
-      class="app-field-stack"
-      @submit.prevent="submit"
-    >
+    <template v-else>
       <AppInput
         id="ownership-room"
         v-model="room"
@@ -132,6 +129,6 @@ async function submit() {
         :disabled="busy"
         autocomplete="off"
       />
-    </form>
-  </AppConfirmDialog>
+    </template>
+  </AppFormDialog>
 </template>
