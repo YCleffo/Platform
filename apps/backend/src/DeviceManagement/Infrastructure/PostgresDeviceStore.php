@@ -122,8 +122,8 @@ final readonly class PostgresDeviceStore implements DeviceStore
             'SELECT c.id::text,c.name,c.created_at::text AS "createdAt",c.archived_at::text AS "archivedAt"
             FROM device_management.classrooms c WHERE ' . self::where('c')
             . ($archived ? ' AND c.archived_at IS NOT NULL' : ' AND c.archived_at IS NULL')
-            . ($search !== null ? ' AND c.name ILIKE :search' : '') . ' ORDER BY c.created_at,c.id LIMIT 51 OFFSET :offset',
-            [...self::owner($scope), ':offset' => $offset, ...($search !== null ? [':search' => '%' . $search . '%'] : [])],
+            . ($search !== null ? " AND c.name ILIKE :search ESCAPE '!'" : '') . ' ORDER BY c.created_at,c.id LIMIT 51 OFFSET :offset',
+            [...self::owner($scope), ':offset' => $offset, ...($search !== null ? [':search' => \App\Workspace\Application\SearchSqlHelper::escapeLike($search)] : [])],
         );
     }
 
@@ -200,8 +200,8 @@ final readonly class PostgresDeviceStore implements DeviceStore
         }
 
         if ($search !== null && trim($search) !== '') {
-            $clauses[] = '(d.name ILIKE :search OR d.number ILIKE :search)';
-            $params[':search'] = '%' . trim($search) . '%';
+            $clauses[] = "(d.name ILIKE :search ESCAPE '!' OR d.number ILIKE :search ESCAPE '!')";
+            $params[':search'] = \App\Workspace\Application\SearchSqlHelper::escapeLike(trim($search));
         }
 
         return $this->all(

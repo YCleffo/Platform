@@ -100,6 +100,11 @@ final class DeviceManagementTest extends TestCase
         $device = $this->service->write('create_device', $this->scope, ['number' => '10', 'classroomId' => $room['id']]);
         $this->service->write('create_device', $this->scope, ['number' => '11']);
 
+        foreach (['%', '_', '!'] as $literal) {
+            foreach (['classrooms', 'devices'] as $collection) {
+                self::assertSame([], $this->service->read($collection, $this->scope, ['search' => $literal])['items']);
+            }
+        }
         self::assertSame([$room['id']], array_column($this->service->read('classrooms', $this->scope, ['search' => '0'])['items'], 'id'));
         self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['search' => '0'])['items'], 'id'));
         self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['classroomId' => $room['id']])['items'], 'id'));
