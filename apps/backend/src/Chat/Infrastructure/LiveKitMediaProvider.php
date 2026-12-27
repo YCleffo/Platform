@@ -39,7 +39,7 @@ final readonly class LiveKitMediaProvider implements MediaProvider
         }
     }
 
-    public function credentials(string $callId, string $mediaId): array
+    public function credentials(string $callId, string $mediaId, bool $canPublishCamera): array
     {
         return [
             'provider' => 'livekit',
@@ -51,7 +51,12 @@ final readonly class LiveKitMediaProvider implements MediaProvider
                 'canSubscribe' => true,
                 'canPublishData' => false,
                 'canUpdateOwnMetadata' => false,
-                'canPublishSources' => ['microphone', 'camera', 'screen_share', 'screen_share_audio'],
+                'canPublishSources' => [
+                    'microphone',
+                    ...($canPublishCamera ? ['camera'] : []),
+                    'screen_share',
+                    'screen_share_audio',
+                ],
             ], $mediaId),
         ];
     }

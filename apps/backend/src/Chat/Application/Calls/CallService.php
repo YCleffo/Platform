@@ -491,7 +491,11 @@ final readonly class CallService
             }
             return [
                 'call' => $this->snapshot($call, $person, $directory),
-                'media' => $this->provider()->credentials($call['id'], (string) $call['members'][$person]['media_id']),
+                'media' => $this->provider()->credentials(
+                    $call['id'],
+                    (string) $call['members'][$person]['media_id'],
+                    canPublishCamera: $call['kind'] === 'video' || $this->allows($identity, $org, 'video'),
+                ),
             ];
         });
     }

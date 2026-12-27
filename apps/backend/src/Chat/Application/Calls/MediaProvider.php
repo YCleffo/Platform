@@ -10,7 +10,7 @@ interface MediaProvider
     public function open(string $callId, int $capacity): void;
 
     /** @return array{provider: string, endpoint: string, token: string} */
-    public function credentials(string $callId, string $mediaId): array;
+    public function credentials(string $callId, string $mediaId, bool $canPublishCamera): array;
 
     /** @return list<string> Connected media identities, including any unexpected identities. */
     public function participants(string $callId): array;

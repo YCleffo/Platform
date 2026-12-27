@@ -49,7 +49,7 @@ final class LiveKitMediaProviderTest extends TestCase
     public function testParticipantCredentialHasOnlyMediaGrantsForOneRoom(): void
     {
         $provider = $this->provider();
-        $media = $provider->credentials(self::CALL, self::PARTICIPANT);
+        $media = $provider->credentials(self::CALL, self::PARTICIPANT, true);
         self::assertSame('/livekit', $media['endpoint']);
         self::assertSame('livekit', $media['provider']);
         $claims = $this->claims($media['token']);
@@ -63,6 +63,18 @@ final class LiveKitMediaProviderTest extends TestCase
             'canUpdateOwnMetadata' => false,
             'canPublishSources' => ['microphone', 'camera', 'screen_share', 'screen_share_audio'],
         ], $claims['video']);
+        self::assertSame([], $this->history);
+    }
+
+    public function testParticipantWithoutVideoAccessCannotPublishCamera(): void
+    {
+        $media = $this->provider()->credentials(self::CALL, self::PARTICIPANT, false);
+        $claims = $this->claims($media['token']);
+        self::assertSame(self::PARTICIPANT, $claims['sub']);
+        self::assertSame('call-' . self::CALL, $claims['video']['room']);
+        self::assertTrue($claims['video']['canPublish']);
+        self::assertTrue($claims['video']['canSubscribe']);
+        self::assertSame(['microphone', 'screen_share', 'screen_share_audio'], $claims['video']['canPublishSources']);
         self::assertSame([], $this->history);
     }
 

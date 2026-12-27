@@ -271,6 +271,40 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testAudioCallUsesEachParticipantsCurrentCameraPermissionForEveryTicket(): void
+    {
+        $org = $this->createOrg('calls-camera');
+        $alice = $this->createMember($org, 'Alice', 'core.admin');
+        $bob = $this->createMember($org, 'Bob', 'core.admin');
+        $room = $this->chat->createRoom($alice['identity'], $org, [
+            'roomType' => 'direct', 'memberPersonIds' => [$bob['personId']],
+        ])['id'];
+        $media = $this->createMock(MediaProvider::class);
+        $media->expects(self::once())->method('open');
+        $media->expects(self::exactly(3))->method('credentials')->willReturnCallback(
+            static fn(string $id, string $member, bool $camera): array => [
+                'provider' => 'test', 'endpoint' => '/test', 'token' => $camera ? 'with-camera' : 'without-camera',
+            ],
+        );
+        $calls = $this->callService($media);
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(
+                "INSERT INTO core.feature_flags(code, enabled, rollout_percent, config)
+                 VALUES ('chat.calls.video', true, 100, CAST(:config AS jsonb))",
+                [':config' => json_encode(['users' => [$alice['accountId'] => false]], JSON_THROW_ON_ERROR)],
+            )->execute();
+            $start = $calls->start($alice['identity'], $org, $room, ['kind' => 'audio', 'clientKey' => $alice['sessionId']]);
+            self::assertSame('without-camera', $start['media']['token']);
+            $join = fn() => $calls->join($bob['identity'], $org, $start['call']['id'], ['clientKey' => $bob['sessionId']]);
+            self::assertSame('with-camera', $join()['media']['token']);
+            $this->db->createCommand("UPDATE core.feature_flags SET enabled = false WHERE code = 'chat.calls.video'")->execute();
+            self::assertSame('without-camera', $join()['media']['token']);
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testCallClaimIsScopedToTheRoomSessionAndAttempt(): void
     {
         $org = $this->createOrg('calls-direct');
@@ -288,7 +322,7 @@ final class Platform12ChatRealtimeTest extends TestCase
 
         $media = $this->createMock(MediaProvider::class);
         $media->expects(self::once())->method('open')->with(self::isString(), 2);
-        $media->method('credentials')->willReturnCallback(static fn(string $id, string $participant): array => [
+        $media->method('credentials')->with(self::isString(), self::isString(), true)->willReturnCallback(static fn(string $id, string $participant): array => [
             'provider' => 'test', 'endpoint' => '/test', 'token' => $id . ':' . $participant,
         ]);
         $media->expects(self::once())->method('close');
