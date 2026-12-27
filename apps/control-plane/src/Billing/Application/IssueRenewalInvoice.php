@@ -6,6 +6,7 @@ namespace ControlPlane\Billing\Application;
 
 use ControlPlane\Billing\Domain\Money;
 use ControlPlane\Shared\Application\IsolatedBatch;
+use ControlPlane\Subscription\Application\CancelSubscriptionPlanChange;
 use ControlPlane\Subscription\Application\SubscriptionPeriodCalculator;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -20,6 +21,11 @@ WHERE s.status = 'active' AND s.auto_renew_enabled AND s.current_period_end <= ?
   AND NOT EXISTS (
     SELECT 1 FROM commercial.subscription_plan_changes c
     WHERE c.source_subscription_id = s.id AND c.status IN ('scheduled','payment_required','paid_unapplied')
+      AND NOT (c.change_kind = 'upgrade' AND c.status = 'payment_required' AND c.period_end <= ?::timestamptz
+        AND NOT EXISTS (
+          SELECT 1 FROM commercial.payments p JOIN commercial.payment_attempts a ON a.payment_id=p.id
+          WHERE p.invoice_id=c.invoice_id AND a.status='pending'
+        ))
   )
   AND NOT EXISTS (
     SELECT 1 FROM commercial.invoices i
@@ -59,14 +65,16 @@ SQL;
         }
         $cutoff = $instant->setTimezone(new \DateTimeZone('UTC'))->modify(sprintf('+%d days', $leadDays))->format('Y-m-d H:i:s.uP');
 
-        $ids = $this->connection->fetchFirstColumn(self::DUE . ' ORDER BY s.current_period_end, s.id LIMIT ?', [$cutoff, $limit], [ParameterType::STRING, ParameterType::INTEGER]);
+        $now = $instant->format('Y-m-d H:i:s.uP');
+        $ids = $this->connection->fetchFirstColumn(self::DUE . ' ORDER BY s.current_period_end, s.id LIMIT ?', [$cutoff, $now, $limit], [ParameterType::STRING, ParameterType::STRING, ParameterType::INTEGER]);
         $issued = 0;
-        $this->batch->runAll('renewal.issue', $correlationId, $ids, function (string $id) use ($cutoff, $correlationId, &$issued): void {
-            $issued += $this->connection->transactional(function (Connection $connection) use ($id, $cutoff, $correlationId): int {
-                $subscription = $connection->fetchAssociative(self::DUE . ' AND s.id = ? FOR UPDATE OF s SKIP LOCKED', [$cutoff, $id]);
+        $this->batch->runAll('renewal.issue', $correlationId, $ids, function (string $id) use ($cutoff, $now, $correlationId, &$issued): void {
+            $issued += $this->connection->transactional(function (Connection $connection) use ($id, $cutoff, $now, $correlationId): int {
+                $subscription = $connection->fetchAssociative(self::DUE . ' AND s.id = ? FOR UPDATE OF s SKIP LOCKED', [$cutoff, $now, $id]);
                 if ($subscription === false) {
                     return 0;
                 }
+                CancelSubscriptionPlanChange::cancelExpiredUpgradeInTransaction($connection, $id, $subscription['commercial_account_id'], $now, $correlationId);
                 $this->issueLocked($connection, $subscription, $correlationId);
 
                 return 1;

@@ -53,33 +53,55 @@ final readonly class CancelSubscriptionPlanChange
                 $db->executeStatement("UPDATE commercial.idempotency_keys SET status = 'completed', result_reference = ? WHERE scope = ? AND idempotency_key = ?", [$changeId, $scope, $idempotencyKey]);
                 return ['id' => $changeId, 'status' => 'cancelled'];
             }
-            if (!in_array($change['status'], ['scheduled', 'payment_required'], true)) {
-                throw new \DomainException('Plan change can no longer be cancelled.');
-            }
-            $target = $db->fetchOne('SELECT status FROM commercial.subscriptions WHERE id = ? FOR UPDATE', [$change['target_subscription_id']]);
-            if ($target !== 'draft') {
-                throw new \DomainException('Replacement subscription is no longer draft.');
-            }
-            if (is_string($change['invoice_id'])) {
-                $invoice = $db->fetchAssociative('SELECT id, status FROM commercial.invoices WHERE id = ? FOR UPDATE', [$change['invoice_id']]);
-                if ($invoice === false || $invoice['status'] !== 'issued') {
-                    throw new \DomainException('Plan change invoice is no longer cancellable.');
-                }
-                $payment = $db->fetchAssociative('SELECT id, status FROM commercial.payments WHERE invoice_id = ? FOR UPDATE', [$invoice['id']]);
-                if ($payment !== false) {
-                    if ($payment['status'] !== 'pending' || $db->fetchOne("SELECT 1 FROM commercial.payment_attempts WHERE payment_id = ? AND status = 'pending' FOR UPDATE", [$payment['id']]) !== false) {
-                        throw new \DomainException('Payment processing is in progress.');
-                    }
-                    $db->executeStatement("UPDATE commercial.payments SET status = 'cancelled', cancelled_at = now(), updated_at = now() WHERE id = ?", [$payment['id']]);
-                }
-                $db->executeStatement("UPDATE commercial.invoices SET status = 'void', voided_at = now(), updated_at = now() WHERE id = ?", [$invoice['id']]);
-            }
-            $db->executeStatement("UPDATE commercial.subscriptions SET status = 'cancelled', updated_at = now() WHERE id = ?", [$change['target_subscription_id']]);
-            $db->executeStatement("UPDATE commercial.subscription_plan_changes SET status = 'cancelled', updated_at = now() WHERE id = ?", [$changeId]);
-            $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, ?, 'subscription.plan_change_cancelled', 'subscription_plan_change', ?, ?, 'success')", [$userId, $accountId, $changeId, $correlationId]);
+            self::cancelLocked($db, $change, $accountId, $correlationId, $userId);
             $db->executeStatement("UPDATE commercial.idempotency_keys SET status = 'completed', result_reference = ? WHERE scope = ? AND idempotency_key = ?", [$changeId, $scope, $idempotencyKey]);
 
             return ['id' => $changeId, 'status' => 'cancelled'];
         });
+    }
+
+    /** The caller owns the lock on the source subscription. */
+    public static function cancelExpiredUpgradeInTransaction(Connection $db, string $sourceId, string $accountId, string $instant, string $correlationId): void
+    {
+        $change = $db->fetchAssociative(<<<'SQL'
+SELECT id, status, target_subscription_id, invoice_id
+FROM commercial.subscription_plan_changes
+WHERE source_subscription_id=? AND commercial_account_id=? AND change_kind='upgrade'
+  AND status='payment_required' AND period_end <= ?::timestamptz
+FOR UPDATE
+SQL, [$sourceId, $accountId, $instant]);
+        if ($change !== false) {
+            self::cancelLocked($db, $change, $accountId, $correlationId, null);
+        }
+    }
+
+    /** @param array<string, mixed> $change */
+    private static function cancelLocked(Connection $db, array $change, string $accountId, string $correlationId, ?string $userId): void
+    {
+        $changeId = $change['id'];
+        if (!in_array($change['status'], ['scheduled', 'payment_required'], true)) {
+            throw new \DomainException('Plan change can no longer be cancelled.');
+        }
+        $target = $db->fetchOne('SELECT status FROM commercial.subscriptions WHERE id = ? FOR UPDATE', [$change['target_subscription_id']]);
+        if ($target !== 'draft') {
+            throw new \DomainException('Replacement subscription is no longer draft.');
+        }
+        if (is_string($change['invoice_id'])) {
+            $invoice = $db->fetchAssociative('SELECT id, status FROM commercial.invoices WHERE id = ? FOR UPDATE', [$change['invoice_id']]);
+            if ($invoice === false || $invoice['status'] !== 'issued') {
+                throw new \DomainException('Plan change invoice is no longer cancellable.');
+            }
+            $payment = $db->fetchAssociative('SELECT id, status FROM commercial.payments WHERE invoice_id = ? FOR UPDATE', [$invoice['id']]);
+            if ($payment !== false) {
+                if ($payment['status'] !== 'pending' || $db->fetchOne("SELECT 1 FROM commercial.payment_attempts WHERE payment_id = ? AND status = 'pending' FOR UPDATE", [$payment['id']]) !== false) {
+                    throw new \DomainException('Payment processing is in progress.');
+                }
+                $db->executeStatement("UPDATE commercial.payments SET status = 'cancelled', cancelled_at = now(), updated_at = now() WHERE id = ?", [$payment['id']]);
+            }
+            $db->executeStatement("UPDATE commercial.invoices SET status = 'void', voided_at = now(), updated_at = now() WHERE id = ?", [$invoice['id']]);
+        }
+        $db->executeStatement("UPDATE commercial.subscriptions SET status = 'cancelled', updated_at = now() WHERE id = ?", [$change['target_subscription_id']]);
+        $db->executeStatement("UPDATE commercial.subscription_plan_changes SET status = 'cancelled', updated_at = now() WHERE id = ?", [$changeId]);
+        $db->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES (?, ?, ?, 'subscription.plan_change_cancelled', 'subscription_plan_change', ?, ?, 'success')", [$userId === null ? 'system' : 'control_user', $userId, $accountId, $changeId, $correlationId]);
     }
 }
