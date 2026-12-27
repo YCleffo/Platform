@@ -511,8 +511,9 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
     public function cleanupExpired(int $limit = 100): int
     {
         $limit = max(1, min(500, $limit));
+        $failure = null;
         /** @var array{count: int, keys: list<string>} $result */
-        $result = $this->db->transaction(function () use ($limit): array {
+        $result = $this->db->transaction(function () use ($limit, &$failure): array {
             $rows = $this->db->createCommand(
                 "SELECT id::text, organization_id::text AS \"organizationId\",
                         deleted_by_account_id::text AS \"deletedByAccountId\",
@@ -523,7 +524,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
                         restore_status AS \"restoreStatus\"
                  FROM workspace.trash_items
                  WHERE restore_status = 'trashed' AND expires_at <= now()
-                 ORDER BY expires_at ASC
+                 ORDER BY expires_at ASC, id
                  LIMIT :limit
                  FOR UPDATE SKIP LOCKED",
                 [':limit' => $limit],
@@ -533,18 +534,27 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             $keys = [];
             /** @var array<string, mixed> $row */
             foreach ($rows as $row) {
-                $hydrated = self::hydrateTrashRow($row);
-                $purged = $this->purgeItemInTransaction((string) $hydrated['organizationId'], $hydrated);
-                ++$count;
-                foreach ($purged['keys'] as $k) {
-                    $keys[] = $k;
+                try {
+                    // The nested transaction is a savepoint, including the cleanup outbox.
+                    $removed = $this->db->transaction(function () use ($row): array {
+                        $item = self::hydrateTrashRow($row);
+                        $purged = $this->purgeItemInTransaction((string) $item['organizationId'], $item);
+                        $this->cleanup->queue($purged['keys']);
+                        return $purged['keys'];
+                    });
+                    ++$count;
+                    array_push($keys, ...$removed);
+                } catch (\Throwable $error) {
+                    $failure ??= $error;
                 }
             }
-            $this->cleanup->queue($keys);
             return ['count' => $count, 'keys' => array_values(array_unique($keys))];
         });
 
         $this->cleanup->deleteQueued($result['keys']);
+        if ($failure !== null) {
+            throw $failure;
+        }
         return $result['count'];
     }
 

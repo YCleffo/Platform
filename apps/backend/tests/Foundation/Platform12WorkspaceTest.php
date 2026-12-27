@@ -1121,6 +1121,33 @@ final class Platform12WorkspaceTest extends TestCase
         )->queryColumn());
     }
 
+    public function testExpiredTrashProviderFailureDoesNotRollBackAnotherOrganization(): void
+    {
+        $failed = $this->createOrg('broken-trash');
+        $other = $this->createOrg('ordinary-trash');
+        $owner = $this->createMember($failed, 'Broken Trash', 'core.admin');
+        $peer = $this->createMember($other, 'Other Trash', 'core.admin');
+        $this->db->createCommand(<<<'SQL'
+            INSERT INTO workspace.trash_items(organization_id, deleted_by_account_id, deleted_by_person_id,
+                entity_type, entity_id, module_code, expires_at)
+            VALUES (:org, :account, :person, 'unknown.entity', uuidv7(), 'unknown', now() - interval '2 days'),
+                   (:other, :peerAccount, :peerPerson, 'media.asset', uuidv7(), 'media', now() - interval '1 day')
+            SQL, [
+                ':org' => $failed, ':account' => $owner['accountId'], ':person' => $owner['personId'],
+                ':other' => $other, ':peerAccount' => $peer['accountId'], ':peerPerson' => $peer['personId'],
+            ])->execute();
+        try {
+            $this->trash->cleanupExpired(2);
+            self::fail('The scheduler must observe the failure.');
+        } catch (HttpError $error) {
+            self::assertSame('unsupported_trash_entity_type', $error->reason);
+        }
+        self::assertSame(['trashed', 'purged'], $this->db->createCommand(
+            'SELECT restore_status FROM workspace.trash_items WHERE organization_id IN (:a, :b) ORDER BY expires_at',
+            [':a' => $failed, ':b' => $other],
+        )->queryColumn());
+    }
+
     public function testEmptyTrashPurgesEveryBatchWithoutTouchingNewOrOtherOwnersItems(): void
     {
         $org = $this->createOrg('empty-race');
