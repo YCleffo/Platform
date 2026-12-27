@@ -20,19 +20,21 @@ final readonly class BeginPaymentAttempt
         return $this->beginInternal($paymentId, $providerAccountId, $methodType, $correlationId, false);
     }
 
-    /** @return array{attempt_id: string, payment_id: string, provider_account_id: string, provider_request_key: string, status: 'pending'} */
-    public function beginOrReuse(string $paymentId, string $providerAccountId, string $methodType, string $correlationId, bool $savePaymentMethod = false, ?string $renewalMethodId = null): array
-    {
-        return $this->beginInternal($paymentId, $providerAccountId, $methodType, $correlationId, true, null, $savePaymentMethod, $renewalMethodId);
-    }
-
     /**
-     * Use only for a durable business operation with a deterministic provider idempotency identity.
+     * Supply a key only for a durable business operation with a deterministic provider request identity.
      * @return array{attempt_id: string, payment_id: string, provider_account_id: string, provider_request_key: string, status: 'pending'}
      */
-    public function beginOrReuseWithRequestKey(string $paymentId, string $providerAccountId, string $methodType, string $correlationId, string $providerRequestKey): array
-    {
-        return $this->beginInternal($paymentId, $providerAccountId, $methodType, $correlationId, true, IdentifierPolicy::opaqueKey($providerRequestKey));
+    public function beginOrReuse(
+        string $paymentId,
+        string $providerAccountId,
+        string $methodType,
+        string $correlationId,
+        bool $savePaymentMethod = false,
+        ?string $renewalMethodId = null,
+        ?string $providerRequestKey = null,
+    ): array {
+        $key = $providerRequestKey === null ? null : IdentifierPolicy::opaqueKey($providerRequestKey);
+        return $this->beginInternal($paymentId, $providerAccountId, $methodType, $correlationId, true, $key, $savePaymentMethod, $renewalMethodId);
     }
 
     /** @return array{attempt_id: string, payment_id: string, provider_account_id: string, provider_request_key: string, status: 'pending'} */
