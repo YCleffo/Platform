@@ -71,6 +71,16 @@ const consent = (code) => {
 };
 let consents = [consent('required')];
 const grants = [];
+const notice = (index) => ({
+  id: randomUUID(), source: 'administrator_update', purpose: 'fixture.purpose', basis: 'contract',
+  collectedAt: `2026-11-0${index}T09:00:00Z`, version: `n${index}`,
+  sha256: sha(`Fixture notice ${index}`), text: `Fixture notice ${index}\n\nSecond paragraph ${index}`,
+});
+let notices = [];
+const acknowledged = [];
+let failAcknowledge = false;
+let authorities = [];
+const childGrants = [];
 await context.route('**/api/**', async (route) => {
   const request = route.request();
   const path = new URL(request.url()).pathname;
@@ -124,6 +134,19 @@ await context.route('**/api/**', async (route) => {
           effective[group][key] = value === null ? defaults[group][key] : value;
     }
     data = { schema_version: 2, settings: effective };
+  } else if (path === '/api/auth/me/privacy/collection-notices') data = { items: notices };
+  else if (path.startsWith('/api/auth/me/privacy/collection-notices/')) {
+    if (failAcknowledge) return respond(503, { status: 'error', error: { code: 'http.unavailable' } });
+    const item = notices.find(({ id }) => path.endsWith(`/${id}/acknowledge`));
+    assert.deepEqual(request.postDataJSON(), { version: item.version, sha256: item.sha256 });
+    acknowledged.push(item.id);
+    notices = notices.filter(({ id }) => id !== item.id);
+    data = { acknowledged: true };
+  } else if (path === '/api/auth/me/privacy/representations') data = { items: authorities };
+  else if (path.startsWith('/api/auth/me/privacy/representations/')) {
+    assert.equal(new URL(request.url()).searchParams.get('purpose'), 'child-consent');
+    childGrants.push({ path, method: request.method(), body: request.postDataJSON() });
+    data = consent(decodeURIComponent(path.split('/').at(-1)));
   } else if (path === '/api/auth/me/consents') data = { definitions, consents };
   else if (path.startsWith('/api/auth/me/consents/') || path.startsWith('/api/v2/auth/me/consents/')) {
     const code = decodeURIComponent(path.split('/').at(-1));
@@ -531,6 +554,60 @@ try {
     await page.locator('#core-profile-email').waitFor();
     await navigateClientSide(page, '/admin/profile/consents');
   };
+  notices = [notice(1), notice(2)];
+  authorities = [{
+    id: randomUUID(), subjectPersonId: randomUUID(), subjectName: 'Имя Ребёнка', validUntil: null,
+    scopes: ['privacy.consent.grant'],
+  }];
+  definitions[0] = { ...definitions[0], representative_allowed: true };
+  await reopenConsents();
+  const section = page.locator('.app-settings-section').filter({ has: page.getByRole('heading', { name: 'Уведомления о получении данных', exact: true }) });
+  const acknowledge = section.getByRole('button', { name: 'Подтвердить получение', exact: true });
+  await acknowledge.nth(1).waitFor();
+  const text = section.locator('.app-multiline').first();
+  assert.equal(await text.textContent(), notices[0].text);
+  assert.ok(await text.evaluate((el) => {
+    const line = Number.parseFloat(getComputedStyle(el).lineHeight);
+    return el.getBoundingClientRect().height >= line * 2.9;
+  }), 'Paragraphs of the approved notice must stay separate');
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await inspect('collection notices and child selector RU light 140% reduced motion width ' + width);
+  }
+  await page.setViewportSize({ width: 320, height: 1100 });
+  await stableScreenshot(page, `${artifacts}/core-profile-notices-mobile.png`);
+  failAcknowledge = true;
+  await acknowledge.first().focus();
+  await page.keyboard.press('Enter');
+  await section.getByRole('alert').waitFor();
+  assert.deepEqual(acknowledged, [], 'A failed acknowledgement must keep the notice');
+  failAcknowledge = false;
+  const [first, second] = notices;
+  await reopenConsents();
+  await acknowledge.first().focus();
+  await page.keyboard.press('Enter');
+  await section.getByText(`Уведомление, версия ${first.version}`, { exact: true }).waitFor({ state: 'detached' });
+  await acknowledge.focus();
+  await page.keyboard.press('Space');
+  await section.waitFor({ state: 'detached' });
+  assert.deepEqual(acknowledged, [first.id, second.id]);
+  states.push('collection notices: failure keeps the record, keyboard acknowledges the displayed version');
+  await selectDropdown(page, 'core-consent-subject', authorities[0].id);
+  const childCard = page.locator('.core-consents__grid .app-card');
+  assert.equal(await childCard.count(), 1, 'Only documents approved for representatives are offered');
+  await childCard.getByRole('button', { name: 'Прочитать документ', exact: true }).click();
+  const childReview = page.getByRole('dialog', { name: 'Optional product updates', exact: true });
+  await childReview.getByText('Имя Ребёнка').waitFor();
+  await inspect('child consent review RU light 140% width 320');
+  await page.locator('#core-consent-accepted').check();
+  await childReview.getByRole('button', { name: 'Дать согласие', exact: true }).click();
+  await childReview.waitFor({ state: 'hidden' });
+  assert.deepEqual(childGrants.map(({ method, body }) => ({ method, version: body.document_version })), [{ method: 'POST', version: 'v2' }]);
+  assert.ok(childGrants[0].path.startsWith(`/api/auth/me/privacy/representations/${authorities[0].id}/consents/`));
+  assert.equal(grants.length, 2, 'Consent for a child must not touch own consents');
+  states.push('child consent uses the verified authority and the displayed document');
+  authorities = [];
+  definitions[0] = { ...definitions[0], representative_allowed: false };
   definitions.push({ ...definition('unavailable'), document: null });
   consents.push(consent('unavailable'));
   await reopenConsents();
