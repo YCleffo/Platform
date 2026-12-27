@@ -10,6 +10,7 @@ use App\Core\Module\Application\ModuleRepository;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Education\Application\EducationStore;
 use App\Environment;
+use App\Tests\Support\EducationBrowserTimezone;
 use Yiisoft\Db\Connection\ConnectionInterface;
 use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 
@@ -112,6 +113,7 @@ $result = $db->transaction(function () use ($db, $container, $command, $role, $s
     if ($role === 'teacher') {
         $kinds = [...$kinds, 'observer', 'administrator'];
     }
+    $timezone = EducationBrowserTimezone::forStart(new DateTimeImmutable());
     foreach ($kinds as $kind) {
         $name = match ($kind) {
             'teacher' => 'Юрий', 'colleague' => 'Анна', 'outsider' => 'Другой преподаватель', 'student' => 'Мира', 'parent' => 'Александра',
@@ -119,7 +121,7 @@ $result = $db->transaction(function () use ($db, $container, $command, $role, $s
         };
         $person = (string) $db->createCommand("INSERT INTO core.persons(given_name,family_name,display_name) VALUES(:name,'Browser',:name) RETURNING id::text", [':name' => $name])->queryScalar();
         $account = (string) $db->createCommand("INSERT INTO core.accounts(person_id,account_type,status,label,locale,timezone)
-            VALUES(CAST(:person AS uuid),'human','active',:name,'ru-RU','Asia/Yekaterinburg') RETURNING id::text", [':person' => $person, ':name' => $name])->queryScalar();
+            VALUES(CAST(:person AS uuid),'human','active',:name,'ru-RU',:timezone) RETURNING id::text", [':person' => $person, ':name' => $name, ':timezone' => $timezone])->queryScalar();
         $email = 'education-' . strtolower($kind) . '-' . bin2hex(random_bytes(6)) . '@example.test';
         $password = bin2hex(random_bytes(18));
         $db->createCommand("INSERT INTO core.auth_identifiers(account_id,identifier_type,value,normalized_value,is_primary,can_login,can_recover,verified_at)
