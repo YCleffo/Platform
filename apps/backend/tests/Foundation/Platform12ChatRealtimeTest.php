@@ -22,6 +22,7 @@ use App\Chat\Application\DeletedMessageCleanup;
 use App\Chat\Console\DeletedTextsCommand;
 use App\Chat\Infrastructure\ChatPrivacyContributor;
 use App\Chat\Infrastructure\ChatRetention;
+use App\Core\Audit\Api\ListAuditEventsAction;
 use App\Core\Audit\Application\AuditService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Core\Auth\Application\AuthenticationService;
@@ -1554,6 +1555,45 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertTrue($close()['deleted']);
     }
 
+    private function assertOwnershipAudit(
+        string $org,
+        string $room,
+        AuthenticatedIdentity $actor,
+        string $previous,
+        string $next,
+        bool $recovery,
+    ): void {
+        $audit = $this->container->get(ListAuditEventsAction::class);
+        $auth = $this->container->get(AuthenticationService::class);
+        $read = static function (AuthenticatedIdentity $reader) use ($auth, $audit, $actor) {
+            $identity = $auth->sessionIdentityFor($reader->accountId, (string) $reader->personId, $reader->sessionId);
+            self::assertNotNull($identity);
+            $request = (new \HttpSoft\Message\ServerRequest())
+                ->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity)
+                ->withQueryParams(['action' => 'chat.room.ownership_transferred', 'actorAccountId' => $actor->accountId]);
+            return $audit($request);
+        };
+        self::assertSame(403, $read($actor)->getStatusCode());
+        $auditor = $this->createMember($org, 'Auditor', 'core.superadmin');
+        $response = $read($auditor['identity']);
+        self::assertSame(200, $response->getStatusCode());
+        $stream = $response->getBody();
+        self::assertInstanceOf(\Yiisoft\DataResponse\DataStream\DataStream::class, $stream);
+        $items = $stream->getData()['data']['items'];
+        self::assertCount(1, $items);
+        $event = $items[0];
+        self::assertSame('chat.room.ownership_transferred', $event['action']);
+        self::assertSame($actor->accountId, $event['actorAccountId']);
+        self::assertSame('chat.room', $event['resourceType']);
+        self::assertSame($room, $event['resourceId']);
+        $metadata = $event['metadata'];
+        self::assertSame($org, $metadata['organizationId']);
+        self::assertSame($next, $metadata['personId']);
+        self::assertSame($previous, $metadata['previousOwnerPersonId'] ?? null);
+        self::assertSame($recovery, $metadata['recovery'] ?? null);
+        self::assertCount(4, $metadata);
+    }
+
     public function testManualOwnershipRecoveryRequiresUnavailableOwnerAuthorizedActorAndActiveTarget(): void
     {
         $org = $this->createOrg('recover-owner');
@@ -1653,6 +1693,22 @@ final class Platform12ChatRealtimeTest extends TestCase
             "SELECT payload->>'personId' FROM realtime.outbox_events WHERE aggregate_id = :room AND event_type = 'chat.member.updated'",
             [':room' => $room],
         )->queryColumn());
+        $update = $this->db->createCommand(
+            "SELECT payload::text FROM realtime.outbox_events WHERE aggregate_id = :room AND event_type = 'chat.member.updated'",
+            [':room' => $room],
+        )->queryScalar();
+        self::assertIsString($update);
+        $publicData = [
+            $details($target),
+            $details($admin),
+            $this->chat->listMessages($target['identity'], $org, $room),
+            json_decode($update, true, flags: JSON_THROW_ON_ERROR),
+        ];
+        $public = json_encode($publicData, JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString($owner['personId'], $public);
+        self::assertStringNotContainsString('previousOwnerPersonId', $public);
+        self::assertStringNotContainsString('"recovery"', $public);
+        $this->assertOwnershipAudit($org, $room, $admin['identity'], $owner['personId'], $id, true);
         $setAccount($owner, 'active');
         self::assertSame('member', $details($owner)['myRole']);
     }
@@ -1738,7 +1794,11 @@ final class Platform12ChatRealtimeTest extends TestCase
         } finally {
             $transaction->rollBack();
         }
-        self::assertSame(200, $api($admin, $body)->getStatusCode());
+        $response = $api($admin, $body);
+        self::assertSame(200, $response->getStatusCode());
+        $result = $response->getBody();
+        self::assertInstanceOf(\Yiisoft\DataResponse\DataStream\DataStream::class, $result);
+        self::assertSame(['roomId' => $room, 'ownerPersonId' => $target['personId']], $result->getData()['data']);
         self::assertSame(409, $api($admin, $body)->getStatusCode());
         self::assertSame('owner', $this->chat->getRoom($target['identity'], $org, $room)['myRole']);
         $this->expectCallFailure(404, 'room_not_found', $access);
@@ -1747,6 +1807,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             'SELECT count(*) FROM chat.members WHERE room_id = :room AND person_id = :person',
             [':room' => $room, ':person' => $admin['personId']],
         )->queryScalar());
+        $this->assertOwnershipAudit($org, $room, $admin['identity'], $owner['personId'], $target['personId'], true);
     }
 
     public function testLastOwnerMustTransferBeforeLeavingAndCannotBypassViaSelfRemoval(): void
@@ -1794,6 +1855,7 @@ final class Platform12ChatRealtimeTest extends TestCase
             fn() => $this->chat->deleteRoom($peer['identity'], $org, $room, false),
         );
         self::assertTrue($this->chat->deleteRoom($peer['identity'], $org, $room, true)['deleted']);
+        $this->assertOwnershipAudit($org, $room, $owner['identity'], $owner['personId'], $peer['personId'], false);
         self::assertSame(2, (int) $this->db->createCommand(
             "SELECT count(*) FROM core.audit_events WHERE resource_id = :id
                AND action IN ('chat.room.ownership_transferred', 'chat.room.deleted')",
