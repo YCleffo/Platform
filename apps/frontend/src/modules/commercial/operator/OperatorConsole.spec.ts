@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import messages from '@/shared/i18n/messages/en';
+import { formatDateTime } from '@/shared/formatting/date';
 import { operatorEn } from '@/shared/i18n/operator';
 import OperatorConsole from './OperatorConsole.vue';
 import { operatorOperations } from './operations';
@@ -40,6 +41,36 @@ function mountConsole(requestCompensations = false) {
 }
 
 describe('Commercial registers', () => {
+  it.each(['2026-12-28T13:45:00.000000Z', null, undefined, 'invalid'])(
+    'shows only past complete marker searches in manual refund details (%s)',
+    async (checkedAt) => {
+      const row = { id: 'manual', status: 'manual_review', marker_not_found_at: checkedAt };
+      get.mockImplementation(async (path: string) =>
+        path === '/me/interface-preferences' ? { preferences: {} } : { items: [row], total: 1 },
+      );
+      const wrapper = mountConsole();
+      try {
+        await flushPromises();
+        await wrapper.get('[data-tab-value="refundRequests"]').trigger('click');
+        await flushPromises();
+        const table = wrapper.getComponent({ name: 'AppDataTable' });
+        table.vm.$emit('row-command', { id: 'details' }, row);
+        await flushPromises();
+        if (checkedAt && checkedAt !== 'invalid') {
+          expect(wrapper.text()).toContain(formatDateTime(checkedAt, 'en'));
+          expect(wrapper.text()).toContain('The refund may still exist.');
+        } else {
+          expect(wrapper.text()).toContain(
+            'A complete search for the request marker is unconfirmed.',
+          );
+        }
+        expect(wrapper.text()).not.toContain('marker_not_found_at');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
   it('separates review queues from privacy actions and binds decisions to the selected row', async () => {
     const { operatorIdentity } = await import('./session');
     operatorIdentity.value!.privacy = false;

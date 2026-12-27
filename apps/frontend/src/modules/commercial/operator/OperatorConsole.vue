@@ -16,6 +16,7 @@ import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import { formatMoney } from '@/shared/formatting/money';
+import { formatDateTime } from '@/shared/formatting/date';
 import { Eye } from '@/shared/ui/icons';
 import OperationDialog from '@/modules/admin/workbench/OperationDialog.vue';
 import RecordDetailsDialog from '@/modules/admin/workbench/RecordDetailsDialog.vue';
@@ -69,6 +70,17 @@ watch(
   },
 );
 const details = ref<OperatorRow | null>(null);
+const recordDetails = computed(() => {
+  const row = details.value;
+  if (!row || tab.value !== 'refundRequests') return { data: row, notice: '' };
+  const { marker_not_found_at: checkedAt, ...data } = row;
+  if (row.status !== 'manual_review') return { data, notice: '' };
+  const notice =
+    typeof checkedAt === 'string' && Number.isFinite(Date.parse(checkedAt))
+      ? t('operator.refundMarkerNotFound', { date: formatDateTime(checkedAt, locale.value) })
+      : t('operator.refundSearchUnconfirmed');
+  return { data, notice };
+});
 const detailsOpen = ref(false);
 const offset = ref(0);
 const total = ref(0);
@@ -574,12 +586,13 @@ onBeforeUnmount(() => {
       <RecordDetailsDialog
         v-model="detailsOpen"
         :title="t('operator.references')"
-        :data="details"
+        :data="recordDetails.data"
       >
         <template
           v-if="details"
           #notice
         >
+          <p v-if="recordDetails.notice">{{ recordDetails.notice }}</p>
           <p
             v-if="
               tab === 'compensations' &&

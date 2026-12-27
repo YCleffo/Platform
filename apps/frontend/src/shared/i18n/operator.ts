@@ -15,6 +15,9 @@ export const operatorEn = {
   reconcileRefund: 'Verify refund with provider',
   closeMissingPayment: 'Close: provider has no payment',
   paymentId: 'Payment ID',
+  refundMarkerNotFound:
+    'On {date}, the complete refund list for this payment contained no marker for this request. The refund may still exist.',
+  refundSearchUnconfirmed: 'A complete search for the request marker is unconfirmed.',
   createdAt: 'Created',
   catalog: 'Catalog',
   registryTitle: 'Operator registers',
@@ -194,6 +197,9 @@ export const operatorRu = {
   reconcileRefund: 'Сверить возврат с провайдером',
   closeMissingPayment: 'Закрыть: платежа у провайдера нет',
   paymentId: 'Идентификатор платежа',
+  refundMarkerNotFound:
+    'При проверке {date} в полном списке возвратов по платежу не нашли метку этой заявки. Возврат у провайдера всё ещё возможен.',
+  refundSearchUnconfirmed: 'Нет подтверждения, что метку заявки искали во всём списке возвратов.',
   createdAt: 'Дата создания',
   catalog: 'Каталог',
   registryTitle: 'Журналы',
