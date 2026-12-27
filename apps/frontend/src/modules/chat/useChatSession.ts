@@ -319,6 +319,12 @@ export function useChatSession(options: {
       if (current?.deletedForAll || outdated(event)) return;
       if (message) options.replaceMessage(message);
       if (current && payload.bodyErased === true) current.body = null;
+      if (current && payload.attachmentErased === true) {
+        current.mediaAssetId = null;
+        current.media = null;
+        current.metadata = {};
+        current.kind = 'text';
+      }
     } else if (event.eventType === 'chat.message.deleted') {
       const messageId = String(payload.messageId ?? '');
       const mode = String(payload.mode ?? 'for_me');

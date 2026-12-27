@@ -111,6 +111,39 @@ async function open(items: ChatMessage[], hasMore: boolean) {
 }
 const room = 'room:direct';
 
+it('removes the detached file from a forwarded message and keeps the other participant’s caption', async () => {
+  const copy = message(3, {
+    body: 'Peer caption',
+    mediaAssetId: 'private',
+    kind: 'image',
+    media: {
+      id: 'private',
+      name: 'private.png',
+      kind: 'image',
+      mime: 'image/png',
+      size: 10,
+      duration: null,
+      status: 'READY',
+    },
+  });
+  const { wrapper, publish, shown } = await open([copy], false);
+  try {
+    await publish(room, 71, 'chat.message.updated', copy.id, {
+      messageId: copy.id,
+      attachmentErased: true,
+    });
+    expect(shown()[0]).toMatchObject({
+      media: null,
+      mediaAssetId: null,
+      body: 'Peer caption',
+      senderPersonId: peer,
+      kind: 'text',
+    });
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it('removes erased identities and quoted copies without losing peer replies or restoring them on replay', async () => {
   const original = message(1, {
     senderName: 'Old name',
