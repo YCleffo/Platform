@@ -21317,6 +21317,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "typing_first_key_observed",
+          "type": "boolean",
+          "comment": null,
+          "default": "false",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "bool",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -21793,6 +21805,37 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL telemetry",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "attempts_typing_first_key_observed_not_null",
+          "columns": [
+            "typing_first_key_observed"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL typing_first_key_observed",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "attempts_typing_observation_check",
+          "columns": [
+            "typing_first_key_observed",
+            "typing_started_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (NOT typing_first_key_observed OR typing_started_at IS NOT NULL)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
