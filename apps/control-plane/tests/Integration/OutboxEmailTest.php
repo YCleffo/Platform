@@ -10,10 +10,14 @@ use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
 use ControlPlane\Infrastructure\Outbox\InvitationEmailProcessor;
+use ControlPlane\Infrastructure\Outbox\RefundReviewEmailProcessor;
 use ControlPlane\Infrastructure\Outbox\SecurityEmailProcessor;
+use ControlPlane\Infrastructure\Outbox\SmtpEmailTransport;
 use ControlPlane\Infrastructure\Outbox\VerificationEmailProcessor;
+use ControlPlane\Privacy\ControlProviderEgressPolicy;
+use ControlPlane\Refund\Application\ReviewRefund;
 
-final class OutboxEmailTest extends DatabaseTestCase
+final class OutboxEmailTest extends RefundTestCase
 {
     protected function setUp(): void
     {
@@ -22,6 +26,123 @@ final class OutboxEmailTest extends DatabaseTestCase
         // checks. Defer their mail inside this test transaction only.
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at = now() + interval '1 day' WHERE starts_with(event_type, 'control_user.') AND status IN ('pending','failed')");
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at = now() WHERE starts_with(event_type, 'control_user.') AND status = 'processing'");
+    }
+
+    public function testRefundRequestNotifiesOnlyIndependentOperatorsAndRechecksAccessOnDelivery(): void
+    {
+        $this->isolateRefundNotifications();
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('review-mail');
+        $this->connection->executeStatement("INSERT INTO commercial.financial_operators (control_user_id,authorization_reference) VALUES (?, 'urn:test:owner')", [$owner]);
+        $revoked = $this->integrationOperator('payment')->id();
+        $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$revoked]);
+        $this->integrationOperator('analytics');
+        $first = $this->integrationOperator('payment')->id();
+        $second = $this->integrationOperator('payment')->id();
+        $revokedLater = $this->integrationOperator('payment')->id();
+        $disabledLater = $this->integrationOperator('payment')->id();
+        $request = fn () => $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'review-mail', $this->uuid());
+        $id = $request()['id'];
+        self::assertSame($id, $request()['id']);
+        $rows = $this->connection->fetchAllAssociative("SELECT event_id, payload FROM commercial.outbox_events
+            WHERE event_type='refund.review_notification_requested' AND aggregate_id=?", [$id]);
+        self::assertCount(4, $rows);
+        $expected = [];
+        foreach ($rows as $row) {
+            $payload = json_decode($row['payload'], true, flags: JSON_THROW_ON_ERROR);
+            self::assertCount(2, $payload);
+            self::assertSame($id, $payload['refund_id']);
+            self::assertContains($payload['operator_id'], [$first, $second, $revokedLater, $disabledLater]);
+            if (in_array($payload['operator_id'], [$first, $second], true)) {
+                $expected[$row['event_id'] . '@platform.test'] = $this->connection->fetchOne('SELECT email FROM commercial.control_users WHERE id=?', [$payload['operator_id']]);
+            }
+        }
+        $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$revokedLater]);
+        $this->connection->executeStatement("UPDATE commercial.control_users SET status='suspended' WHERE id=?", [$disabledLater]);
+        $mail = new RecordingEmailTransport();
+        $processor = new RefundReviewEmailProcessor($this->connection, $mail, 'platform.test');
+        foreach ($rows as $_) {
+            self::assertTrue($processor->processOne());
+        }
+        self::assertFalse($processor->processOne());
+        self::assertCount(2, $mail->messages);
+        self::assertEqualsCanonicalizing(array_values($expected), array_column($mail->messages, 'recipient'));
+        foreach ($mail->messages as $message) {
+            self::assertSame($expected[$message['message_id']], $message['recipient']);
+            self::assertSame('control_refund_review_notification', $message['purpose']);
+            self::assertSame(['contact_email', 'refund_review_notification'], $message['categories']);
+            foreach (['html', 'text'] as $field) {
+                self::assertStringContainsString('заявка на возврат', $message[$field]);
+                self::assertStringContainsString('refund request', $message[$field]);
+                self::assertStringContainsString('«Запросы на возврат»', $message[$field]);
+            }
+            $content = $message['subject'] . $message['text'] . $message['html'];
+            foreach ([$id, $owner, $account, $payment, $first, $second, 'Refund Contact', '1000 RUB'] as $private) {
+                self::assertStringNotContainsString($private, $content);
+            }
+        }
+        self::assertSame(4, $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events
+            WHERE aggregate_id=? AND status='published' AND payload='{}'::jsonb", [$id]));
+    }
+
+    public function testRefundNotificationHonorsTransferPolicyAndStopsRetryingAfterReview(): void
+    {
+        $this->isolateRefundNotifications();
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('review-retry');
+        $operator = $this->integrationOperator('payment')->id();
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'review-retry', $this->uuid())['id'];
+        $blocked = new SmtpEmailTransport('smtp://127.0.0.1:1', 'test@example.test', new ControlProviderEgressPolicy([
+            'smtp' => ['status' => 'allowed', 'country' => 'RU', 'evidence_reference' => 'urn:test:smtp',
+                'purposes' => ['control_security_notification'], 'data_categories' => ['contact_email', 'security_notification']],
+        ]));
+        self::assertTrue((new RefundReviewEmailProcessor($this->connection, $blocked, 'platform.test'))->processOne());
+        self::assertSame(['status' => 'failed', 'last_error' => 'transport_failure', 'attempts' => 1],
+            $this->connection->fetchAssociative("SELECT status,last_error,attempts FROM commercial.outbox_events
+                WHERE aggregate_id=? AND event_type='refund.review_notification_requested'", [$id]));
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at=now() WHERE aggregate_id=?", [$id]);
+        (new ReviewRefund($this->connection))->decide($operator, $id, false, $this->uuid(), 'Customer explanation');
+        $mail = new RecordingEmailTransport();
+        $processor = new RefundReviewEmailProcessor($this->connection, $mail, 'platform.test');
+        self::assertTrue($processor->processOne());
+        self::assertFalse($processor->processOne());
+        self::assertSame([], $mail->messages);
+    }
+
+    private function isolateRefundNotifications(): void
+    {
+        // Keep prior committed race fixtures outside this transaction's list of eligible recipients and messages.
+        $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE revoked_at IS NULL');
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at=now()+interval '1 day'
+            WHERE event_type='refund.review_notification_requested' AND status IN ('pending','failed')");
+    }
+
+    public function testQueueAndReservationAreAtomicAndAReclaimedLeaseKeepsTheSameMessageId(): void
+    {
+        $this->isolateRefundNotifications();
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('review-atomic');
+        $this->integrationOperator('payment');
+        $request = fn () => $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'review-atomic', $this->uuid());
+        $this->connection->executeStatement("ALTER TABLE commercial.outbox_events ADD CONSTRAINT reject_mail
+            CHECK (event_type <> 'refund.review_notification_requested') NOT VALID");
+        $this->expectDatabaseRejection($request);
+        self::assertSame([], $this->refundReader()->forPayment($owner, $account, $payment));
+        $this->connection->executeStatement('ALTER TABLE commercial.outbox_events DROP CONSTRAINT reject_mail');
+        $id = $request()['id'];
+        $event = $this->connection->fetchOne("UPDATE commercial.outbox_events SET status='processing', attempts=1,
+            locked_at=now(), lock_token=uuidv7() WHERE aggregate_id=? AND event_type='refund.review_notification_requested' RETURNING event_id", [$id]);
+        self::assertIsString($event);
+        $mail = new RecordingEmailTransport();
+        $processor = new RefundReviewEmailProcessor($this->connection, $mail, 'platform.test');
+        self::assertFalse($processor->processOne());
+        $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at=now()-interval '2 minutes' WHERE event_id=?", [$event]);
+        self::assertTrue($processor->processOne());
+        self::assertFalse($processor->processOne());
+        self::assertSame([$event . '@platform.test'], array_column($mail->messages, 'message_id'));
     }
 
     public function testRegistrationAttemptNoticesUseSecurityPurposeWithoutAccessLinksOrTokens(): void

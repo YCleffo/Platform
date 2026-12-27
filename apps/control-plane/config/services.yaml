@@ -242,6 +242,10 @@ services:
             $passwordResetUrl: '%env(CONTROL_PASSWORD_RESET_URL)%'
             $messageIdDomain: '%env(CONTROL_MESSAGE_ID_DOMAIN)%'
 
+    ControlPlane\Infrastructure\Outbox\RefundReviewEmailProcessor:
+        arguments:
+            $messageIdDomain: '%env(CONTROL_MESSAGE_ID_DOMAIN)%'
+
     ControlPlane\Infrastructure\Console\ControlPreviewEmailsCommand:
         arguments:
             $messageIdDomain: '%env(CONTROL_MESSAGE_ID_DOMAIN)%'
@@ -252,6 +256,7 @@ services:
                 - '@ControlPlane\Infrastructure\Outbox\VerificationEmailProcessor'
                 - '@ControlPlane\Infrastructure\Outbox\SecurityEmailProcessor'
                 - '@ControlPlane\Infrastructure\Outbox\InvitationEmailProcessor'
+                - '@ControlPlane\Infrastructure\Outbox\RefundReviewEmailProcessor'
 
     ControlPlane\Privacy\ControlPrivacyRetentionPolicy:
         arguments:

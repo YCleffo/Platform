@@ -15,9 +15,30 @@ final readonly class ReviewRefund
 {
     /** Shared read model for the operator queue and backlog metrics. Alias r is commercial.refunds. */
     public const QUEUE_PREDICATE = "r.status='pending' AND (r.review_status='requested' OR r.last_error_code='refund_manual_review')";
+    public const NOTIFICATION = 'refund.review_notification_requested';
+    private const RECIPIENTS = FinancialOperator::ACTIVE . <<<'SQL'
+
+ AND u.email_verified_at IS NOT NULL
+ AND EXISTS (SELECT 1 FROM commercial.refunds r WHERE r.id=? AND r.status='pending'
+             AND r.review_status='requested' AND r.requested_by<>u.id)
+SQL;
 
     public function __construct(private Connection $connection)
     {
+    }
+
+    /** Called once, in the transaction that creates the reservation. Never queue the address. */
+    public static function notifyOperators(Connection $db, string $refundId): void
+    {
+        $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload)
+            SELECT ?, 'refund', ?::uuid, jsonb_build_object('refund_id', ?::uuid, 'operator_id', u.id) " . self::RECIPIENTS,
+            [self::NOTIFICATION, $refundId, $refundId, $refundId]);
+    }
+
+    public static function notificationRecipient(Connection $db, string $refundId, string $operatorId): ?string
+    {
+        $recipient = $db->fetchOne('SELECT u.email ' . self::RECIPIENTS . ' AND u.id=?', [$refundId, $operatorId]);
+        return is_string($recipient) ? $recipient : null;
     }
 
     /** @param array<string,mixed> $row */

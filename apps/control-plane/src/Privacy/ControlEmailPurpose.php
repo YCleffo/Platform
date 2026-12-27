@@ -10,6 +10,7 @@ enum ControlEmailPurpose: string
     case Invitation = 'control_account_invitation';
     case PasswordReset = 'control_password_reset';
     case SecurityNotification = 'control_security_notification';
+    case RefundReview = 'control_refund_review_notification';
 
     /** @return array{string,list<string>} Purpose and categories used by both readiness and SMTP delivery. */
     public function transfer(): array
@@ -19,6 +20,7 @@ enum ControlEmailPurpose: string
             self::Invitation => ['contact_email', 'invitation_link', 'organization_name'],
             self::PasswordReset => ['contact_email', 'reset_link'],
             self::SecurityNotification => ['contact_email', 'security_notification'],
+            self::RefundReview => ['contact_email', 'refund_review_notification'],
         }];
     }
 }

@@ -6,6 +6,7 @@ namespace ControlPlane\Infrastructure\Console;
 
 use ControlPlane\Infrastructure\Outbox\ControlEmailLayout;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
+use ControlPlane\Infrastructure\Outbox\RefundReviewEmailProcessor;
 use ControlPlane\Privacy\ControlEmailPurpose;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -126,6 +127,7 @@ final class ControlPreviewEmailsCommand extends Command
                 '<p>A security setting for your Platform account changed. If this was not you, contact support immediately.</p>',
                 ...ControlEmailPurpose::SecurityNotification->transfer(),
             ],
+            [...RefundReviewEmailProcessor::content(), ...ControlEmailPurpose::RefundReview->transfer()],
         ];
     }
 }

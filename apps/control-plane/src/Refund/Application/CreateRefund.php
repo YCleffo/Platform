@@ -100,6 +100,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 SQL, [$refundId, $line['id'], $line['description'], $quantity, $unit, $lineTotal, $payment['currency'], $payment['receipt_vat_code'], $payment['receipt_payment_subject'], $payment['receipt_payment_mode']]);
             }
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, ?, 'refund.requested', 'refund', ?, ?, 'success')", [$userId, $accountId, $refundId, $correlationId]);
+            ReviewRefund::notifyOperators($connection, $refundId);
 
             return self::normalize($row);
         });

@@ -55,7 +55,7 @@ final class SecurityEmailContextTest extends TestCase
     {
         $calls = [];
         $transport = $this->createMock(EmailTransport::class);
-        $transport->expects(self::exactly(8))->method('send')->willReturnCallback(
+        $transport->expects(self::exactly(9))->method('send')->willReturnCallback(
             static function (...$arguments) use (&$calls): void {
                 $calls[] = array_slice($arguments, 5);
             },
@@ -67,6 +67,7 @@ final class SecurityEmailContextTest extends TestCase
             ['control_account_invitation', ['contact_email', 'invitation_link', 'organization_name']],
             ['control_password_reset', ['contact_email', 'reset_link']],
             ...array_fill(0, 5, ['control_security_notification', ['contact_email', 'security_notification']]),
+            ['control_refund_review_notification', ['contact_email', 'refund_review_notification']],
         ], $calls);
     }
 

@@ -34,14 +34,16 @@ abstract readonly class OutboxEmailProcessor implements EmailEventProcessor
         }
         try {
             $message = $this->message($claim);
-            $this->transport->send(
-                $message['recipient'],
-                $message['subject'],
-                $message['text'],
-                $message['html'],
-                $message['message_id'],
-                ...$this->purpose->transfer(),
-            );
+            if ($message !== null) {
+                $this->transport->send(
+                    $message['recipient'],
+                    $message['subject'],
+                    $message['text'],
+                    $message['html'],
+                    $message['message_id'],
+                    ...$this->purpose->transfer(),
+                );
+            }
             $this->connection->executeStatement(<<<'SQL'
 UPDATE commercial.outbox_events
 SET status = 'published', published_at = now(), locked_at = NULL, lock_token = NULL,
@@ -97,9 +99,9 @@ SQL, [$lockToken, $row['id']]);
     }
 
     /** @param array<string, mixed> $claim
-     *  @return array{recipient: string, subject: string, text: string, html: string, message_id: string}
+     *  @return array{recipient: string, subject: string, text: string, html: string, message_id: string}|null
      */
-    private function message(array $claim): array
+    private function message(array $claim): ?array
     {
         if ((int) $claim['schema_version'] !== 1 || !is_string($claim['payload'])) {
             throw new InvalidEmailEvent();
@@ -108,14 +110,15 @@ SQL, [$lockToken, $row['id']]);
         if (!is_array($payload)) {
             throw new InvalidEmailEvent();
         }
-        return $this->render($payload) + ['message_id' => (string) $claim['event_id'] . '@' . $this->messageIdDomain];
+        $message = $this->render($payload);
+        return $message === null ? null : $message + ['message_id' => (string) $claim['event_id'] . '@' . $this->messageIdDomain];
     }
 
     /**
      * @param array<mixed> $payload
-     * @return array{recipient:string,subject:string,text:string,html:string}
+     * @return array{recipient:string,subject:string,text:string,html:string}|null Null consumes an obsolete notice without sending.
      */
-    abstract protected function render(array $payload): array;
+    abstract protected function render(array $payload): ?array;
 
     /** @param array<string, mixed> $claim */
     private function fail(array $claim, bool $permanent, string $code): void
