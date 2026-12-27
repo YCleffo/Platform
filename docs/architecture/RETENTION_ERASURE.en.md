@@ -20,6 +20,10 @@ Policy defines an action and a explicit unit `calendar_days`, `working_days`, `h
 
 Blocking is checked in domain paths of contacts, settings and organizations. The information provider does not store a parallel copy of the state. Turning off Account, archiving Person and rejecting consent do not constitute destruction.
 
+For each purpose based on `consent`, specify the approved `consentRequiredCategories` in `processingPurposeDefinitions`. Include only categories from the purpose’s `dataCategories` whose use through `PrivacyResourceUsePolicy` requires current consent. An empty list is valid only when the approved scope includes no such operations. Deployment readiness reports a missing decision or a missing reviewable document for the selected scope.
+
+Each covered access checks the subject, purpose, version and digest of the reviewed document. When multiple such purposes apply, each needs evidence. Withdrawal takes effect in the same transaction as the consent change. A new grant preserves independent blocks. This check applies to resource use and leaves withdrawal, subject access requests and lawful erasure available.
+
 ## Termination of processing
 
 `POST /api/core/privacy/requests/{id}/processing-termination/execute` accepts request `in_progress`. The service collects goals, evaluates bases and creates blockings for goals where processing can be stopped. Constraint implementers must repeatedly apply the constraint by ID of the block.

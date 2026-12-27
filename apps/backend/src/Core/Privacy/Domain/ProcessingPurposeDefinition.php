@@ -11,6 +11,7 @@ final readonly class ProcessingPurposeDefinition
     /**
      * @param list<string> $dataCategories
      * @param list<string> $subjectCategories
+     * @param list<string>|null $consentRequiredCategories Approved scope of resource use, null until reviewed.
      */
     public function __construct(
         public string $code,
@@ -24,13 +25,20 @@ final readonly class ProcessingPurposeDefinition
         public bool $distributionAllowed = false,
         public string $crossBorderPolicy = 'none',
         public string $description = '',
+        public ?array $consentRequiredCategories = null,
     ) {
         MachineCode::assert($code);
         MachineCode::assert($legalBasisCode);
         MachineCode::assert($retentionPolicyCode);
         MachineCode::assert($processingRole);
-        foreach ([...$dataCategories, ...$subjectCategories] as $category) {
+        foreach ([...$dataCategories, ...$subjectCategories, ...($consentRequiredCategories ?? [])] as $category) {
             MachineCode::assert($category);
+        }
+        if ($consentRequiredCategories !== null && (!$requiresConsent
+            || !array_is_list($consentRequiredCategories)
+            || count($consentRequiredCategories) !== count(array_unique($consentRequiredCategories))
+            || array_diff($consentRequiredCategories, $dataCategories) !== [])) {
+            throw new InvalidArgumentException('Invalid consent scope for this processing purpose.');
         }
         if ($dataCategories === [] || $subjectCategories === []
             || count($dataCategories) !== count(array_unique($dataCategories))

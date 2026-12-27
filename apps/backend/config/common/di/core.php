@@ -15,6 +15,7 @@ use App\Core\AccountSettings\Application\AccountSettingsService;
 use App\Core\AccountSettings\Application\SettingsSchemaRegistry;
 use App\Core\AccountSettings\Infrastructure\PostgresAccountSettingsRepository;
 use App\Core\Consent\Application\ConsentDefinitionRegistry;
+use App\Core\Consent\Application\ConsentService;
 use App\Core\Privacy\Application\DataCategoryRegistry;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
@@ -261,6 +262,7 @@ return [
             'calendar' => Reference::to(BusinessCalendarInterface::class),
             'operatorNotification' => $params['privacyOperatorNotification'] ?? [],
             'operatorIdentity' => $params['privacyOperatorIdentity'] ?? [],
+            'consents' => Reference::to(ConsentDefinitionRegistry::class),
             'distributionDefinitions' => Reference::to(DistributionConsentDefinitionRegistry::class),
             'legalPackages' => Reference::to(LegalDestructionPackageService::class),
             'coverage' => Reference::to(CorePrivacyContributorCoverage::class),
@@ -308,7 +310,8 @@ return [
     ],
     ProcessingBlockPolicy::class => ['class' => ProcessingBlockService::class],
     PrivacyResourceUsePolicy::class => [
-        '__construct()' => ['blocks' => Reference::to(ProcessingBlockPolicy::class)],
+        '__construct()' => ['blocks' => Reference::to(ProcessingBlockPolicy::class),
+            'consents' => Reference::to(ConsentService::class)],
     ],
     CorePersonalDataContributorProvider::class => [
         '__construct()' => ['moduleContributors' => $params['personalDataContributors'] ?? []],

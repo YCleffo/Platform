@@ -41,6 +41,9 @@ final class PrivacyProductionConfigurationTest extends TestCase
         yield 'unknown category' => ['dataCategories', static function (array &$c): void {
             $c['processingPurposeDefinitions'][0]['dataCategories'] = ['unknown.category'];
         }];
+        yield 'consent scope outside purpose' => ['processingPurposeDefinitions[0]', static function (array &$c): void {
+            $c['processingPurposeDefinitions'][0]['consentRequiredCategories'] = ['outside'];
+        }];
         yield 'unknown subject category' => ['subjectCategories', static function (array &$c): void {
             $c['processingPurposeDefinitions'][0]['subjectCategories'] = ['unknown.subject'];
         }];
@@ -85,6 +88,7 @@ final class PrivacyProductionConfigurationTest extends TestCase
         $configuration = json_decode(file_get_contents($fixture), true, flags: JSON_THROW_ON_ERROR);
         foreach ($configuration['processingPurposeDefinitions'] as &$purpose) {
             $purpose['dataCategories'] = array_values(array_intersect($purpose['dataCategories'], ['identity', 'preferences']));
+            $purpose['consentRequiredCategories'] = $purpose['dataCategories'];
         }
         unset($purpose);
         $path = tempnam(sys_get_temp_dir(), 'policy-gap-');
@@ -100,6 +104,27 @@ final class PrivacyProductionConfigurationTest extends TestCase
                 self::assertSame($education === '1', str_contains($output, 'education.workspace:retention_policy'));
                 self::assertStringNotContainsString('core.person:retention_policy', $output);
             }
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testProductionReadinessRequiresAnExplicitConsentScopeAndReviewableDocument(): void
+    {
+        $configuration = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/Fixtures/privacy/synthetic-production-policy.json'), true, flags: JSON_THROW_ON_ERROR);
+        unset($configuration['processingPurposeDefinitions'][0]['consentRequiredCategories']);
+        $path = tempnam(sys_get_temp_dir(), 'privacy-scope-');
+        try {
+            file_put_contents($path, json_encode($configuration, JSON_THROW_ON_ERROR));
+            $missing = $this->readiness('prod', $path);
+            self::assertNotSame(0, $missing->getExitCode());
+            self::assertStringContainsString('missing: consent_scope.synthetic.identity' . PHP_EOL, $missing->getOutput());
+            $configuration['processingPurposeDefinitions'][0]['consentRequiredCategories'] = ['identity'];
+            unset($configuration['consentDefinitions'][0]['documentText'], $configuration['consentDefinitions'][0]['documentTitle']);
+            file_put_contents($path, json_encode($configuration, JSON_THROW_ON_ERROR));
+            $document = $this->readiness('prod', $path);
+            self::assertNotSame(0, $document->getExitCode());
+            self::assertStringContainsString('missing: consent_document.synthetic.identity' . PHP_EOL, $document->getOutput());
         } finally {
             unlink($path);
         }

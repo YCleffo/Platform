@@ -5,6 +5,7 @@
     "code": "<operator-purpose-code>",
     "legalBasisCode": "<legal-basis: consent|contract|legal_obligation|vital_interests|public_task|legitimate_interests>",
     "requiresConsent": true,
+    "consentRequiredCategories": ["<approved-consent-dependent-category>"],
     "representativeAllowed": false,
     "dataCategories": ["<configured-data-category>"],
     "subjectCategories": ["<configured-subject-category>"],

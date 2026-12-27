@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Application;
 
+use App\Core\Consent\Application\ConsentDefinitionRegistry;
 use App\Core\Privacy\Infrastructure\ConfiguredBusinessCalendar;
 
 /** Read-only technical readiness, never a legal compliance certification. */
@@ -33,6 +34,7 @@ final readonly class ComplianceReadinessChecker
         private ?LegalDestructionPackageService $legalPackages = null,
         private ?CorePrivacyContributorCoverage $coverage = null,
         private array $collectionSources = PrivacyCollectionNoticeService::SOURCES,
+        private ?ConsentDefinitionRegistry $consents = null,
     ) {}
 
     /** @return array{result:string,missingRequirements:list<string>,missingContributor:list<string>} */
@@ -42,10 +44,23 @@ final readonly class ComplianceReadinessChecker
         if ($this->purposes->codes() === []) {
             $missing[] = 'purposes';
         }
+        $documents = [];
+        foreach ($this->consents?->all() ?? [] as $consent) {
+            if ($consent->documentText !== null) {
+                $documents[$consent->purposeCode] = true;
+            }
+        }
         foreach ($this->purposes->codes() as $code) {
             $purpose = $this->purposes->get($code);
             if ($purpose === null || $purpose->legalBasisCode === '') {
                 $missing[] = 'legal_bases';
+            }
+            if ($productionRequired && $purpose !== null && $purpose->requiresConsent) {
+                if ($purpose->consentRequiredCategories === null) {
+                    $missing[] = 'consent_scope.' . $code;
+                } elseif ($purpose->consentRequiredCategories !== [] && !isset($documents[$code])) {
+                    $missing[] = 'consent_document.' . $code;
+                }
             }
             $policy = $purpose === null ? null : $this->retention->get($purpose->retentionPolicyCode);
             if ($policy === null || ($policy->durationUnit !== 'event_only' && $policy->duration === null)) {

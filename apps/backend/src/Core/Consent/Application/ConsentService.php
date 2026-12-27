@@ -53,16 +53,52 @@ final readonly class ConsentService
             if (isset($current[$code])) {
                 continue;
             }
-            $definition = $this->definitions->get($code);
-            $row['current'] = $row['withdrawn_at'] === null
-                && $definition !== null && $definition->documentText !== null
-                && self::hasReviewEvidence((string) $row['source'])
-                && $row['purpose_code'] === $definition->purposeCode
-                && $row['document_version'] === $definition->currentDocumentVersion
-                && $row['document_sha256'] === $definition->currentDocumentSha256Hex;
+            $row['current'] = $this->current($row);
             $current[$code] = $row;
         }
         return ['definitions' => $definitions, 'consents' => array_values($current)];
+    }
+
+    /**
+     * Read the consent rows in the caller's transaction. A replacement or a rollback
+     * takes effect together with the evidence, without releasing independent blocks.
+     * @param list<string> $subjects
+     * @param list<string> $purposes
+     * @return array<string,true>
+     */
+    public function missingReviewedConsent(array $subjects, array $purposes): array
+    {
+        if ($subjects === [] || $purposes === []) {
+            return [];
+        }
+        $missing = array_fill_keys($subjects, array_fill_keys($purposes, true));
+        $rows = $this->db->createCommand(<<<'SQL'
+            SELECT requested.id AS subject, c.consent_code, c.purpose_code, c.document_version,
+                encode(c.document_sha256, 'hex') AS document_sha256, c.source, c.withdrawn_at
+            FROM jsonb_array_elements_text(CAST(:subjects AS jsonb)) requested(id)
+            JOIN core.privacy_consents c ON c.subject_person_id=CAST(requested.id AS uuid)
+            WHERE c.legacy_record=false AND c.withdrawn_at IS NULL
+              AND c.purpose_code IN (SELECT jsonb_array_elements_text(CAST(:purposes AS jsonb)))
+            SQL, [':subjects' => json_encode(array_keys($missing), JSON_THROW_ON_ERROR),
+            ':purposes' => json_encode($purposes, JSON_THROW_ON_ERROR)])->queryAll();
+        foreach ($rows as $row) {
+            if ($this->current($row)) {
+                unset($missing[(string) $row['subject']][(string) $row['purpose_code']]);
+            }
+        }
+        return array_fill_keys(array_keys(array_filter($missing)), true);
+    }
+
+    /** @param array<array-key,mixed> $row */
+    private function current(array $row): bool
+    {
+        $definition = $this->definitions->get((string) $row['consent_code']);
+        return $row['withdrawn_at'] === null
+            && $definition !== null && $definition->documentText !== null
+            && self::hasReviewEvidence((string) $row['source'])
+            && $row['purpose_code'] === $definition->purposeCode
+            && $row['document_version'] === $definition->currentDocumentVersion
+            && $row['document_sha256'] === $definition->currentDocumentSha256Hex;
     }
 
     /** @return array<string, mixed> */
@@ -115,9 +151,7 @@ final readonly class ConsentService
             }
             $active = $this->active($subjectPersonId, $definition);
             if ($active !== null) {
-                if (self::hasReviewEvidence((string) $active['source'])
-                    && $active['document_version'] === $definition->currentDocumentVersion
-                    && $active['document_sha256'] === $definition->currentDocumentSha256Hex) {
+                if ($this->current($active)) {
                     $active['current'] = true;
                     return $active;
                 }

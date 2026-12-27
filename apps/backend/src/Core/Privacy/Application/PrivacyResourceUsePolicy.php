@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Application;
 
+use App\Core\Consent\Application\ConsentService;
+
 /** Shared application boundary for purpose and resource scoped processing blocks. */
 final readonly class PrivacyResourceUsePolicy
 {
     public function __construct(
         private ProcessingBlockPolicy $blocks,
         private ProcessingPurposeRegistry $purposes,
+        private ?ConsentService $consents = null,
     ) {}
 
     public function allowed(
@@ -30,6 +33,7 @@ final readonly class PrivacyResourceUsePolicy
         if ($subjects === []) {
             return [];
         }
+        $subjects = array_diff_key($subjects, $this->missingConsent(array_values($subjects), $category));
         $requests = [];
         foreach ($subjects as $id => $subject) {
             $requests[] = ['subject' => $subject, 'resource' => $id];
@@ -51,6 +55,12 @@ final readonly class PrivacyResourceUsePolicy
     public function blockedPairs(array $requests, string $resourceType, string $category): array
     {
         $blocked = [];
+        $missing = $this->missingConsent(array_column($requests, 'subject'), $category);
+        foreach ($requests as $request) {
+            if (isset($missing[$request['subject']])) {
+                $blocked[$request['resource']][$request['subject']] = true;
+            }
+        }
         foreach ($this->blocks->blockedPairs($requests, $resourceType, $this->purposeCodes($category)) as $pair) {
             if ($pair['resource'] === null) {
                 throw new \UnexpectedValueException('Invalid processing block resource.');
@@ -66,7 +76,26 @@ final readonly class PrivacyResourceUsePolicy
      */
     public function excludedResources(array $subjects, string $resourceType, string $category): ?array
     {
+        if ($this->missingConsent($subjects, $category) !== []) {
+            return null;
+        }
         return $this->blocks->excludedResources($subjects, $resourceType, $this->purposeCodes($category));
+    }
+
+    /** @param list<string> $subjects @return array<string,true> */
+    private function missingConsent(array $subjects, string $category): array
+    {
+        $required = [];
+        foreach ($this->purposes->codes() as $code) {
+            if (in_array($category, $this->purposes->get($code)?->consentRequiredCategories ?? [], true)) {
+                $required[] = $code;
+            }
+        }
+        if ($required === []) {
+            return [];
+        }
+        $consents = $this->consents ?? throw new \LogicException('Consent evidence is unavailable.');
+        return $consents->missingReviewedConsent($subjects, $required);
     }
 
     /** @return list<string> */

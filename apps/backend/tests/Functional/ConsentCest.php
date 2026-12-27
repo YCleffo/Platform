@@ -4,8 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Consent\Application\ConsentDefinitionRegistry;
 use App\Core\Consent\Application\ConsentReviewMismatchException;
 use App\Core\Consent\Application\ConsentService;
+use App\Core\Privacy\Application\DataCategoryRegistry;
+use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
+use App\Core\Privacy\Application\ProcessingBlockService;
+use App\Core\Privacy\Application\ProcessingPurposeRegistry;
+use App\Core\Privacy\Application\RetentionPolicyRegistry;
+use App\Core\Privacy\Domain\ProcessingPurposeDefinition;
 use App\Environment;
 use App\Tests\Support\FunctionalTester;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -19,6 +27,73 @@ use function PHPUnit\Framework\assertTrue;
 
 final readonly class ConsentCest
 {
+    public function approvedResourceUseFollowsWithdrawalAtomicallyAndPreservesIndependentBlocks(FunctionalTester $tester): void
+    {
+        $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $db = $container->get(ConnectionInterface::class);
+        $transaction = $db->beginTransaction();
+        try {
+            $subject = (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Review', 'Subject') RETURNING id::text")->queryScalar();
+            $other = (string) $db->createCommand("INSERT INTO core.persons (given_name, family_name) VALUES ('Other', 'Subject') RETURNING id::text")->queryScalar();
+            $account = (string) $db->createCommand("INSERT INTO core.accounts (person_id,account_type,status) VALUES (:s,'human','active') RETURNING id::text", [':s' => $subject])->queryScalar();
+            $consents = $container->get(ConsentService::class);
+            $blocks = $container->get(ProcessingBlockService::class);
+            $purposes = new ProcessingPurposeRegistry([
+                new ProcessingPurposeDefinition(
+                    'test.processing',
+                    'consent',
+                    true,
+                    true,
+                    ['identity', 'preferences'],
+                    ['person'],
+                    'test.consent',
+                    'operator',
+                    consentRequiredCategories: ['identity'],
+                ),
+            ], $container->get(DataCategoryRegistry::class), $container->get(RetentionPolicyRegistry::class));
+            $use = new PrivacyResourceUsePolicy($blocks, $purposes, $consents);
+            $review = $container->get(ConsentDefinitionRegistry::class)->get('test.processing');
+            assert($review !== null);
+            $grant = static fn() => $consents->grant(
+                $account,
+                'test.processing',
+                'en-US',
+                (string) $db->createCommand('SELECT uuidv7()::text')->queryScalar(),
+                $review->currentDocumentVersion,
+                $review->currentDocumentSha256Hex,
+            );
+            $allowed = static fn(): bool => $use->allowed($subject, 'core.person_contact', $subject, 'identity');
+            assertFalse($allowed());
+            $grant();
+            assertTrue($allowed());
+            assertSame([$subject => true], $consents->missingReviewedConsent([$subject], ['test.processing', 'test.required']));
+            assertSame([$subject => $subject], $use->allowedResources([$subject => $subject, $other => $other], 'core.person_contact', 'identity'));
+            assertSame([], $use->excludedResources([$subject], 'core.person_contact', 'identity'));
+            $undo = $db->beginTransaction();
+            assertTrue($consents->withdraw($account, 'test.processing'));
+            assertFalse($allowed());
+            $undo->rollBack();
+            assertTrue($allowed());
+            assertTrue($consents->withdraw($account, 'test.processing'));
+            assertFalse($consents->withdraw($account, 'test.processing'));
+            assertFalse($allowed());
+            assertSame(null, $use->excludedResources([$subject], 'core.person_contact', 'identity'));
+            assertSame([$subject => [$subject => true, $other => true]], $use->blockedPairs([
+                ['subject' => $subject, 'resource' => $subject], ['subject' => $other, 'resource' => $subject],
+            ], 'core.person_contact', 'identity'));
+            assertTrue($use->allowed($subject, 'core.account_settings', $subject, 'preferences'));
+            assertFalse($blocks->isBlocked($subject, 'test.processing'));
+            $actor = new AuthenticatedIdentity($account, $subject, '', ['core.superadmin'], [], null, null);
+            $block = $blocks->createBlock($actor, $subject, 'purpose', 'test.processing', null, null, 'separate_review');
+            $grant();
+            assertFalse($allowed());
+            assertTrue($blocks->releaseBlock($actor, $block, 'review_complete'));
+            assertTrue($allowed());
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function ambiguousHistoricalReviewRequiresNewConsentWithoutChangingItsDocument(FunctionalTester $tester): void
     {
         $container = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
@@ -39,6 +114,7 @@ final readonly class ConsentCest
             $candidate = new \App\Core\Privacy\Domain\RetentionCandidate($subject, 'core.person', $subject, 'test.processing', 'test.consent', 'withdrawal', null, 'test.review');
             $basis = $container->get(\App\Core\Privacy\Application\LawfulProcessingBasisResolver::class);
             assertSame('unknown', $basis->resolve($candidate));
+            assertSame([$subject => true], $consents->missingReviewedConsent([$subject], ['test.processing']));
             assertFalse($consents->list($account)['consents'][0]['current']);
             $new = $consents->grant($account, 'test.processing', 'en-US', '018f2892-aaaa-7aaa-8aaa-eeeeeeeeeeee', $review->currentDocumentVersion, $review->currentDocumentSha256Hex);
             assertTrue($new['id'] !== $legacy);
