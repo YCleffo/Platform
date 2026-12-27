@@ -74,6 +74,9 @@ if (Environment::isProd()) {
         $productionEnvironment + $_ENV,
         Environment::appDebug(),
     );
+    if (class_exists(\App\Media\Application\PlaybackKeys::class)) {
+        \App\Media\Application\PlaybackKeys::load();
+    }
 }
 
 $educationParams = (getenv('EDUCATION_ENABLED') === '1' && class_exists(\App\Education\Infrastructure\Configuration::class))

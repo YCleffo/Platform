@@ -219,6 +219,59 @@ final class MediaServiceTest extends TestCase
         $service->playbackUrl($scope, '00000000-0000-0000-0000-000000000010');
     }
 
+    public function testPlaybackTicketsUseIndependentKeyAndExplicitTransitionForPreviousFormat(): void
+    {
+        $scope = $this->scope();
+        $asset = '00000000-0000-0000-0000-000000000010';
+        $previous = getenv();
+        $totp = base64_encode(random_bytes(32));
+        $media = base64_encode(random_bytes(32));
+        // Historic v3 fixture using the issuer deployed before the independent key.
+        $payload = json_encode([
+            'assetId' => $asset, 'org' => $scope->organizationId, 'accountId' => $scope->identity->accountId,
+            'personId' => $scope->personId, 'sessionId' => $scope->identity->sessionId, 'exp' => time() + 600,
+        ], JSON_THROW_ON_ERROR);
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $previousKey = hash_hmac('sha256', 'platform/media/playback/v3', $totp, true);
+        $old = sodium_bin2base64($nonce . sodium_crypto_secretbox($payload, $nonce, $previousKey), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        try {
+            putenv('AUTH_TOTP_ENCRYPTION_KEY=' . $totp);
+            putenv('MEDIA_PLAYBACK_KEY=' . $media);
+            putenv('MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS=true');
+            self::assertSame($asset, MediaService::verifyTicket($old)['assetId']);
+            $new = MediaService::generateTicket($asset, $scope, 600, 'original');
+            self::assertTrue(str_starts_with($new, 'v4.'));
+            self::assertNull(MediaService::verifyTicket('v4.' . $old));
+            self::assertNull(MediaService::verifyTicket(substr($new, 3)));
+            putenv('MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS=false');
+            self::assertNull(MediaService::verifyTicket($old));
+            putenv('AUTH_TOTP_ENCRYPTION_KEY=' . base64_encode(random_bytes(32)));
+            self::assertSame('original', MediaService::verifyTicket($new)['variant']);
+            putenv('MEDIA_PLAYBACK_KEY=' . base64_encode(random_bytes(32)));
+            self::assertNull(MediaService::verifyTicket($new));
+            putenv('AUTH_TOTP_ENCRYPTION_KEY=' . $totp);
+            foreach (['', 'CHANGE_ME', $totp, base64_encode(random_bytes(31))] as $invalid) {
+                putenv('MEDIA_PLAYBACK_KEY=' . $invalid);
+                try {
+                    MediaService::generateTicket($asset, $scope);
+                    self::fail('Playback issuance must reject a missing, malformed or reused key.');
+                } catch (MediaError $error) {
+                    self::assertSame(503, $error->status);
+                    self::assertSame('media_signing_unavailable', $error->reason);
+                }
+            }
+            putenv('MEDIA_PLAYBACK_KEY=' . $media);
+            putenv('MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS=typo');
+            $this->expectException(MediaError::class);
+            $this->expectExceptionMessage('MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS');
+            MediaService::generateTicket($asset, $scope);
+        } finally {
+            foreach (['AUTH_TOTP_ENCRYPTION_KEY', 'MEDIA_PLAYBACK_KEY', 'MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS'] as $name) {
+                putenv(isset($previous[$name]) ? $name . '=' . $previous[$name] : $name);
+            }
+        }
+    }
+
     public function testPlaybackUrlReturnsStreamUrlForReadyAsset(): void
     {
         $db = $this->createMock(ConnectionInterface::class);
@@ -249,8 +302,8 @@ final class MediaServiceTest extends TestCase
         $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
-        $previousKey = $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] ?? null;
-        $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] = bin2hex(random_bytes(32));
+        $previousKey = $_ENV['MEDIA_PLAYBACK_KEY'] ?? null;
+        $_ENV['MEDIA_PLAYBACK_KEY'] = base64_encode(random_bytes(32));
         try {
             $playback = $service->playbackUrl($scope, '00000000-0000-0000-0000-000000000010');
             parse_str((string) parse_url($playback['url'], PHP_URL_QUERY), $query);
@@ -269,9 +322,9 @@ final class MediaServiceTest extends TestCase
             self::assertNull(MediaService::verifyTicket(MediaService::generateTicket($verified['assetId'], $scope, 0)));
         } finally {
             if ($previousKey === null) {
-                unset($_ENV['AUTH_TOTP_ENCRYPTION_KEY']);
+                unset($_ENV['MEDIA_PLAYBACK_KEY']);
             } else {
-                $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] = $previousKey;
+                $_ENV['MEDIA_PLAYBACK_KEY'] = $previousKey;
             }
         }
         self::assertStringStartsWith('/api/media/stream/00000000-0000-0000-0000-000000000010', $playback['url']);

@@ -26,6 +26,7 @@ final readonly class MediaService
         UNION ALL SELECT folder_path, true FROM media.folders WHERE ' . self::FOLDER_OWNER;
 
     private const TICKET_TTL = 7200;
+    private const TICKET_PREFIX = 'v4.';
     private const UPLOAD_TTL = 86400;
     private const TRASH_THUMBNAIL_MAX_BYTES = 1_048_576;
 
@@ -56,8 +57,8 @@ final readonly class MediaService
         ], JSON_THROW_ON_ERROR);
         // Keep account and session identifiers out of playback URLs and access logs.
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $box = sodium_crypto_secretbox($payload, $nonce, self::playbackKey());
-        return sodium_bin2base64($nonce . $box, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $box = sodium_crypto_secretbox($payload, $nonce, PlaybackKeys::load()->current);
+        return self::TICKET_PREFIX . sodium_bin2base64($nonce . $box, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
     }
 
     /**
@@ -68,6 +69,10 @@ final readonly class MediaService
         if (strlen($ticket) > 2048) {
             return null;
         }
+        $current = str_starts_with($ticket, self::TICKET_PREFIX);
+        if ($current) {
+            $ticket = substr($ticket, strlen(self::TICKET_PREFIX));
+        }
         try {
             $bytes = sodium_base642bin($ticket, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
         } catch (\SodiumException) {
@@ -76,10 +81,15 @@ final readonly class MediaService
         if (strlen($bytes) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
             return null;
         }
+        $keys = PlaybackKeys::load();
+        $key = $current ? $keys->current : $keys->previous;
+        if ($key === null) {
+            return null;
+        }
         $payload = sodium_crypto_secretbox_open(
             substr($bytes, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
             substr($bytes, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
-            self::playbackKey(),
+            $key,
         );
         if ($payload === false) {
             return null;
@@ -102,18 +112,6 @@ final readonly class MediaService
             'sessionId' => $data['sessionId'],
             'variant' => $data['variant'] ?? null,
         ];
-    }
-
-    private static function playbackKey(): string
-    {
-        $key = getenv('AUTH_TOTP_ENCRYPTION_KEY');
-        if ($key === false) {
-            $key = $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] ?? null;
-        }
-        if (!is_string($key) || $key === '') {
-            throw new MediaError(503, 'media_signing_unavailable');
-        }
-        return hash_hmac('sha256', 'platform/media/playback/v3', $key, true);
     }
 
     public static function baseMimeType(string $mime): string
