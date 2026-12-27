@@ -15,6 +15,10 @@ A transfer on behalf of an unavailable owner requires an open, non-direct room w
 
 The server rechecks authorization and owner availability in the transaction. A stale version returns `409` if the owner has changed or become available again. Erasure remains blocked when no authorized person or eligible recipient is available.
 
+Core records `chat.room.ownership_transferred` in the same transaction. The audit event identifies the acting account in `actorAccountId` and the room in `resourceId`. Its `metadata` includes `organizationId`, the previous owner in `previousOwnerPersonId` and the new owner in `personId`. A value of `recovery: true` indicates replacement of an unavailable owner. A value of `false` indicates a transfer by the owner. Older events without this flag do not establish how the transfer took place.
+
+Only `core.superadmin` can read the log through `GET /api/core/audit-events`. During recovery, Chat and Realtime do not publish the hidden owner's ID or the recovery flag. The retention period and legal holds for the `audit` category apply to the entire record.
+
 Creating an organization channel with `includeAllOrgMembers` reads every page of eligible contacts. Creation events are written in batches in the same transaction as the memberships.
 
 Inviting a former participant back restores a regular member role with write access and unarchives the room. A repeated invitation keeps an active participant’s role and preferences. Sending, editing and reacting all check write access while holding the room lock.
