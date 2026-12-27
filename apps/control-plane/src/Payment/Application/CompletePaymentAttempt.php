@@ -22,7 +22,7 @@ final readonly class CompletePaymentAttempt
     /** @return array{attempt_id: string, attempt_status: string, payment_id: string, payment_status: string} */
     public function complete(
         string $attemptId, string $outcome, ?string $failureCode, \DateTimeImmutable $settlementInstant, string $correlationId,
-        ?ProviderPaymentFailure $renewalFailure = null, ?string $providerMethodReference = null,
+        ?ProviderPaymentFailure $renewalFailure = null, ?string $providerMethodReference = null, bool $onlyUnbound = false,
     ): array
     {
         if (!Uuid::isValid($attemptId) || !Uuid::isValid($correlationId) || !in_array($outcome, ['succeeded', 'failed', 'cancelled'], true)) {
@@ -42,7 +42,7 @@ final readonly class CompletePaymentAttempt
             RenewalExecutionLock::acquire($this->connection, $serializedSubscriptionId);
         }
         try {
-            return $this->connection->transactional(function (Connection $connection) use ($attemptId, $outcome, $failureCode, $settlementInstant, $correlationId, $renewalFailure, $providerMethodReference): array {
+            return $this->connection->transactional(function (Connection $connection) use ($attemptId, $outcome, $failureCode, $settlementInstant, $correlationId, $renewalFailure, $providerMethodReference, $onlyUnbound): array {
             $identity = $connection->fetchAssociative('SELECT pa.payment_id, p.invoice_id, i.subscription_id FROM commercial.payment_attempts pa JOIN commercial.payments p ON p.id = pa.payment_id JOIN commercial.invoices i ON i.id = p.invoice_id WHERE pa.id = ?', [$attemptId]);
             if ($identity === false || !is_string($identity['subscription_id']) || !is_string($identity['invoice_id']) || !is_string($identity['payment_id'])) {
                 throw new \DomainException('Payment attempt was not found.');
@@ -63,6 +63,10 @@ final readonly class CompletePaymentAttempt
                     return ['attempt_id' => $attemptId, 'attempt_status' => $outcome, 'payment_id' => $payment['id'], 'payment_status' => (string) $payment['status']];
                 }
                 throw new \DomainException('A terminal payment attempt cannot be rewritten.');
+            }
+            // The decision was made without a provider payment; one that arrived meanwhile settles the attempt instead.
+            if ($onlyUnbound && $attempt['provider_payment_id'] !== null) {
+                throw new \DomainException('The attempt already has a provider payment.');
             }
             $completedAt = $settlementInstant->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.uP');
             if ($outcome !== 'succeeded') {

@@ -8,6 +8,7 @@ use ControlPlane\Billing\Application\CollectRenewalInvoice;
 use ControlPlane\Billing\Application\ProcessRenewalDunning;
 use ControlPlane\Payment\Application\PaymentCreator;
 use ControlPlane\Payment\Provider\ProviderAccount;
+use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderPaymentFailure;
 use ControlPlane\Payment\Provider\ProviderPaymentMethod;
@@ -122,6 +123,31 @@ final class RenewalCollectionTest extends RenewalTestCase
         self::assertNotFalse($this->connection->fetchOne('SELECT provider_payment_id FROM commercial.payment_attempts WHERE id=?', [$first['attempt_id']]));
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT attempt_count FROM commercial.renewal_collection_states WHERE invoice_id=?', [$renewal]));
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT network_retry_count FROM commercial.renewal_collection_states WHERE invoice_id=?', [$renewal]));
+    }
+
+    public function testRejectionAfterAnUnknownResultFollowsDunningOnlyWhenTheProviderHasNoPayment(): void
+    {
+        [, , , $renewal] = $this->activeWithSavedCard('renewal-late-rejection');
+        $gateway = new FakePaymentProviderGateway();
+        $collector = $this->collector($gateway);
+        $now = new \DateTimeImmutable('2026-02-15T10:00:00Z');
+        $gateway->createFailure = PaymentProviderException::uncertain();
+        $started = $this->collectionIdentity($collector->collect($renewal, $this->uuid(), $now));
+        $attempt = fn (): array|false => $this->connection->fetchAssociative('SELECT status, failure_code, reconciliation_status FROM commercial.payment_attempts WHERE id=?', [$started['attempt_id']]);
+
+        $gateway->createFailure = PaymentProviderException::definitive('provider_rejected');
+        $gateway->lookupPages = ['' => ['ids' => ['yk-first-request'], 'cursor' => null]];
+        $collector->collect($renewal, $this->uuid(), $now->modify('+1 minute'));
+        self::assertSame(['status' => 'pending', 'failure_code' => null, 'reconciliation_status' => 'pending_reconciliation'], $attempt());
+        self::assertSame('collecting', $this->collectionState($renewal)['state']);
+
+        $gateway->createFailure = PaymentProviderException::definitive('provider_rejected');
+        $gateway->lookupPages = [];
+        $collector->collect($renewal, $this->uuid(), $now->modify('+2 minutes'));
+        self::assertSame(['status' => 'failed', 'failure_code' => 'provider_rejected', 'reconciliation_status' => null], $attempt());
+        $state = $this->collectionState($renewal);
+        self::assertSame(['retry_wait', 1, 'provider_rejected'], [$state['state'], (int) $state['attempt_count'], $state['last_failure_code']]);
+        self::assertCount(1, array_unique(array_map(static fn (array $call): string => $call[1]->providerRequestKey, $gateway->createCalls)));
     }
 
     public function testPaymentMethodRequiredRestoresOnceWhenNewDefaultCardAppears(): void

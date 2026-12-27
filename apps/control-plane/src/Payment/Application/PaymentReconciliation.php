@@ -13,6 +13,9 @@ use Doctrine\DBAL\Connection;
 
 final class PaymentReconciliation
 {
+    /** The caller waits for this search. A longer list is left to the scheduler. */
+    private const INLINE_SEARCH_PAGES = 10;
+
     public static function uncertain(Connection $db, string $attemptId): void
     {
         $db->executeStatement("UPDATE commercial.payment_attempts SET reconciliation_status='pending_reconciliation'
@@ -55,6 +58,49 @@ final class PaymentReconciliation
             WHERE id=? AND status='pending' AND provider_payment_id IS NULL AND reconciliation_status='pending_reconciliation'
               AND lookup_cursor IS NOT DISTINCT FROM CAST(? AS text)", [$page['cursor'], $ids[0] ?? null, $id, $cursor]);
         return null;
+    }
+
+    /**
+     * Reads every page from the start: the only matching payment, or null when the provider has none.
+     *
+     * @throws \DomainException when the answer is ambiguous or incomplete
+     */
+    public static function search(PaymentProviderGateway $gateway, ProviderAccount $account, string $attemptId, string $createdAt, int $maxPages): ?string
+    {
+        if (!$gateway instanceof PaymentAttemptLookup) {
+            throw new \DomainException('Provider lookup is unavailable.');
+        }
+        $ids = [];
+        $cursor = null;
+        for ($i = 0; $i < $maxPages; ++$i) {
+            $page = $gateway->lookupAttempts($account, $attemptId, new \DateTimeImmutable($createdAt), $cursor);
+            $ids = array_values(array_unique([...$ids, ...$page['ids']]));
+            if (count($ids) > 1) {
+                throw new \DomainException('Several provider payments match this attempt.');
+            }
+            $cursor = $page['cursor'];
+            if ($cursor === null) {
+                return $ids[0] ?? null;
+            }
+        }
+        throw new \DomainException('Provider search did not finish.');
+    }
+
+    /** A rejected repeat says nothing about the first request when its result is unknown. */
+    public static function rejectionIsFinal(Connection $db, PaymentProviderGateway $gateway, ProviderAccount $account, string $attemptId): bool
+    {
+        $attempt = $db->fetchAssociative("SELECT reconciliation_status, created_at FROM commercial.payment_attempts WHERE id=? AND status='pending' AND provider_payment_id IS NULL", [$attemptId]);
+        if ($attempt === false) {
+            return false;
+        }
+        if ($attempt['reconciliation_status'] === null) {
+            return true;
+        }
+        try {
+            return self::search($gateway, $account, $attemptId, (string) $attempt['created_at'], self::INLINE_SEARCH_PAGES) === null;
+        } catch (PaymentProviderException|\DomainException) {
+            return false;
+        }
     }
 
     public static function review(Connection $db, string $id): void

@@ -82,8 +82,8 @@ final readonly class StartPayment
             try {
                 $providerPayment = $this->gateway->createPayment($account, $request);
             } catch (PaymentProviderException $exception) {
-                if (!$exception->retryable && $attempt['reconciliation_status'] === null) {
-                    $this->completer->complete((string) $attempt['id'], 'failed', $exception->errorCode, new \DateTimeImmutable('now'), $correlationId);
+                if (!$exception->retryable && PaymentReconciliation::rejectionIsFinal($this->connection, $this->gateway, $account, (string) $attempt['id'])) {
+                    $this->completer->complete((string) $attempt['id'], 'failed', $exception->errorCode, new \DateTimeImmutable('now'), $correlationId, onlyUnbound: true);
                 } else {
                     PaymentReconciliation::uncertain($this->connection, (string) $attempt['id']);
                 }

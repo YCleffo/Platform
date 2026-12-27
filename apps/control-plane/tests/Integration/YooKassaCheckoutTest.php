@@ -201,6 +201,43 @@ final class YooKassaCheckoutTest extends PaymentTestCase
         self::assertSame(2, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.payment_attempts WHERE payment_id = ?', [$payment['id']]));
     }
 
+    public function testRejectionAfterAnUnknownResultClosesTheAttemptOnlyWhenTheProviderHasNoPayment(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-late-rejection');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'yk-late-rejection-create', $this->uuid());
+        $this->yooKassaProviderAccount();
+        $gateway = new FakePaymentProviderGateway();
+        $checkout = $this->yooKassaCheckout($gateway);
+        $start = function (PaymentProviderException $failure) use ($gateway, $checkout, $owner, $account, $payment): void {
+            $gateway->createFailure = $failure;
+            try {
+                $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'late-rejection-key', $this->uuid());
+                self::fail('The provider failure must be surfaced.');
+            } catch (PaymentProviderException $exception) {
+                self::assertSame($failure, $exception);
+            }
+        };
+        $attempt = fn (): array => $this->paymentReader()->get($owner, $account, $payment['id'])['attempts'][0];
+        $start(PaymentProviderException::uncertain());
+
+        $gateway->lookupFailure = PaymentProviderException::definitive('provider_authentication_failed');
+        $start(PaymentProviderException::definitive('provider_authentication_failed'));
+        self::assertSame(['pending', 'pending_reconciliation'], [$attempt()['status'], $attempt()['reconciliation_status']]);
+
+        $gateway->lookupFailure = null;
+        $gateway->lookupPages = ['' => ['ids' => [], 'cursor' => 'page2'], 'page2' => ['ids' => ['yk-first-request'], 'cursor' => null]];
+        $start(PaymentProviderException::definitive('invalid_provider_request'));
+        self::assertSame(['pending', 'pending_reconciliation'], [$attempt()['status'], $attempt()['reconciliation_status']]);
+
+        $gateway->lookupPages = [];
+        $start(PaymentProviderException::definitive('invalid_provider_request'));
+        self::assertSame(['failed', 'invalid_provider_request', null],
+            [$attempt()['status'], $attempt()['failure_code'], $attempt()['reconciliation_status']]);
+
+        self::assertSame('pending', $checkout->start($owner, $account, $payment['id'], 'yookassa', 'sbp', false, 'late-rejection-new-key', $this->uuid())['status']);
+        self::assertSame(2, (int) $this->connection->fetchOne('SELECT count(DISTINCT provider_request_key) FROM commercial.payment_attempts WHERE payment_id=?', [$payment['id']]));
+    }
+
     public function testUncertainAttemptOutsideProviderWindowRequiresReconciliation(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-window');

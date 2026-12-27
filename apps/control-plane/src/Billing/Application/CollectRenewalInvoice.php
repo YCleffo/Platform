@@ -80,10 +80,10 @@ final readonly class CollectRenewalInvoice
                 ? $this->gateway->getPayment($prepared['account'], $current['provider_payment_id'])
                 : $this->gateway->createPayment($prepared['account'], $request);
         } catch (PaymentProviderException $exception) {
-            if (!$exception->retryable && ($current['provider_payment_id'] ?? null) === null && ($current['reconciliation_status'] ?? null) === null) {
+            if (!$exception->retryable && PaymentReconciliation::rejectionIsFinal($this->connection, $this->gateway, $prepared['account'], $attempt['attempt_id'])) {
                 $this->completer->complete(
                     $attempt['attempt_id'], 'failed', $exception->errorCode, $instant, $correlationId,
-                    new ProviderPaymentFailure($exception->failureClass, $exception->errorCode),
+                    new ProviderPaymentFailure($exception->failureClass, $exception->errorCode), onlyUnbound: true,
                 );
             } else {
                 PaymentReconciliation::uncertain($this->connection, $attempt['attempt_id']);
