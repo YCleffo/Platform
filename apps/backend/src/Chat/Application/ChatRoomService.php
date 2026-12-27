@@ -761,11 +761,7 @@ final readonly class ChatRoomService
                 if ($kind === 'direct' || ($member['role'] ?? null) !== 'owner') {
                     throw new HttpError(403, 'cannot_delete_room');
                 }
-                if ($this->db->createCommand(
-                    'SELECT 1 FROM chat.members WHERE organization_id = CAST(:org AS uuid)
-                       AND room_id = CAST(:room AS uuid) AND person_id <> CAST(:person AS uuid) AND left_at IS NULL LIMIT 1',
-                    [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
-                )->queryScalar()) {
+                if ($this->access->visibility->hasOtherMembers($organizationId, $roomId, $personId)) {
                     throw new HttpError(409, 'room_not_empty');
                 }
                 $this->db->createCommand(
@@ -787,7 +783,7 @@ final readonly class ChatRoomService
                 if (!$canRemove || $target['role'] === 'owner' || ($target['role'] === 'admin' && $member['role'] === 'moderator')) {
                     throw new HttpError(403, 'cannot_remove_member');
                 }
-            } elseif (($member['role'] ?? null) === 'owner') {
+            } elseif ($kind !== 'direct' && ($member['role'] ?? null) === 'owner') {
                 if (!$this->access->visibility->hasOtherOwner($organizationId, $roomId, $personId)) {
                     throw new HttpError(409, 'room_owner_required');
                 }

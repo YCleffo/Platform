@@ -1132,6 +1132,27 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testRoomIsNotHeldByPeopleWhoLeftTheOrganization(): void
+    {
+        $org = $this->createOrg('abandoned-room');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $peer = $this->createMember($org, 'Leaver', 'core.admin');
+        $create = fn(string $type): string => (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => $type, 'memberPersonIds' => [$peer['personId']],
+        ])['id'];
+        $group = $create('group');
+        // A direct room has no transferable ownership, so its creator may simply leave.
+        self::assertTrue($this->chat->leaveRoom($owner['identity'], $org, $create('direct'))['left']);
+        $close = fn(): array => $this->chat->deleteRoom($owner['identity'], $org, $group, true);
+        $this->expectCallFailure(409, 'room_not_empty', $close);
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status = 'left', left_at = now()
+             WHERE organization_id = CAST(:org AS uuid) AND person_id = CAST(:person AS uuid)",
+            [':org' => $org, ':person' => $peer['personId']],
+        )->execute();
+        self::assertTrue($close()['deleted']);
+    }
+
     public function testLastOwnerMustTransferBeforeLeavingAndCannotBypassViaSelfRemoval(): void
     {
         $org = $this->createOrg('ownership');

@@ -39,6 +39,21 @@ final readonly class ChatRoomVisibility
         ) !== [];
     }
 
+    /**
+     * Whether anyone else still belongs to the room. A suspended organization or a temporary processing block
+     * hides the room from its members but does not take it away, unlike leaving the organization.
+     */
+    public function hasOtherMembers(string $organizationId, string $roomId, string $personId): bool
+    {
+        return $this->db->createCommand(
+            "SELECT EXISTS (SELECT 1 FROM chat.members m JOIN core.organization_memberships o
+                 ON o.organization_id = m.organization_id AND o.person_id = m.person_id AND o.status = 'active'
+               WHERE m.organization_id = CAST(:org AS uuid) AND m.room_id = CAST(:room AS uuid)
+                 AND m.person_id <> CAST(:person AS uuid) AND m.left_at IS NULL)",
+            [':org' => $organizationId, ':room' => $roomId, ':person' => $personId],
+        )->queryScalar() === true;
+    }
+
     /** @param list<string> $organizations */
     public function roomList(string $account, string $person, array $organizations): string
     {
