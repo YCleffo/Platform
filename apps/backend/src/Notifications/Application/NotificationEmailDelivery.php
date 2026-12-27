@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Account\Application\AccountReadProjection;
 use App\Core\Communication\Application\EmailService;
 use App\Core\Communication\Application\QueueEmailCommand;
 use Throwable;
@@ -28,6 +29,15 @@ final readonly class NotificationEmailDelivery
         string $personId,
         NotificationRequest $request,
     ): void {
+        $this->queueBatch($organizationId, [strtolower($personId) => $notificationId], $request);
+    }
+
+    /** @param array<string,string> $notificationIds Newly inserted notification IDs by recipient person ID. */
+    public function queueBatch(string $organizationId, array $notificationIds, NotificationRequest $request): void
+    {
+        if ($notificationIds === []) {
+            return;
+        }
         $base = rtrim(trim(getenv('NOTIFICATIONS_EMAIL_LINK_BASE') ?: ''), '/');
         if ($base === '' || !preg_match('#^https?://#i', $base)) {
             return;
@@ -37,60 +47,55 @@ final readonly class NotificationEmailDelivery
             return;
         }
 
-        $row = $this->db->createCommand(
-            "SELECT a.id::text AS id, a.locale, i.value AS email
-             FROM core.accounts a
-             JOIN core.auth_identifiers i ON i.account_id = a.id
-                AND i.identifier_type = 'email' AND i.verified_at IS NOT NULL
-             JOIN core.organization_memberships m ON m.person_id = a.person_id
-                AND m.organization_id = CAST(:org AS uuid) AND m.status = 'active' AND m.left_at IS NULL
-             LEFT JOIN LATERAL (
+        // Recheck current membership, address and channel after insertion, in the same statement.
+        $addresses = AccountReadProjection::verifiedMemberEmails($organizationId, array_keys($notificationIds), $request->accountId);
+        $rows = $this->db->createCommand(
+            'SELECT DISTINCT ON (a.person_id) a.person_id::text, a.locale, a.email
+             FROM (' . $addresses->sql . ') a
+             JOIN LATERAL (
                 SELECT p.email FROM notifications.preferences p
                 WHERE p.account_id = a.id AND p.category = :cat
                   AND p.organization_id IN (CAST(:org AS uuid), CAST(:zero AS uuid))
                 ORDER BY (p.organization_id = CAST(:org AS uuid)) DESC
                 LIMIT 1
-             ) preference ON true
-             WHERE a.person_id = CAST(:person AS uuid)
-               AND a.status = 'active' AND a.disabled_at IS NULL AND a.archived_at IS NULL
-               AND (CAST(:account AS uuid) IS NULL OR a.id = CAST(:account AS uuid))
-               AND preference.email IS TRUE
-             ORDER BY (a.id = CAST(:account AS uuid)) DESC NULLS LAST,
-                      (i.is_primary IS TRUE) DESC, i.verified_at DESC, a.created_at
-             LIMIT 1",
+             ) preference ON preference.email IS TRUE
+             ORDER BY a.person_id, a.email_rank',
             [
+                ...$addresses->params,
                 ':org' => $organizationId,
-                ':person' => $personId,
-                ':account' => $request->accountId,
                 ':cat' => $request->category,
                 ':zero' => NotificationAccess::ZERO_ORG,
             ],
-        )->queryOne();
-        if (!is_array($row)) {
-            return;
-        }
+        )->queryAll();
+        $recipients = array_column($rows, null, 'person_id');
 
         $path = $request->resourcePath !== null && str_starts_with($request->resourcePath, '/') && !str_starts_with($request->resourcePath, '//')
             ? $request->resourcePath
             : '/notifications-center';
-        $locale = (string) ($row['locale'] ?? 'en-US');
-        try {
-            // Yii creates a savepoint when notification delivery already owns the transaction.
-            $this->db->transaction(fn() => $this->email->queue(new QueueEmailCommand(
-                producerModule: 'core.notifications',
-                recipientAddress: (string) $row['email'],
-                recipientName: null,
-                locale: $locale,
-                templateCode: 'notifications.alert',
-                variables: [
-                    ...$this->content->format($request->kind, $request->title, $request->body, $locale, $request->payload),
-                    'actionUrl' => $base . $path,
-                ],
-                aggregateType: 'notification',
-                aggregateId: $notificationId,
-            )));
-        } catch (Throwable) {
-            // A mail backlog must not roll back the in-app notification or the business operation.
+        foreach ($notificationIds as $personId => $notificationId) {
+            $row = $recipients[$personId] ?? null;
+            if ($row === null) {
+                continue;
+            }
+            $locale = (string) ($row['locale'] ?? 'en-US');
+            try {
+                // Yii creates a savepoint when notification delivery already owns the transaction.
+                $this->db->transaction(fn() => $this->email->queue(new QueueEmailCommand(
+                    producerModule: 'core.notifications',
+                    recipientAddress: (string) $row['email'],
+                    recipientName: null,
+                    locale: $locale,
+                    templateCode: 'notifications.alert',
+                    variables: [
+                        ...$this->content->format($request->kind, $request->title, $request->body, $locale, $request->payload),
+                        'actionUrl' => $base . $path,
+                    ],
+                    aggregateType: 'notification',
+                    aggregateId: $notificationId,
+                )));
+            } catch (Throwable) {
+                // A mail backlog must not roll back the in-app notification or the business operation.
+            }
         }
     }
 }

@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Core\Communication\Application\ProductNotificationEmailGuard;
+use App\Core\Messaging\Application\OutboxEvent;
 use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\NotificationEmailDelivery;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
+use Yiisoft\Db\Profiler\ProfilerAwareInterface;
+use Yiisoft\Db\Profiler\ProfilerInterface;
 
 require_once __DIR__ . '/ManagedInstallationFixture.php';
 
@@ -56,8 +60,22 @@ final class NotificationDeliveryTest extends ManagedInstallationFixture
 
         $request = new NotificationRequest('homework', 'homework_published', 'Homework', eventKey: 'delivery:test');
         $batch = fn(): array => $this->notifications->notifyBatch($org, [$first, $second, $first, $outside], $request);
-        $events = $batch();
+        $addressQueries = 0;
+        $profiler = $this->createStub(ProfilerInterface::class);
+        $profiler->method('begin')->willReturnCallback(static function (string $sql) use (&$addressQueries): void {
+            if (str_contains($sql, 'core.auth_identifiers')) {
+                ++$addressQueries;
+            }
+        });
+        self::assertInstanceOf(ProfilerAwareInterface::class, $this->db);
+        $this->db->setProfiler($profiler);
+        try {
+            $events = $batch();
+        } finally {
+            $this->db->setProfiler(null);
+        }
         self::assertCount(2, $events);
+        self::assertSame(1, $addressQueries, 'Resolve all verified addresses in one database snapshot.');
         self::assertSame([], $batch());
         $byPerson = [];
         foreach ($events as $event) {
@@ -102,8 +120,29 @@ final class NotificationDeliveryTest extends ManagedInstallationFixture
                 $tx->rollBack();
             }
         }
+        [, , $wrongAccount] = $this->admin();
+        $delivery->queue($id, $org, $person, new NotificationRequest('homework', 'homework_published', 'Other', accountId: $wrongAccount));
+        self::assertSame([], $this->emails($id));
         $delivery->queue($id, $org, $person, $request);
         self::assertSame(['member@example.test'], array_column($this->emails($id), 'address'));
+
+        $guard = $this->container->get(ProductNotificationEmailGuard::class);
+        $event = new OutboxEvent(
+            1, $id, 'core.notifications', 'communication.email.requested', 'notification', $id, [], [],
+            null, null, 'pending', 0, '2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z', null, null, null, null,
+        );
+        self::assertTrue($guard->allowed($event, 'member@example.test'));
+        $this->db->createCommand(
+            "UPDATE core.auth_identifiers SET value='changed@example.test', normalized_value='changed@example.test' WHERE account_id=:id",
+            [':id' => $account],
+        )->execute();
+        self::assertFalse($guard->allowed($event, 'member@example.test'));
+        self::assertTrue($guard->allowed($event, 'changed@example.test'));
+        $this->db->createCommand(
+            "UPDATE core.organization_memberships SET status='left', left_at=now() WHERE person_id=:person",
+            [':person' => $person],
+        )->execute();
+        self::assertFalse($guard->allowed($event, 'changed@example.test'));
     }
 
     private function address(string $account, string $value, bool $primary, ?string $verified): void

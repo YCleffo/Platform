@@ -186,14 +186,15 @@ final readonly class NotificationDeliveryService
         )->queryAll();
 
         $eventSpecs = [];
+        $emailNotices = [];
         /** @var array<string, mixed> $r */
         foreach ($rows as $r) {
             $pid = (string) ($r['personId'] ?? '');
             if ($pid === '') {
                 continue;
             }
-            if ($this->email !== null && ($prefs[$pid]['email'] ?? false)) {
-                $this->email->queue((string) $r['id'], $organizationId, $pid, $request);
+            if ($prefs[$pid]['email'] ?? false) {
+                $emailNotices[$pid] = (string) $r['id'];
             }
             $eventSpecs[] = [
                 'organizationId' => $organizationId,
@@ -208,6 +209,7 @@ final readonly class NotificationDeliveryService
             ];
         }
 
+        $this->email?->queueBatch($organizationId, $emailNotices, $request);
         return $this->realtime->publishBatch($eventSpecs);
     }
 
