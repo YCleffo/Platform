@@ -283,6 +283,26 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/OperatorForbidden' }
         '404': { $ref: '#/components/responses/UnknownResource' }
+  /api/core/privacy/erasure-cases/{id}/preflight:
+    get:
+      operationId: preflightErasureCase
+      summary: Проверить препятствия перед выполнением дела
+      description: >-
+        Требуется core.privacy.erasure.manage. Проверяет владение комнатами чата по субъекту
+        существующего дела. Возвращает только коды препятствий. Пустой список не разрешает
+        уничтожение и не заменяет проверки при выполнении.
+      parameters:
+        - { $ref: '#/components/parameters/RequestId' }
+      responses:
+        '200':
+          description: Обнаруженные препятствия без идентификаторов и сведений об участниках.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErasurePreflightResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/OperatorForbidden' }
+        '404': { $ref: '#/components/responses/UnknownResource' }
+        '422': { $ref: '#/components/responses/OperatorInvalid' }
   /api/core/privacy/erasure-cases/{id}/execute:
     post:
       operationId: executeErasureBatch
@@ -1430,6 +1450,22 @@ components:
                 started_at: { type: [string, "null"] }
                 completed_at: { type: [string, "null"] }
                 items: { type: array, items: { $ref: '#/components/schemas/ErasureItem' } }
+    ErasurePreflightResult:
+      allOf:
+        - { $ref: '#/components/schemas/Success' }
+        - properties:
+            data:
+              type: object
+              additionalProperties: false
+              required: [blockers]
+              properties:
+                blockers:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                      - chat.room.sole_owner
     ExecutionInput:
       type: object
       additionalProperties: false

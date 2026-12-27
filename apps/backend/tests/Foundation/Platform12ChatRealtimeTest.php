@@ -1279,6 +1279,8 @@ final class Platform12ChatRealtimeTest extends TestCase
         $membership = $registry->forAction('core.organization_membership', 'delete');
         self::assertNotNull($account);
         self::assertNotNull($membership);
+        self::assertSame(['chat.room.sole_owner'], $registry->blockers($person));
+        self::assertSame([], $registry->blockers($peer['personId']));
         $tx = $this->db->beginTransaction();
         try {
             $removeMembership = fn() => $membership->execute($person, $membershipId, 'delete', $membershipId);
@@ -1298,6 +1300,7 @@ final class Platform12ChatRealtimeTest extends TestCase
                 [':id' => $owner['accountId']],
             )->queryScalar());
             $this->chat->transferOwnership($owner['identity'], $org, $room, $peer['personId']);
+            self::assertSame([], $registry->blockers($person));
             self::assertSame('deleted', $removeMembership());
             self::assertSame('anonymized', $anonymize());
             self::assertSame([$peer['personId']], $this->db->createCommand(

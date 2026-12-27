@@ -526,6 +526,10 @@ return [
         ->defaults(['operation' => 'get'])
         ->middleware(RequireAuthentication::class, $permission('core.privacy.read'))
         ->action(ManageErasureAction::class)->name('core/privacy/erasure-cases/get'),
+    Route::get('/api/core/privacy/erasure-cases/{id}/preflight')
+        ->defaults(['operation' => 'preflight'])
+        ->middleware(RequireAuthentication::class, $permission('core.privacy.erasure.manage'))
+        ->action(ManageErasureAction::class)->name('core/privacy/erasure-cases/preflight'),
     Route::post('/api/core/privacy/erasure-cases/{id}/execute')
         ->defaults(['operation' => 'execute'])
         ->middleware(RequireAuthentication::class, $permission('core.privacy.erasure.manage'))

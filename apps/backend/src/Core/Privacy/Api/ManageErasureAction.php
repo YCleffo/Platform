@@ -31,13 +31,20 @@ final readonly class ManageErasureAction
     ): ResponseInterface {
         $operation = (string) $route->getArgument('operation');
         $id = (string) $route->getArgument('id');
-        if (in_array($operation, ['get', 'execute', 'evidence', 'attest'], true) && !PrivacyRequestInput::uuid($id)) {
+        if (in_array($operation, ['get', 'preflight', 'execute', 'evidence', 'attest'], true) && !PrivacyRequestInput::uuid($id)) {
             return $responses->notFound();
         }
         try {
             if ($operation === 'get') {
                 $row = $cases->get($id);
                 return $row === null ? $responses->notFound() : $responses->success($row);
+            }
+            if ($operation === 'preflight') {
+                if ($request->getQueryParams() !== []) {
+                    return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
+                }
+                $blockers = $cases->preflight($id);
+                return $blockers === null ? $responses->notFound() : $responses->success(['blockers' => $blockers]);
             }
             if ($operation === 'evidence') {
                 $query = $request->getQueryParams();

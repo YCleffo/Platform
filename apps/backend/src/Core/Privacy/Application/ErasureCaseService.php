@@ -175,6 +175,16 @@ final readonly class ErasureCaseService
         });
     }
 
+    /** @return list<string>|null Current obstacles only. Execution still checks every item under lock. */
+    public function preflight(string $caseId): ?array
+    {
+        $subject = $this->db->createCommand(
+            'SELECT subject_person_id::text FROM core.privacy_erasure_cases WHERE id = CAST(:id AS uuid)',
+            [':id' => $caseId],
+        )->queryScalar();
+        return is_string($subject) ? $this->handlers->blockers($subject) : null;
+    }
+
     public function get(string $caseId): ?array
     {
         $case = $this->db->createCommand(<<<'SQL'

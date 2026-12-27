@@ -83,4 +83,20 @@ final readonly class PersonalDataErasureHandlerRegistry
     {
         return $this->handlers !== [];
     }
+
+    /** @return list<string> */
+    public function blockers(string $subjectPersonId): array
+    {
+        $codes = [];
+        foreach ($this->handlers as $handler) {
+            if ($handler instanceof ErasurePreflight) {
+                foreach ($handler->erasureBlockers($subjectPersonId) as $code) {
+                    MachineCode::assert($code);
+                    $codes[] = $code;
+                }
+            }
+        }
+        sort($codes, SORT_STRING);
+        return array_values(array_unique($codes));
+    }
 }
