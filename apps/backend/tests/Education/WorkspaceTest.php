@@ -864,6 +864,28 @@ final class WorkspaceTest extends TestCase
         $restriction->releaseRestriction($block, $this->scope->personId);
     }
 
+    public function testWorkspaceErasureProtectsAnotherPersonsEducationHold(): void
+    {
+        $group = $this->service->write('create_group', $this->scope, ['name' => 'Retained group']);
+        $learner = $this->person('Retained student');
+        $this->member($learner);
+        $student = $this->service->write('enroll_student', $this->scope, ['groupId' => $group['id'], 'personId' => $learner]);
+        $this->container->get(\App\Core\Privacy\Application\LegalHoldService::class)->create(
+            $this->actor, $learner, 'subject', null, null, null, 'test.hold',
+        );
+        $handler = $this->container->get(WorkspaceErasureHandler::class);
+        $receipt = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+        try {
+            $handler->execute($this->scope->personId, $this->scope->personId, 'delete', $receipt);
+            self::fail('A teacher erasure must respect the learner hold.');
+        } catch (\DomainException) {
+            self::assertNull($handler->reconcile($receipt));
+            self::assertSame(1, (int) $this->db->createCommand(
+                'SELECT count(*) FROM education.students WHERE id=:student', [':student' => $student['id']],
+            )->queryScalar());
+        }
+    }
+
     public function testWorkspaceErasureRemovesDatabaseFilesAndIsIdempotent(): void
     {
         $this->service->write('save_profile', $this->scope, ['displayName' => 'Erase subject', 'avatarFileId' => null]);

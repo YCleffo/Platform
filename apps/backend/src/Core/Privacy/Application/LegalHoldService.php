@@ -172,6 +172,16 @@ final readonly class LegalHoldService
 
     public function findApplicable(RetentionCandidate $candidate): ?string
     {
+        return $this->findForResource(
+            $candidate->subjectPersonId,
+            $candidate->resourceType,
+            $candidate->resourceId,
+            $candidate->purposeCode,
+        );
+    }
+
+    public function findForResource(string $subject, string $type, string $resource, ?string $purpose = null): ?string
+    {
         $id = $this->db->createCommand(<<<'SQL'
             SELECT id::text FROM core.privacy_legal_holds
             WHERE (subject_person_id IS NULL OR subject_person_id = CAST(:subject AS uuid))
@@ -182,8 +192,8 @@ final readonly class LegalHoldService
                     AND resource_id = CAST(:resource_id AS uuid)
                     AND (purpose_code IS NULL OR purpose_code = :purpose)))
             ORDER BY created_at, id LIMIT 1
-            SQL, [':subject' => $candidate->subjectPersonId, ':purpose' => $candidate->purposeCode,
-            ':resource_type' => $candidate->resourceType, ':resource_id' => $candidate->resourceId,
+            SQL, [':subject' => $subject, ':purpose' => $purpose,
+            ':resource_type' => $type, ':resource_id' => $resource,
             ':now' => $this->clock->now()->format(DATE_ATOM)])->queryScalar();
         return is_string($id) ? $id : null;
     }

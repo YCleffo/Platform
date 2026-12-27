@@ -20,6 +20,9 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
         private ConnectionInterface $db,
         private FileStore $files,
         private ActivityPrivacy $activities,
+        private \App\Core\Privacy\Application\LegalHoldService $holds,
+        private RetentionCandidateContributor $retention,
+        private \App\Core\Privacy\Application\RetentionEvaluator $evaluator,
     ) {}
 
     public function code(): string
@@ -55,6 +58,29 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
         return is_string($result) ? $result : null;
     }
 
+    private function assertLearnerHistoryCanBeRemoved(string $subject): void
+    {
+        // A teacher owns the roster, but each learner has independent purposes and legal holds.
+        $learners = $this->db->createCommand(
+            'SELECT person_id::text FROM education.students
+             WHERE owner_account_id IN (SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid))
+               AND person_id <> CAST(:subject AS uuid)
+             ORDER BY person_id FOR UPDATE',
+            [':subject' => $subject],
+        )->queryColumn();
+        foreach (array_unique($learners) as $person) {
+            $learner = (string) $person;
+            if ($this->holds->findForResource($learner, $this->resourceType(), $learner) !== null) {
+                throw new DomainException('Learner history is on hold.');
+            }
+            foreach ($this->retention->candidates(PHP_INT_MAX, $learner) as $candidate) {
+                if ($this->evaluator->evaluate($candidate)->code !== 'eligible_delete') {
+                    throw new DomainException('Learner history requires separate retention review.');
+                }
+            }
+        }
+    }
+
     public function execute(string $subjectPersonId, string $resourceId, string $action, string $itemId): string
     {
         $subject = Input::uuid($subjectPersonId);
@@ -62,6 +88,7 @@ final readonly class WorkspaceErasureHandler implements PersonalDataErasureHandl
         if ($action !== 'delete' || $resourceId !== $subjectPersonId) {
             throw new DomainException('Unsupported Education erasure item.');
         }
+        $this->assertLearnerHistoryCanBeRemoved($subject);
         $accounts = <<<'SQL'
             SELECT id FROM core.accounts WHERE person_id = CAST(:subject AS uuid)
             SQL;
