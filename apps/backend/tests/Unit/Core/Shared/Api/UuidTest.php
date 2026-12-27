@@ -12,6 +12,8 @@ use App\Core\Client\Application\RequestIdFactory;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Core\Privacy\Api\PrivacyRequestInput;
 use App\DeviceManagement\Application\DeviceStore;
+use App\Notifications\Application\BillingNotificationBinding;
+use App\Notifications\Application\BillingNotificationEvent;
 use App\PlatformRuntime\EntitlementDocumentV1;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\Mutation;
@@ -26,6 +28,22 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 final class UuidTest extends TestCase
 {
     private const string SHAPE = 'ABCDEF01-1111-0000-CCCC-1234567890AB';
+
+    public function testBillingNormalizesEventIdsButRequiresCanonicalLowercaseBindings(): void
+    {
+        $feed = static fn(mixed $id) => BillingNotificationEvent::tryFromFeed([
+            'cursor' => '3', 'event_type' => 'invoice.created', 'event_id' => $id,
+            'occurred_at' => '2026-01-01T00:00:00Z', 'data' => [],
+        ]);
+        self::assertSame(strtolower(self::SHAPE), $feed(self::SHAPE)?->eventId);
+        self::assertSame(strtolower(self::SHAPE), $feed(strtolower(self::SHAPE))?->eventId);
+        self::assertTrue(BillingNotificationBinding::isUuid(strtolower(self::SHAPE)));
+        self::assertFalse(BillingNotificationBinding::isUuid(self::SHAPE));
+        foreach ([null, 0, '', 'invalid', self::SHAPE . "\n", strtolower(self::SHAPE) . "\n"] as $bad) {
+            self::assertNull($feed($bad));
+            self::assertFalse(BillingNotificationBinding::isUuid($bad));
+        }
+    }
 
     public function testWorkspaceSubjectsRequireLowercaseButNotAnRfcVersion(): void
     {

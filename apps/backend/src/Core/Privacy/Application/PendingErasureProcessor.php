@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Privacy\Application;
 
+use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -19,7 +20,7 @@ final readonly class PendingErasureProcessor
 
     public function assertActor(string $accountId): void
     {
-        if (!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/Di', $accountId)) {
+        if (!Uuid::isAny($accountId)) {
             throw new \DomainException('Privacy automation actor is unavailable.');
         }
         $valid = $this->db->createCommand(<<<'SQL'

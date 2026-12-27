@@ -410,6 +410,15 @@ final readonly class PrivacyIdentityErasureCest
                 $container->get(DestructionEvidencePolicy::class),
                 $legal,
             );
+            $pending->assertActor(strtoupper($system));
+            foreach ([$system . "\n", 'broken'] as $invalidId) {
+                try {
+                    $pending->assertActor($invalidId);
+                    \PHPUnit\Framework\fail('Malformed automation account was accepted.');
+                } catch (\DomainException $error) {
+                    assertSame('Privacy automation actor is unavailable.', $error->getMessage());
+                }
+            }
             $invalidActor = false;
             try {
                 $pending->assertActor($account);

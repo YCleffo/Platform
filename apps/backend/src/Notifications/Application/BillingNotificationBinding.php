@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Api\Shared\Uuid;
 use DomainException;
 
 final readonly class BillingNotificationBinding
@@ -42,6 +43,6 @@ final readonly class BillingNotificationBinding
 
     public static function isUuid(mixed $value): bool
     {
-        return is_string($value) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D', $value) === 1;
+        return is_string($value) && Uuid::isAnyLowercase($value);
     }
 }

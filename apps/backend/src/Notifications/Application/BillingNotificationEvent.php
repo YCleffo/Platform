@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Api\Shared\Uuid;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -53,7 +54,7 @@ final readonly class BillingNotificationEvent
         $data = $item['data'] ?? null;
         if (!is_string($cursor) || preg_match('/\A(?:0|[1-9][0-9]{0,17})\z/D', $cursor) !== 1
             || !is_string($eventId)
-            || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/iD', $eventId) !== 1
+            || !Uuid::isAny($eventId)
             || !is_string($eventType) || !isset(self::KINDS[$eventType])
             || !is_string($occurredAt) || !is_array($data)) {
             return null;

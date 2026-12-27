@@ -271,6 +271,9 @@ final class DeviceManagementTest extends TestCase
         self::assertSame([$room['id']], array_column($this->service->read('classrooms', $this->scope, ['search' => '0'])['items'], 'id'));
         self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['search' => '0'])['items'], 'id'));
         self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['classroomId' => $room['id']])['items'], 'id'));
+        self::assertSame([$device['id']], array_column($this->service->read('devices', $this->scope, ['classroomId' => strtoupper($room['id'])])['items'], 'id'));
+        self::assertSame([], $this->service->read('devices', $this->scope, ['classroomId' => 'ABCDEF01-1111-0000-CCCC-1234567890AB'])['items']);
+        $this->assertError(422, fn() => $this->service->read('devices', $this->scope, ['classroomId' => $room['id'] . "\n\n"]));
         $this->assertError(422, fn() => $this->service->read('devices', $this->scope, ['classroomId' => '0']));
         $this->assertError(422, fn() => $this->service->write('update_device', $this->scope, [
             'number' => '10', 'classroomId' => '0',

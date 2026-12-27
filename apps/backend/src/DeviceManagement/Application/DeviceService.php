@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Application;
 
+use App\Api\Shared\Uuid;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -339,7 +340,7 @@ final readonly class DeviceService
 
     private static function uuid(mixed $value): string
     {
-        if (!is_string($value) || preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i', $value) !== 1) {
+        if (!is_string($value) || !Uuid::isAnyLine($value)) {
             throw new DeviceError(422, 'invalid_input');
         }
         return $value;
