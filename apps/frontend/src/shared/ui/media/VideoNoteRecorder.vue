@@ -137,11 +137,11 @@ function startRecording(): void {
     mediaRecorder.onstop = () => {
       if (disposed || cancelled) return;
       isRecording.value = false;
+      cleanupStream();
       if (!chunks.length) {
         errorMessage.value = t('media.emptyRecording');
         return;
       }
-      cleanupStream();
       const type = mediaRecorder?.mimeType || 'video/webm';
       const blob = new Blob(chunks, { type });
       recordedBlob.value = blob;

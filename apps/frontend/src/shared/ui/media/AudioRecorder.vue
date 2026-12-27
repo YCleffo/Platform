@@ -39,6 +39,7 @@ let streamInstance: MediaStream | null = null;
 let chunks: Blob[] = [];
 let disposed = false;
 let cancelled = false;
+let requesting = false;
 
 function getSupportedMimeType(): string {
   const types = [
@@ -71,6 +72,7 @@ function cleanupStream(): void {
 }
 
 async function startRecording(): Promise<void> {
+  if (requesting || isRecording.value) return;
   cancelled = false;
   mediaController.notifyRecordingStart();
   errorMessage.value = null;
@@ -85,6 +87,7 @@ async function startRecording(): Promise<void> {
   }
 
   try {
+    requesting = true;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (disposed || cancelled) {
       for (const track of stream.getTracks()) track.stop();
@@ -131,6 +134,8 @@ async function startRecording(): Promise<void> {
   } catch {
     if (!disposed) errorMessage.value = t('media.micUnavailable');
     cleanupStream();
+  } finally {
+    requesting = false;
   }
 }
 
