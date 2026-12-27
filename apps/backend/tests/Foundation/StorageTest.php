@@ -12,10 +12,20 @@ use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\Core\Time\Application\ClockInterface;
 use App\DeviceManagement\Application\DeviceService;
 use App\Education\Application\EducationAccess;
+use App\Education\Application\EducationFileTransfers;
 use App\Education\Application\EducationService;
 use App\Education\Application\EducationStore;
 use App\Education\Application\FileStore;
+use App\Education\Application\HomeworkFileService;
+use App\Education\Application\StoredFile;
+use App\Education\Infrastructure\EducationStorageReferences;
 use App\Environment;
+use App\Media\Application\MediaScope;
+use App\Media\Application\MediaService;
+use App\Media\Infrastructure\MediaStorageReferences;
+use App\PlatformRuntime\EffectiveRuntimeEntitlements;
+use App\PlatformRuntime\InstallationAccess;
+use App\PlatformRuntime\PlanLimitExceeded;
 use App\Shared\Application\HttpError;
 use App\Storage\Api\StorageAction;
 use App\Storage\Application\StorageAccess;
@@ -23,6 +33,7 @@ use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageScope;
 use App\Storage\Application\StorageService;
 use App\Storage\Application\StorageStore;
+use App\Storage\Infrastructure\StorageCapacity;
 use App\Storage\Infrastructure\StorageTransferService;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceSearchService;
@@ -111,11 +122,144 @@ final class StorageTest extends TestCase
 
     public function testUnlicensedInstallationRejectsGrowth(): void
     {
+        $this->manageInstallation();
+        $this->expectException(PlanLimitExceeded::class);
+        $this->store->storeVersion($this->studentScope, 'item.txt', 5, hash('sha256', 'hello'), $this->id(), null);
+    }
+
+    private function manageInstallation(): void
+    {
         $this->db->createCommand("INSERT INTO platform_runtime.installations
             (deployment_mode, environment, application_version, release_id, release_channel)
             VALUES ('on_prem', 'test', '1.0', 'test', 'stable')")->execute();
-        $this->expectException(\App\PlatformRuntime\PlanLimitExceeded::class);
-        $this->store->storeVersion($this->studentScope, 'item.txt', 5, hash('sha256', 'hello'), $this->id(), null);
+    }
+
+    private function assignment(): string
+    {
+        return (string) $this->db->createCommand(
+            "INSERT INTO education.homework_assignments(organization_id,author_account_id,author_person_id,title,type)
+             VALUES (:org::uuid,:account::uuid,:person::uuid,'Quota','files') RETURNING id::text",
+            [':org' => $this->organization, ':account' => $this->teacher->accountId, ':person' => $this->teacher->personId],
+        )->queryScalar();
+    }
+
+    public function testInstallationUsageCountsSharedOriginalsAndLiveReservationsOnce(): void
+    {
+        $capacity = $this->container->get(StorageCapacity::class);
+        $baseline = $capacity->usedBytes();
+        $scope = $this->educationScope();
+        $key = $this->id();
+        $hash = hash('sha256', 'hello');
+        $version = $this->store->storeVersion($this->studentScope, 'item.txt', 5, $hash, $key, null);
+        $this->education->uploadStored($scope, new StoredFile($key, 'file.txt', 'text/plain', 5, $hash), null, false);
+        self::assertSame($baseline + 5, $capacity->usedBytes());
+        $this->container->get(HomeworkFileService::class)->uploadStored(
+            $scope,
+            $this->assignment(),
+            new StoredFile($this->id(), 'task.txt', 'text/plain', 5, $hash),
+        );
+        $media = $this->container->get(MediaService::class);
+        $drive = new MediaScope($this->organization, $this->teacher);
+        $asset = $media->reserveUpload($drive, 'image', 'quota.png', 'image/png', 8, str_repeat('a', 64));
+        $transfer = $this->container->get(EducationFileTransfers::class)->start($scope, 'file', null, [
+            'name' => 'document.txt', 'sizeBytes' => 6, 'sha256' => str_repeat('b', 64),
+        ]);
+        self::assertSame($baseline + 24, $capacity->usedBytes());
+        $this->db->createCommand(
+            "UPDATE media.upload_sessions SET expires_at=now()-interval '1 minute' WHERE asset_id=:id::uuid",
+            [':id' => $asset['id']],
+        )->execute();
+        self::assertSame($baseline + 16, $capacity->usedBytes());
+        $this->db->createCommand("UPDATE media.assets SET status='READY' WHERE id=:id::uuid", [':id' => $asset['id']])->execute();
+        $this->db->createCommand("INSERT INTO media.variants(asset_id,variant_key,storage_key,mime_type,size_bytes)
+            VALUES (:id::uuid,'preview',uuidv7(),'image/png',3)", [':id' => $asset['id']])->execute();
+        $this->db->createCommand(
+            "UPDATE education.file_transfers SET expires_at=now()-interval '1 minute' WHERE id=:id::uuid",
+            [':id' => $transfer['id']],
+        )->execute();
+        self::assertSame($baseline + 18, $capacity->usedBytes());
+
+        $this->manageInstallation();
+        $entitlements = $this->createStub(EffectiveRuntimeEntitlements::class);
+        $entitlements->method('forInstallation')->willReturn(['limit.storage_bytes' => $baseline + 19]);
+        $managed = new StorageCapacity($this->db, new InstallationAccess($this->db, $entitlements), [
+            $this->container->get(MediaStorageReferences::class),
+            $this->container->get(EducationStorageReferences::class),
+        ]);
+        $managed->assertGrowth(1);
+        $managed->assertPublication($key, 5);
+        // Replacing the shared copy leaves the original charged to Education.
+        $this->expectException(PlanLimitExceeded::class);
+        $managed->assertVersion($version['fileId'], 2, $this->id());
+    }
+
+    public function testUnlicensedInstallationRejectsDriveAndEducationGrowthButAllowsRemoval(): void
+    {
+        $media = $this->container->get(MediaService::class);
+        $drive = new MediaScope($this->organization, $this->teacher);
+        $reserve = fn() => $media->reserveUpload($drive, 'image', 'quota.png', 'image/png', 8, str_repeat('a', 64));
+        $asset = $reserve();
+        $this->db->createCommand("UPDATE media.assets SET status='READY' WHERE id=:id::uuid", [':id' => $asset['id']])->execute();
+        $scope = $this->educationScope();
+        $assignment = $this->assignment();
+        $stored = new StoredFile($this->id(), 'file.txt', 'text/plain', 5, hash('sha256', 'hello'));
+        $this->manageInstallation();
+        foreach ([
+            $reserve,
+            fn() => $media->copyAsset($drive, $asset['id']),
+            fn() => $this->container->get(EducationFileTransfers::class)->start($scope, 'file', null, [
+                'name' => $stored->name, 'sizeBytes' => $stored->size, 'sha256' => $stored->sha256,
+            ]),
+            fn() => $this->education->uploadStored($scope, $stored, null, false),
+            fn() => $this->container->get(HomeworkFileService::class)->uploadStored($scope, $assignment, $stored),
+        ] as $operation) {
+            try {
+                $operation();
+                self::fail('Managed growth without an active entitlement must fail.');
+            } catch (PlanLimitExceeded $error) {
+                self::assertSame('No active entitlement.', $error->getMessage());
+            }
+        }
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $item = $trash->moveToTrash($this->teacher, $this->organization, 'media.asset', $asset['id']);
+        $this->expectException(PlanLimitExceeded::class);
+        $trash->restore($this->teacher, $this->organization, $item['id']);
+    }
+
+    public function testReplacingASharedObjectCannotClaimItsBytesForAReservation(): void
+    {
+        $file = new StoredFile($this->id(), 'file.txt', 'text/plain', 5, hash('sha256', 'hello'));
+        $this->store->storeVersion($this->studentScope, $file->name, $file->size, $file->sha256, $file->key, null);
+        $this->education->uploadStored($this->educationScope(), $file, null, false);
+        $ticket = $this->service->write('ticket', $this->studentScope, [
+            'purpose' => 'upload', 'path' => $file->name, 'expectedSize' => 2, 'expectedSha256' => hash('sha256', 'hi'),
+        ]);
+        $this->manageInstallation();
+        $this->expectException(PlanLimitExceeded::class);
+        $this->container->get(StorageTransferService::class)->start($this->studentScope, [
+            'ticketId' => $ticket['id'], 'token' => $ticket['token'],
+        ]);
+    }
+
+    public function testHomeworkTrashReleasesAndRechecksAllAttachments(): void
+    {
+        $capacity = $this->container->get(StorageCapacity::class);
+        $baseline = $capacity->usedBytes();
+        $assignment = $this->assignment();
+        foreach (['first.txt', 'second.txt'] as $name) {
+            $this->container->get(HomeworkFileService::class)->uploadStored(
+                $this->educationScope(),
+                $assignment,
+                new StoredFile($this->id(), $name, 'text/plain', 5, hash('sha256', 'hello')),
+            );
+        }
+        self::assertSame($baseline + 10, $capacity->usedBytes());
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $item = $trash->moveToTrash($this->teacher, $this->organization, 'education.homework', $assignment);
+        self::assertSame($baseline, $capacity->usedBytes());
+        $this->manageInstallation();
+        $this->expectException(PlanLimitExceeded::class);
+        $trash->restore($this->teacher, $this->organization, $item['id']);
     }
 
     protected function tearDown(): void

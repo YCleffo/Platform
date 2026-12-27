@@ -534,7 +534,7 @@ final readonly class StorageTransferService
         }
         $current = $this->store->fileByPath($scope, $path);
         $bytes = max(0, $size - (int) ($current['sizeBytes'] ?? 0));
-        $this->capacity->assertGrowth($bytes);
+        $installationBytes = $this->capacity->reserveVersion($current, $size);
         $files = $current === null ? 1 : 0;
         $reserved = $this->one("SELECT coalesce(sum(reserved_bytes),0) AS bytes,coalesce(sum(reserved_files),0) AS files
             FROM storage.transfers WHERE space_id=CAST(:space AS uuid) AND direction='upload'
@@ -546,7 +546,7 @@ final readonly class StorageTransferService
             || (int) $space['fileCount'] + (int) $reserved['files'] + $files > (int) $space['maxFiles']) {
             throw new StorageError(409, 'quota_exceeded');
         }
-        return [$bytes, $files];
+        return [$installationBytes, $files];
     }
 
     private function queueStaging(TransferRecord $row): void

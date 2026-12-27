@@ -5,11 +5,25 @@ declare(strict_types=1);
 namespace App\Media\Infrastructure;
 
 use App\Storage\Application\StorageReferences;
+use App\Storage\Application\StorageUsageContributor;
 use Yiisoft\Db\Connection\ConnectionInterface;
+use Yiisoft\Db\Query\Query;
 
-final readonly class MediaStorageReferences implements StorageReferences
+final readonly class MediaStorageReferences implements StorageReferences, StorageUsageContributor
 {
     public function __construct(private ConnectionInterface $db) {}
+
+    public function storageObjects(): Query
+    {
+        return (new Query($this->db))
+            ->select(['object_key' => 'a.storage_key', 'bytes' => 'a.size_bytes'])
+            ->from(['a' => 'media.assets'])
+            ->where("a.deleted_at IS NULL AND (a.status = 'READY' OR (
+                a.status IN ('RESERVED', 'UPLOADING', 'UPLOADED', 'PROCESSING')
+                AND EXISTS (SELECT 1 FROM media.upload_sessions s
+                            WHERE s.asset_id = a.id AND s.expires_at > statement_timestamp())
+            ))");
+    }
 
     public function referencedKeys(array $storageKeys, array $objectKeys): array
     {

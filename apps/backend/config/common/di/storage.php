@@ -6,8 +6,10 @@ use App\DeviceManagement\Application\DeviceSyncAccess;
 use App\Education\Application\StudentStorageAccess;
 use App\Education\Infrastructure\EducationStorageReferences;
 use App\Media\Infrastructure\MediaStorageReferences;
+use App\Storage\Application\StorageBudget;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Infrastructure\BinaryCleanup;
+use App\Storage\Infrastructure\StorageCapacity;
 use Yiisoft\Definitions\Reference;
 use App\Storage\Application\Mutation;
 use App\Storage\Application\StorageFileAdapter;
@@ -23,10 +25,15 @@ if (!class_exists(PostgresStorageStore::class)) {
     return [];
 }
 return [
+    StorageBudget::class => Reference::to(StorageCapacity::class),
+    StorageCapacity::class => ['__construct()' => ['contributors' => [
+        Reference::to(MediaStorageReferences::class),
+        ...(class_exists(EducationStorageReferences::class) ? [Reference::to(EducationStorageReferences::class)] : []),
+    ]]],
     StorageStore::class => [
         'class' => PostgresStorageStore::class,
         '__construct()' => [
-            'capacity' => Reference::to(\App\Storage\Infrastructure\StorageCapacity::class),
+            'capacity' => Reference::to(StorageCapacity::class),
             'deviceSync' => interface_exists(DeviceSyncAccess::class) ? \Yiisoft\Definitions\Reference::to(DeviceSyncAccess::class) : null,
             'students' => interface_exists(StudentStorageAccess::class) ? Reference::to(StudentStorageAccess::class) : null,
             'privacy' => \Yiisoft\Definitions\Reference::to(\App\Core\Privacy\Application\PrivacyResourceUsePolicy::class),

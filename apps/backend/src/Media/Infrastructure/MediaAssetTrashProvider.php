@@ -6,6 +6,7 @@ namespace App\Media\Infrastructure;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
+use App\Storage\Application\StorageBudget;
 use App\Workspace\Application\TrashProviderInterface;
 use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Application\TrashAccess;
@@ -17,6 +18,7 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
         private ConnectionInterface $db,
         private TrashAccess $access,
         private MediaAssetPurger $purger,
+        private StorageBudget $capacity,
     ) {}
 
     public function entityType(): string
@@ -84,7 +86,8 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
         $payload = is_array($trashItem['payload'] ?? null) ? $trashItem['payload'] : [];
 
         $row = $this->db->createCommand(
-            'SELECT id::text, owner_person_id::text AS "ownerPersonId", original_name AS "originalName"
+            'SELECT id::text, owner_person_id::text AS "ownerPersonId", original_name AS "originalName",
+                    storage_key::text AS "storageKey", size_bytes AS "sizeBytes"
              FROM media.assets
              WHERE id = CAST(:id AS uuid) AND organization_id = CAST(:org AS uuid)
              FOR UPDATE',
@@ -117,6 +120,7 @@ final readonly class MediaAssetTrashProvider implements TrashProviderInterface
             )->queryScalar(),
         );
 
+        $this->capacity->assertPublication((string) $row['storageKey'], (int) $row['sizeBytes']);
         $this->db->createCommand(
             'UPDATE media.assets SET original_name = :name, deleted_at = NULL, updated_at = now() WHERE id = CAST(:id AS uuid)',
             [':name' => $targetName, ':id' => $entityId],

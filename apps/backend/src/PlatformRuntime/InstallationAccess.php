@@ -37,20 +37,29 @@ final readonly class InstallationAccess
         return $result;
     }
 
-    /** @param Closure(): int $usage Count only after acquiring the same lock as the entitlement applier. */
-    public function assertGrowth(string $metric, int $delta, Closure $usage): void
+    /**
+     * @param int|Closure(): int $delta Resolve shared-object credits only after locking the installation.
+     * @param Closure(): int $usage Count only after acquiring the same lock as the entitlement applier.
+     */
+    public function assertGrowth(string $metric, int|Closure $delta, Closure $usage): void
     {
-        if ($delta <= 0) {
+        if (is_int($delta) && $delta <= 0) {
             return;
         }
         $features = $this->features(true);
+        if ($features === null || ($features !== [] && !array_key_exists('limit.' . $metric, $features))) {
+            return;
+        }
+        if ($delta instanceof Closure) {
+            $delta = $delta();
+            if ($delta <= 0) {
+                return;
+            }
+        }
         if ($features === []) {
             throw new PlanLimitExceeded('No active entitlement.');
         }
-        $limit = $features['limit.' . $metric] ?? null;
-        if ($limit === null) {
-            return;
-        }
+        $limit = $features['limit.' . $metric];
         if (!is_int($limit) || $delta > $limit || $usage() > $limit - $delta) {
             throw new PlanLimitExceeded('Plan limit reached.');
         }

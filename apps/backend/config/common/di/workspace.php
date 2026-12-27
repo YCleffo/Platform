@@ -83,9 +83,9 @@ return [
     ) use ($educationEnabled): TrashProviderRegistry {
         return new TrashProviderRegistry([
             new StorageFileTrashProvider($db, $access, $realtime, $capacity),
-            new MediaAssetTrashProvider($db, $access, $mediaPurger),
+            new MediaAssetTrashProvider($db, $access, $mediaPurger, $capacity),
             new ActivityItemTrashProvider($db, $access, $activityPlugins),
-            ...($educationEnabled ? [new EducationHomeworkTrashProvider($db, $access)] : []),
+            ...($educationEnabled ? [new EducationHomeworkTrashProvider($db, $access, $capacity)] : []),
         ]);
     },
     WorkspaceStorageTrash::class => Reference::to(WorkspaceTrashService::class),

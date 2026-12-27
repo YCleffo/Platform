@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Application;
 
+use App\Storage\Application\StorageBudget;
 use Psr\Http\Message\UploadedFileInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -14,6 +15,7 @@ final readonly class HomeworkFileService
         private HomeworkService $homework,
         private FileStore $files,
         private Mutation $mutations,
+        private StorageBudget $capacity,
     ) {}
 
     public function upload(Scope $scope, string $id, UploadedFileInterface $upload): array
@@ -51,6 +53,7 @@ final readonly class HomeworkFileService
                         throw new EducationError(422, 'attachment_limit');
                     }
                     $stored = $provide();
+                    $this->capacity->assertPublication($stored->key, $stored->size);
                     $file = $this->db->createCommand(
                         'INSERT INTO education.homework_files(organization_id,assignment_id,recipient_id,
                         owner_person_id,purpose,name,mime,size_bytes,sha256,storage_key)

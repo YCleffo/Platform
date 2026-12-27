@@ -10,6 +10,7 @@ use App\Media\Application\MediaScope;
 use App\Media\Application\MediaService;
 use App\Media\Domain\MediaKind;
 use App\Media\Domain\MediaStatus;
+use App\Storage\Application\StorageBudget;
 use PHPUnit\Framework\TestCase;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -56,7 +57,7 @@ final class MediaServiceTest extends TestCase
     public function testReserveUploadRejectsInvalidChecksum(): void
     {
         $db = $this->createMock(ConnectionInterface::class);
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -67,7 +68,7 @@ final class MediaServiceTest extends TestCase
     public function testReserveUploadRejectsUnsupportedMime(): void
     {
         $db = $this->createMock(ConnectionInterface::class);
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -79,7 +80,7 @@ final class MediaServiceTest extends TestCase
     public function testReserveUploadRejectsSizeExceeded(): void
     {
         $db = $this->createMock(ConnectionInterface::class);
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -112,7 +113,7 @@ final class MediaServiceTest extends TestCase
             null, // expired or missing session
         );
 
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -144,7 +145,7 @@ final class MediaServiceTest extends TestCase
             ],
         );
 
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -176,7 +177,7 @@ final class MediaServiceTest extends TestCase
             ],
         );
 
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -210,7 +211,7 @@ final class MediaServiceTest extends TestCase
             'updatedAt' => '2026-11-24 12:00:00',
         ]);
 
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);
@@ -245,7 +246,7 @@ final class MediaServiceTest extends TestCase
         ]);
         $command->method('queryAll')->willReturn([]);
 
-        $service = new MediaService($db);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class));
         $scope = $this->scope();
 
         $previousKey = $_ENV['AUTH_TOTP_ENCRYPTION_KEY'] ?? null;
@@ -301,7 +302,7 @@ final class MediaServiceTest extends TestCase
             ],
         );
 
-        $service = new MediaService($db, null);
+        $service = new MediaService($db, $this->createStub(StorageBudget::class), null);
         $scope = $this->scope();
 
         $this->expectException(MediaError::class);

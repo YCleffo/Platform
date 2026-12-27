@@ -6,6 +6,7 @@ namespace App\Education\Infrastructure;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
 use App\Shared\Application\HttpError;
+use App\Storage\Application\StorageBudget;
 use App\Workspace\Application\TrashProviderInterface;
 use App\Workspace\Application\TrashRestoreName;
 use App\Workspace\Domain\WorkspaceAccess;
@@ -16,6 +17,7 @@ final readonly class EducationHomeworkTrashProvider implements TrashProviderInte
     public function __construct(
         private ConnectionInterface $db,
         private WorkspaceAccess $access,
+        private StorageBudget $capacity,
     ) {}
 
     public function entityType(): string
@@ -111,6 +113,8 @@ final readonly class EducationHomeworkTrashProvider implements TrashProviderInte
             )->queryScalar(),
         );
 
+        $this->capacity->assertRestoration(EducationStorageReferences::homeworkObjects($this->db)
+            ->andWhere(['a.id' => $entityId, 'a.organization_id' => $organizationId]));
         $this->db->createCommand(
             'UPDATE education.homework_assignments SET title = :title, deleted_at = NULL WHERE id = CAST(:id AS uuid)',
             [':title' => $targetTitle, ':id' => $entityId],

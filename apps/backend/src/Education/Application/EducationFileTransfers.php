@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Application;
 
 use App\Education\Infrastructure\S3FileStore;
+use App\Storage\Application\StorageBudget;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
@@ -23,6 +24,7 @@ final readonly class EducationFileTransfers
         private S3FileStore $files,
         private EducationService $education,
         private HomeworkFileService $homework,
+        private StorageBudget $capacity,
     ) {}
 
     public function start(Scope $scope, string $kind, ?string $resourceId, array $input): array
@@ -63,6 +65,7 @@ final readonly class EducationFileTransfers
             if ($pending >= 20) {
                 throw new EducationError(429, 'upload_limit');
             }
+            $this->capacity->assertGrowth($size);
             $id = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
             $this->db->createCommand(
                 'INSERT INTO education.file_transfers

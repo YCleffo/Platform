@@ -7,6 +7,7 @@ namespace App\Media\Application;
 use App\Media\Domain\MediaKind;
 use App\Media\Domain\MediaStatus;
 use App\Realtime\Application\RealtimeService;
+use App\Storage\Application\StorageBudget;
 use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageError;
 use App\Storage\Application\StorageFileAdapter;
@@ -29,6 +30,7 @@ final readonly class MediaService
 
     public function __construct(
         private ConnectionInterface $db,
+        private StorageBudget $capacity,
         private ?StorageFileAdapter $storage = null,
         private ?RealtimeService $realtime = null,
         private ?MediaProcessingQueue $processing = null,
@@ -239,6 +241,7 @@ final readonly class MediaService
 
         $folder = self::normalizeFolderPath($folderPath);
         return $this->db->transaction(function () use ($scope, $mediaKind, $cleanedName, $baseMime, $sizeBytes, $sha256, $folder): array {
+            $this->capacity->assertGrowth($sizeBytes);
             $storageKey = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
             $stagingKey = sprintf('staging/%s/%s/%s', $scope->organizationId, $scope->personId, $storageKey);
             $tokenHash = hash('sha256', $stagingKey . microtime(true) . random_bytes(16));
@@ -374,7 +377,7 @@ final readonly class MediaService
         } finally {
             fclose($temp);
         }
-        $this->completeDirectUpload($scope, $id, $verifiedMime);
+        $this->completeDirectUpload($scope, $id, $verifiedMime, (string) $asset['storage_key'], $totalBytes);
         return ['id' => $id, 'status' => MediaStatus::Ready->value, 'sizeBytes' => $totalBytes,
             'sha256' => $actualSha256, 'verifiedMime' => $verifiedMime];
     }
@@ -444,7 +447,7 @@ final readonly class MediaService
             if (!$ready) {
                 $session = $this->db->createCommand(
                     'SELECT expires_at FROM media.upload_sessions
-                     WHERE asset_id = CAST(:id AS uuid) AND expires_at > now()',
+                     WHERE asset_id = CAST(:id AS uuid) AND expires_at > statement_timestamp()',
                     [':id' => $assetId],
                 )->queryOne();
                 if (!is_array($session)) {
@@ -527,6 +530,7 @@ final readonly class MediaService
             $actualSha256 = hash_final($hashCtx);
 
             $verifiedMime = self::verifyUpload($asset, $actualBytes, $actualSha256, $sample);
+            $this->capacity->assertPublication($storageKey, $actualBytes);
 
             $affected = $this->db->createCommand(
                 'UPDATE media.assets SET
@@ -582,9 +586,10 @@ final readonly class MediaService
     }
 
     /** The caller has verified the binary and stored it at the reserved key. */
-    private function completeDirectUpload(MediaScope $scope, string $assetId, string $verifiedMime): void
+    private function completeDirectUpload(MediaScope $scope, string $assetId, string $verifiedMime, string $storageKey, int $bytes): void
     {
-        $this->db->transaction(function () use ($scope, $assetId, $verifiedMime): void {
+        $this->db->transaction(function () use ($scope, $assetId, $verifiedMime, $storageKey, $bytes): void {
+            $this->capacity->assertPublication($storageKey, $bytes);
             $owner = $this->db->createCommand(
                 'UPDATE media.assets
                  SET status = :ready, verified_mime = :mime, updated_at = now()
@@ -1219,6 +1224,12 @@ final readonly class MediaService
      */
     public function copyAsset(MediaScope $scope, string $assetId, ?string $targetFolderPath = null): array
     {
+        return $this->db->transaction(fn(): array => $this->copyInTransaction($scope, $assetId, $targetFolderPath));
+    }
+
+    /** @return array<string, mixed> */
+    private function copyInTransaction(MediaScope $scope, string $assetId, ?string $targetFolderPath): array
+    {
         $row = $this->db->createCommand(
             "SELECT id::text, kind, original_name AS \"originalName\", original_mime AS \"originalMime\",
                     verified_mime AS \"verifiedMime\", size_bytes AS \"sizeBytes\", sha256,
@@ -1242,6 +1253,7 @@ final readonly class MediaService
         }
 
         $normalized = $targetFolderPath === null ? null : self::normalizeFolderPath($targetFolderPath);
+        $this->capacity->assertGrowth((int) $row['sizeBytes']);
         $newId = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
         $sourceStorageKey = (string) $row['storageKey'];
         $newStorageKey = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();

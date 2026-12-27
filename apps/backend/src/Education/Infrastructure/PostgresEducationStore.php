@@ -10,6 +10,7 @@ use App\Core\Time\Application\ClockInterface;
 use App\Education\Application\EducationError;
 use App\Education\Application\EducationStore;
 use App\Education\Application\Scope;
+use App\Storage\Application\StorageBudget;
 use DateTimeImmutable;
 use DateTimeZone;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -42,6 +43,7 @@ final readonly class PostgresEducationStore implements EducationStore
         private ChatService $chat,
         private ParentNotifications $parentNotifications,
         private ActivityPluginAvailability $activityPlugins,
+        private StorageBudget $capacity,
     ) {}
 
     public function teacherOrganizations(string $accountId, string $personId): array
@@ -694,6 +696,7 @@ final readonly class PostgresEducationStore implements EducationStore
 
     public function createFile(Scope $scope, array $values): array
     {
+        $this->capacity->assertPublication((string) $values['storageKey'], (int) $values['sizeBytes']);
         return $this->required('INSERT INTO education.files(organization_id,owner_account_id,owner_person_id,lesson_id,name,mime,purpose,size_bytes,sha256,storage_key)
             VALUES(CAST(:org AS uuid),CAST(:actor AS uuid),CAST(:person AS uuid),CAST(:lesson AS uuid),:name,:mime,:purpose,:size,:hash,CAST(:key AS uuid))
             RETURNING id::text,name,mime,size_bytes AS "sizeBytes"', [...self::owner($scope), ':person' => $scope->personId,

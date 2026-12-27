@@ -110,7 +110,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             throw new HttpError(404, 'source_entity_missing');
         }
         $file = $this->db->createCommand(
-            'SELECT f.id::text,v.size_bytes AS "sizeBytes"
+            'SELECT f.id::text,v.size_bytes AS "sizeBytes",v.storage_key::text AS "storageKey"
              FROM storage.files f
              JOIN storage.versions v ON v.id=f.current_version_id AND v.file_id=f.id
              WHERE f.id=CAST(:id AS uuid) AND f.space_id=CAST(:space AS uuid) AND f.path=:parked AND f.deleted_at IS NOT NULL
@@ -138,7 +138,7 @@ final readonly class StorageFileTrashProvider implements TrashProviderInterface
             )->queryScalar(),
         );
 
-        $this->capacity->assertGrowth((int) $file['sizeBytes']);
+        $this->capacity->assertPublication((string) $file['storageKey'], (int) $file['sizeBytes']);
         $usage = $this->db->createCommand(
             "SELECT
                 (SELECT count(*) FROM storage.files WHERE space_id=s.id AND deleted_at IS NULL) AS files,

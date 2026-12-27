@@ -418,7 +418,7 @@ final readonly class PostgresStorageStore implements StorageStore
                 [':fileId' => $file['id'], ':version' => $version],
             ) ?? throw new StorageError(404, 'not_found');
 
-            $this->assertVersionFits($space, (string) $file['id'], (int) $targetVersion['sizeBytes']);
+            $this->assertVersionFits($space, (string) $file['id'], (int) $targetVersion['sizeBytes'], $newStorageKey);
             $maxVersion = (int) ($this->db->createCommand(
                 'SELECT COALESCE(MAX(version), 0) FROM storage.versions WHERE file_id=CAST(:fileId AS uuid)',
                 [':fileId' => $file['id']],
@@ -511,7 +511,7 @@ final readonly class PostgresStorageStore implements StorageStore
                         'size' => $size, 'sha256' => $sha256, 'reused' => true];
                 }
             }
-            $this->assertVersionFits($space, (string) $file['id'], $size);
+            $this->assertVersionFits($space, (string) $file['id'], $size, $storageKey);
             $next = ($current === null ? 0 : (int) $current['version']) + 1;
             $versionRow = $this->one(
                 'INSERT INTO storage.versions(file_id,version,size_bytes,sha256,storage_key)
@@ -558,9 +558,9 @@ final readonly class PostgresStorageStore implements StorageStore
     }
 
     /** @param array<string, mixed> $space */
-    private function assertVersionFits(array $space, string $fileId, int $size): void
+    private function assertVersionFits(array $space, string $fileId, int $size, string $storageKey): void
     {
-        $this->capacity?->assertVersion($fileId, $size);
+        $this->capacity?->assertVersion($fileId, $size, $storageKey);
         $usage = $this->one('SELECT count(*) AS count,coalesce(sum(v.size_bytes),0) AS bytes FROM storage.files f
             JOIN storage.versions v ON v.id=f.current_version_id WHERE f.space_id=CAST(:space AS uuid)
             AND f.deleted_at IS NULL AND f.id<>CAST(:file AS uuid)', [':space' => $space['id'], ':file' => $fileId]) ?? [];
