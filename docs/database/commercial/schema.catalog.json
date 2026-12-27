@@ -22188,6 +22188,18 @@
           "generated": "",
           "type_name": "timestamptz",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "customer_rejection_reason",
+          "type": "text",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "text",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
@@ -22467,6 +22479,23 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL currency",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "refunds_customer_rejection_reason_check",
+          "columns": [
+            "customer_rejection_reason",
+            "review_status",
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (customer_rejection_reason IS NULL OR NOT review_status IS DISTINCT FROM 'rejected'::text AND status::text = 'canceled'::text AND char_length(customer_rejection_reason) >= 1 AND char_length(customer_rejection_reason) <= 500 AND customer_rejection_reason ~ '[^[:space:]]'::text AND customer_rejection_reason !~ '[[:cntrl:]]'::text)",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -28857,7 +28886,8 @@
     "ControlPlane\\Migrations\\Version20261227000100",
     "ControlPlane\\Migrations\\Version20261227000200",
     "ControlPlane\\Migrations\\Version20261227000300",
-    "ControlPlane\\Migrations\\Version20261227000400"
+    "ControlPlane\\Migrations\\Version20261227000400",
+    "ControlPlane\\Migrations\\Version20261228000100"
   ],
   "migration_sources": [
     {
@@ -29083,6 +29113,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261227000400.php",
       "sha256": "b10a547ea20c9758547ffc68a1807800ee64431d96e7aadb94991b600bd48a79"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261228000100.php",
+      "sha256": "5cd27a2dd7c31935bfa3592dad005ab39f75ad80582a21fda366e420377693ff"
     }
   ]
 }
