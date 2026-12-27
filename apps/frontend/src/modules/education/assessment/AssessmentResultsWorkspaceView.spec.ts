@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
+import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
@@ -22,6 +23,8 @@ const attempt = {
   id: 'second',
   activityId: 'activity',
   activityTitle: 'Selected result',
+  pluginCode: 'platform-assessment',
+  canReview: true,
   evaluation: {},
   passed: true,
   percentage: 100,
@@ -218,6 +221,45 @@ it('shows translated reasons and transitions in result history', async () => {
     expect(history).toContain(actT('regraded'));
     expect(history).toContain(`${actT('manualReviewBadge')} → ${actT('evaluatedTab')}`);
     expect(history).toContain('2 → 5');
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('reviews a retained submission directly without re-opening the trashed definition', async () => {
+  vi.mocked(activityApi.getActivity).mockRejectedValue(
+    new ApiError(404, 'activity_not_found', 'Gone'),
+  );
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue({
+    ...attempt,
+    id: 'first',
+    state: 'PENDING_REVIEW',
+  });
+  const wrapper = await render();
+  try {
+    expect(wrapper.get('h1').text()).toContain('Selected result');
+    expect(wrapper.find('.uact-result-panel').exists()).toBe(true);
+    expect(wrapper.find('.edu-results-workspace__sidebar').exists()).toBe(false);
+    expect(activityApi.listActivityAttempts).not.toHaveBeenCalled();
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('does not grant review of a retained submission to a read-only participant', async () => {
+  vi.mocked(activityApi.getActivity).mockRejectedValue(
+    new ApiError(404, 'activity_not_found', 'Gone'),
+  );
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue({
+    ...attempt,
+    id: 'first',
+    canReview: false,
+  });
+  const wrapper = await render();
+  try {
+    expect(activityApi.getAttempt).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('.uact-result-panel').exists()).toBe(false);
+    expect(activityApi.listActivityAttempts).not.toHaveBeenCalled();
   } finally {
     wrapper.unmount();
   }

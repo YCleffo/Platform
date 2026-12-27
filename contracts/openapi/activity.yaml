@@ -1382,6 +1382,7 @@ components:
         evaluation: { $ref: '#/components/schemas/Record' }
         resultsPublished: { type: boolean }
         canRevealAnswers: { type: boolean }
+        canReview: { type: boolean, description: The current actor may review this participant attempt. }
     ReviewWrite:
       type: object
       properties:

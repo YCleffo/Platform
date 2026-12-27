@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AttemptResultBadge from '@/modules/activity/components/AttemptResultBadge.vue';
+import { ApiError } from '@/shared/api/errors';
 import { personLabel } from '@/shared/formatting/person';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
@@ -61,6 +62,17 @@ const definition = useOrganizationResource(
   },
   [resolvedAssessmentId],
 );
+// The definition may have been trashed after submission. The attempt has its own access check.
+const retained = computed(() => {
+  const error = definition.error.value;
+  return (
+    !!resolvedAttemptId.value &&
+    error instanceof ApiError &&
+    error.status === 404 &&
+    error.code === 'activity_not_found'
+  );
+});
+const definitionError = computed(() => (retained.value ? null : definition.error.value));
 const {
   data: list,
   loading: loadingList,
@@ -88,16 +100,22 @@ const {
   error: attemptError,
   refresh: loadAttempt,
 } = useOrganizationResource(
-  () => (definition.data.value && resolvedAttemptId.value ? organizationId.value : ''),
+  () =>
+    (definition.data.value || retained.value) && resolvedAttemptId.value
+      ? organizationId.value
+      : '',
   async (org, signal) => {
     const id = resolvedAttemptId.value;
     const attempt = await activityApi.getAttempt(org, id, signal);
     if (attempt.id !== id || attempt.activityId !== resolvedAssessmentId.value) {
       throw new Error('activity_mismatch');
     }
+    if (retained.value && (attempt.pluginCode !== 'platform-assessment' || !attempt.canReview)) {
+      throw new ApiError(403, 'attempt_forbidden', 'attempt_forbidden');
+    }
     return attempt;
   },
-  [resolvedAttemptId],
+  [resolvedAttemptId, resolvedAssessmentId],
 );
 const filterTabs = computed<AppTabItem[]>(() => {
   const complete =
@@ -141,8 +159,9 @@ async function selectAttempt(attId: string): Promise<void> {
 }
 
 function onAttemptUpdated(updated: ActivityAttempt): void {
-  if (updated.id !== selectedAttempt.value?.id || !list.value) return;
+  if (updated.id !== selectedAttempt.value?.id) return;
   selectedAttempt.value = updated;
+  if (!list.value) return;
   const items = [...attempts.value];
   const idx = items.findIndex((a) => a.id === updated.id);
   const existing = items[idx];
@@ -175,20 +194,23 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
   <AppEntityPage
     class="edu-results-workspace"
     width="full"
-    :title="definition.data.value?.title || actT('resultsTitle')"
+    :title="definition.data.value?.title || selectedAttempt?.activityTitle || actT('resultsTitle')"
     :back-to="{ name: 'education-assessments' }"
     :loading="definition.loading.value || (!available && catalog.loading.value)"
     :error="
-      definition.error.value || catalog.error.value
-        ? resolveErrorMessage(definition.error.value ?? catalog.error.value, actT('loadError'))
+      definitionError || catalog.error.value
+        ? resolveErrorMessage(definitionError ?? catalog.error.value, actT('loadError'))
         : null
     "
-    :error-kind="resolvePageErrorKind(definition.error.value ?? catalog.error.value)"
+    :error-kind="resolvePageErrorKind(definitionError ?? catalog.error.value)"
     :empty="!available ? actT('activityUnavailable') : undefined"
     @retry="catalog.error.value ? catalog.refresh() : definition.refresh()"
   >
-    <div class="edu-results-workspace__grid">
-      <aside class="edu-results-workspace__sidebar">
+    <div :class="{ 'edu-results-workspace__grid': !retained }">
+      <aside
+        v-if="!retained"
+        class="edu-results-workspace__sidebar"
+      >
         <AppTabs
           class="edu-results-workspace__filters"
           :model-value="query.filter"
@@ -267,7 +289,7 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
             @refresh="loadList"
             :organization-id="organizationId"
             :attempt="selectedAttempt"
-            :can-review="true"
+            :can-review="selectedAttempt.canReview === true"
             @updated="onAttemptUpdated"
           />
         </AppContentState>

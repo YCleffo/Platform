@@ -168,6 +168,7 @@ export interface ActivityAttempt {
   resultsPublished?: boolean;
   revealAnswersPolicy?: string;
   canRevealAnswers?: boolean;
+  canReview?: boolean;
   passingScorePercent?: number;
   reviewNotes: string | null;
   resultHistory?: Array<{

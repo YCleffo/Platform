@@ -7,6 +7,7 @@ namespace App\Tests\Foundation;
 use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityEngineService;
+use App\Activity\Application\ActivityOverview;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityResultListenerInterface;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -22,6 +23,46 @@ require_once __DIR__ . '/ActivityEngineFixture.php';
 
 final class ActivityEngineTest extends ActivityEngineFixture
 {
+    public function testPendingReviewSurvivesTrashingAndPurgingItsDefinition(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $overview = $this->container->get(ActivityOverview::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $player = $this->learner['identity'];
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-assessment', 'title' => 'Pending essay', 'publish' => true,
+            'content' => ['questions' => [
+                ['id' => 'essay', 'questionType' => 'long_text', 'content' => ['prompt' => 'Explain'], 'points' => 3],
+            ]],
+        ]);
+        $assignment = $engine->assignActivity($teacher, $org, $activity['id'], [
+            'targetType' => 'student', 'targetId' => $this->learner['id'],
+        ]);
+        $attempt = $engine->startAttempt($player, $org, $activity['id'], ['assignmentId' => $assignment['id']]);
+        $id = $attempt['id'];
+        $engine->submitAttempt($player, $org, $id, [
+            'revision' => $attempt['revision'], 'answers' => ['essay' => 'Submitted'],
+        ]);
+        $engine->revokeAssignment($teacher, $org, $assignment['id']);
+        $pending = fn() => array_column([...$overview->pending($teacher, $org)], 'attemptId');
+        self::assertSame([$id], $pending());
+        $entry = $trash->moveToTrash($teacher, $org, 'activity.definition', $activity['id']);
+        self::assertSame([$id], $pending());
+        self::assertTrue($trash->deletePermanent($teacher, $org, $entry['id'])['purged']);
+        self::assertSame([$id], $pending());
+        $this->assertActivityError(404, 'activity_not_found', fn() => $engine->getActivity($teacher, $org, $activity['id']));
+        self::assertTrue($engine->getAttempt($teacher, $org, $id)['canReview']);
+        self::assertFalse($engine->getAttempt($player, $org, $id)['canReview']);
+        $this->assertActivityError(403, 'attempt_forbidden', fn() => $engine->getAttempt($this->peer['identity'], $org, $id));
+        $result = $engine->reviewAttempt($teacher, $org, $id, [
+            'questionReviews' => [['questionId' => 'essay', 'pointsEarned' => 3]], 'publish' => true,
+        ]);
+        self::assertSame('EVALUATED', $result['state']);
+        self::assertSame([], $pending());
+    }
+
     public function testPartialManualReviewKeepsUnmarkedAnswersPrivateUntilTheLastQuestionIsReviewed(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

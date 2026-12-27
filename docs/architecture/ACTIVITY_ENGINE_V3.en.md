@@ -110,6 +110,10 @@ Manual and imported questions use the same validation. Catalog and question sear
 (1–100, default 100) and follow `nextOffset` until it is null. Items in the trash are excluded
 from the catalog and cannot be edited, assigned or started until restored.
 
+Submitted work remains in the review queue even after the trash is emptied. If the definition is unavailable,
+reviewers open the individual attempt from the queue. The server checks access to the attempt and returns
+`canReview`. Saving a grade checks permissions again.
+
 ## Application services
 
 `ActivityEngineService` is a thin application boundary. Authoring (items, versions, duplication,

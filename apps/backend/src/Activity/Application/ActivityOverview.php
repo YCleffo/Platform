@@ -28,7 +28,7 @@ final readonly class ActivityOverview
             FROM activity.attempts a
             JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
             JOIN activity.versions v ON v.id=a.version_id AND v.activity_id=i.id
-            WHERE a.organization_id=CAST(:org AS uuid) AND a.state='PENDING_REVIEW' AND i.deleted_at IS NULL
+            WHERE a.organization_id=CAST(:org AS uuid) AND a.state='PENDING_REVIEW'
             ORDER BY a.submitted_at ASC NULLS LAST, a.created_at, a.id
             SQL, [':org' => $organizationId])->query();
         $policy = $this->access->policy();

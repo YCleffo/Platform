@@ -566,10 +566,9 @@ final readonly class ActivityAttemptService
 
         // An author or administrator can take the activity themselves. Their own attempt still follows
         // the participant disclosure policy, even when they can review other people's attempts.
-        $isAuthorOrReviewer = $personId !== $participantId && (
-            $authorPersonId === $personId
-            || $policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)
-        );
+        $row['canReview'] = $personId !== $participantId
+            && $policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId);
+        $isAuthorOrReviewer = $personId !== $participantId && ($authorPersonId === $personId || $row['canReview']);
 
         $versionCfg = ActivityPayload::decodeObject((string) ($row['versionConfigJson'] ?? '{}'));
         $revealPolicy = ActivityPayload::normalizeRevealPolicy($row['versionRevealPolicy'] ?? $versionCfg['revealAnswersPolicy'] ?? 'after_grading');
