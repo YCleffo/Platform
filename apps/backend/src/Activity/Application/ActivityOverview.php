@@ -9,6 +9,10 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class ActivityOverview
 {
+    private const PUBLISHED_RESULT = "a.results_published_at IS NOT NULL AND (
+        a.state IN ('EVALUATED','COMPLETED') OR (a.state='EXPIRED' AND a.evaluated_at IS NOT NULL)
+    )";
+
     public function __construct(private ConnectionInterface $db, private ActivityAccess $access) {}
 
     /** @return \Generator<int, array<string, mixed>> */
@@ -88,7 +92,7 @@ final readonly class ActivityOverview
         $params[':plugins'] = json_encode($this->access->availability->enabledCodes($organizationId), JSON_THROW_ON_ERROR);
         $where = 'a.organization_id=CAST(:org AS uuid) AND a.participant_person_id=CAST(:person AS uuid)
             AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
-            AND a.state IN (\'EVALUATED\',\'COMPLETED\') AND a.results_published_at IS NOT NULL';
+            AND ' . self::PUBLISHED_RESULT;
         if ($from !== null) {
             $where .= ' AND COALESCE(a.evaluated_at,a.submitted_at,a.updated_at)>=CAST(:from AS timestamptz)';
             $params[':from'] = $from;
@@ -126,7 +130,8 @@ final readonly class ActivityOverview
     /** @return \Generator<int, array<string, mixed>> */
     public function publishedResults(string $organizationId, string $personId): \Generator
     {
-        $rows = $this->db->createCommand(<<<'SQL'
+        $published = self::PUBLISHED_RESULT;
+        $rows = $this->db->createCommand(<<<SQL
             SELECT a.id::text, a.activity_id::text AS "activityId", i.plugin_code AS "activityCode",
                    i.title AS "activityName", 'finished' AS status, a.assignment_id::text AS "assignmentId",
                    a.started_at::text AS "startedAt", COALESCE(a.evaluated_at,a.submitted_at)::text AS "finishedAt",
@@ -135,7 +140,7 @@ final readonly class ActivityOverview
             JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
             WHERE a.organization_id=CAST(:org AS uuid) AND a.participant_person_id=CAST(:person AS uuid)
               AND i.plugin_code IN (SELECT jsonb_array_elements_text(CAST(:plugins AS jsonb)))
-              AND a.state IN ('EVALUATED','COMPLETED') AND a.results_published_at IS NOT NULL AND i.deleted_at IS NULL
+              AND {$published} AND i.deleted_at IS NULL
             ORDER BY COALESCE(a.evaluated_at,a.submitted_at) DESC NULLS LAST, a.id DESC
             SQL, [
             ':org' => $organizationId, ':person' => $personId,

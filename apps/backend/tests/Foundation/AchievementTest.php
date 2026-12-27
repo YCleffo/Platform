@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Application\ActivityOverview;
 use App\Education\Application\AchievementService;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
@@ -16,6 +17,36 @@ final class AchievementTest extends ActivityEngineFixture
     {
         parent::setUp();
         $this->achievements = $this->container->get(AchievementService::class);
+    }
+
+    public function testOnlyPublishedAndEvaluatedExpiredAttemptsReachStudentAndParentTotals(): void
+    {
+        $result = $this->finishTyping(25);
+        $id = $result['attemptId'];
+        $org = $this->teacher->organizationId;
+        $person = $this->learner['personId'];
+        $overview = $this->container->get(ActivityOverview::class);
+        $totals = fn(): array => $this->achievements->progressForStudent($org, $this->learner['id'])['typing'];
+        $published = fn(): array => array_column([...$overview->publishedResults($org, $person)], 'id');
+        $expected = $totals();
+        self::assertSame(1, $expected['attempts']);
+        self::assertSame([$id], $published());
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET state='EXPIRED' WHERE id=:id",
+            [':id' => $id],
+        )->execute();
+        self::assertSame($expected, $totals());
+        self::assertSame([$id], $published());
+        self::assertSame([], [...$overview->publishedResults($this->outsider->organizationId, $person)]);
+        $this->db->createCommand('UPDATE activity.attempts SET evaluated_at=NULL WHERE id=:id', [':id' => $id])->execute();
+        self::assertSame(0, $totals()['attempts']);
+        self::assertSame([], $published());
+        $this->db->createCommand(
+            'UPDATE activity.attempts SET evaluated_at=now(), results_published_at=NULL WHERE id=:id',
+            [':id' => $id],
+        )->execute();
+        self::assertSame(0, $totals()['attempts']);
+        self::assertSame([], $published());
     }
 
     public function testProgressFiltersAllAttemptsBeforeLimitingHistory(): void
