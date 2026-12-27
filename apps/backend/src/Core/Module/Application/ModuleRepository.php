@@ -6,6 +6,9 @@ namespace App\Core\Module\Application;
 
 interface ModuleRepository
 {
+    /** @return list<string> Registered codes, independent of runtime availability. */
+    public function codes(): array;
+
     /** @return list<ModuleView> */
     public function findAll(): array;
 

@@ -23,10 +23,10 @@ final readonly class FeatureFlagCodes
     public function all(): array
     {
         $codes = [self::CALLS, self::AUDIO, self::VIDEO];
-        foreach ($this->modules->findAll() as $module) {
+        foreach ($this->modules->codes() as $module) {
             // Core is permanent. Its availability does not consult module.core.
-            if ($module->code !== 'core') {
-                $codes[] = 'module.' . $module->code;
+            if ($module !== 'core') {
+                $codes[] = 'module.' . $module;
             }
         }
         foreach ($this->activityPlugins as $plugin) {

@@ -107,6 +107,12 @@ final readonly class PostgresModuleRepository implements ModuleRepository
         return $flag->matches(null, null);
     }
 
+    public function codes(): array
+    {
+        /** @var list<string> */
+        return $this->db->createCommand('SELECT code FROM core.modules ORDER BY code')->queryColumn();
+    }
+
     public function findAll(): array
     {
         $rows = $this->db->createCommand(
