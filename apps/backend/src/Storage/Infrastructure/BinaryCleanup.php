@@ -71,7 +71,8 @@ final readonly class BinaryCleanup implements StorageCleanup
     {
         $paths = [];
         foreach ($keys as $key) {
-            $paths[] = str_starts_with($key, 'staging/') ? $key : S3Objects::objectKey($key);
+            $isIcon = str_starts_with($key, 'branding/') && BrandingSettings::uuid(substr($key, 9));
+            $paths[] = $isIcon || str_starts_with($key, 'staging/') ? $key : S3Objects::objectKey($key);
         }
         return array_values(array_unique($paths));
     }

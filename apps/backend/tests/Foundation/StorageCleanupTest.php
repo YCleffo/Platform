@@ -77,6 +77,25 @@ final class StorageCleanupTest extends TestCase
         self::assertSame([$other], $this->cleanup->deleteQueued([$other]));
     }
 
+    public function testBrandingCleanupAcceptsOnlyIconUuidsAndKeepsTheStagingDelay(): void
+    {
+        $id = (string) $this->db->createCommand('SELECT uuidv7()::text')->queryScalar();
+        $transaction = $this->db->beginTransaction();
+        try {
+            $this->cleanup->queue(['branding/' . $id]);
+            $this->cleanup->queue(['staging/' . $id . '/branding'], 600);
+            self::assertSame(2, (int) $this->db->createCommand(
+                'SELECT count(*) FROM storage.object_cleanup WHERE (object_key = :icon AND not_before <= now())
+                 OR (object_key = :staging AND not_before >= now() + interval \'600 seconds\')',
+                [':icon' => 'branding/' . $id, ':staging' => 'staging/' . $id . '/branding'],
+            )->queryScalar());
+            $this->expectException(\App\Storage\Application\StorageError::class);
+            $this->cleanup->queue(['branding/../private']);
+        } finally {
+            $transaction->rollBack();
+        }
+    }
+
     public function testCoreOnlyBuildRequiresTheEducationProviderIfItsSchemaRemains(): void
     {
         $key = $this->writeBinary();

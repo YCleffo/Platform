@@ -6,6 +6,7 @@ namespace App\Branding;
 
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Settings\Application\SettingsService;
+use App\Storage\Application\StorageCleanup;
 use App\Storage\Application\StorageError;
 use App\Storage\Infrastructure\S3ClientFactory;
 use App\Storage\Infrastructure\S3Config;
@@ -26,6 +27,7 @@ final readonly class BrandingFiles
         private S3Config $config,
         private S3ClientFactory $clients,
         private S3Objects $objects,
+        private StorageCleanup $cleanup,
     ) {}
 
     /** @param array<array-key,mixed> $input */
@@ -246,17 +248,12 @@ final readonly class BrandingFiles
 
     private function queueIcon(string $id): void
     {
-        $this->db->createCommand('INSERT INTO storage.object_cleanup(object_key) VALUES(:key)
-            ON CONFLICT(object_key) DO NOTHING', [':key' => 'branding/' . $id])->execute();
+        $this->cleanup->queue(['branding/' . $id]);
     }
 
     private function queueStaging(string $id): void
     {
-        $this->db->createCommand(
-            'INSERT INTO storage.object_cleanup(object_key,not_before)
-            VALUES(:key,now()+make_interval(secs=>:ttl)) ON CONFLICT(object_key) DO NOTHING',
-            [':key' => $this->stagingKey($id), ':ttl' => $this->config->presignTtlSeconds + 60],
-        )->execute();
+        $this->cleanup->queue([$this->stagingKey($id)], $this->config->presignTtlSeconds + 60);
     }
 
     private function lock(): void
