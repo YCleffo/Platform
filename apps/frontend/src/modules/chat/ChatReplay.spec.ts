@@ -111,6 +111,41 @@ async function open(items: ChatMessage[], hasMore: boolean) {
 }
 const room = 'room:direct';
 
+it('removes erased identities and quoted copies without losing peer replies or restoring them on replay', async () => {
+  const original = message(1, {
+    senderName: 'Old name',
+    body: 'Original',
+    metadata: { name: 'Old name' },
+  });
+  const reply = message(2, {
+    senderPersonId: self,
+    body: 'Keep this',
+    replyToId: original.id,
+    replyTo: { id: original.id, body: 'Original', senderPersonId: peer },
+  });
+  const { wrapper, publish, shown } = await open([original, reply], false);
+  try {
+    await publish(room, 60, 'chat.message.deleted', original.id, {
+      messageId: original.id,
+      mode: 'for_all',
+      authorErased: true,
+    });
+    await publish(room, 32, 'chat.message.updated', original.id, {
+      message: message(1, { body: 'Old copy' }),
+    });
+    expect(shown()[0]).toMatchObject({
+      body: null,
+      senderPersonId: null,
+      senderName: '',
+      metadata: {},
+      deletedForAll: true,
+    });
+    expect(shown()[1]).toMatchObject({ body: 'Keep this', replyTo: null });
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it('keeps the loaded copy of a message when its creation is repeated', async () => {
   const loaded = message(5, { body: 'Corrected', isReadByPeer: true, senderPersonId: self });
   const { wrapper, publish, shown } = await open([loaded], false);

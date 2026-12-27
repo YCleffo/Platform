@@ -44,7 +44,7 @@ export interface ChatMessage {
   id: string;
   roomId: string;
   seq?: number;
-  senderPersonId: string;
+  senderPersonId: string | null;
   senderName?: string;
   body: string | null;
   kind: string;

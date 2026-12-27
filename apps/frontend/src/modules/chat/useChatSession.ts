@@ -296,7 +296,7 @@ export function useChatSession(options: {
       const message = payload.message as ChatMessage | undefined;
       if (!message || message.roomId !== options.activeRoomId.value) return;
       if (alreadyLoaded(message)) return;
-      options.composer.clearUserTyping(message.senderPersonId);
+      if (message.senderPersonId) options.composer.clearUserTyping(message.senderPersonId);
       const follow = !options.hasNewerMessages.value && options.timelineScrollFollowing();
       const result = options.upsertMessage(message);
       if (message.senderPersonId !== options.currentPersonId.value) {
@@ -313,7 +313,12 @@ export function useChatSession(options: {
       }
     } else if (event.eventType === 'chat.message.updated') {
       const message = payload.message as ChatMessage | undefined;
-      if (message && !outdated(event)) options.replaceMessage(message);
+      const current = options.messages.value.find(
+        (item) => item.id === (message?.id ?? payload.messageId),
+      );
+      if (current?.deletedForAll || outdated(event)) return;
+      if (message) options.replaceMessage(message);
+      if (current && payload.bodyErased === true) current.body = null;
     } else if (event.eventType === 'chat.message.deleted') {
       const messageId = String(payload.messageId ?? '');
       const mode = String(payload.mode ?? 'for_me');
@@ -325,6 +330,17 @@ export function useChatSession(options: {
           message.deletedForAll = true;
           message.media = null;
           message.mediaAssetId = null;
+          message.metadata = {};
+          message.replyTo = null;
+          if (payload.authorErased === true) {
+            message.senderPersonId = null;
+            message.senderName = '';
+            message.clientKey = undefined;
+            message.forwardedFromMessageId = message.forwardedFromRoomId = null;
+          }
+        }
+        for (const reply of options.messages.value) {
+          if (reply.replyTo?.id === messageId) reply.replyTo = null;
         }
       } else {
         options.removeMessage(messageId);
