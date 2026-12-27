@@ -84,7 +84,9 @@ async function main() {
     await resendPage.locator('#resend-email').fill(resendEmail);
     await resendPage.getByRole('button', { name: 'Send confirmation email' }).click();
     await resendPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
-    const resendNotice = resendPage.getByRole('main').getByRole('status').filter({ hasText: /^If this email is awaiting confirmation,/ });
+    const resendNotice = resendPage.getByRole('main').getByRole('status').filter({
+      hasText: /^If your email still needs verification, check your inbox for a new link\.$/,
+    });
     await resendNotice.waitFor();
     check(!(await resendNotice.innerText()).includes(resendEmail), 'resend acknowledgement is generic');
     const resentToken = await waitForMailToken(MAILPIT, resendEmail, {
@@ -108,7 +110,9 @@ async function main() {
     await requestPage.locator('#reset-request-email').fill(resetEmail);
     await requestPage.getByRole('button', { name: 'Send reset link' }).click();
     await requestPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
-    const resetNotice = requestPage.getByRole('main').getByRole('status').filter({ hasText: /^If an account exists for this email,/ });
+    const resetNotice = requestPage.getByRole('main').getByRole('status').filter({
+      hasText: /^If an account exists for this email, we sent a password reset link\.$/,
+    });
     await resetNotice.waitFor();
     check(!(await resetNotice.innerText()).includes(resetEmail), 'reset request acknowledgement is generic');
     const resetToken = await waitForMailToken(MAILPIT, resetEmail, {
