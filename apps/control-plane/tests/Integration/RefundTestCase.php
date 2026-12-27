@@ -9,6 +9,7 @@ use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\CreateRefundReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
 use ControlPlane\Fiscalization\Application\SubmitReceipt;
+use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Refund\Application\ApplyAuthoritativeRefund;
 use ControlPlane\Refund\Application\CreateRefund;
 use ControlPlane\Refund\Application\GetRefunds;
@@ -16,7 +17,6 @@ use ControlPlane\Refund\Application\RefundSnapshot;
 use ControlPlane\Refund\Application\ReviewRefund;
 use ControlPlane\Refund\Application\SubmitRefund;
 use ControlPlane\Tests\Support\FakeFiscalReceiptProviderGateway;
-use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 
 abstract class RefundTestCase extends PaymentTestCase
 {
@@ -54,7 +54,7 @@ abstract class RefundTestCase extends PaymentTestCase
         return new GetRefunds($this->connection, new AccountAuthorization($this->connection));
     }
 
-    protected function refundSubmission(FakeRefundProviderGateway $gateway, ?FakeFiscalReceiptProviderGateway $receiptGateway = null): SubmitRefund
+    protected function refundSubmission(RefundProviderGateway $gateway, ?FakeFiscalReceiptProviderGateway $receiptGateway = null): SubmitRefund
     {
         $receiptSubmission = new SubmitReceipt($this->connection, new ReceiptSnapshot(), $receiptGateway ?? new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($this->connection));
         $obligation = new CreateRefundReceiptObligation();

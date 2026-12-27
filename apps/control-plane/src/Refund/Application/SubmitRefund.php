@@ -31,6 +31,7 @@ final readonly class SubmitRefund
             return false;
         }
         $reference = $row['provider_refund_id'];
+        $originalReference = $reference;
         // Approval is the earliest possible POST for a customer request. Automatic compensations
         // can be submitted immediately. The last error timestamp must never extend this window.
         $create = $reference === null && !ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']));
@@ -43,11 +44,12 @@ final readonly class SubmitRefund
                 $provider = $this->gateway->createRefund($account, $request);
             } else {
                 $lookup = $reference === null;
-                if ($lookup && $this->gateway instanceof RefundLookup) {
+                $searched = $lookup && $this->gateway instanceof RefundLookup;
+                if ($searched) {
                     $reference = $this->gateway->findRefund($account, $request);
                 }
                 if (!is_string($reference)) {
-                    $this->recordError($refundId, 'refund_manual_review');
+                    $this->recordError($refundId, 'refund_manual_review', $originalReference, $searched ? $correlationId : null);
                     return false;
                 }
                 $provider = $this->verifiedRefund($account, $request, $reference, $lookup);
@@ -58,11 +60,11 @@ final readonly class SubmitRefund
                 $this->cancelDefinitive($refundId, $exception->errorCode, $correlationId);
             } else {
                 // A rejection on GET or a replay cannot prove that the original refund failed.
-                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review');
+                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review', $originalReference);
             }
             throw $exception;
         } catch (\DomainException|\InvalidArgumentException $exception) {
-            $this->recordError($refundId, 'refund_manual_review');
+            $this->recordError($refundId, 'refund_manual_review', $originalReference);
             throw $exception;
         }
     }
@@ -125,11 +127,22 @@ final readonly class SubmitRefund
         return $changed;
     }
 
-    private function recordError(string $refundId, string $code): void
+    private function recordError(string $refundId, string $code, ?string $originalReference, ?string $completedLookup = null): void
     {
-        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at = clock_timestamp(),
-            last_error_code = ?, updated_at = now() WHERE id = ? AND status = 'pending'
-              AND last_error_code IS DISTINCT FROM 'refund_manual_review'", [$code, $refundId]);
+        // The provider may have answered a webhook or a review while the list was being read.
+        // Attach evidence only to the exact transition that still owns the original reference.
+        $this->connection->executeStatement(<<<'SQL'
+WITH held AS (
+    UPDATE commercial.refunds SET last_attempted_at = clock_timestamp(), last_error_code = ?, updated_at = now()
+    WHERE id = ? AND status = 'pending' AND provider_refund_id IS NOT DISTINCT FROM ?
+      AND last_error_code IS DISTINCT FROM 'refund_manual_review'
+    RETURNING id, commercial_account_id, last_attempted_at, ?::uuid AS lookup_id
+)
+INSERT INTO commercial.audit_events
+    (occurred_at, actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome)
+SELECT last_attempted_at, 'system', commercial_account_id, 'refund.lookup.marker_not_found', 'refund', id, lookup_id, 'success'
+FROM held WHERE lookup_id IS NOT NULL
+SQL, [$code, $refundId, $originalReference, $completedLookup]);
     }
 
     private function cancelDefinitive(string $refundId, string $code, string $correlationId): void

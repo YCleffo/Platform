@@ -5188,6 +5188,10 @@ components:
               payment_id: { type: string, format: uuid }
               account_name: { type: string }
               status: { type: string, enum: [requested, pending_reconciliation, manual_review] }
+              marker_not_found_at:
+                type: [string, "null"]
+                format: date-time
+                description: Time a complete search of the original payment's refunds found no local request marker. Only for manual refund review. An absent or null value provides no evidence of a completed search. Even a completed search does not establish that no refund exists.
               amount_minor: { type: integer }
               currency: { type: string }
               created_at: { type: string, format: date-time }

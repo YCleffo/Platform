@@ -13,11 +13,19 @@ use ControlPlane\Infrastructure\Http\FinancialReviewController;
 use ControlPlane\Infrastructure\Scheduler\OperationalStatus;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Payment\Provider\YooKassa\EnvPaymentProviderSecretResolver;
+use ControlPlane\Payment\Provider\YooKassa\YooKassaApi;
+use ControlPlane\Payment\Provider\YooKassa\YooKassaRefundGateway;
 use ControlPlane\Privacy\ControlPrivacyOperator;
+use ControlPlane\Privacy\ControlProviderEgressPolicy;
+use ControlPlane\Refund\Application\ReconcileRefunds;
 use ControlPlane\Refund\Application\ReviewRefund;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\DependencyInjection\Container;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -81,6 +89,79 @@ final class OperatorWorkspaceTest extends RefundTestCase
         $writer->reconcile($attempt, $request);
     }
 
+    /** @return iterable<string,array{string}> */
+    public static function lookupRaces(): iterable
+    {
+        yield 'no competing evidence' => ['none'];
+        yield 'webhook identified the request' => ['webhook'];
+        yield 'operator verified the request' => ['operator'];
+    }
+
+    #[DataProvider('lookupRaces')]
+    public function testExpiredRefundAfterCompleteListSearchStaysReservedAndIsNotResubmitted(string $race): void
+    {
+        [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment('refund-search');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'refund-search', $this->uuid())['id'];
+        $actor = $this->integrationOperator('payment');
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved',
+            reviewed_at=now()-interval '24 hours 1 second', reviewed_by=? WHERE id=?", [$actor->id(), $id]);
+        $calls = [];
+        $client = new MockHttpClient(function (string $method, string $url) use (&$calls, $providerPayment, $race, $id, $actor): MockResponse {
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $calls[] = [$method, parse_url($url, PHP_URL_PATH), $query['payment_id'] ?? null, $query['cursor'] ?? null];
+            if (isset($query['cursor']) && $race !== 'none') {
+                $other = new FakeRefundProviderGateway();
+                $other->refunds['verified'] = new ProviderRefund('verified', $providerPayment, 'pending', 1000, 'RUB', null, $id);
+                $concurrent = $this->refundSubmission($other);
+                if ($race === 'operator') {
+                    $this->connection->executeStatement("UPDATE commercial.refunds SET last_error_code='refund_manual_review' WHERE id=?", [$id]);
+                    $concurrent->review($actor->id(), $id, 'verified', $this->uuid());
+                } else {
+                    $concurrent->processAuthoritative($id, $other->refunds['verified'], $this->uuid());
+                }
+            }
+            $page = isset($query['cursor']) ? ['items' => []] : ['items' => [
+                ['payment_id' => $providerPayment, 'id' => 'unrelated', 'description' => 'Other refund'],
+            ], 'next_cursor' => 'second'];
+            return new MockResponse(json_encode(['type' => 'list'] + $page, JSON_THROW_ON_ERROR));
+        });
+        $gateway = new YooKassaRefundGateway(new YooKassaApi($client, new EnvPaymentProviderSecretResolver(),
+            new ControlProviderEgressPolicy(['yookassa' => [
+                'status' => 'allowed', 'country' => 'RU', 'purposes' => ['refund'],
+                'data_categories' => ['payment_reference', 'billing_contact'], 'evidence_reference' => 'fixture',
+            ]])));
+        $submission = $this->refundSubmission($gateway);
+        $scheduler = new ReconcileRefunds($this->connection, $submission);
+        self::assertSame(1, $scheduler->reconcile(100, $this->uuid())['pending']);
+        $checked = $this->connection->fetchFirstColumn("SELECT occurred_at FROM commercial.audit_events
+            WHERE resource_type='refund' AND resource_id=? AND action='refund.lookup.marker_not_found'", [$id]);
+        if ($race !== 'none') {
+            self::assertSame([], $checked);
+            self::assertSame(['provider_refund_id' => 'verified', 'last_error_code' => null],
+                $this->connection->fetchAssociative('SELECT provider_refund_id, last_error_code FROM commercial.refunds WHERE id=?', [$id]));
+            return;
+        }
+        self::assertSame(0, $scheduler->reconcile(100, $this->uuid())['selected']);
+        self::assertFalse($submission->submit($id, $this->uuid()));
+        $reader = $this->controller($actor->id());
+        $response = $reader->refundRequests(Request::create('/?limit=100'));
+        $rows = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['items'];
+        $row = array_column($rows, null, 'id')[$id];
+        self::assertSame('manual_review', $row['status']);
+        self::assertCount(1, $checked);
+        self::assertSame((new \DateTimeImmutable($checked[0]))->getTimestamp(), (new \DateTimeImmutable($row['marker_not_found_at']))->getTimestamp());
+        self::assertArrayNotHasKey('marker_not_found_at', $this->refundReader()->one($owner, $account, $id));
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertStringNotContainsString($providerPayment, (string) $response->getContent());
+        self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+        self::assertSame([
+            ['GET', '/v3/refunds', $providerPayment, null],
+            ['GET', '/v3/refunds', $providerPayment, 'second'],
+        ], $calls);
+    }
+
     public function testManualRefundQueueVerifiesTheOriginalShopAndAcceptsOnlyAReference(): void
     {
         [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment('operator-refund');
@@ -99,6 +180,8 @@ final class OperatorWorkspaceTest extends RefundTestCase
             return array_column(json_decode((string) $result->getContent(), true, flags: JSON_THROW_ON_ERROR)['items'], 'status', 'id');
         };
         self::assertSame('manual_review', $queue()[$id]);
+        $old = json_decode((string) $reader->refundRequests(Request::create('/?limit=100'))->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertNull(array_column($old['items'], 'marker_not_found_at', 'id')[$id]);
         $gateway = new FakeRefundProviderGateway();
         $gateway->refunds['different'] = new ProviderRefund('different', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $this->uuid());
         $gateway->refunds['match'] = new ProviderRefund('match', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);

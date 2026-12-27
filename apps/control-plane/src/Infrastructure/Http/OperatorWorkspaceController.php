@@ -51,13 +51,25 @@ final class OperatorWorkspaceController extends AbstractController
         $this->requireFinance();
         [$limit, $offset] = $this->pagination($request);
         $queue = ReviewRefund::QUEUE_PREDICATE;
-        return $this->privateResponse(['items' => $this->db->fetchAllAssociative(<<<SQL
+        $items = $this->db->fetchAllAssociative(<<<SQL
 SELECT r.id, r.payment_id, ac.display_name AS account_name,
  CASE WHEN r.review_status='requested' THEN 'requested' ELSE 'manual_review' END AS status,
+ CASE WHEN r.last_error_code='refund_manual_review' AND r.provider_refund_id IS NULL AND EXISTS (
+   SELECT FROM commercial.audit_events e
+   WHERE e.commercial_account_id=r.commercial_account_id AND e.occurred_at=r.last_attempted_at
+     AND e.resource_type='refund' AND e.resource_id=r.id::text AND e.action='refund.lookup.marker_not_found'
+     AND e.actor_type='system' AND e.outcome='success'
+ ) THEN to_char(r.last_attempted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END AS marker_not_found_at,
  r.amount_minor, r.currency, r.created_at
 FROM commercial.refunds r JOIN commercial.commercial_accounts ac ON ac.id=r.commercial_account_id
 WHERE $queue ORDER BY r.created_at, r.id LIMIT ? OFFSET ?
-SQL, [$limit, $offset]), 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE $queue")]);
+SQL, [$limit, $offset]);
+        foreach ($items as $index => $row) {
+            if ($row['status'] !== 'manual_review') {
+                unset($items[$index]['marker_not_found_at']);
+            }
+        }
+        return $this->privateResponse(['items' => $items, 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE $queue")]);
     }
 
     #[Route('/payment-reconciliations', name: 'payment_reconciliations', methods: ['GET'])]
