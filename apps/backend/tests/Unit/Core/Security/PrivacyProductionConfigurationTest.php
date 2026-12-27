@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Core\Security;
 
 use App\Core\Privacy\Infrastructure\PrivacyDeploymentConfigLoader;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -19,7 +20,7 @@ final class PrivacyProductionConfigurationTest extends TestCase
         self::assertSame('synthetic.identity', $loaded['processingPurposeDefinitions'][0]->code);
     }
 
-    /** @dataProvider invalidConfigurations */
+    #[DataProvider('invalidConfigurations')]
     public function testInvalidConfigurationIsRejected(string $path, callable $mutate): void
     {
         $configuration = $this->configuration();
@@ -112,7 +113,7 @@ final class PrivacyProductionConfigurationTest extends TestCase
         self::assertStringContainsString('technical readiness PASS', $process->getOutput());
     }
 
-    /** @dataProvider installationEnvironments */
+    #[DataProvider('installationEnvironments')]
     public function testReadinessNamesEveryCollectionSourceWithoutAnApprovedNotice(string $environment): void
     {
         $configuration = $this->configuration();
