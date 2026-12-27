@@ -31072,7 +31072,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 595,
+          "line": 597,
           "action": "deleteFile",
           "owner": "educationApi"
         }
@@ -31143,7 +31143,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 512,
+          "line": 514,
           "action": "setGroupLink",
           "owner": "educationApi"
         }
@@ -31204,7 +31204,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 520,
+          "line": 522,
           "action": "removeGroupStudent",
           "owner": "educationApi"
         }
@@ -31778,7 +31778,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 584,
+          "line": 586,
           "routes": [
             "/education",
             "/student",
@@ -32048,7 +32048,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 597,
+          "line": 599,
           "action": "download",
           "owner": "educationApi"
         }
@@ -32363,7 +32363,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 495,
+          "line": 497,
           "action": "groupActivityResults",
           "owner": "educationApi"
         }
@@ -36981,7 +36981,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 476,
+          "line": 478,
           "action": "assignActivity",
           "owner": "educationApi"
         }
@@ -37116,7 +37116,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 569,
+          "line": 571,
           "action": "createEvent",
           "owner": "educationApi"
         }
@@ -37199,7 +37199,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 584,
+          "line": 586,
           "action": "upload",
           "owner": "educationApi"
         }
@@ -37291,7 +37291,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 584,
+          "line": 586,
           "routes": [
             "/education",
             "/student",
@@ -37451,7 +37451,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 584,
+          "line": 586,
           "routes": [
             "/education",
             "/student",
@@ -37660,7 +37660,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 506,
+          "line": 508,
           "action": "createGroup",
           "owner": "educationApi"
         }
@@ -37731,7 +37731,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 510,
+          "line": 512,
           "action": "archiveGroup",
           "owner": "educationApi"
         }
@@ -37865,7 +37865,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 522,
+          "line": 524,
           "action": "transferStudent",
           "owner": "educationApi"
         }
@@ -38495,7 +38495,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 542,
+          "line": 544,
           "action": "createLesson",
           "owner": "educationApi"
         }
@@ -38572,7 +38572,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 558,
+          "line": 560,
           "action": "cancelLesson",
           "owner": "educationApi"
         }
@@ -38637,7 +38637,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 556,
+          "line": 558,
           "action": "completeLesson",
           "owner": "educationApi"
         }
@@ -39415,13 +39415,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 529,
+          "line": 531,
           "action": "enroll",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 531,
+          "line": 533,
           "action": "enrollStudent",
           "owner": "educationApi"
         }
@@ -40178,7 +40178,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 571,
+          "line": 573,
           "action": "moveNote",
           "owner": "educationApi"
         }
@@ -40244,7 +40244,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 508,
+          "line": 510,
           "action": "updateGroup",
           "owner": "educationApi"
         }
@@ -40316,7 +40316,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 512,
+          "line": 514,
           "action": "setGroupLink",
           "owner": "educationApi"
         }
@@ -40511,7 +40511,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 554,
+          "line": 556,
           "action": "updateLesson",
           "owner": "educationApi"
         }
@@ -40584,7 +40584,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 573,
+          "line": 575,
           "action": "attendance",
           "owner": "educationApi"
         }
@@ -40796,7 +40796,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 581,
+          "line": 583,
           "action": "saveProfile",
           "owner": "educationApi"
         }
