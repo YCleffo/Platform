@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityAttemptRows;
+use App\Activity\Application\ActivityAuthoringService;
 use App\Activity\Application\ActivityEngineService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Education\Application\CurriculumService;
 use App\Education\Application\HomeworkActivityService;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\Scope;
@@ -196,6 +198,49 @@ SQL)->execute();
         self::assertSame(1, $this->rowCount('homework_attempt_links', 'attempt_id', $attempt));
         self::assertSame(1, $this->rowCount('activity_journal_sync', 'attempt_id', $attempt));
         $this->rejection([403, 404], fn() => $this->detail($assignment['id']));
+    }
+
+    public function testMovingTheDeadlineDoesNotDependOnRecipientsWhoLeft(): void
+    {
+        $assignment = $this->typing(['dueAt' => '2026-11-14T12:00:00Z']);
+        $dueDates = fn(): array => $this->db->createCommand(
+            "SELECT DISTINCT to_char(a.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM education.homework_recipients r
+             JOIN activity.assignments a ON a.id=r.activity_assignment_id WHERE r.assignment_id=CAST(:id AS uuid)",
+            [':id' => $assignment['id']],
+        )->queryColumn();
+        $move = function (Scope $teacher, string $day) use ($assignment): void {
+            $current = $this->homework->readDetail($teacher, $assignment['id'], false)['assignment'];
+            $this->homework->write('update', $teacher, ['version' => $current['version'], 'dueAt' => $day . 'T12:00:00Z'], $assignment['id']);
+        };
+        $this->withClock(CurriculumService::class)->write(
+            'set_group_teachers',
+            $this->teacher,
+            ['accountIds' => [$this->colleague->accountId]],
+            $this->group['id'],
+        );
+
+        $this->db->createCommand('DELETE FROM education.group_students WHERE student_id=CAST(:id AS uuid)', [':id' => $this->learner['id']])->execute();
+        $move($this->colleague, '2026-11-20');
+        self::assertSame(['2026-11-20'], $dueDates());
+
+        $this->db->createCommand("UPDATE core.organization_memberships SET status='left', left_at=now() WHERE person_id=CAST(:id AS uuid)", [':id' => $this->learner['personId']])->execute();
+        $move($this->teacher, '2026-11-21');
+        self::assertSame(['2026-11-21'], $dueDates());
+
+        $this->rejection(404, fn() => $this->homework->write('update', $this->outsider, ['version' => 4, 'dueAt' => null], $assignment['id']));
+        $engine = $this->container->get(ActivityAuthoringService::class);
+        $targets = $this->db->createCommand(
+            'SELECT activity_assignment_id::text, student_id::text FROM education.homework_recipients WHERE assignment_id=CAST(:id AS uuid)',
+            [':id' => $assignment['id']],
+        )->queryAll();
+        $this->db->createCommand('DELETE FROM education.group_teachers WHERE account_id=CAST(:id AS uuid)', [':id' => $this->colleague->accountId])->execute();
+        try {
+            $engine->rescheduleHomeworkAssignments($this->colleague->identity(), $this->colleague->organizationId, $assignment['id'], array_column($targets, 'student_id', 'activity_assignment_id'), null);
+            self::fail('A teacher without access to the homework moved its deadline.');
+        } catch (HttpError $error) {
+            self::assertSame([403, 'assignment_target_forbidden'], [$error->status, $error->reason]);
+        }
+        self::assertSame(['2026-11-21'], $dueDates());
     }
 
     public function testRegradeUpdatesTheJournalAndLessonAtTheNewRevision(): void

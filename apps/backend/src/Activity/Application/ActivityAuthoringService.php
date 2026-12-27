@@ -678,19 +678,22 @@ final readonly class ActivityAuthoringService
         ];
     }
 
-    /** @param array<string,string> $studentsByAssignment */
-    public function rescheduleStudentAssignments(
+    /**
+     * The right over the homework covers the assignments of all its recipients,
+     * including those who have since left the group or the organization.
+     *
+     * @param array<string,string> $studentsByAssignment
+     */
+    public function rescheduleHomeworkAssignments(
         AuthenticatedIdentity $identity,
         string $organizationId,
+        string $homeworkId,
         array $studentsByAssignment,
         ?string $dueAt,
     ): void {
         $this->access->assertAccess($identity, $organizationId, 'activity.assign');
-        $policy = $this->access->policy();
-        foreach (array_unique($studentsByAssignment) as $student) {
-            if (!$policy->canAssignTarget($identity, $organizationId, 'student', $student, creating: true)) {
-                throw new HttpError(403, 'assignment_target_forbidden');
-            }
+        if (!$this->access->policy()->canAssignTarget($identity, $organizationId, 'homework', $homeworkId)) {
+            throw new HttpError(403, 'assignment_target_forbidden');
         }
         $this->db->createCommand(
             "UPDATE activity.assignments a SET due_at = CAST(:due AS timestamptz)

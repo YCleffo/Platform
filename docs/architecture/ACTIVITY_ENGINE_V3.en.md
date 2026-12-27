@@ -149,7 +149,8 @@ the homework assignment. With Education disabled the runtime uses `DefaultActivi
 
 For homework, Education requests the built-in catalog entry or specifies a published assessment.
 `ActivityAuthoringService` checks access to the activity and student, creates the assignment and
-synchronizes the deadline. Education sends the publication notice. Submissions notify the assigner.
+synchronizes the deadline. Moving the deadline requires access to the homework itself and applies to
+all its recipients, including those who have left. Education sends the publication notice. Submissions notify the assigner.
 Each regrade advances the attempt revision to update the journal.
 
 ## Adding a plugin
