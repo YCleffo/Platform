@@ -5,10 +5,24 @@ const id = '01900000-0000-7000-8000-000000000001';
 const operation = (key: string) => coreOperations.find((op) => op.key === key)!;
 describe('Core workflow request contracts', () => {
   it('covers the 57 previously generic operations with structured forms and lists', () => {
-    expect(coreOperations.length + coreResources.length).toBe(57);
+    const previous = coreOperations.filter((op) => op.key !== 'erasure.preflight');
+    expect(previous.length + coreResources.length).toBe(57);
     expect(new Set(coreOperations.map((o) => o.method + ' ' + o.path)).size).toBe(
       coreOperations.length,
     );
+  });
+  it('offers a separate operator-only GET before erasure and sends only the case ID', () => {
+    const preflight = operation('erasure.preflight');
+    expect(coreOperations.filter((op) => op.key === 'erasure.preflight')).toHaveLength(1);
+    expect(preflight.method).toBe('GET');
+    expect(preflight.permission).toBe('core.privacy.erasure.manage');
+    expect(preflight.danger).toBeFalsy();
+    expect(operationPath(preflight, {}, { id })).toBe('/core/privacy/erasure-cases/' + id + '/preflight');
+    expect(serialize(preflight.fields, { id, subjectPersonId: id, limit: 25 })).toEqual({});
+    const actions = coreResources.find((item) => item.key === 'erasureCases')!.actions;
+    expect(actions).toContain('erasure.preflight');
+    expect(actions.indexOf('erasure.preflight')).toBeLessThan(actions.indexOf('erasure.execute'));
+    expect(operation('erasure.execute').danger).toBe(true);
   });
   it('creates an erasure case with sourceRequestId, not rejected legacy keys', () => {
     const op = operation('erasure.create');

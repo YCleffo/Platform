@@ -1764,6 +1764,7 @@ export default {
     createErasureCaseHint: 'Create an erasure case with subject, request and evidence references.',
     getErasureCase: 'Get erasure case',
     getErasureCaseHint: 'Load an erasure case by ID.',
+    preflightErasureCase: 'Check erasure obstacles',
     executeErasureCase: 'Execute erasure case',
     executeErasureCaseHint: 'Run the erasure executor for a case.',
     erasureEvidence: 'Erasure evidence',

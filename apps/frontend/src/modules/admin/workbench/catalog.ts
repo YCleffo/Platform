@@ -50,6 +50,7 @@ const operationIcons = {
   'admin.invite': 'mail',
   'admin.members': 'people',
   'admin.permissions': 'shield-check',
+  'admin.preflightErasureCase': 'clipboard-list',
   'admin.recordIncidentNotification': 'bell',
   'admin.release': 'undo',
   'admin.removeMember': 'user-minus',
@@ -421,6 +422,14 @@ export const coreOperations: CoreOperation[] = [
     [id()],
   ),
   op(
+    'erasure.preflight',
+    'admin.preflightErasureCase',
+    'GET',
+    '/core/privacy/erasure-cases/{id}/preflight',
+    'core.privacy.erasure.manage',
+    [id()],
+  ),
+  op(
     'erasure.execute',
     'admin.executeErasureCase',
     'POST',
@@ -643,7 +652,7 @@ export const coreResources: Resource[] = [
     columns: ['name', 'status', 'id'],
     paginated: true,
     create: 'erasure.create',
-    actions: ['erasure.detail', 'erasure.execute', 'erasure.evidence', 'erasure.attest'],
+    actions: ['erasure.detail', 'erasure.preflight', 'erasure.execute', 'erasure.evidence', 'erasure.attest'],
   },
   {
     key: 'privacyIncidents',

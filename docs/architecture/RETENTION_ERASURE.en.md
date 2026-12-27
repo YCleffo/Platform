@@ -38,6 +38,15 @@ The case belongs to Person and may be related to the subject request. Deletion p
 
 Change in the candidate set after planning provides `candidate_set_changed`. Blocked and unsupported resources remain visible; they do not disappear from the result for the purpose of successful status.
 
+### Checking obstacles before execution
+
+Choose “Check erasure obstacles” in the case menu or the operations panel before starting a batch. The action calls `GET /api/core/privacy/erasure-cases/{id}/preflight` with `core.privacy.erasure.manage`. Selecting a case from the registry requires `core.privacy.read`. The case determines the subject. This check covers the subject’s links across organizations, takes no query parameters and returns only `data.blockers` without identifiers, names, command contents or record counts.
+
+- `device.student.*` and `device.teacher.*` distinguish students and teachers, including a teacher whose students used someone else’s computer. The suffixes `session_open`, `session_closed` and `session_failed` indicate open, closed and failed sessions. The `command` suffix indicates a student reference in a command. `device.command.pending_review` indicates a command that cannot yet be released.
+- `chat.room.sole_owner` indicates an active room with no other eligible owner. Check again after resolving ownership through the normal workflow.
+
+The check changes nothing and does not authorize erasure. An empty list covers only these obstacles. A failed check provides no such assurance. Even closed shared sessions and completed commands with student references continue to block erasure pending an approved processing rule.
+
 ## Execution and processors
 
 Recommendation blocking serializes performers. Processing is limited to batches of up to 100 elements. For each element, the transaction blocks the subject and task, re-collects goals, checks policy, basis, destruction prohibitions, dependencies, ownership, and compliance with the processor.

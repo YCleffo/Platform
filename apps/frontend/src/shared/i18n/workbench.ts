@@ -1,4 +1,19 @@
 export const workbenchEn = {
+  preflightScope:
+    'This check covers classroom sessions, device commands and chat room ownership. It does not approve or start erasure.',
+  noSharedBlockers: 'No obstacles found in these checks. All erasure rules still apply.',
+  blockers: {
+    chat_room_sole_owner: 'A chat room has no other eligible owner. Review ownership before erasure.',
+    device_command_pending_review: 'A device command still requires review.',
+    device_student_command: 'A device command references the student.',
+    device_student_session_closed: 'The student has a closed classroom session.',
+    device_student_session_failed: 'The student has a failed classroom session.',
+    device_student_session_open: 'The student has an open classroom session.',
+    device_teacher_command: 'A command on the teacher’s computer or for a student on their roster contains student data.',
+    device_teacher_session_closed: 'A closed session is linked to the teacher’s computer or roster.',
+    device_teacher_session_failed: 'A failed session is linked to the teacher’s computer or roster.',
+    device_teacher_session_open: 'An open session is linked to the teacher’s computer or roster.',
+  },
   manualValues: 'Directory access is unavailable. Enter explicit permission codes.',
   searchPage: 'Search this page',
   searchOrganizations: 'Search by organization name or code',
@@ -171,13 +186,28 @@ export const workbenchEn = {
   },
   hints: {
     representation: 'Register the document and its scopes, then verify or revoke authority.',
-    erasure: 'Create a case, inspect its state, execute a limited batch and review evidence.',
+    erasure: 'Check for obstacles before executing a batch. Review the case and its erasure evidence.',
     incident: 'Register the incident, follow the status sequence and record notifications.',
     distribution:
       'Record exact purpose, fields and restrictions. The server verifies authority and policy.',
   },
 };
 export const workbenchRu = {
+  preflightScope:
+    'Проверены сеансы в классе, команды устройств и владение комнатами чата. Проверка не одобряет и не запускает удаление.',
+  noSharedBlockers: 'По этим пунктам препятствий нет. При удалении система проверит все правила.',
+  blockers: {
+    chat_room_sole_owner: 'У комнаты чата нет другого действующего владельца. До удаления нужно решить вопрос о владении.',
+    device_command_pending_review: 'Команда устройства требует отдельной проверки.',
+    device_student_command: 'Ученик указан в команде устройства.',
+    device_student_session_closed: 'У ученика есть закрытый сеанс в классе.',
+    device_student_session_failed: 'У ученика есть сеанс в классе, завершившийся с ошибкой.',
+    device_student_session_open: 'У ученика есть незакрытый сеанс в классе.',
+    device_teacher_command: 'В команде для компьютера преподавателя или ученика из его списка есть данные ученика.',
+    device_teacher_session_closed: 'С компьютером преподавателя или его списком учеников связан закрытый сеанс.',
+    device_teacher_session_failed: 'С компьютером преподавателя или его списком учеников связан сеанс, завершившийся с ошибкой.',
+    device_teacher_session_open: 'С компьютером преподавателя или его списком учеников связан незакрытый сеанс.',
+  },
   manualValues: 'Нет доступа к справочнику. Укажите точные коды разрешений.',
   searchPage: 'Поиск на странице',
   searchOrganizations: 'Поиск по названию или коду организации',
@@ -352,7 +382,7 @@ export const workbenchRu = {
     representation:
       'Зарегистрируйте документ и области полномочий, затем подтвердите или отзовите полномочия.',
     erasure:
-      'Создайте дело, проверьте состояние, выполните ограниченный пакет и изучите доказательства.',
+      'До запуска удаления проверьте препятствия. Изучите состояние дела и подтверждения удаления.',
     incident: 'Зарегистрируйте инцидент, последовательно меняйте статус и фиксируйте уведомления.',
     distribution: 'Укажите цель, поля и ограничения. Сервер проверяет полномочия и реестр политик.',
   },

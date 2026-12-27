@@ -6,8 +6,52 @@ import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { coreOperations } from './catalog';
 import OperationDialog from './OperationDialog.vue';
+import RecordDetailsDialog from './RecordDetailsDialog.vue';
 
 vi.mock('@/shared/api/core/adminHttp', () => ({ coreAdminHttp: { get: vi.fn() } }));
+
+describe('erasure preflight', () => {
+  it.each([
+    { blockers: ['device.student.session_closed', 'chat.room.sole_owner'] },
+    { blockers: [] },
+    { blockers: ['unsafe text or account identifier'] },
+    { blockers: null },
+  ])('displays only translated reasons and leaves execution separate for %j', async ({ blockers }) => {
+    const id = '433dd94d-f637-44f0-8100-8d493cca3f6e';
+    const get = vi.mocked(coreAdminHttp.get).mockResolvedValueOnce({ blockers });
+    const wrapper = shallowMount(OperationDialog, {
+      global: { plugins: [i18n] },
+      props: {
+        modelValue: false,
+        row: { id },
+        operation: coreOperations.find((op) => op.key === 'erasure.preflight')!,
+      },
+    });
+    try {
+      await wrapper.setProps({ modelValue: true });
+      wrapper.getComponent(AppFormDialog).vm.$emit('submit');
+      await flushPromises();
+      expect(get).toHaveBeenCalledExactlyOnceWith('/core/privacy/erasure-cases/' + id + '/preflight', expect.any(AbortSignal));
+      expect(wrapper.emitted('done')).toBeUndefined();
+      const result = wrapper.getComponent(RecordDetailsDialog);
+      const t = i18n.global.t;
+      if (!blockers || blockers[0]?.startsWith('unsafe')) {
+        expect(result.props('modelValue')).toBe(false);
+        expect(wrapper.getComponent(AppFormDialog).props('actionError')).toBeTruthy();
+      } else {
+        expect(result.props('data')).toEqual([
+          t('workbench.preflightScope'),
+          ...(blockers.length
+            ? [t('workbench.blockers.device_student_session_closed'), t('workbench.blockers.chat_room_sole_owner')]
+            : [t('workbench.noSharedBlockers')]),
+        ]);
+      }
+    } finally {
+      wrapper.unmount();
+      get.mockReset();
+    }
+  });
+});
 
 describe('organization membership result pages', () => {
   it('requests the selected page and cancels outstanding reads when the dialog closes', async () => {

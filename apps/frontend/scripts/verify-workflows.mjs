@@ -248,6 +248,8 @@ function installRoutes(target) {
   if (path.startsWith('/api/control/')) return send({ id: id(1), status: 'completed' });
   if (path.includes('/privacy/work-items/'))
     return core({ items: [row, { ...row, id: id(2), name: 'Second record' }], total: 2 });
+  if (method === 'GET' && path === '/api/core/privacy/erasure-cases/' + row.id + '/preflight')
+    return core({ blockers: ['chat.room.sole_owner', 'device.student.session_closed'] });
   if (path === '/api/core/feature-flags') return core(featureFlagsFixture(req));
   if (path === '/api/core/modules' || path === '/api/core/settings/system')
     return core([]);
@@ -477,6 +479,17 @@ async function fill(op) {
   }
   await page.getByRole('dialog').locator('.app-structured-data').first().waitFor();
   assert.ok(calls.length > count, op.key + ' sent a request');
+  if (op.key === 'erasure.preflight') {
+    const requests = calls.slice(count).filter((call) => call.path.startsWith('/api/core/privacy/erasure-cases/'));
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, 'GET');
+    assert.equal(requests[0].path, '/api/core/privacy/erasure-cases/' + row.id + '/preflight');
+    assert.deepEqual(requests[0].query, {});
+    assert.equal(requests[0].body, null);
+    const response = page.getByRole('dialog');
+    for (const text of [en.preflightScope, en.blockers.chat_room_sole_owner, en.blockers.device_student_session_closed])
+      await response.getByText(text, { exact: true }).waitFor();
+  }
   if (op.key === 'credential.rotate' || op.key === 'credential.revoke') {
     const action = op.key.split('.')[1];
     assert.ok(calls.slice(count).some((call) =>

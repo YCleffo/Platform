@@ -36,7 +36,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ done: [] }>();
 const open = defineModel<boolean>({ required: true });
-const { t } = useI18n();
+const { t, te } = useI18n();
 const toast = useToast();
 const data = ref<FormData>({});
 const initial = ref('{}');
@@ -133,6 +133,18 @@ async function prepare(): Promise<void> {
     if (version === generation) preparing.value = false;
   }
 }
+function erasurePreflight(value: unknown, path: string): string[] {
+  if (!value || typeof value !== 'object' || !('blockers' in value) || !Array.isArray(value.blockers))
+    throw new ApiResponseError(path);
+  const reasons = value.blockers.map((code: unknown) => {
+    if (typeof code !== 'string' || !/^[a-z]+\.[a-z]+\.[a-z_]+$/.test(code))
+      throw new ApiResponseError(path);
+    const key = 'workbench.blockers.' + code.replaceAll('.', '_');
+    if (!te(key)) throw new ApiResponseError(path);
+    return t(key);
+  });
+  return [t('workbench.preflightScope'), ...(reasons.length ? reasons : [t('workbench.noSharedBlockers')])];
+}
 async function submit(offset = 0): Promise<void> {
   const op = props.operation;
   if (
@@ -197,7 +209,8 @@ async function submit(offset = 0): Promise<void> {
     if (version !== generation || (!props.run && epoch !== coreAdminSession.epoch())) return;
     if (value !== undefined && (value === null || typeof value !== 'object'))
       throw new ApiResponseError(path);
-    result.value = value ?? { status: 'completed' };
+    result.value =
+      op.key === 'erasure.preflight' ? erasurePreflight(value, path) : (value ?? { status: 'completed' });
     open.value = false;
     resultOpen.value = op.method !== 'DELETE' || value !== undefined;
     if (op.method === 'DELETE') toast.success(t('workbench.completed'));
