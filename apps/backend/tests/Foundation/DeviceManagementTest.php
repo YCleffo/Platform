@@ -22,6 +22,7 @@ use App\DeviceManagement\Application\DeviceService;
 use App\DeviceManagement\Application\DeviceSessionPrivacy;
 use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Application\Scope;
+use App\Education\Application\CurriculumService;
 use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationService;
 use App\Education\Application\EducationStore;
@@ -446,6 +447,45 @@ final class DeviceManagementTest extends TestCase
             self::assertNull($store->activeSession($device));
             self::assertSame([], $store->commands($this->scope, $device));
         });
+    }
+
+    public function testAssignedGroupTeacherCanStartASessionOnlyWhileAuthorized(): void
+    {
+        $person = $this->person('Learner');
+        $this->member($person);
+        $owner = $this->educationScope();
+        $group = $this->education->write('create_group', $owner, ['name' => 'Joint teaching']);
+        $student = $this->education->write('enroll_student', $owner, ['groupId' => $group['id'], 'personId' => $person])['id'];
+        $colleague = $this->person('Colleague');
+        $this->member($colleague);
+        $account = $this->account($colleague, 'Colleague', 'education.teacher');
+        $this->educationStore->grantTeacher($this->organization, $account, $colleague);
+        $scope = $this->access->scope(
+            new AuthenticatedIdentity($account, $colleague, $this->id(), ['education.teacher'], [], 'en-US', 'UTC'),
+            $this->organization,
+        );
+        $curriculum = $this->container->get(CurriculumService::class);
+        $curriculum->write('set_group_teachers', $owner, ['accountIds' => [$account]], $group['id']);
+        $device = $this->service->write('create_device', $scope, ['number' => '11'])['id'];
+        $enrollment = $this->service->write('device_enroll', $scope, [], $device);
+        $this->service->agentEnroll(['code' => $enrollment['code']]);
+        $this->service->agentHeartbeat($device, ['state' => ['machineReady' => true]]);
+        $visible = $this->access->visibleStudents($scope, [$student]);
+        self::assertSame($person, $visible[$student]['personId']);
+        $step = $this->db->beginTransaction();
+        try {
+            $session = $this->service->write('device_session', $scope, ['studentId' => $student], $device);
+            self::assertSame($person, $session['studentPersonId']);
+            $checks = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+            foreach ([$owner->personId, $colleague] as $teacher) {
+                self::assertContains('device.teacher.session_open', $checks->blockers($teacher));
+            }
+        } finally {
+            $step->rollBack();
+        }
+        $curriculum->write('set_group_teachers', $owner, ['accountIds' => [$owner->accountId]], $group['id']);
+        $this->assertError(404, fn() => $this->store->startSession($scope, $device, $student, $visible[$student]), 'not_found');
+        self::assertSame([], $this->store->commands($scope, $device));
     }
 
     public static function classroomChanges(): iterable

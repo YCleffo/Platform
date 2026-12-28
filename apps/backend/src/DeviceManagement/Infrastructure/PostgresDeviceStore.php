@@ -558,9 +558,8 @@ final readonly class PostgresDeviceStore implements DeviceStore
         return $this->db->transaction(function () use ($scope, $deviceId, $studentId, $student, $stateVersion): array {
             // Hold the roster link through both inserts. An erasure which won
             // the lock may have removed it since the access check.
-            $owner = $this->students?->lockOwner($scope->organizationId, $studentId);
-            if ($owner === null || $owner['ownerAccountId'] !== $scope->accountId
-                || $owner['personId'] !== ($student['personId'] ?? null)) {
+            $owner = $this->students?->lockOwner($scope->organizationId, $studentId, $scope->accountId);
+            if ($owner === null || $owner['personId'] !== ($student['personId'] ?? null)) {
                 throw new DeviceError(404, 'not_found');
             }
             // Erasure and archiving lock the classroom before its computers.

@@ -13,15 +13,21 @@ final readonly class PostgresStudentStorageAccess implements StudentStorageAcces
 {
     public function __construct(private ConnectionInterface $db) {}
 
-    public function lockOwner(string $organizationId, string $studentId): ?array
+    public function lockOwner(string $organizationId, string $studentId, ?string $teacherAccountId = null): ?array
     {
         if ($this->db->getTransaction() === null) {
             return null;
         }
+        $params = [':student' => $studentId, ':org' => $organizationId];
+        $scope = 's.organization_id=CAST(:org AS uuid)';
+        if ($teacherAccountId !== null) {
+            $scope = PostgresEducationStore::where('s');
+            $params[':actor'] = $teacherAccountId;
+        }
         $row = $this->db->createCommand(
-            'SELECT person_id::text AS "personId", owner_account_id::text AS "ownerAccountId"
-            FROM education.students WHERE id=CAST(:student AS uuid) AND organization_id=CAST(:org AS uuid) FOR SHARE',
-            [':student' => $studentId, ':org' => $organizationId],
+            'SELECT s.person_id::text AS "personId", s.owner_account_id::text AS "ownerAccountId"
+             FROM education.students s WHERE s.id=CAST(:student AS uuid) AND ' . $scope . ' FOR SHARE OF s',
+            $params,
         )->queryOne();
         if (!is_array($row) || !is_string($row['personId']) || !is_string($row['ownerAccountId'])) {
             return null;
