@@ -69,6 +69,44 @@ beforeEach(() => {
 afterEach(() => coreAdminSession.clear());
 
 describe('Homework HTTP contract', () => {
+  it('requires an unambiguous measurement flag in current and historical attempt results', async () => {
+    const evidence = { attemptId: id, wpm: 120, accuracy: 98, errors: 2, passed: true };
+    const version = {
+      id,
+      sequence: 1,
+      assignmentVersion: 1,
+      text: '',
+      submittedAt: now,
+      late: false,
+      activityAttemptId: id,
+      activityResult: evidence,
+      files: [],
+    };
+    const submission = {
+      ...answer.submission,
+      selectedActivityAttemptId: id,
+      activityResult: { ...evidence, speedMeasured: false },
+      currentVersion: version,
+      versions: [version],
+    };
+    vi.mocked(coreAdminHttp.request).mockResolvedValue({ ...answer, submission });
+    await expect(homeworkApi.studentDetail(org, id)).resolves.toEqual({ ...answer, submission });
+
+    const bad = { ...evidence, speedMeasured: 'false' };
+    for (const change of [
+      { activityResult: bad },
+      { currentVersion: { ...version, activityResult: bad } },
+      { versions: [{ ...version, activityResult: bad }] },
+      { activityResult: { ...evidence, passed: 'false' } },
+    ]) {
+      vi.mocked(coreAdminHttp.request).mockResolvedValue({
+        ...answer,
+        submission: { ...submission, ...change },
+      });
+      await expect(homeworkApi.studentDetail(org, id)).rejects.toBeInstanceOf(ApiResponseError);
+    }
+  });
+
   it('creates and publishes with the organization and optimistic version', async () => {
     vi.mocked(coreAdminHttp.request).mockResolvedValue({ assignment, now });
     await homeworkApi.create(org, input);

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Platform Education Homework",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Core Bearer identity and live Education organization/relationship access. No-store. Immutable answer revisions and transactional notifications/files. DRAFT > PUBLISHED > CLOSED > ARCHIVED. Draft edits survive deadline expiry; late submission requires allowLate. Published recipients are frozen and survive group removal. Client version conflicts use HTTP409 meta.homeworkCode=version_conflict; reused idempotency key with another payload uses idempotency_conflict. Only IN_PROGRESS/RETURNED answers are editable. Returned exercise work requires a fresh verified Activities attempt. Exercise metrics are never accepted in a Homework request."
   },
   "servers": [
@@ -2341,7 +2341,12 @@
             ]
           },
           "wpm": {
-            "type": "number"
+            "type": "number",
+            "description": "May be an estimate when speedMeasured is false. Do not present an estimate as a verified result."
+          },
+          "speedMeasured": {
+            "type": "boolean",
+            "description": "False for unconfirmed typing speed. Historical imports can lack this flag."
           },
           "accuracy": {
             "type": "number"
@@ -2579,11 +2584,13 @@
             }
           },
           "selectedActivityAttemptId": {
+            "description": "Selected attempt for this answer. After submission it identifies the attempt used by the current version.",
             "type": "string",
             "nullable": true,
             "format": "uuid"
           },
           "activityResult": {
+            "description": "Visible result of the selected attempt for this answer. A returned exercise needs a fresh attempt. Previous versions retain their own visible results.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ActivityResult"

@@ -1,4 +1,10 @@
-import { isUuid as uuid, isRecord as record, isString as string } from '@/shared/api/guards';
+import {
+  isBoolean,
+  isNumber,
+  isUuid as uuid,
+  isRecord as record,
+  isString as string,
+} from '@/shared/api/guards';
 import { type Guard, integer, instant, pageGuard } from '../educationGuards';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
@@ -170,6 +176,14 @@ export const homeworkAssignmentGuard: Guard<HomeworkAssignment> = (v): v is Home
   ['first', 'latest', 'best'].includes(String(v.attemptPolicy)) &&
   record(v.activityConfig) &&
   (v.files === undefined || (Array.isArray(v.files) && v.files.every(fileGuard)));
+const activityResultGuard: Guard<HomeworkActivityResult> = (v): v is HomeworkActivityResult =>
+  record(v) &&
+  uuid(v.attemptId) &&
+  (v.wpm == null ? isNumber(v.score) : isNumber(v.wpm)) &&
+  isNumber(v.accuracy) &&
+  integer(v.errors) &&
+  (v.speedMeasured === undefined || isBoolean(v.speedMeasured)) &&
+  (v.passed === undefined || isBoolean(v.passed));
 const versionGuard: Guard<HomeworkVersion> = (v): v is HomeworkVersion =>
   record(v) &&
   uuid(v.id) &&
@@ -178,6 +192,7 @@ const versionGuard: Guard<HomeworkVersion> = (v): v is HomeworkVersion =>
   string(v.text) &&
   instant(v.submittedAt) &&
   typeof v.late === 'boolean' &&
+  (v.activityResult == null || activityResultGuard(v.activityResult)) &&
   Array.isArray(v.files) &&
   v.files.every(fileGuard);
 const reviewGuard: Guard<HomeworkReview> = (v): v is HomeworkReview =>
@@ -199,10 +214,7 @@ export const homeworkSubmissionGuard: Guard<HomeworkSubmission> = (v): v is Home
   v.reviews.every(reviewGuard) &&
   Array.isArray(v.files) &&
   v.files.every(fileGuard) &&
-  (v.activityResult === null ||
-    (record(v.activityResult) &&
-      (typeof v.activityResult.wpm === 'number' || typeof v.activityResult.score === 'number') &&
-      typeof v.activityResult.accuracy === 'number'));
+  (v.activityResult === null || activityResultGuard(v.activityResult));
 const detailGuard: Guard<HomeworkDetail> = (v): v is HomeworkDetail =>
   record(v) && homeworkAssignmentGuard(v.assignment) && instant(v.now);
 const answerGuard: Guard<HomeworkAnswer> = (v): v is HomeworkAnswer =>
