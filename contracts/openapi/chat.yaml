@@ -2102,7 +2102,7 @@
     "/api/chat/rooms/{id}/transfer-ownership": {
       "post": {
         "operationId": "transferChatRoomOwnership",
-        "description": "The owner transfers ownership to a different active room participant. A room administrator or designated moderator must supply the recovery version from the room details and may act only when the sole owner has left the organization or is disabled. The former owner becomes a member. Self-transfer is forbidden.",
+        "description": "The owner transfers ownership to a different active room participant. A room administrator or designated moderator must supply the recovery version from the room details and may act only when the sole owner has left the organization or is disabled. An applicable processing restriction prevents recovery even with an earlier version. The former owner becomes a member. Self-transfer is forbidden.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2206,7 +2206,7 @@
     "/api/chat/rooms/{id}/ownership-recovery": {
       "get": {
         "operationId": "getChatRoomOwnershipRecovery",
-        "description": "Exact room ID only. An active member who administers this organization can prepare an explicit transfer. No conversation, room title, owner ID or participant list is returned. Unknown and ineligible rooms both return 404.",
+        "description": "Exact room ID only. An active member who administers this organization can prepare an explicit transfer. No conversation, room title, owner ID or participant list is returned. Unknown and ineligible rooms both return 404, including when a processing restriction prevents recovery.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2281,7 +2281,7 @@
       },
       "post": {
         "operationId": "recoverChatRoomOwnership",
-        "description": "An active administrator of this organization confirms transfer to a different active participant when the sole owner is disabled or has left. The organization administrator need not join the room and acquires no access to messages or membership. Direct and archived rooms are ineligible.",
+        "description": "An active administrator of this organization confirms transfer to a different active participant when the sole owner is disabled or has left. The organization administrator need not join the room and acquires no access to messages or membership. Direct and archived rooms are ineligible. A processing restriction that takes effect after preview also invalidates the transfer with the same 409 as a stale version.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"

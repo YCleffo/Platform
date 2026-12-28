@@ -120,6 +120,17 @@ describe('workspace Messenger', () => {
       Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(
         (item) => item.textContent?.trim() === label,
       );
+    const fillRecovery = async () => {
+      for (const [selector, value] of [
+        ['#ownership-room', id],
+        ['#ownership-successor', personId],
+      ] as const) {
+        const input = document.querySelector<HTMLInputElement>(selector)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await flushPromises();
+    };
     try {
       expect(wrapper.text()).not.toContain(chatT('recoverRoom'));
       auth.identity!.roles = ['core.admin'];
@@ -130,15 +141,7 @@ describe('workspace Messenger', () => {
       expect(trigger).toBeDefined();
       await trigger!.trigger('click');
       await flushPromises();
-      for (const [selector, value] of [
-        ['#ownership-room', id],
-        ['#ownership-successor', personId],
-      ] as const) {
-        const input = document.querySelector<HTMLInputElement>(selector)!;
-        input.value = value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      await flushPromises();
+      await fillRecovery();
       const form = document.querySelector<HTMLInputElement>('#ownership-successor')!.form!;
       const review = button(chatT('reviewRecovery'))!;
       expect(form.id).not.toBe('');
@@ -170,6 +173,15 @@ describe('workspace Messenger', () => {
       await trigger!.trigger('click');
       await flushPromises();
       expect(document.querySelector('#ownership-room')).not.toBeNull();
+      request.mockRejectedValueOnce(new Error('private owner or processing details'));
+      await fillRecovery();
+      button(chatT('reviewRecovery'))!.click();
+      await flushPromises();
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(document.body.textContent).toContain(chatT('recoveryFailed'));
+      expect(document.body.textContent).not.toContain('private owner or processing details');
+      expect(button(chatT('transferOwner'))).toBeUndefined();
+      expect(chatApi.getRoom).not.toHaveBeenCalled();
       ops.setOrganizationId(first.id);
       await flushPromises();
       expect(document.querySelector('#ownership-room')).toBeNull();

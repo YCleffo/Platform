@@ -3069,6 +3069,75 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertSame(['id' => $delete ? $room : $target['personId']], $this->transferResult($worker));
     }
 
+    /** @return iterable<string,array{?string, bool}> */
+    public static function ownershipProcessingBlocks(): iterable
+    {
+        yield 'whole subject after disabling account' => [null, false];
+        yield 'room after organization departure' => ['chat.room', true];
+        yield 'education thread after disabling account' => ['education.thread', false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('ownershipProcessingBlocks')]
+    public function testRestrictedOwnerCannotBeRecoveredEvenWithAnEarlierVersion(?string $type, bool $left): void
+    {
+        $org = $this->createOrg('restricted-owner');
+        $owner = $this->createMember($org, 'Owner', 'core.admin');
+        $admin = $this->createMember($org, 'Administrator', 'core.admin');
+        $moderator = $this->createMember($org, 'Moderator', 'core.member');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$moderator['personId'], $target['personId']],
+        ])['id'];
+        $this->chat->updateMember($owner['identity'], $org, $room, $moderator['personId'], 'moderator');
+        if ($left) {
+            $this->db->createCommand(
+                "UPDATE core.organization_memberships SET status = 'left', left_at = now() WHERE organization_id = :org AND person_id = :person",
+                [':org' => $org, ':person' => $owner['personId']],
+            )->execute();
+        } else {
+            $this->db->createCommand("UPDATE core.accounts SET status = 'disabled' WHERE id = :id", [':id' => $owner['accountId']])->execute();
+        }
+        $preview = fn() => $this->chat->recoveryVersion($admin['identity'], $org, $room);
+        $details = fn() => $this->chat->getRoom($moderator['identity'], $org, $room);
+        $adminVersion = $preview()['ownershipRecoveryVersion'];
+        $moderatorVersion = $details()['ownershipRecoveryVersion'] ?? null;
+        self::assertIsString($moderatorVersion);
+        $tx = $this->db->beginTransaction();
+        try {
+            $this->db->createCommand(<<<'SQL'
+                INSERT INTO core.privacy_processing_blocks
+                    (subject_person_id, scope_type, resource_type, resource_id, reason_code, started_at)
+                VALUES (:subject, :scope, :type, :resource, 'privacy_review', now() - interval '1 minute')
+                SQL, [
+                ':subject' => $owner['personId'], ':scope' => $type === null ? 'subject' : 'resource',
+                ':type' => $type, ':resource' => $type === null ? null : $room,
+            ])->execute();
+            foreach ([[$admin, $adminVersion, true], [$moderator, $moderatorVersion, false]] as [$actor, $version, $outside]) {
+                $this->expectCallFailure(409, 'room_ownership_changed', fn() => $this->chat->transferOwnership(
+                    $actor['identity'],
+                    $org,
+                    $room,
+                    $target['personId'],
+                    $version,
+                    $outside,
+                ));
+            }
+            $this->expectCallFailure(404, 'room_not_found', $preview);
+            self::assertArrayNotHasKey('ownershipRecoveryVersion', $details());
+            self::assertSame([$owner['personId']], $this->db->createCommand(
+                "SELECT person_id::text FROM chat.members WHERE room_id = :room AND role = 'owner' AND left_at IS NULL",
+                [':room' => $room],
+            )->queryColumn());
+            self::assertSame(0, (int) $this->db->createCommand(
+                "SELECT count(*) FROM core.audit_events WHERE resource_id = :room AND action = 'chat.room.ownership_transferred'",
+                [':room' => $room],
+            )->queryScalar());
+        } finally {
+            $tx->rollBack();
+        }
+        self::assertSame($adminVersion, $preview()['ownershipRecoveryVersion']);
+    }
+
     public function testOwnershipRecoveryVersionCannotConfirmAGuessedOwner(): void
     {
         $org = $this->createOrg('recovery-version');

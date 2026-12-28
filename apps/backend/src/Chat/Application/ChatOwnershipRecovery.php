@@ -6,6 +6,7 @@ namespace App\Chat\Application;
 
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationMemberAvailability;
+use App\Core\Privacy\Application\PrivacyResourceUsePolicy;
 use App\Core\Rbac\Application\PermissionService;
 use App\Core\Security\Application\IdentifierDigestService;
 use App\Shared\Application\HttpError;
@@ -16,6 +17,7 @@ final readonly class ChatOwnershipRecovery
     public function __construct(
         private ConnectionInterface $db,
         private OrganizationMemberAvailability $availability,
+        private PrivacyResourceUsePolicy $privacy,
         private PermissionService $permissions,
         private ModuleRepository $modules,
         private IdentifierDigestService $digests,
@@ -43,7 +45,7 @@ final readonly class ChatOwnershipRecovery
     public function version(string $org, string $room, string $actor): ?string
     {
         $owner = $this->soleOwner($org, $room);
-        return $owner !== null && $this->availability->confirmedUnavailable($org, $owner)
+        return $owner !== null && $this->canRecover($org, $room, $owner)
             ? $this->revision($org, $room, $actor, $owner) : null;
     }
 
@@ -67,10 +69,18 @@ final readonly class ChatOwnershipRecovery
         $owner = $this->soleOwner($org, $room);
         if ($owner === null || $owner !== $lockedOwner
             || !hash_equals($this->revision($org, $room, $actor, $owner), $version)
-            || !$this->availability->confirmedUnavailable($org, $owner)) {
+            || !$this->canRecover($org, $room, $owner)) {
             throw new HttpError(409, 'room_ownership_changed');
         }
         return $owner;
+    }
+
+    private function canRecover(string $org, string $room, string $owner): bool
+    {
+        // Departed owners are absent from chat.active_members. Their processing blocks still apply.
+        return $this->availability->confirmedUnavailable($org, $owner)
+            && $this->privacy->allowed($owner, 'chat.room', $room, 'chat')
+            && $this->privacy->allowed($owner, 'education.thread', $room, 'chat');
     }
 
     private function soleOwner(string $org, string $room): ?string
