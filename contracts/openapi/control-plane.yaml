@@ -491,12 +491,14 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/close-missing:
     post:
-      summary: Проверить отсутствие возврата у провайдера и освободить резерв заявки
+      summary: Проверить отсутствие возврата и закрыть заявку или попытку компенсации
       description: >-
-        Требуются действующие права финансового оператора, недавняя MFA и независимость от автора
-        одобренной заявки. После 24 часов сервер проверяет весь список возвратов по исходному
-        платежу заново. Неизвестный возврат, ошибка поиска или расхождение с историей блокируют
-        закрытие. Повтор уже выполненного закрытия безопасен. Перевод денег не выполняется.
+        Требуются действующие финансовые полномочия, недавняя MFA и независимость от автора заявки.
+        Срок отправки не продлевается. До ручного закрытия должно пройти 24 часа после последней
+        фактической отправки. Сервер заново проверяет полный список возвратов по исходному платежу.
+        Ошибка поиска, неизвестная выплата или расхождение с историей блокируют закрытие. Отсутствие
+        клиентского возврата освобождает резерв. Для смены тарифа сохраняется долг до подтверждения
+        расчёта вне системы. Повтор закрытия безопасен. Запрос не переводит деньги.
       security:
         - bearerAuth: []
       parameters:
@@ -508,7 +510,7 @@ paths:
             schema: { type: object, additionalProperties: false }
       responses:
         "200":
-          description: Заявка закрыта, резерв освобождён
+          description: Попытка закрыта. Долг по компенсации за смену тарифа сохраняется.
           content:
             application/json:
               schema:
@@ -517,6 +519,47 @@ paths:
                 properties:
                   id: { type: string, format: uuid }
                   status: { type: string, enum: [canceled] }
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/control/finance/refund-requests/{refundId}/resolve-late:
+    post:
+      summary: Сверить и учесть позднее подтверждение закрытого возврата
+      description: >-
+        Финансовый оператор с недавней MFA подтверждает учёт фактической выплаты. Сервер заново
+        сверяет исходный платёж и возвраты у провайдера. При неоднозначном результате, конфликте
+        с другим возвратом или неподтверждённом внешнем расчёте разбор остаётся открытым.
+        Старая запись о закрытии сохраняется. Повторный запрос возвращает тот же результат
+        без повторного учёта. Деньги не отправляются.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: refundId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Выплата учтена. В ответе идентификатор связанной успешной записи.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string, enum: [succeeded] }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2289,7 +2332,11 @@ paths:
       - $ref: "#/components/parameters/AccountId"
     get:
       operationId: listAccountAuditEvents
-      description: Аудит владельца/администратора с пагинацией по указателю и необязательными фильтрами действия/исхода.
+      description: >-
+        Журнал владельца или администратора аккаунта с пагинацией и фильтрами действия и исхода.
+        Для возвратов доступны только публичные статусы, дата, сумма, валюта и опубликованная
+        причина отказа. Идентификаторы события и возврата служат ключами записей. Служебные события
+        исключаются до применения фильтров и пагинации.
       parameters:
         - name: limit
           in: query
@@ -2324,7 +2371,9 @@ paths:
       - $ref: "#/components/parameters/AccountId"
     get:
       operationId: getAccountAnalytics
-      description: Участники, расчёты, активность аудита и агрегаты использования аккаунта за выбранный период.
+      description: >-
+        Участники, расчёты, активность аудита и агрегаты использования аккаунта за выбранный период.
+        Для итогов и разбивок аудита используются те же клиентские события, что и в журнале аккаунта.
       parameters:
         - name: currency_breakdown
           in: query
@@ -4142,6 +4191,33 @@ components:
     AuditEvent:
       type: object
       additionalProperties: false
+      if:
+        properties:
+          resource_type: { const: refund }
+      then:
+        description: Публикация клиентского статуса возврата. Исход отражает публикацию статуса.
+        properties:
+          action:
+            enum: [refund.requested, refund.approved, refund.rejected, refund.succeeded, refund.canceled]
+          actor_type: { const: system }
+          actor_id: { type: "null" }
+          correlation_id: { type: "null" }
+          outcome: { const: success }
+          metadata:
+            type: object
+            required: [amount_minor, currency]
+            additionalProperties: false
+            properties:
+              amount_minor: { type: integer, minimum: 1 }
+              currency: { type: string }
+              customer_rejection_reason: { type: string }
+        if:
+          properties:
+            action: { const: refund.rejected }
+        else:
+          properties:
+            metadata:
+              not: { required: [customer_rejection_reason] }
       required:
         - id
         - occurred_at
@@ -5281,6 +5357,16 @@ components:
                 type: [string, "null"]
                 format: date-time
                 description: Time a complete search of the original payment's refunds found no local request marker. Only for manual refund review. An absent or null value provides no evidence of a completed search. Even a completed search does not establish that no refund exists.
+              plan_change_id:
+                type: string
+                format: uuid
+                description: Present on plan change compensations. Closing a missing provider refund leaves the obligation outstanding.
+              late_provider_conflict:
+                type: boolean
+                description: A provider success was reported after the original request was closed as missing. Only a separate reconciliation can settle it.
+              can_resolve_late:
+                type: boolean
+                description: The operator may request a full reconciliation of this late payment. This flag does not authorize another payout.
               can_close_missing:
                 type: boolean
                 description: The current financial operator may request a fresh absence check for a manual refund. A positive result is not guaranteed.

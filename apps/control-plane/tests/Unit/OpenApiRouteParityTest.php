@@ -64,6 +64,32 @@ final class OpenApiRouteParityTest extends TestCase
         self::assertSame('#/components/responses/ExternalCompensation', $approve['responses'][200]['$ref']);
         self::assertContains('document_sha256', $contract['components']['schemas']['ExternalCompensation']['required']);
         self::assertContains('compensation_origin', $contract['components']['schemas']['PlanChange']['required']);
+
+        $event = $contract['components']['schemas']['AuditEvent'];
+        self::assertSame('refund', $event['if']['properties']['resource_type']['const'] ?? null);
+        $publication = $event['then']['properties'];
+        self::assertSame('null', $publication['actor_id']['type']);
+        self::assertSame('null', $publication['correlation_id']['type']);
+        self::assertEqualsCanonicalizing(
+            ['refund.requested', 'refund.approved', 'refund.rejected', 'refund.succeeded', 'refund.canceled'],
+            $publication['action']['enum'],
+        );
+        self::assertFalse($publication['metadata']['additionalProperties']);
+        self::assertEqualsCanonicalizing(['amount_minor', 'currency', 'customer_rejection_reason'], array_keys($publication['metadata']['properties']));
+
+        $late = $contract['paths']['/api/control/finance/refund-requests/{refundId}/resolve-late']['post'] ?? null;
+        self::assertIsArray($late);
+        self::assertSame([['bearerAuth' => []]], $late['security']);
+        self::assertFalse($late['requestBody']['content']['application/json']['schema']['additionalProperties']);
+        self::assertSame(['succeeded'], $late['responses'][200]['content']['application/json']['schema']['properties']['status']['enum']);
+        foreach ([401, 403, 404, 409, 422, 503] as $status) {
+            self::assertSame('#/components/responses/Error', $late['responses'][$status]['$ref']);
+        }
+        $review = $contract['components']['schemas']['FinanceReviewPage']['properties']['items']['items']['properties'];
+        self::assertSame('uuid', $review['plan_change_id']['format']);
+        foreach (['can_close_missing', 'late_provider_conflict', 'can_resolve_late'] as $flag) {
+            self::assertSame('boolean', $review[$flag]['type']);
+        }
     }
 
     public function testSubscriptionSchemaIncludesBillingHealthContract(): void
