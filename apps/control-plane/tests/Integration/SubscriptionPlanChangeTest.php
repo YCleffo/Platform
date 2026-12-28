@@ -20,6 +20,7 @@ use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderReceipt;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Refund\Application\ReconcileRefunds;
+use ControlPlane\Refund\Application\RefundSnapshot;
 use ControlPlane\Subscription\Application\ApplySubscriptionPlanChange;
 use ControlPlane\Subscription\Application\CancelSubscriptionPlanChange;
 use ControlPlane\Subscription\Application\FinalizeRefundedPlanChanges;
@@ -1549,6 +1550,53 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $this->expectIncompleteBatch(fn () => (new FinalizeRefundedPlanChanges($this->connection))->runBatch(100, $this->uuid()), 1);
 
         self::assertSame(['paid_unapplied', 'refunded'], $this->changeColumn('status', $changes));
+    }
+
+    public function testExpiredSystemRefundRetainsReservationUntilVerifiedProviderOutcome(): void
+    {
+        // Backdate only new reservations inside this fixture's rolled-back transaction.
+        // Production guards make the creation timestamp immutable after insertion.
+        $this->connection->executeStatement("ALTER TABLE commercial.refunds ALTER COLUMN created_at SET DEFAULT (now()-interval '25 hours')");
+        [$changes, $refunds] = $this->unappliedUpgrades('expired-compensation');
+        $gateway = new FakeRefundProviderGateway();
+        $submission = $this->refundSubmission($gateway);
+        $operator = $this->integrationOperator('payment')->id();
+        $external = new ExternalPlanChangeCompensation($this->connection);
+        foreach ($refunds as $i => $id) {
+            self::assertFalse($submission->submit($id, $this->uuid()));
+            self::assertSame(['status' => 'pending', 'last_error_code' => 'refund_manual_review', 'review_status' => null],
+                $this->connection->fetchAssociative('SELECT status, last_error_code, review_status FROM commercial.refunds WHERE id=?', [$id]));
+            try {
+                $external->propose($operator, $changes[$i], 'bank-transfer-' . $i, 'urn:proof:unverified',
+                    hash('sha256', 'proof'), $this->uuid());
+                self::fail('An unresolved provider refund must prevent external compensation.');
+            } catch (\DomainException) {
+                self::addToAssertionCount(1);
+            }
+        }
+        $recovery = new MarkFailedPlanChangeCompensations($this->connection);
+        $finalizer = new FinalizeRefundedPlanChanges($this->connection);
+        self::assertSame(0, $recovery->runBatch(100, $this->uuid()));
+        self::assertSame(0, $finalizer->runBatch(100, $this->uuid()));
+        self::assertSame(['pending', 'pending'], $this->changeColumn('compensation_status', $changes));
+        foreach (['succeeded', 'canceled'] as $i => $status) {
+            $id = $refunds[$i];
+            $reference = 'verified-' . $status;
+            [, , $request] = (new RefundSnapshot())->load($this->connection, $id);
+            $gateway->refunds[$reference] = new ProviderRefund($reference, $request->providerPaymentId, $status,
+                $request->amountMinor, 'RUB', new \DateTimeImmutable(), $id);
+            $review = $submission->review($operator, $id, $reference, $this->uuid());
+            self::assertSame(['id' => $id, 'status' => $status], $review);
+            self::assertSame($review, $submission->review($operator, $id, $reference, $this->uuid()));
+        }
+        self::assertSame([], $gateway->createCalls);
+        self::assertCount(2, $gateway->getCalls);
+        self::assertSame(1, $recovery->runBatch(100, $this->uuid()));
+        self::assertSame(1, $finalizer->runBatch(100, $this->uuid()));
+        self::assertSame(0, $recovery->runBatch(100, $this->uuid()));
+        self::assertSame(0, $finalizer->runBatch(100, $this->uuid()));
+        self::assertSame(['refunded', 'paid_unapplied'], $this->changeColumn('status', $changes));
+        self::assertSame(['succeeded', 'recovery_required'], $this->changeColumn('compensation_status', $changes));
     }
 
     public function testFailedCompensationsAreHandedOverIndependently(): void
