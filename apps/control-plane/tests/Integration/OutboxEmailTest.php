@@ -16,6 +16,7 @@ use ControlPlane\Infrastructure\Outbox\SmtpEmailTransport;
 use ControlPlane\Infrastructure\Outbox\VerificationEmailProcessor;
 use ControlPlane\Privacy\ControlProviderEgressPolicy;
 use ControlPlane\Refund\Application\ReviewRefund;
+use PHPUnit\Framework\Attributes\TestWith;
 
 final class OutboxEmailTest extends RefundTestCase
 {
@@ -86,7 +87,9 @@ final class OutboxEmailTest extends RefundTestCase
             WHERE aggregate_id=? AND status='published' AND payload='{}'::jsonb", [$id]));
     }
 
-    public function testRefundNotificationHonorsTransferPolicyAndStopsRetryingAfterReview(): void
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testRefundNotificationHonorsTransferPolicyAndStopsRetryingAfterReview(bool $approve): void
     {
         $this->isolateRefundNotifications();
         [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('review-retry');
@@ -103,7 +106,7 @@ final class OutboxEmailTest extends RefundTestCase
             $this->connection->fetchAssociative("SELECT status,last_error,attempts FROM commercial.outbox_events
                 WHERE aggregate_id=? AND event_type='refund.review_notification_requested'", [$id]));
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET available_at=now() WHERE aggregate_id=?", [$id]);
-        (new ReviewRefund($this->connection))->decide($operator, $id, false, $this->uuid(), 'Customer explanation');
+        (new ReviewRefund($this->connection))->decide($operator, $id, $approve, $this->uuid(), $approve ? null : 'Customer explanation');
         $mail = new RecordingEmailTransport();
         $processor = new RefundReviewEmailProcessor($this->connection, $mail, 'platform.test');
         self::assertTrue($processor->processOne());
@@ -398,6 +401,32 @@ final class OutboxEmailTest extends RefundTestCase
         self::assertSame(2, (int) $this->connection->fetchOne('SELECT attempts FROM commercial.outbox_events WHERE aggregate_id = ?', [$registered['user_id']]));
     }
 
+    public function testAWorkerThatOutlivesItsLeaseCannotChangeTheNewOwnersClaim(): void
+    {
+        $user = $this->user('late-worker@example.test');
+        $transport = new RecordingEmailTransport();
+        $processor = new SecurityEmailProcessor($this->connection, new TokenCodec(str_repeat('a', 64)), $transport, 'https://platform.test/reset', 'platform.test');
+        foreach ([false, true] as $failure) {
+            $event = $this->connection->fetchOne(
+                "INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload,status,attempts,locked_at,lock_token)
+                 VALUES ('control_user.password_changed','control_user',?,?::jsonb,'processing',1,now()-interval '59 seconds',uuidv7()) RETURNING event_id",
+                [$user, json_encode(['user_id' => $user], JSON_THROW_ON_ERROR)],
+            );
+            self::assertFalse($processor->processOne());
+            $this->connection->executeStatement("UPDATE commercial.outbox_events SET locked_at=now()-interval '61 seconds' WHERE event_id=?", [$event]);
+            $newOwner = $this->uuid();
+            $transport->fail = $failure;
+            $transport->beforeSend = fn () => $this->connection->executeStatement(
+                'UPDATE commercial.outbox_events SET attempts=3, locked_at=now(), lock_token=? WHERE event_id=?', [$newOwner, $event],
+            );
+            self::assertTrue($processor->processOne());
+            $transport->beforeSend = null;
+            self::assertSame(['status' => 'processing', 'attempts' => 3, 'lock_token' => $newOwner, 'last_error' => null], $this->connection->fetchAssociative(
+                'SELECT status, attempts, lock_token, last_error FROM commercial.outbox_events WHERE event_id=?', [$event],
+            ));
+        }
+    }
+
     private function processor(EmailTransport $transport): VerificationEmailProcessor
     {
         return new VerificationEmailProcessor($this->connection, new TokenCodec('test-only-control-token-secret-at-least-32-chars'), $transport, 'https://platform.test/verify', 'platform.test');
@@ -407,6 +436,7 @@ final class OutboxEmailTest extends RefundTestCase
 final class RecordingEmailTransport implements EmailTransport
 {
     public bool $fail = false;
+    public ?\Closure $beforeSend = null;
 
     /** @var list<array{recipient: string, subject: string, text: string, html: string, message_id: string, purpose: string, categories: list<string>}> */
     public array $messages = [];
@@ -420,6 +450,9 @@ final class RecordingEmailTransport implements EmailTransport
         string $purpose = 'control_email_verification',
         array $categories = ['contact_email', 'verification_link'],
     ): void {
+        if ($this->beforeSend !== null) {
+            ($this->beforeSend)();
+        }
         if ($this->fail) {
             throw new \RuntimeException('secret transport error must not be logged');
         }
