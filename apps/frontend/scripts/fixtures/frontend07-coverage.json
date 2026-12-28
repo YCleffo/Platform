@@ -5989,7 +5989,9 @@
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
-        "permissions": [],
+        "permissions": [
+          "billing.manage"
+        ],
         "source": "apps/control-plane/src/Infrastructure/Http/PaymentController.php",
         "authorizationLines": [
           88
@@ -5999,6 +6001,13 @@
             "file": "apps/control-plane/src/Infrastructure/Http/PaymentController.php",
             "line": 88,
             "requirement": "Recent MFA"
+          },
+          {
+            "file": "apps/control-plane/src/Payment/Application/StartPayment.php",
+            "line": 167,
+            "permissions": [
+              "billing.manage"
+            ]
           }
         ],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -12245,7 +12254,13 @@
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/PaymentProviderSettingsController.php",
         "authorizationLines": [],
-        "authorization": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Shared/Application/IntegrationSettings.php",
+            "line": 34,
+            "requirement": "Recent MFA"
+          }
+        ],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
       },
       "audience": "Operator",
@@ -12319,7 +12334,13 @@
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/SiteAnalyticsController.php",
         "authorizationLines": [],
-        "authorization": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Shared/Application/IntegrationSettings.php",
+            "line": 34,
+            "requirement": "Recent MFA"
+          }
+        ],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
       },
       "audience": "Operator",

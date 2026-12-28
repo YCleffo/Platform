@@ -20,7 +20,7 @@ function authorizationEvidence(string $root, ReflectionMethod $method, array &$v
     $class = $method->getDeclaringClass();
     $id = $class->getName() . '::' . $method->getName();
     $file = $method->getFileName();
-    if ($file === false || $depth > 2 || isset($visited[$id])
+    if ($file === false || $depth > 3 || isset($visited[$id])
         || !str_starts_with(relativeSource($root, $file), 'apps/control-plane/src/')) {
         return [];
     }
