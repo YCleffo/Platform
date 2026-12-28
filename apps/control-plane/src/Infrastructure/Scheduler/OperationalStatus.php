@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Scheduler;
 
+use ControlPlane\Refund\Application\RefundHistory;
 use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Connection;
 
@@ -84,7 +85,7 @@ SQL);
             'deadOutboxCount' => (int) $row['dead_count']];
     }
 
-    /** @return array{paidUnappliedCount:int,recoveryRequiredCount:int,pendingCompensationRefundCount:int,oldestPendingCompensationAgeSeconds:?int,refundReviewCount:int,paymentReviewCount:int,oldestReviewAgeSeconds:?int} */
+    /** @return array{paidUnappliedCount:int,recoveryRequiredCount:int,pendingCompensationRefundCount:int,oldestPendingCompensationAgeSeconds:?int,refundReviewCount:int,paymentReviewCount:int,oldestReviewAgeSeconds:?int,lateRefundConflictCount:int} */
     public function financialBacklog(): array
     {
         $refundQueue = ReviewRefund::QUEUE_PREDICATE;
@@ -101,11 +102,17 @@ SELECT
   WHERE c.status='paid_unapplied' AND c.compensation_status='pending' AND r.status='pending') AS oldest_pending_age,
  (SELECT count(*) FROM commercial.refunds r WHERE $refundQueue)::integer AS refund_review_count,
  (SELECT count(*) FROM commercial.payment_attempts WHERE reconciliation_status='manual_review')::integer AS payment_review_count,
+ (SELECT count(DISTINCT r.id) FROM commercial.audit_events e
+  JOIN commercial.refunds r ON r.commercial_account_id=e.commercial_account_id
+    AND r.id=CASE WHEN pg_input_is_valid(e.resource_id,'uuid') THEN e.resource_id::uuid END
+  WHERE e.action='refund.late_provider_conflict' AND e.resource_type='refund' AND e.outcome='failure'
+    AND r.status='canceled' AND r.last_error_code=?) AS late_refund_conflict_count,
  (SELECT EXTRACT(EPOCH FROM (clock_timestamp() - LEAST(
    (SELECT min(r.created_at) FROM commercial.refunds r WHERE $refundQueue),
    (SELECT min(created_at) FROM commercial.payment_attempts WHERE reconciliation_status='manual_review'))))::integer) AS oldest_review_age
-SQL);
-        if ($row === false || !isset($row['paid_unapplied_count'], $row['recovery_required_count'], $row['pending_refund_count'], $row['refund_review_count'], $row['payment_review_count'])
+SQL, [RefundHistory::MISSING]);
+        if ($row === false || !isset($row['paid_unapplied_count'], $row['recovery_required_count'], $row['pending_refund_count'],
+            $row['refund_review_count'], $row['payment_review_count'], $row['late_refund_conflict_count'])
             || !array_key_exists('oldest_pending_age', $row) || !array_key_exists('oldest_review_age', $row)) {
             throw new \RuntimeException('Financial backlog status is unavailable.');
         }
@@ -115,6 +122,7 @@ SQL);
             'oldestPendingCompensationAgeSeconds' => $row['oldest_pending_age'] === null ? null : (int) $row['oldest_pending_age'],
             'refundReviewCount' => (int) $row['refund_review_count'],
             'paymentReviewCount' => (int) $row['payment_review_count'],
-            'oldestReviewAgeSeconds' => $row['oldest_review_age'] === null ? null : (int) $row['oldest_review_age']];
+            'oldestReviewAgeSeconds' => $row['oldest_review_age'] === null ? null : (int) $row['oldest_review_age'],
+            'lateRefundConflictCount' => (int) $row['late_refund_conflict_count']];
     }
 }

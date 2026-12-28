@@ -139,6 +139,15 @@ groups:
           description: "Available space is {{ $value | humanizePercentage }} (threshold 10%)."
           runbook_url: "docs/operations/SLO.md"
 
+      - alert: PlatformCommercialLateRefundConflict
+        expr: platform_financial_backlog_items{plane="commercial",kind="late_refund_conflict"} > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Provider confirmed a refund previously closed as missing"
+          description: "Refunds requiring reconciliation with the original merchant: {{ $value }}."
+          runbook_url: "docs/operations/SLO.md"
+
       - alert: PlatformFinancialBacklog
         expr: |
           platform_financial_backlog_items{

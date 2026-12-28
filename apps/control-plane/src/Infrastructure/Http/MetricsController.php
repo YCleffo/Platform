@@ -95,6 +95,8 @@ final readonly class MetricsController
                 . $financial['refundReviewCount'];
             $lines[] = 'platform_financial_backlog_items{plane="commercial",kind="payment_review"} '
                 . $financial['paymentReviewCount'];
+            $lines[] = 'platform_financial_backlog_items{plane="commercial",kind="late_refund_conflict"} '
+                . $financial['lateRefundConflictCount'];
             if ($financial['oldestPendingCompensationAgeSeconds'] !== null) {
                 $lines[] = '# HELP platform_financial_backlog_oldest_age_seconds Age of the oldest pending compensation.';
                 $lines[] = '# TYPE platform_financial_backlog_oldest_age_seconds gauge';
