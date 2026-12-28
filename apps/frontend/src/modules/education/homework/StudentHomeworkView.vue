@@ -4,7 +4,6 @@ import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { educationStatusVariant } from '../status';
 import { actT } from '@/modules/activity/activityI18n';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
-import { formatPercent } from '@/shared/formatting/number';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
@@ -19,6 +18,7 @@ import { useStudentActivityCatalog } from '../activityCatalog';
 import { homeworkActivityCode } from '../activityTypes';
 import { studentRunnerContext, studentSession } from '../student/session';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkAttemptResult from './HomeworkAttemptResult.vue';
 import HomeworkAssignmentDetails from './HomeworkAssignmentDetails.vue';
 import HomeworkActivitySummary from './HomeworkActivitySummary.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
@@ -29,7 +29,7 @@ import {
   useOrganizationResource,
 } from '@/shared/composables/useOrganizationResource';
 const route = useRoute(),
-  { t, locale } = useEducationI18n(),
+  { t } = useEducationI18n(),
   { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? '')),
   org = () => studentSession.organizationId;
@@ -252,20 +252,10 @@ async function reconcile(): Promise<void> {
           >
             {{ t('education.learningAssignmentUnavailable') }}
           </p>
-          <p v-if="activityAvailable && data.submission.activityResult">
-            <strong>
-              {{ t('education.homeworkActivityResult') }}:
-              {{
-                data.submission.activityResult.speedMeasured === false
-                  ? actT('typingSpeedUnconfirmed')
-                  : data.submission.activityResult.wpm != null
-                    ? `${data.submission.activityResult.wpm} ${actT('typingWpm')}`
-                    : `${data.submission.activityResult.score} ${actT('score')}`
-              }}
-            </strong>
-            · {{ formatPercent(data.submission.activityResult.accuracy, locale) }} ·
-            {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
-          </p>
+          <HomeworkAttemptResult
+            v-if="activityAvailable && data.submission.activityResult"
+            :result="data.submission.activityResult"
+          />
           <p
             v-if="activityAvailable && data.submission.activityResult?.passed === false"
             class="app-feedback-error"

@@ -4,9 +4,7 @@ import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from '../status';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
-import { actT } from '@/modules/activity/activityI18n';
 import { resultStatusKey } from '../journal';
-import { formatPercent } from '@/shared/formatting/number';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -17,6 +15,7 @@ import { useEducationWorkspace } from '../workspace';
 import { useEducationI18n } from '../i18n';
 import { useEducationFeedback } from '../resources';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkAttemptResult from './HomeworkAttemptResult.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import { homeworkApi } from './api';
 import {
@@ -28,7 +27,7 @@ import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
 const workspace = useEducationWorkspace(),
   route = useRoute(),
-  { t, locale } = useEducationI18n(),
+  { t } = useEducationI18n(),
   { issue, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
 const { data, loading, error, refresh } = useOrganizationResource(
@@ -152,14 +151,10 @@ async function reconcile(): Promise<void> {
           :files="data.submission.currentVersion?.files ?? []"
           :title="t('education.homeworkAttachments')"
         />
-        <p v-if="data.submission.activityResult">
-          <strong>
-            {{ t('education.homeworkActivityResult') }}: {{ data.submission.activityResult.wpm }}
-            {{ actT('typingWpm') }}
-          </strong>
-          · {{ formatPercent(data.submission.activityResult.accuracy, locale) }} ·
-          {{ data.submission.activityResult.errors }} {{ t('education.errors') }}
-        </p>
+        <HomeworkAttemptResult
+          v-if="data.submission.activityResult"
+          :result="data.submission.activityResult"
+        />
       </AppPageSection>
       <AppPageSection v-if="reviewable">
         <AppFormPage

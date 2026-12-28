@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { actT } from '@/modules/activity/activityI18n';
 import { personLabel } from '@/shared/formatting/person';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { computed } from 'vue';
 import { resultStatusKey } from '../journal';
 import { useEducationI18n } from '../i18n';
-import { formatPercent } from '@/shared/formatting/number';
 import type { HomeworkSubmission } from './api';
 import HomeworkFiles from './HomeworkFiles.vue';
+import HomeworkAttemptResult from './HomeworkAttemptResult.vue';
 const props = defineProps<{
   submission: HomeworkSubmission;
   organizationId: string;
@@ -69,16 +68,10 @@ const versions = computed(() =>
         {{ t('education.homeworkVersion') }} {{ version.assignmentVersion }}
       </p>
       <p class="app-multiline">{{ version.text }}</p>
-      <p v-if="version.activityResult">
-        {{
-          version.activityResult.wpm !== undefined
-            ? `${version.activityResult.wpm} ${actT('typingWpm')}`
-            : `${version.activityResult.score} ${actT('score')}`
-        }}
-        · {{ formatPercent(version.activityResult.accuracy, locale) }} ·
-        {{ version.activityResult.errors }}
-        {{ t('education.errors') }}
-      </p>
+      <HomeworkAttemptResult
+        v-if="version.activityResult"
+        :result="version.activityResult"
+      />
       <HomeworkFiles
         :organization-id="organizationId"
         :assignment-id="assignmentId"

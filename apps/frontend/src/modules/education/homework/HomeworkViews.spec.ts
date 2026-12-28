@@ -189,6 +189,62 @@ afterEach(() => {
   studentSession.timezone = 'UTC';
 });
 
+describe('Homework activity evidence', () => {
+  it.each([
+    ['unmeasured typing', { wpm: 2375, speedMeasured: false }, 'typingSpeedUnconfirmed'],
+    ['measured typing', { wpm: 61.5, speedMeasured: true }, 'typingWpm'],
+    ['a scored exercise', { score: 18 }, 'score'],
+  ] as const)('presents %s consistently to learners and reviewers', async (_, metrics, label) => {
+    const result = answer();
+    result.assignment.type = 'wpm' in metrics ? 'typing' : 'activity';
+    result.assignment.activityCode = 'wpm' in metrics ? 'platform-typing' : 'platform-math-sprint';
+    result.recipient.activityId = 'assigned-material';
+    result.recipient.activityAssignmentId = 'task';
+    const evidence = { attemptId: id, accuracy: 98, errors: 2, passed: true, ...metrics };
+    result.submission.activityResult = evidence;
+    result.submission.selectedActivityAttemptId = id;
+    const version = {
+      ...result.submission.currentVersion!,
+      activityAttemptId: id,
+      activityResult: evidence,
+    };
+    const submission = {
+      ...result.submission,
+      state: 'SUBMITTED' as const,
+      currentVersion: version,
+      versions: [version],
+    };
+    vi.mocked(homeworkApi.studentDetail).mockResolvedValue(result);
+    vi.mocked(homeworkApi.answer).mockResolvedValue({ ...result, submission });
+    const learner = open(StudentHomeworkView);
+    const teacher = mount(HomeworkReviewView, {
+      global: { plugins: [i18n], stubs: { ...stubs, HomeworkAnswerHistory: false } },
+    });
+    wrappers.push(teacher);
+    await flushPromises();
+
+    expect(findButton(learner, 'education.homeworkSubmit').attributes('disabled')).toBeUndefined();
+    const expected =
+      label === 'typingSpeedUnconfirmed'
+        ? actT(label)
+        : (label === 'score' ? '18 ' : '61.5 ') + actT(label);
+    for (const text of [
+      learner.text(),
+      teacher
+        .findAll('p')
+        .find((p) => p.text().includes('education.homeworkActivityResult'))
+        ?.text() ?? '',
+      teacher.get('.edu-homework-version').text(),
+    ]) {
+      expect(text).toContain(expected);
+      expect(text).toContain('98%');
+      expect(text).toContain('2 education.errors');
+      expect(text).not.toContain('2375');
+      if (label !== 'typingWpm') expect(text).not.toContain(actT('typingWpm'));
+    }
+  });
+});
+
 describe('Homework learner view', () => {
   it('preserves a disabled trainer assignment without offering a runner or a submission', async () => {
     const result = answer();
