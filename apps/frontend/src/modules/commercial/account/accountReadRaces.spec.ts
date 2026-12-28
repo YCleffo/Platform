@@ -224,6 +224,80 @@ describe('account analytics request scope', () => {
 });
 
 describe('account audit cursor and filter scope', () => {
+  it('renders only the public status, amount, date and explicit rejection reason in both languages', async () => {
+    const refund = {
+      ...event('publication'),
+      action: 'refund.rejected',
+      resource_type: 'refund',
+      resource_id: 'technical-refund-id',
+      actor_id: 'operator-id',
+      correlation_id: 'correlation-id',
+      metadata: {
+        amount_minor: 12550,
+        currency: 'RUB',
+        customer_rejection_reason: 'Already adjusted',
+        failure_code: 'internal_error',
+        note: 'Operator note',
+      },
+    };
+    api.events.mockResolvedValueOnce({
+      items: [
+        refund,
+        { ...refund, id: 'request', action: 'refund.requested' },
+        { ...refund, id: 'unknown', action: 'refund.future_action' },
+      ],
+      next_cursor: null,
+    });
+    const wrapper = mount(Audit, options);
+    try {
+      await flushPromises();
+      for (const language of ['en', 'ru'] as const) {
+        i18n.global.locale.value = language;
+        await flushPromises();
+        expect(wrapper.text()).toContain(i18n.global.t('billing.status.rejected'));
+        expect(wrapper.text()).toContain(i18n.global.t('billing.status.requested'));
+        expect(wrapper.element.textContent).toContain(formatMoney(12550, 'RUB', language));
+        expect(wrapper.text()).toContain('2026');
+        expect(wrapper.text().match(/Already adjusted/g)).toHaveLength(1);
+        expect(wrapper.html()).not.toMatch(
+          /refund\.|technical-refund-id|operator-id|correlation-id|internal_error|Operator note/,
+        );
+        expect(
+          wrapper.find(`button[aria-label="${i18n.global.t('audit.metadata')}"]`).exists(),
+        ).toBe(false);
+      }
+      expect(api.events).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('localizes refund counts and hides unsupported refund actions in analytics', async () => {
+    const summary = analytics(30, 2);
+    summary.audit.by_action = [
+      { action: 'refund.approved', count: 2 },
+      { action: 'refund.succeeded', count: 1 },
+      { action: 'refund.canceled', count: 1 },
+      { action: 'refund.future_action', count: 999 },
+    ];
+    api.get.mockResolvedValueOnce(summary);
+    const wrapper = mount(Analytics, options);
+    try {
+      await flushPromises();
+      for (const language of ['en', 'ru'] as const) {
+        i18n.global.locale.value = language;
+        await flushPromises();
+        for (const status of ['approved', 'succeeded', 'canceled']) {
+          expect(wrapper.text()).toContain(i18n.global.t(`billing.status.${status}`));
+        }
+        expect(wrapper.html()).not.toMatch(/refund\.|999/);
+      }
+      expect(api.get).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('translates known actions and keeps literal codes available for filtering', async () => {
     api.events.mockResolvedValueOnce({
       items: [
