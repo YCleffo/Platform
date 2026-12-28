@@ -1,6 +1,32 @@
 import { isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
-import type { AppCalendarItem } from '@/shared/ui/calendar/calendarModel';
+import type { LocationQuery } from 'vue-router';
+import { validDate } from '@/shared/formatting/temporal';
+import {
+  calendarMaxEnd,
+  calendarModes,
+  type AppCalendarPeriod,
+  type AppCalendarItem,
+} from '@/shared/ui/calendar/calendarModel';
 import type { CalendarEvent, Lesson, Schedule } from './educationTypes';
+
+export function calendarPeriod(query: LocationQuery, today: string): AppCalendarPeriod {
+  const date = typeof query.date === 'string' && validDate(query.date) ? query.date : today;
+  const end = query.end;
+  if (typeof end === 'string' && validDate(end) && end > date && end <= calendarMaxEnd(date))
+    return { date, end, mode: 'agenda' };
+  const mode = calendarModes.find((value) => value === query.view) ?? 'week';
+  return { date, mode };
+}
+export function calendarQuery({ date, mode, end }: AppCalendarPeriod) {
+  return { date, view: mode, end };
+}
+export function eventLocation(period: AppCalendarPeriod, date: string, id: string) {
+  const next =
+    period.end && date >= period.date && date <= period.end
+      ? period
+      : { date, mode: period.mode === 'year' ? ('day' as const) : period.mode };
+  return { path: '/calendar', query: calendarQuery(next), hash: '#event-' + id };
+}
 
 export function noteStart(day: string, minute = 9 * 60): string {
   const hour = String(Math.floor(minute / 60)).padStart(2, '0');

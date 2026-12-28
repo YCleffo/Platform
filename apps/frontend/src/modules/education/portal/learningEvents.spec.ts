@@ -83,6 +83,7 @@ describe('Learning calendar', () => {
       id: 'task',
       title: 'Write',
       dueAt: null,
+      status: 'PUBLISHED',
       submissionState: 'REVIEWED',
       review: { comment: 'Good work', createdAt: at, decision: 'accepted', resultStatus: null },
     };
@@ -90,6 +91,10 @@ describe('Learning calendar', () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.to).toBe('/parent/homework?child=a');
     expect(items[0]?.detail).toContain('Good work');
+    for (const status of ['CLOSED', 'ARCHIVED']) {
+      const archived = learningEvents({ ...base, homework: [{ ...task, status, dueAt: at }] }, t);
+      expect(archived.items.map((item) => item.id)).toEqual(['review-task']);
+    }
     const student = learningEvents(
       {
         ...base,

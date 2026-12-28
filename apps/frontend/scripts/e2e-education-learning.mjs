@@ -157,15 +157,21 @@ async function verifyHomework(teacher, student, parent, first) {
     () => confirm(studentPage, /^(Сдать работу|Submit work)$/),
   );
   assert.equal(submitted.submission.state, 'SUBMITTED');
+  const submittedText = studentPage.locator('#student-homework-text[readonly]:enabled');
+  await submittedText.waitFor();
+  assert.equal(await submittedText.inputValue(), text);
   const submittedNotice = await personalNotice(teacher, 'homework_submitted');
   await teacher.api(`/${submittedNotice.id}/read`, { resource: 'notifications', method: 'POST' });
   assert.ok((await personalNotice(teacher, 'homework_submitted')).readAt);
   const roster = await teacher.api(`/homework/${assignment}/submissions`);
-  const submission = roster.items.find((row) => row.studentId === first.id)?.submissionId;
+  const recipient = roster.items.find((row) => row.studentId === first.id);
+  const submission = recipient?.submissionId;
   assert.ok(submission, 'Published homework has no submission for the fixture student.');
   await teacher.reopen();
   await clickTableRowLink(teacherPage.locator(`a[href="/homework/submissions/${submission}"]`));
   await teacherPage.waitForURL((url) => url.pathname === `/homework/submissions/${submission}`);
+  assert.ok(recipient.name);
+  await teacherPage.getByText(recipient.name + ' · ' + first.id, { exact: true }).first().waitFor();
   const currentAnswer = teacherPage
     .getByRole('heading', { name: title, exact: true })
     .locator('xpath=ancestor::section[1]');
@@ -179,6 +185,8 @@ async function verifyHomework(teacher, student, parent, first) {
     `/api/education/homework/submissions/${submission}/review`,
     () => confirm(teacherPage, /^(Принять работу|Accept work)$/),
   );
+  await studentPage.bringToFront();
+  await studentPage.getByText(feedback, { exact: true }).waitFor();
   await student.reopen();
   await studentPage.getByText(feedback, { exact: true }).waitFor();
   const reviewed = await student.api(`/student/homework/${assignment}`);
@@ -385,7 +393,9 @@ async function verifyActivities(teacher, student, first) {
   await page.locator('.uact-result h2').waitFor();
   const progress = await student.api('/student/activity-progress');
   assert.ok(progress.typing.history.some((entry) => entry.attemptId === typingId));
-  assert.ok(progress.logic.history.some((entry) => entry.attemptId === logicId));
+  const roundHistory = progress.logic.history.find((entry) => entry.attemptId === logicId);
+  assert.ok(roundHistory);
+  assert.equal(roundHistory.errors, count - logicResult.evaluation.metrics.correctAnswers);
   const achievements = await student.api('/student/achievements');
   await navigateClientSide(page, '/student/progress');
   const history = page.locator('.app-item-list__row');
@@ -401,11 +411,18 @@ async function verifyActivities(teacher, student, first) {
   await typingOnly.press('Space');
   await history.filter({ hasText: logicResult.activityTitle }).last().waitFor();
   await navigateClientSide(page, '/student/achievements');
-  for (const code of ['first-training', 'first-logic']) {
+  for (const [code, original, label] of [
+    ['first-training', 'First training', 'Первая тренировка'],
+    ['first-logic', 'Logic explorer', 'Знакомство с логикой'],
+  ]) {
     const confirmed = achievements.items.find((item) => item.code === code && item.unlockedAt);
     assert.ok(confirmed, `Server did not confirm achievement ${code}.`);
     assert.match(confirmed.unlockedAt, /^\d{4}-\d{2}-\d{2}T/);
-    await page.locator('.edu-achievement--unlocked').getByText(confirmed.name, { exact: true }).waitFor();
+    assert.equal(confirmed.name, original);
+    assert.equal(confirmed.ruleVersion, 1);
+    const unlocked = page.locator('.edu-achievement--unlocked');
+    await unlocked.getByText(label, { exact: true }).waitFor();
+    assert.equal(await unlocked.getByText(original, { exact: true }).count(), 0);
   }
   const { bestTyping } = await student.api('/student/home');
   assert.equal(bestTyping?.attemptId, typingId, 'Personal best must come from the completed canonical attempt.');

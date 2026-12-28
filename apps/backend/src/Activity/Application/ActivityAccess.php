@@ -74,10 +74,14 @@ final readonly class ActivityAccess
      * @param iterable<array<string,mixed>> $rows
      * @return \Generator<int,array<string,mixed>>
      */
-    public function viewableAssignments(AuthenticatedIdentity $identity, string $organization, iterable $rows): \Generator
-    {
+    public function viewableAssignments(
+        AuthenticatedIdentity $identity,
+        string $organization,
+        iterable $rows,
+        bool $includeViewers = true,
+    ): \Generator {
         foreach (self::batches($rows) as $batch) {
-            $access = $this->domainPolicy->assignmentAccess($identity, $organization, $batch, includeViewers: true);
+            $access = $this->domainPolicy->assignmentAccess($identity, $organization, $batch, $includeViewers);
             foreach (array_intersect_key($batch, $access) as $row) {
                 yield $row;
             }

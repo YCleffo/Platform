@@ -168,8 +168,11 @@ final readonly class ChatRoomVisibility
         return $visible;
     }
 
-    /** @return list<array{room:string,person:string,name:string,matched:bool}> */
-    public function directory(string $account, string $person, string $organization, ?string $room = null, ?string $pattern = null): array
+    /**
+     * @param list<string>|string|null $room
+     * @return list<array{room:string,person:string,name:string,matched:bool}>
+     */
+    public function directory(string $account, string $person, string $organization, array|string|null $room = null, ?string $pattern = null): array
     {
         $scope = $this->eligible([$organization], $person, $room, includePeers: true);
         $matches = $pattern === null ? [] : $this->organizations->grantedMembers(
@@ -198,12 +201,13 @@ final readonly class ChatRoomVisibility
     /**
      * @param list<string> $organizations
      * @param list<string> $permissions
+     * @param list<string>|string|null $room
      * @return array{accounts:array<string,array<string,list<string>>>,names:array<string,string>}
      */
     private function eligible(
         array $organizations,
         ?string $person,
-        ?string $room,
+        array|string|null $room,
         array $permissions = [],
         ?string $message = null,
         bool $includePeers = false,
@@ -229,7 +233,10 @@ final readonly class ChatRoomVisibility
                 : ' AND m.person_id=CAST(:person AS uuid)';
             $params[':person'] = $person;
         }
-        if ($room !== null) {
+        if (is_array($room)) {
+            $sql .= ' AND m.room_id IN (SELECT jsonb_array_elements_text(CAST(:rooms AS jsonb))::uuid)';
+            $params[':rooms'] = json_encode($room, JSON_THROW_ON_ERROR);
+        } elseif ($room !== null) {
             $sql .= ' AND m.room_id=CAST(:room AS uuid)';
             $params[':room'] = $room;
         }

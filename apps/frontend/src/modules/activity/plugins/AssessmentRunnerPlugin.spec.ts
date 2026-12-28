@@ -51,11 +51,31 @@ it('keeps ordering focus on a moved answer, exposes flags and respects read-only
       { answers: { order: ['Second', 'Third', 'First'] } },
       { flagged: { order: true }, currentIndex: 0 },
     ]);
-    await wrapper.setProps({ readonly: true });
+    await wrapper.setProps({
+      readonly: true,
+      evaluation: {
+        breakdown: [
+          {
+            questionId: 'truth',
+            correct: false,
+            partial: true,
+            pointsEarned: 0.25,
+            maxPoints: 1,
+            comment: 'Partial explanation',
+          },
+        ],
+      },
+    });
+    expect(wrapper.text()).not.toContain('Partial explanation');
     expect(wrapper.find('[data-move]').exists()).toBe(false);
     expect(wrapper.find('.uact-assess__qhead button').exists()).toBe(false);
     await wrapper.findAll('.uact-assess__pill')[1]!.trigger('click');
     expect(wrapper.text()).toContain(actT('questionType_true_false'));
+    const feedback = wrapper.get('.uact-assess__feedback');
+    expect(feedback.text()).toContain('Partial explanation');
+    expect(feedback.text()).toContain(actT('partialCreditBadge'));
+    expect(feedback.text()).not.toContain(actT('incorrectLabel'));
+    expect(feedback.text()).toMatch(/0[.,]25 \/ 1/);
     expect(wrapper.text()).toContain(actT('trueLabel'));
   } finally {
     wrapper.unmount();

@@ -218,7 +218,12 @@ export const homeworkSubmissionGuard: Guard<HomeworkSubmission> = (v): v is Home
 const detailGuard: Guard<HomeworkDetail> = (v): v is HomeworkDetail =>
   record(v) && homeworkAssignmentGuard(v.assignment) && instant(v.now);
 const answerGuard: Guard<HomeworkAnswer> = (v): v is HomeworkAnswer =>
-  detailGuard(v) && record(v) && record(v.recipient) && homeworkSubmissionGuard(v.submission);
+  detailGuard(v) &&
+  record(v) &&
+  record(v.recipient) &&
+  uuid(v.recipient.studentId) &&
+  (v.recipient.name === undefined || string(v.recipient.name)) &&
+  homeworkSubmissionGuard(v.submission);
 const recipientGuard: Guard<HomeworkRecipient> = (v): v is HomeworkRecipient =>
   record(v) &&
   uuid(v.recipientId) &&

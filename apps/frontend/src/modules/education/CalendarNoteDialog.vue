@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { useScheduleInterval } from './useScheduleInterval';
 import { computed, ref, useId } from 'vue';
 import {
   formatCalendarDate,
   formatZonedTimeRange,
   isoToZonedDateTime,
-  zonedDateTimeToIso,
   zonedDay,
 } from '@/shared/formatting/calendar';
 import type { AppCalendarItem } from '@/shared/ui/calendar/calendarModel';
@@ -37,7 +37,11 @@ const initialEnd = props.item
   ? ''
   : new Date(Date.parse(initialStart + 'Z') + 3600000).toISOString().slice(0, 16);
 const endsAt = ref(initialEnd);
-const invalidTime = ref(false);
+const { interval, startField, endField, startError, endError } = useScheduleInterval(
+  startsAt,
+  endsAt,
+  () => props.timezone,
+);
 const dirty = computed(() =>
   Boolean(
     title.value || noteText.value || startsAt.value !== initialStart || endsAt.value !== initialEnd,
@@ -46,25 +50,16 @@ const dirty = computed(() =>
 
 function submit() {
   if (props.disabled || (props.item ? !dirty.value : !title.value.trim())) return;
-  invalidTime.value = false;
-  try {
-    const start = zonedDateTimeToIso(startsAt.value, props.timezone);
-    if (props.item) {
-      emit('move', props.item, start);
-      return;
-    }
-    const end = zonedDateTimeToIso(endsAt.value, props.timezone);
-    const duration = Date.parse(end) - Date.parse(start);
-    if (duration <= 0 || duration > 86400000) throw new RangeError();
+  const time = interval(Boolean(props.item));
+  if (!time) return;
+  if (props.item) emit('move', props.item, time.start);
+  else
     emit('save', {
       title: title.value.trim(),
       noteText: noteText.value,
-      startsAt: start,
-      endsAt: end,
+      startsAt: time.start,
+      endsAt: time.end,
     });
-  } catch {
-    invalidTime.value = true;
-  }
 }
 </script>
 
@@ -75,7 +70,7 @@ function submit() {
     :submitting="busy"
     :submit-label="t(item ? 'education.moveNote' : 'common.save')"
     :submit-disabled="disabled || (item ? !dirty : !title.trim())"
-    :action-error="invalidTime ? t('education.invalidTime') : error"
+    :action-error="error"
     @submit="submit"
     :confirm-close="dirty"
     @update:model-value="emit('close')"
@@ -120,6 +115,8 @@ function submit() {
     <AppInput
       :id="`${id}-start`"
       v-model="startsAt"
+      ref="startField"
+      :error="startError"
       type="datetime-local"
       :label="t('education.startsAt')"
       :disabled="disabled"
@@ -129,6 +126,8 @@ function submit() {
       v-if="!item"
       :id="`${id}-end`"
       v-model="endsAt"
+      ref="endField"
+      :error="endError"
       type="datetime-local"
       :label="t('education.endsAt')"
       :disabled="disabled"

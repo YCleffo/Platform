@@ -24,7 +24,66 @@ async function create(type){return(await(await api('/auth/me/privacy/requests',{
 async function detail(id){await navigateClientSide(page,'/admin/privacy/requests/'+id);await page.getByText(id,{exact:true}).waitFor();await page.getByRole('button',{name:'Refresh',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.core-privacy .app-button[aria-busy=true]'));}
 async function open(name){await page.getByRole('button',{name,exact:true}).click();await page.getByRole('dialog',{name,exact:true}).waitFor();}
 async function execute(name){const modal=page.getByRole('dialog',{name,exact:true});await page.locator('#op-action-ack').check();await modal.getByRole('button',{name,exact:true}).click();await modal.waitFor({state:'hidden'});await page.getByText('The server confirmed the operation. Review its current state below.',{exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.core-privacy .app-button[aria-busy=true]'));}
-async function intake(type){await navigateClientSide(page,'/admin/privacy');await open('New request');for(let i=0;i<100;i++){await page.waitForFunction(()=>!document.querySelector('[role=dialog] .app-button[aria-busy=true]'));const more=page.getByRole('button',{name:'Load more people',exact:true});if(!await more.count())break;await more.click();}await selectDropdown(page,'op-person',setup.subjectPersonId);await selectDropdown(page,'op-intake-type',type);await selectDropdown(page,'op-verification','document_checked');await page.locator('#op-evidence').fill('document://operator-browser-proof');await page.locator('#op-intake-ack').check();const creating=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/core/privacy/requests/intake'&&r.request().method()==='POST');await page.getByRole('dialog').getByRole('button',{name:'Register request',exact:true}).dblclick();const created=await creating;assert.equal(created.status(),201);const createdId=(await created.json()).data.id;await page.waitForURL(url=>url.pathname==='/admin/privacy/requests/'+createdId);await page.getByText(createdId,{exact:true}).waitFor();return createdId;}
+async function intake(type) {
+  await navigateClientSide(page, '/admin/privacy');
+  await open('New request');
+  for (let i = 0; i < 100; i++) {
+    await page.waitForFunction(() => !document.querySelector('[role=dialog] .app-button[aria-busy=true]'));
+    const more = page.getByRole('button', { name: 'Load more people', exact: true });
+    if (!await more.count()) break;
+    await more.click();
+  }
+  const person = page.locator('#op-person');
+  const ack = page.locator('#op-intake-ack');
+  const evidence = page.locator('#op-evidence');
+  const proof = page.locator('#op-representative-proof');
+  const submit = page.getByRole('dialog').getByRole('button', { name: 'Register request', exact: true });
+  const unconfirmed = async () => {
+    assert.equal(await ack.isChecked(), false);
+    assert.equal(await submit.isDisabled(), true);
+  };
+  await person.click();
+  const other = await page.locator('#op-person-menu [data-menu-id]').evaluateAll(
+    (choices, id) => choices.map((option) => option.dataset.menuId).find((value) => value !== id),
+    setup.subjectPersonId,
+  );
+  assert.ok(other);
+  await selectDropdown(page, 'op-person', other);
+  await selectDropdown(page, 'op-verification', 'document_checked');
+  await evidence.fill('document://disposable-evidence');
+  await proof.fill('case://disposable-proof');
+  await ack.check();
+  assert.equal(await submit.isEnabled(), true);
+  await selectDropdown(page, 'op-person', setup.subjectPersonId);
+  assert.ok((await person.innerText()).includes(setup.subjectPersonId));
+  await unconfirmed();
+  assert.equal(await evidence.inputValue(), '');
+  assert.equal(await proof.inputValue(), '');
+  await selectDropdown(page, 'op-verification', 'document_checked');
+  if (type === 'access') await selectDropdown(page, 'op-intake-type', 'export');
+  await evidence.fill('document://operator-browser-proof');
+  await ack.check();
+  await selectDropdown(page, 'op-intake-type', type);
+  await unconfirmed();
+  await ack.check();
+  await proof.fill('case://updated-proof');
+  await unconfirmed();
+  await proof.press('Escape');
+  await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
+  assert.equal(await proof.inputValue(), 'case://updated-proof');
+  assert.equal(await evidence.inputValue(), 'document://operator-browser-proof');
+  await proof.clear();
+  await ack.check();
+  const creating = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/core/privacy/requests/intake' && response.request().method() === 'POST');
+  await submit.dblclick();
+  const created = await creating;
+  assert.equal(created.status(), 201);
+  const createdId = (await created.json()).data.id;
+  await page.waitForURL((url) => url.pathname === '/admin/privacy/requests/' + createdId);
+  await page.getByText(createdId, { exact: true }).waitFor();
+  return createdId;
+}
 async function transition(status){await open('Change status');await selectDropdown(page,'op-next-status',status);await execute('Change status');}
 async function ready(id){await detail(id);await transition('in_review');await transition('in_progress');}
 async function issue(id, suffix) {

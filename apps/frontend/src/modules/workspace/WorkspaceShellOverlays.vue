@@ -40,6 +40,9 @@ const parentStudent = computed(() => {
   const child = route.meta.notificationStudent?.();
   return child && child.organizationId === operations.organizationId ? child : null;
 });
+const realtimeAllowed = computed(
+  () => operations.availableModules.includes('realtime') && adminAuth.can('realtime.connect'),
+);
 const studentMode = computed(() => route.path.startsWith('/student/'));
 const isEducation = computed(
   () => studentMode.value || route.matched.some(({ meta }) => meta.requiresEducationAuth),
@@ -95,10 +98,7 @@ watch(
     coreAdminSessionEpoch,
     parentMode,
     parentStudentId,
-    () =>
-      canOpenWorkspacePage('universal-chat', access.value) &&
-      operations.availableModules.includes('realtime') &&
-      adminAuth.can('realtime.connect'),
+    () => canOpenWorkspacePage('universal-chat', access.value) && realtimeAllowed.value,
     () => operations.capabilities?.features['chat.calls.audio'] === true,
     () => operations.capabilities?.features['chat.calls.video'] === true,
   ],
@@ -142,9 +142,9 @@ watch(
 );
 
 watch(
-  () => operations.organizationId,
-  (nextOrg, prevOrg) => {
-    if (nextOrg && coreAdminSession.accessToken()) {
+  [() => operations.organizationId, realtimeAllowed, coreAdminSessionEpoch],
+  ([nextOrg, allowed], [prevOrg]) => {
+    if (nextOrg && allowed && coreAdminSession.accessToken()) {
       void realtimeClient.connect(nextOrg);
     } else {
       realtimeClient.disconnect(false);

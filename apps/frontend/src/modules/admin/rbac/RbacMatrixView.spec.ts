@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
+import { ApiError, NetworkError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import RbacMatrixView from './RbacMatrixView.vue';
 import { coreRbacApi, type CoreRole, type CorePermission } from '@/shared/api/core/rbac';
@@ -131,6 +132,7 @@ describe('RbacMatrixView', () => {
       expect(coreRbacApi.setRolePermissions).toHaveBeenCalledExactlyOnceWith(
         'role-developer',
         ['platform.files.manage', 'core.organizations.manage'],
+        ['platform.files.manage'],
         expect.any(AbortSignal),
       );
       expect(coreRbacApi.listPermissions).toHaveBeenCalledTimes(1);
@@ -224,9 +226,90 @@ describe('RbacMatrixView', () => {
     expect(coreRbacApi.setRolePermissions).toHaveBeenCalledWith(
       'role-developer',
       expect.arrayContaining(['platform.files.manage', 'core.organizations.manage']),
+      ['platform.files.manage'],
       expect.any(AbortSignal),
     );
     expect(devPerm1Checkbox?.element.checked).toBe(false);
+  });
+
+  it('disambiguates role names and reloads a conflicting edit without reapplying stale permissions', async () => {
+    vi.mocked(coreRbacApi.listRoles).mockResolvedValueOnce(
+      roles.map((role) => ({ ...role, name: 'Editor' })),
+    );
+    vi.mocked(coreRbacApi.setRolePermissions).mockRejectedValueOnce(
+      new ApiError(409, 'rbac_conflict', 'conflict'),
+    );
+    const wrapper = mount(RbacMatrixView, { global: { plugins: [i18n] } });
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('Editor (developer)');
+      expect(wrapper.text()).toContain('Editor (superadmin)');
+      vi.mocked(coreRbacApi.getRolePermissions).mockResolvedValue([]);
+      await wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[1]!.setValue(true);
+      await flushPromises();
+      expect(coreRbacApi.setRolePermissions).toHaveBeenCalledTimes(1);
+      expect(coreRbacApi.listRoles).toHaveBeenCalledTimes(1);
+      expect(coreRbacApi.getRolePermissions).toHaveBeenCalledTimes(3);
+      expect(coreRbacApi.getRolePermissions).toHaveBeenLastCalledWith(
+        'role-developer',
+        expect.any(AbortSignal),
+      );
+      const boxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+      expect(boxes.map((box) => box.element.checked)).toEqual([true, false, true, false]);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it.each([
+    new NetworkError(),
+    new ApiError(408, 'timed_out', ''),
+    new ApiError(503, 'unavailable', ''),
+  ])('reads the affected role before allowing another write after %s', async (failure) => {
+    vi.mocked(coreRbacApi.setRolePermissions).mockRejectedValueOnce(failure);
+    const wrapper = mount(RbacMatrixView, { global: { plugins: [i18n] } });
+    try {
+      await flushPromises();
+      vi.mocked(coreRbacApi.getRolePermissions).mockResolvedValueOnce([
+        'core.organizations.manage',
+      ]);
+      const boxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+      await boxes[1]!.setValue(true);
+      await flushPromises();
+      expect(coreRbacApi.setRolePermissions).toHaveBeenCalledTimes(1);
+      expect(coreRbacApi.getRolePermissions).toHaveBeenLastCalledWith(
+        'role-developer',
+        expect.any(AbortSignal),
+      );
+      expect(boxes.map((box) => box.element.checked)).toEqual([true, true, true, false]);
+      vi.mocked(coreRbacApi.setRolePermissions).mockResolvedValueOnce([]);
+      await boxes[1]!.setValue(false);
+      await flushPromises();
+      expect(coreRbacApi.setRolePermissions).toHaveBeenLastCalledWith(
+        'role-developer',
+        [],
+        ['core.organizations.manage'],
+        expect.any(AbortSignal),
+      );
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('blocks further writes when both saving and reading the affected role fail', async () => {
+    vi.mocked(coreRbacApi.setRolePermissions).mockRejectedValueOnce(new NetworkError());
+    const wrapper = mount(RbacMatrixView, { global: { plugins: [i18n] } });
+    try {
+      await flushPromises();
+      vi.mocked(coreRbacApi.getRolePermissions).mockRejectedValueOnce(new NetworkError());
+      await wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[1]!.setValue(true);
+      await flushPromises();
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+      expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+      expect(coreRbacApi.setRolePermissions).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('does not load or edit role permissions without the server management permission', async () => {

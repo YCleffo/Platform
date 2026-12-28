@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useActionAcknowledgement } from '@/shared/composables/useActionAcknowledgement';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -35,7 +36,6 @@ const { t } = useI18n();
 const label = usePrivacyRequestLabel();
 const auth = useAdminAuthStore();
 const guard = useAdminOperation();
-const ack = ref(false);
 const reason = ref('');
 const toStatus = ref('');
 const scope = ref<'subject' | 'purpose' | 'resource'>('subject');
@@ -53,6 +53,21 @@ interface Edit {
   boolean: boolean;
 }
 const edits = ref<Edit[]>([{ field: 'givenName', value: '', clear: false, boolean: false }]);
+const ack = useActionAcknowledgement(
+  open,
+  () => props.kind,
+  () => props.row.id,
+  () => props.deadlineCode,
+  () => props.blockId,
+  reason,
+  toStatus,
+  scope,
+  purpose,
+  expires,
+  target,
+  contact,
+  edits,
+);
 const personFields = ['givenName', 'familyName', 'middleName', 'displayName', 'birthDate'];
 const contactFields = ['value', 'label', 'isPrimary'];
 const fieldNames = computed(() => (target.value === 'core.person' ? personFields : contactFields));

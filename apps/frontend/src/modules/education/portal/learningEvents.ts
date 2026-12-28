@@ -1,4 +1,5 @@
-import { actT } from '@/modules/activity/activityI18n';
+import { achievementText } from '../i18n';
+import { actT, activityCount } from '@/modules/activity/activityI18n';
 import type { RouteLocationRaw } from 'vue-router';
 import { calendarEventDays, type AppCalendarItem } from '@/shared/ui/calendar/calendarModel';
 import { zonedDay } from '@/shared/formatting/calendar';
@@ -7,7 +8,10 @@ import type { ParentHomework } from '../parent/api';
 import type { PortalLesson } from '../educationTypes';
 import { resultStatusKey } from '../journal';
 
-type HomeworkDeadline = Pick<ParentHomework, 'id' | 'title' | 'dueAt' | 'submissionState'> &
+type HomeworkDeadline = Pick<
+  ParentHomework,
+  'id' | 'title' | 'dueAt' | 'submissionState' | 'status'
+> &
   Partial<Pick<ParentHomework, 'review'>>;
 interface LearningSources {
   lessons: readonly PortalLesson[];
@@ -68,7 +72,7 @@ export function learningEvents(source: LearningSources, t: Translate) {
   }
   for (const task of source.homework) {
     const to = source.homeworkLink(task.id);
-    if (task.dueAt && include(task.dueAt)) {
+    if (task.status === 'PUBLISHED' && task.dueAt && include(task.dueAt)) {
       items.push({
         id: 'homework-' + task.id,
         title: task.title,
@@ -109,7 +113,7 @@ export function learningEvents(source: LearningSources, t: Translate) {
             entry.speedMeasured === false
               ? actT('typingSpeedUnconfirmed')
               : entry.wpm != null && `${entry.wpm} ${actT('typingWpm')}`,
-            entry.score != null && `${entry.score} ${actT('score')}`,
+            entry.score != null && activityCount('points', entry.score),
             entry.accuracy != null && t('education.calendarAccuracy', { value: entry.accuracy }),
           ]
             .filter(Boolean)
@@ -122,12 +126,12 @@ export function learningEvents(source: LearningSources, t: Translate) {
       awardCount++;
       items.push({
         id: 'award-' + award.code,
-        title: award.name,
+        title: achievementText(award),
         startsAt: award.unlockedAt,
         endsAt: award.unlockedAt,
         label: t('education.achievements'),
         tone: 'success',
-        detail: award.description,
+        detail: achievementText(award, 'description'),
       });
     }
   }

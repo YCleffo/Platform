@@ -1,11 +1,11 @@
-import { ref, type Ref } from 'vue';
+import { computed, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { mediaApi, type MediaAsset } from '@/shared/api/mediaApi';
 import { workspaceApi } from '@/shared/api/workspaceApi';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import { downloadFromUrl } from '@/shared/browser/download';
-import { didPreviewFail, isReady } from './driveModel';
+import { didPreviewFail, driveFolderPath, getAssetFolder, isReady } from './driveModel';
 
 export interface DriveMutationsContext {
   activeOrgId: () => string;
@@ -33,6 +33,11 @@ export function useDriveMutations(context: DriveMutationsContext) {
   const movingAssets = ref<MediaAsset[]>([]);
   const targetMoveFolder = ref('');
   const showMoveModal = ref(false);
+  const targetFolder = computed(() => driveFolderPath(targetMoveFolder.value));
+  const pendingMoves = computed(() =>
+    movingAssets.value.filter((asset) => getAssetFolder(asset) !== targetFolder.value),
+  );
+  const canMove = computed(() => pendingMoves.value.length > 0);
 
   const deletingAssets = ref<MediaAsset[]>([]);
   const showDeleteModal = ref(false);
@@ -143,14 +148,15 @@ export function useDriveMutations(context: DriveMutationsContext) {
 
   function openMoveModal(targets: MediaAsset[]): void {
     movingAssets.value = targets;
-    targetMoveFolder.value = context.currentFolder.value;
+    targetMoveFolder.value =
+      targets.length === 1 ? getAssetFolder(targets[0]!) : context.currentFolder.value;
     showMoveModal.value = true;
   }
 
   async function handleMoveFiles(): Promise<void> {
-    const assets = movingAssets.value;
-    if (!assets.length) return;
-    const target = targetMoveFolder.value.trim().replace(/^\/+|\/+$/g, '');
+    const assets = pendingMoves.value;
+    if (!assets.length || !showMoveModal.value) return;
+    const target = targetFolder.value;
     await save('drive.fileMoved', async ({ orgId, current }) => {
       for (const asset of assets) {
         await mediaApi.moveAsset(orgId, asset.id, target);
@@ -228,6 +234,7 @@ export function useDriveMutations(context: DriveMutationsContext) {
     openRenameModal,
     handleRenameFile,
     movingAssets,
+    canMove,
     targetMoveFolder,
     showMoveModal,
     openMoveModal,

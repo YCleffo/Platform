@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useActionAcknowledgement } from '@/shared/composables/useActionAcknowledgement';
 import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { isUuid } from '@/shared/api/guards';
 import { computed, onScopeDispose, ref, watch } from 'vue';
@@ -64,8 +65,17 @@ const removeTarget = ref<CommercialMembership | null>(null);
 const addOpen = ref(false);
 const addUserId = ref('');
 const addRole = ref('technical');
-const addAck = ref(false);
+const addAck = useActionAcknowledgement(addOpen, addUserId, addRole);
 const addValidation = ref('');
+watch(
+  addOpen,
+  () => {
+    addUserId.value = '';
+    addRole.value = 'technical';
+    addValidation.value = '';
+  },
+  { flush: 'sync' },
+);
 const addRoles = computed(() =>
   (permissions.value?.manage_ownership
     ? ['owner', 'admin', 'billing', 'technical']
@@ -76,10 +86,6 @@ watch(
   [accountId, sessionEpoch, ...authority],
   () => {
     addOpen.value = false;
-    addUserId.value = '';
-    addRole.value = 'technical';
-    addAck.value = false;
-    addValidation.value = '';
     roleOpen.value = false;
     roleTarget.value = null;
     removeOpen.value = false;
@@ -139,8 +145,6 @@ async function confirmAdd(): Promise<void> {
   addValidation.value = '';
   if (await addMember(addUserId.value, addRole.value as AccountRole)) {
     addOpen.value = false;
-    addUserId.value = '';
-    addAck.value = false;
     toast.show(t('workbench.completed'), 'success');
   }
 }
@@ -235,11 +239,7 @@ async function confirmRemove(): Promise<void> {
         <AppButton
           leading-icon="plus"
           variant="secondary"
-          @click="
-            addOpen = true;
-            addAck = false;
-            addValidation = '';
-          "
+          @click="addOpen = true"
         >
           {{ t('operator.addExisting') }}
         </AppButton>

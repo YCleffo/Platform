@@ -696,7 +696,14 @@ components:
         ipAddress: { type: [string, "null"] }
         success: { type: boolean }
         errorCode: { type: [string, "null"] }
-        metadata: { type: object }
+        metadata:
+          type: object
+          description: >-
+            Для новых событий core.rbac.permissions_updated возвращаются код роли roleCode,
+            итоговое число разрешений permissionCount и числа выданных и снятых разрешений
+            grantedCount и revokedCount. При единичном изменении соответствующего вида
+            grantedPermission или revokedPermission содержит код длиной до 120 символов.
+            Отклонённая замена прав не создаёт запись об успешной операции.
     AuditPage:
       allOf:
         - { $ref: '#/components/schemas/SuccessEnvelope' }

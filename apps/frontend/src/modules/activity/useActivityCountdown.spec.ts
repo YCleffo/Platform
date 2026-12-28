@@ -22,6 +22,9 @@ describe('activity countdown', () => {
     countdown.start();
     vi.advanceTimersByTime(2000);
     expect(countdown.isDeadlineReached.value).toBe(true);
+    expect(expire).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(expire).toHaveBeenCalledExactlyOnceWith('try-1');
     vi.advanceTimersByTime(9000);
     expect(expire).toHaveBeenCalledExactlyOnceWith('try-1');
 

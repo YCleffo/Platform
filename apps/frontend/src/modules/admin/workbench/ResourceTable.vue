@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { labelWithCode } from '@/shared/i18n/codeLabel';
+import { directoryPersonLabel } from '@/shared/formatting/person';
 import { computed, inject, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -223,6 +225,28 @@ watch(
   },
   { immediate: true },
 );
+const directoryLabels = computed(() => {
+  const labels = new Map<string, string>();
+  if (props.config.key !== 'persons') return labels;
+  const counts = new Map<string, number>();
+  for (const row of items.value) {
+    const name = directoryPersonLabel(row);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  for (const row of items.value) {
+    const duplicate = (counts.get(directoryPersonLabel(row)) ?? 0) > 1;
+    labels.set(String(row.id), directoryPersonLabel(row, duplicate));
+  }
+  return labels;
+});
+function primaryLabel(row: Record<string, unknown>): string {
+  if (props.config.key === 'roles' && typeof row.name === 'string')
+    return labelWithCode(row.name, row.code);
+  return (
+    directoryLabels.value.get(String(row.id)) ??
+    String(row[props.config.columns[0] ?? 'id'] || directoryPersonLabel(row))
+  );
+}
 const shown = computed(() => {
   if (!localSearch.value) return items.value;
   const terms = tableSearchTerms(searchText.value, locale.value);
@@ -275,15 +299,18 @@ const tableColumns = computed<AppDataTableColumn<Record<string, unknown>>[]>(() 
     label: label(column),
     sortable: !props.config.serverSortAndSearch || isOrganizationSortKey(column),
     format: isWorkbenchDate(column) ? 'datetime' : undefined,
-    value: (row) => (isWorkbenchDate(column) ? row[column] : cell(row[column], column)),
+    value: (row) =>
+      index === 0 && ['persons', 'roles'].includes(props.config.key)
+        ? primaryLabel(row)
+        : isWorkbenchDate(column)
+          ? row[column]
+          : cell(row[column], column),
   })),
 );
 const rowKey = (row: Record<string, unknown>): string => String(row.id ?? '');
 const rowSelectable = (row: Record<string, unknown>): boolean => Boolean(rowKey(row));
 function selectionLabel(row: Record<string, unknown>): string {
-  const primary = row[props.config.columns[0] ?? 'id'];
-  const fullName = [row.givenName, row.familyName].filter(Boolean).join(' ');
-  return t('dataTable.selectRow', { row: primary || fullName || rowKey(row) });
+  return t('dataTable.selectRow', { row: primaryLabel(row) });
 }
 
 const {
@@ -765,6 +792,7 @@ onBeforeUnmount(() => {
         :row="target"
         :session-key="epoch"
         @done="load()"
+        @refresh="load()"
       >
         <template #result-notice="{ result }">
           <CollectionNotices

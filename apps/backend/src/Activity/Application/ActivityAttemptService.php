@@ -198,20 +198,29 @@ final readonly class ActivityAttemptService
                 }
             }
             if ($maxAttempts > 0) {
-                $cntSql = "SELECT count(*) FROM activity.attempts
-                    WHERE organization_id = CAST(:org AS uuid)
+                $attemptScope = " WHERE organization_id = CAST(:org AS uuid)
                       AND participant_person_id = CAST(:person AS uuid)
                       AND activity_id = CAST(:aid AS uuid)
                       AND state NOT IN ('CANCELLED', 'INVALIDATED')";
                 $cntParams = [':org' => $orgId, ':person' => $personId, ':aid' => $aid];
                 if ($assignmentId !== null) {
-                    $cntSql .= ' AND assignment_id = CAST(:asgn AS uuid)';
+                    $attemptScope .= ' AND assignment_id = CAST(:asgn AS uuid)';
                     $cntParams[':asgn'] = $assignmentId;
                 } else {
-                    $cntSql .= ' AND assignment_id IS NULL';
+                    $attemptScope .= ' AND assignment_id IS NULL';
                 }
-                $cnt = (int) $this->db->createCommand($cntSql, $cntParams)->queryScalar();
+                $cnt = (int) $this->db->createCommand('SELECT count(*) FROM activity.attempts' . $attemptScope, $cntParams)->queryScalar();
                 if ($cnt >= $maxAttempts) {
+                    if ($resumeActive && ($input['resumeLatestOnLimit'] ?? false) === true) {
+                        $latest = $this->db->createCommand(
+                            'SELECT id::text FROM activity.attempts' . $attemptScope
+                            . " AND state NOT IN ('CREATED', 'IN_PROGRESS') ORDER BY created_at DESC, id DESC LIMIT 1",
+                            $cntParams,
+                        )->queryScalar();
+                        if (is_string($latest)) {
+                            return ['id' => $latest, 'isNew' => false];
+                        }
+                    }
                     throw new HttpError(409, 'max_attempts_reached');
                 }
             }
@@ -621,7 +630,7 @@ final readonly class ActivityAttemptService
                     if (!is_array($b)) {
                         return $b;
                     }
-                    unset($b['expected'], $b['correctAnswer'], $b['answerKey'], $b['answer_key'], $b['explanation']);
+                    unset($b['expected'], $b['correctAnswer'], $b['answerKey'], $b['answer_key'], $b['explanation'], $b['comment']);
                     return $b;
                 }, $evaluation['breakdown']);
             }
@@ -642,7 +651,8 @@ final readonly class ActivityAttemptService
         foreach ($historyRows as $hr) {
             $meta = ActivityPayload::decodeObject((string) ($hr['metaJson'] ?? '{}'));
             unset($meta['submissionFingerprint']);
-            if (!$isAuthorOrReviewer && $resultsPublishedAt === null) {
+            // Earlier revisions may contain a private draft even after a later publication.
+            if (!$isAuthorOrReviewer) {
                 $meta = [];
             } elseif (!$canRevealAnswers) {
                 unset($meta['questionOverrides']);

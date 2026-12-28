@@ -102,6 +102,8 @@ keeps that version. Republishing creates a new version so the published snapshot
 Editors send the last `updatedAt` as `expectedUpdatedAt`. A mismatch returns HTTP 409
 (`activity_changed`). Attempts use their own optimistic revision.
 
+The review, regrade and publication actions send `revision`. The server compares it while holding the attempt lock and returns HTTP 409 on a mismatch. A result has one version. A reviewer must withdraw a published result before saving a private draft with `publish: false`. Participants see the current grade and comments allowed by the reveal policy after publication. Review history metadata stays with reviewers. The participant events `activity.attempt.results_published` and `activity.attempt.results_unpublished` carry only `attemptId` for a fresh read.
+
 The question bank and reviewable attempts accept `offset` and `limit` for up to 200 records per page.
 The server applies filters and permissions before calculating `nextOffset`, which is null on the last page.
 Manual and imported questions use the same validation. Catalog and question searches treat `%` and `_` literally.

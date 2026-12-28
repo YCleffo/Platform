@@ -184,6 +184,19 @@ export async function verifyBottomNavigationSettings(screen, original, removedRo
   await activate(section);
   const rows = screen.locator('.sortable__item');
   await rows.first().waitFor();
+  const assertRowsFit = async () => {
+    const clipped = await rows.evaluateAll((items) => items.some((item) => {
+      const row = item.getBoundingClientRect();
+      const list = item.parentElement.getBoundingClientRect();
+      return row.left < list.left - 1 || row.right > list.right + 1 ||
+        [...item.children].some((child) => {
+          const box = child.getBoundingClientRect();
+          return box.left < row.left - 1 || box.right > row.right + 1;
+        });
+    }));
+    assert.equal(clipped, false, 'Every action, label and position fits inside its navigation row');
+  };
+  await assertRowsFit();
   const remaining = original.filter((_, position) => position !== 1);
   await activate(rows.nth(1).locator('.app-icon-button'));
   assert.deepEqual(await order(), remaining);
@@ -201,6 +214,7 @@ export async function verifyBottomNavigationSettings(screen, original, removedRo
   await screen.reload();
   await rows.first().waitFor();
   assert.deepEqual(await order(), reordered);
+  await assertRowsFit();
   await screen.setViewportSize({ width: 1366, height: 850 });
   await screen.locator('.app-workspace-sidebar__nav:visible').waitFor();
   const desktop = screen.locator('.app-workspace-sidebar__group').first().locator('a');

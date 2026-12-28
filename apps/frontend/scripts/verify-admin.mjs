@@ -1541,7 +1541,10 @@ try {
   await page.keyboard.press('Escape');
   await mobileRevoke.waitFor({ state: 'hidden' });
   await page.getByRole('tab', { name: 'Permission matrix', exact: true }).click();
-  const permission = page.getByRole('checkbox', { name: 'Administrator: Read organizations' });
+  const permission = page.getByRole('checkbox', {
+    name: 'Administrator (core.admin): Read organizations',
+    exact: true,
+  });
   await permission.waitFor();
   assert.equal(await permission.isVisible(), true);
   assert.equal(await permission.isDisabled(), true);
@@ -1786,7 +1789,7 @@ try {
   }));
   await navigate('/admin/rbac');
   await page.getByRole('tab', { name: 'RBAC', exact: true }).click();
-  await page.getByRole('row').getByText('Administrator', { exact: true }).waitFor();
+  await page.getByRole('row').getByText('Administrator (core.admin)', { exact: true }).waitFor();
   assert.equal(await rbacControls.locator('.app-pagination, .app-toolbar__navigation').count(), 0,
     'A short roles list has no page controls or unused navigation slot');
   assert.equal(await page.locator('.admin-tabs .app-page-header__actions button').count(), 0);
@@ -1851,7 +1854,7 @@ try {
   await refresh.and(page.locator('[aria-busy="true"]')).waitFor({ state: 'hidden' });
   await page.screenshot({ path: join(artifacts, 'audit-rbac-desktop.png'), animations: 'disabled' });
 
-  const roleRow = page.getByRole('row').filter({ hasText: 'Administrator' });
+  const roleRow = page.getByRole('row').filter({ hasText: 'Administrator (core.admin)' });
   await roleRow.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'View record', exact: true }).waitFor();
   await page.keyboard.press('Escape');

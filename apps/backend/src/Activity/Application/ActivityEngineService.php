@@ -99,9 +99,14 @@ final readonly class ActivityEngineService
         return $this->grading->regradeAttempt($identity, $organizationId, $attemptId, $input);
     }
     /** @return array<string, mixed> */
-    public function publishAttemptResults(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, bool $publish = true): array
-    {
-        return $this->grading->publishAttemptResults($identity, $organizationId, $attemptId, $publish);
+    public function publishAttemptResults(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $attemptId,
+        bool $publish = true,
+        ?int $expectedRevision = null,
+    ): array {
+        return $this->grading->publishAttemptResults($identity, $organizationId, $attemptId, $publish, $expectedRevision);
     }
     /** @return array<string, mixed> */
     public function invalidateAttempt(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, string $reason = ''): array

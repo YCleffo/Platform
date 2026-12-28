@@ -177,6 +177,7 @@ export interface ActivityProgress {
   completedAssignments: number;
   historyLimit?: number;
   historyTruncated?: boolean;
+  logicHistoryIncomplete?: boolean;
 }
 
 export interface GroupActivityProgress extends Page<

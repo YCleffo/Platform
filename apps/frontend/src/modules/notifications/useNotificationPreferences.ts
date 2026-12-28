@@ -1,4 +1,5 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { ApiError } from '@/shared/api/errors';
 import {
   notificationsApi,
   type NotificationDeliverySettings,
@@ -21,6 +22,38 @@ export function useNotificationPreferences(options: PreferencesOptions) {
 
   const preferences = ref<NotificationPreference[]>([]);
   const deliveryDraft = ref<NotificationDeliverySettings | null>(null);
+  const savedDelivery = ref<NotificationDeliverySettings | null>(null);
+  const deliveryRejected = ref(false);
+  const deliveryDirty = computed(() => {
+    const draft = deliveryDraft.value;
+    const saved = savedDelivery.value;
+    return !!(
+      draft &&
+      saved &&
+      ((draft.quietStart || null) !== saved.quietStart ||
+        (draft.quietEnd || null) !== saved.quietEnd ||
+        draft.displayToasts !== saved.displayToasts ||
+        draft.vibrate !== saved.vibrate)
+    );
+  });
+  const deliveryIssue = computed(() => {
+    if (!deliveryDraft.value) return null;
+    const { quietStart, quietEnd } = deliveryDraft.value;
+    if (quietStart || quietEnd) {
+      if (!quietStart) return 'quietStartMissing';
+      if (!quietEnd) return 'quietEndMissing';
+      const valid = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+      if (!valid.test(quietStart)) return 'quietStartInvalid';
+      if (!valid.test(quietEnd)) return 'quietEndInvalid';
+      if (quietStart === quietEnd) return 'quietEqual';
+    }
+    return deliveryRejected.value ? 'invalidDelivery' : null;
+  });
+  function acceptDelivery(delivery: NotificationDeliverySettings) {
+    savedDelivery.value = { ...delivery };
+    deliveryDraft.value = { ...delivery };
+    deliveryRejected.value = false;
+  }
   const showPreferences = ref(false);
   const savingPreferences = ref(false);
   const loadingPreferences = ref(false);
@@ -43,7 +76,7 @@ export function useNotificationPreferences(options: PreferencesOptions) {
       );
       if (scope === scopeRevision) {
         preferences.value = saved.map((pref) => ({ ...pref }));
-        deliveryDraft.value = { ...delivery };
+        acceptDelivery(delivery);
       }
     } catch (caught) {
       if (scope === scopeRevision) {
@@ -97,11 +130,12 @@ export function useNotificationPreferences(options: PreferencesOptions) {
 
   function updateDelivery(patch: Partial<NotificationDeliverySettings>): void {
     if (!deliveryDraft.value || savingPreferences.value) return;
+    deliveryRejected.value = false;
     deliveryDraft.value = { ...deliveryDraft.value, ...patch };
   }
 
-  async function saveDelivery(): Promise<void> {
-    if (!deliveryDraft.value || savingPreferences.value) return;
+  async function saveDelivery(): Promise<boolean> {
+    if (!deliveryDraft.value || savingPreferences.value || deliveryIssue.value) return false;
     const scope = scopeRevision;
     const org = options.organizationId();
     const person = options.personId();
@@ -114,14 +148,19 @@ export function useNotificationPreferences(options: PreferencesOptions) {
         quietEnd: draft.quietEnd || null,
       });
       if (scope === scopeRevision) {
-        deliveryDraft.value = { ...saved };
+        acceptDelivery(saved);
         notifications.acceptSettings(org, person, { delivery: saved });
+        return true;
       }
     } catch (error) {
-      if (scope === scopeRevision) toast.error(resolveErrorMessage(error));
+      if (scope === scopeRevision) {
+        if (error instanceof ApiError && error.status === 422) deliveryRejected.value = true;
+        else toast.error(resolveErrorMessage(error));
+      }
     } finally {
       if (scope === scopeRevision) savingPreferences.value = false;
     }
+    return false;
   }
 
   function reset(): void {
@@ -130,6 +169,8 @@ export function useNotificationPreferences(options: PreferencesOptions) {
     scopeController = new AbortController();
     preferences.value = [];
     deliveryDraft.value = null;
+    savedDelivery.value = null;
+    deliveryRejected.value = false;
     showPreferences.value = false;
     savingPreferences.value = false;
     loadingPreferences.value = false;
@@ -144,6 +185,8 @@ export function useNotificationPreferences(options: PreferencesOptions) {
   return {
     preferences,
     deliveryDraft,
+    deliveryDirty,
+    deliveryIssue,
     showPreferences,
     savingPreferences,
     loadingPreferences,

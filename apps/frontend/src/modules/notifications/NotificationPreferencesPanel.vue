@@ -18,6 +18,8 @@ import type { PreferenceChannel } from './useNotificationPreferences';
 defineProps<{
   preferences: NotificationPreference[];
   deliveryDraft: NotificationDeliverySettings | null;
+  issue: string | null;
+  dirty: boolean;
   loading: boolean;
   saving: boolean;
   errorMessage: string;
@@ -48,6 +50,9 @@ const { t } = useI18n();
       width="full"
       :show-cancel="false"
       :submitting="saving"
+      :unsaved="dirty"
+      :submit-disabled="!!issue || !dirty"
+      :action-error="issue === 'invalidDelivery' ? t('workspace.invalidDelivery') : null"
       @submit="emit('saveDelivery')"
     >
       <AppSettingsSwitchRow
@@ -71,6 +76,7 @@ const { t } = useI18n();
       >
         <AppInput
           id="notif-quiet-start"
+          :error="issue?.startsWith('quietStart') ? t('workspace.' + issue) : undefined"
           :model-value="deliveryDraft.quietStart ?? ''"
           type="time"
           hide-label
@@ -87,6 +93,11 @@ const { t } = useI18n();
       >
         <AppInput
           id="notif-quiet-end"
+          :error="
+            issue?.startsWith('quietEnd') || issue === 'quietEqual'
+              ? t('workspace.' + issue)
+              : undefined
+          "
           :model-value="deliveryDraft.quietEnd ?? ''"
           type="time"
           hide-label

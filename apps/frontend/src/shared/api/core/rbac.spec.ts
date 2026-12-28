@@ -87,15 +87,17 @@ describe('coreRbacApi', () => {
     await expect(coreRbacApi.getRolePermissions(role.id, signal)).resolves.toEqual([
       permission.code,
     ]);
-    await expect(coreRbacApi.setRolePermissions(role.id, [], signal)).resolves.toEqual([]);
-    await expect(coreRbacApi.setRolePermissions(role.id, [permission.code])).rejects.toThrow(
+    await expect(
+      coreRbacApi.setRolePermissions(role.id, [], [permission.code], signal),
+    ).resolves.toEqual([]);
+    await expect(coreRbacApi.setRolePermissions(role.id, [permission.code], [])).rejects.toThrow(
       ApiResponseError,
     );
     expect(coreAdminHttp.get).toHaveBeenCalledWith('/core/roles/role-1/permissions', signal);
     expect(coreAdminHttp.put).toHaveBeenNthCalledWith(
       1,
       '/core/roles/role-1/permissions',
-      { permissions: [] },
+      { permissions: [], expectedPermissions: [permission.code] },
       signal,
     );
   });

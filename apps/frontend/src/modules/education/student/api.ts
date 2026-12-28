@@ -108,7 +108,13 @@ export interface StudentDashboard extends StudentHome {
   assessments: StudentAssignment[];
   homeworkOverview: HomeworkSummaryData | null;
   recentActivityResults: ActivityAttemptSummary[];
-  recentAchievements: { id: string; name: string; unlockedAt: string }[];
+  recentAchievements: {
+    id: string;
+    code?: string;
+    ruleVersion?: number;
+    name: string;
+    unlockedAt: string;
+  }[];
   unreadNotifications: number | null;
 }
 export interface StudentLessonDetail extends StudentDiaryLesson {
@@ -216,7 +222,12 @@ const dashboardGuard: Guard<Omit<StudentDashboard, 'unreadNotifications'>> = (
   Array.isArray(v.recentAchievements) &&
   v.recentAchievements.every(
     (entry: unknown) =>
-      record(entry) && uuid(entry.id) && text(entry.name) && instant(entry.unlockedAt),
+      record(entry) &&
+      uuid(entry.id) &&
+      text(entry.name) &&
+      instant(entry.unlockedAt) &&
+      (entry.code === undefined || text(entry.code)) &&
+      (entry.ruleVersion === undefined || Number.isSafeInteger(entry.ruleVersion)),
   );
 const lessonDetailGuard: Guard<StudentLessonDetail> = (v): v is StudentLessonDetail =>
   diaryLessonGuard(v) &&

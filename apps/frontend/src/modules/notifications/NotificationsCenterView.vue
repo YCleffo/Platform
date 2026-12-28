@@ -6,13 +6,15 @@ import { coreAdminSessionEpoch } from '@/core/admin/session';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
 import { formatZonedTime } from '@/shared/formatting/calendar';
 import { formatDateTime } from '@/shared/formatting/date';
-import { familyNoticeLabels } from './notificationI18n';
+import { familyNoticeLabels, kindLabels, notificationTitle as itemTitle } from './notificationI18n';
 import { chatT } from '@/modules/chat/chatI18n';
 import { notificationTarget } from './notificationTarget';
 import { notificationCategoryLabelKey } from './notificationCategories';
 import { useNotificationInbox } from './useNotificationInbox';
 import { usePushSubscription } from './usePushSubscription';
 import { useNotificationPreferences } from './useNotificationPreferences';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import PushStatusPanel from './PushStatusPanel.vue';
 import NotificationPreferencesPanel from './NotificationPreferencesPanel.vue';
@@ -97,8 +99,7 @@ const {
   selecting,
   setSelectionMode,
   bulkBusy,
-  hasSelectedRead,
-  hasSelectedArchived,
+  targets,
   clearFilters,
   refresh,
   markRead,
@@ -122,6 +123,8 @@ const {
 const {
   preferences,
   deliveryDraft,
+  deliveryIssue,
+  deliveryDirty,
   showPreferences,
   savingPreferences,
   loadingPreferences,
@@ -132,6 +135,15 @@ const {
   updateDelivery,
   saveDelivery,
 } = prefs;
+const guard = props.preview ? null : useUnsavedChangesGuard(deliveryDirty);
+async function saveBeforeLeaving() {
+  if (!guard) return;
+  if (await saveDelivery()) guard.confirmDiscard();
+  else {
+    guard.discardOpen.value = false;
+    showPreferences.value = true;
+  }
+}
 const categoryTabs = computed(() =>
   NOTIFICATION_CATEGORIES.map(([value, label]) => ({ value, label: chatT(label) })),
 );
@@ -139,46 +151,13 @@ const columns = computed<AppDataTableColumn<NotificationItem>[]>(() => [
   {
     key: 'title',
     label: t('workspace.notificationsTitleColumn'),
-    value: itemTitle,
+    value: selectionLabel,
     mobile: 'primary',
   },
   { key: 'category', label: t('workspace.notificationsCategoryColumn'), width: '19%' },
   { key: 'createdAt', label: t('workspace.notificationsReceivedColumn'), width: '22%' },
 ]);
 const emptyMessage = computed(() => chatT('notifEmpty'));
-
-const kindLabels: Readonly<Record<string, string>> = {
-  achievement_unlocked: 'workspace.notificationAchievementUnlocked',
-  core_account_security_changed: 'workspace.notificationCoreSecurity',
-  storage_file_conflict: 'workspace.notificationStorageConflict',
-  chat_call_missed: 'workspace.notificationMissedCall',
-  classroom_session_needs_attention: 'workspace.notificationClassroomAttention',
-  homework_published: 'workspace.notificationHomeworkPublished',
-  homework_submitted: 'workspace.notificationHomeworkSubmitted',
-  homework_reviewed: 'workspace.notificationHomeworkReviewed',
-  homework_returned: 'workspace.notificationHomeworkReturned',
-  homework_deadline_changed: 'workspace.notificationHomeworkDeadlineChanged',
-  schedule_created: 'workspace.notificationScheduleCreated',
-  schedule_changed: 'workspace.notificationScheduleChanged',
-  activity_assigned: 'workspace.notificationActivityAssigned',
-  activity_assignment_revoked: 'workspace.notificationActivityRevoked',
-  activity_evaluated: 'workspace.notificationActivityEvaluated',
-  activity_regraded: 'workspace.notificationActivityRegraded',
-  media_processing_completed: 'workspace.notificationMediaCompleted',
-  media_processing_failed: 'workspace.notificationMediaFailed',
-  device_revoked: 'workspace.notificationDeviceRevoked',
-  'auth.password.changed': 'workspace.notificationSecurityPasswordChanged',
-  'auth.password.reset': 'workspace.notificationSecurityPasswordReset',
-  'auth.totp.enabled': 'workspace.notificationSecurityTotpEnabled',
-  'auth.totp.disabled': 'workspace.notificationSecurityTotpDisabled',
-  'auth.passkey.registered': 'workspace.notificationSecurityPasskeyRegistered',
-  'auth.passkey.revoked': 'workspace.notificationSecurityPasskeyRevoked',
-  'auth.external_identity.linked': 'workspace.notificationSecurityExternalLinked',
-  'auth.external_identity.unlinked': 'workspace.notificationSecurityExternalUnlinked',
-  'auth.mfa.recovery_requested': 'workspace.notificationSecurityRecoveryRequested',
-  'auth.mfa.recovery_completed': 'workspace.notificationSecurityRecoveryCompleted',
-  'auth.recovery_codes.regenerated': 'workspace.notificationSecurityRecoveryCodes',
-};
 
 function searchKinds(query: string): string[] {
   const needle = query.toLocaleLowerCase(locale.value);
@@ -188,21 +167,12 @@ function searchKinds(query: string): string[] {
     .map(([kind]) => kind);
 }
 
-function itemTitle(item: NotificationItem): string {
-  const label = kindLabels[item.kind];
-  if (label) return t(label, { title: item.title });
-  const familyLabel = item.parentStudentId && familyNoticeLabels[item.kind];
-  if (familyLabel) return t(familyLabel);
-  if (item.kind.startsWith('auth.')) return t('workspace.notificationSecurityGeneric');
-  return item.title;
-}
-
 function categoryLabel(item: NotificationItem): string {
   return chatT(notificationCategoryLabelKey(item.category));
 }
 
 function rowGroup(item: NotificationItem) {
-  return { key: item.groupKey || item.category, label: categoryLabel(item) };
+  return { key: item.category, label: categoryLabel(item) };
 }
 
 function fileNameFor(item: NotificationItem): string | undefined {
@@ -213,7 +183,12 @@ function fileNameFor(item: NotificationItem): string | undefined {
 
 function selectionLabel(item: NotificationItem): string {
   const fileName = fileNameFor(item);
-  return fileName ? `${itemTitle(item)} · ${fileName}` : itemTitle(item);
+  const status = item.archivedAt
+    ? t('workspace.notificationsArchived')
+    : !item.readAt
+      ? chatT('notifUnread')
+      : '';
+  return [status, itemTitle(item), fileName].filter(Boolean).join(' · ');
 }
 
 function selectRows(keys: (string | number)[]): void {
@@ -250,16 +225,16 @@ async function revokePushDevice(id: string): Promise<void> {
   if (result !== 'stale') await refresh();
 }
 
-const bulkOptions = computed<DropdownOption[]>(() => [
-  { value: 'read', label: t('workspace.notificationsBulkRead') },
-  ...(hasSelectedRead.value
-    ? [{ value: 'unread', label: t('workspace.notificationsMarkUnread') }]
-    : []),
-  ...(includeArchived.value && hasSelectedArchived.value
-    ? [{ value: 'restore', label: t('workspace.notificationsRestore') }]
-    : []),
-  { value: 'archive', label: t('workspace.notificationsBulkArchive') },
-]);
+const bulkOptions = computed<DropdownOption[]>(() =>
+  (
+    [
+      { value: 'read', label: t('workspace.notificationsBulkRead') },
+      { value: 'unread', label: t('workspace.notificationsMarkUnread') },
+      { value: 'restore', label: t('workspace.notificationsRestore') },
+      { value: 'archive', label: t('workspace.notificationsBulkArchive') },
+    ] as const
+  ).filter(({ value }) => targets.value[value].length > 0),
+);
 
 function runBulkAction(action: string): void {
   switch (action) {
@@ -364,6 +339,8 @@ onBeforeUnmount(() => {
       <NotificationPreferencesPanel
         :preferences="preferences"
         :delivery-draft="deliveryDraft"
+        :issue="deliveryIssue"
+        :dirty="deliveryDirty"
         :loading="loadingPreferences"
         :saving="savingPreferences"
         :error-message="preferencesError"
@@ -380,6 +357,25 @@ onBeforeUnmount(() => {
       />
     </template>
 
+    <template
+      v-if="guard"
+      #overlays
+    >
+      <AppUnsavedChangesDialog
+        v-model="guard.discardOpen.value"
+        :busy="savingPreferences"
+        :save-label="deliveryIssue ? undefined : t('workspace.saveDeliveryAndLeave')"
+        @save="saveBeforeLeaving"
+        @discard="guard.confirmDiscard"
+      >
+        <p
+          v-if="deliveryIssue"
+          class="app-feedback-error"
+        >
+          {{ t('workspace.' + deliveryIssue) }}
+        </p>
+      </AppUnsavedChangesDialog>
+    </template>
     <ul v-if="preview">
       <NotificationItemRow
         v-for="item in items"

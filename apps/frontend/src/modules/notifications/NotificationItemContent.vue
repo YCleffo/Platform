@@ -3,12 +3,16 @@ import type { NotificationItem } from '@/shared/api/notificationsApi';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { chatT } from '@/modules/chat/chatI18n';
 
-defineProps<{
+import { computed } from 'vue';
+import { notificationBody } from './notificationI18n';
+
+const props = defineProps<{
   item: NotificationItem;
   title: string;
   fileName?: string;
   previewTime?: string;
 }>();
+const body = computed(() => notificationBody(props.item));
 </script>
 
 <template>
@@ -18,7 +22,13 @@ defineProps<{
   >
     <div class="unotif__item-title-row">
       <strong>{{ title }}</strong>
-      <template v-if="!item.readAt && !item.archivedAt">
+      <AppBadge
+        v-if="item.archivedAt"
+        size="s"
+      >
+        {{ $t('workspace.notificationsArchived') }}
+      </AppBadge>
+      <template v-else-if="!item.readAt">
         <span
           v-if="previewTime !== undefined"
           class="unotif__unread-dot"
@@ -47,9 +57,7 @@ defineProps<{
     >
       {{ fileName }}
     </bdi>
-    <p v-if="previewTime === undefined && item.body && !item.parentStudentId">
-      {{ item.kind === 'achievement_unlocked' ? $t('education.activityAwardNotice') : item.body }}
-    </p>
+    <p v-if="previewTime === undefined && body">{{ body }}</p>
     <time
       v-if="previewTime !== undefined"
       class="app-caption"

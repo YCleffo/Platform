@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityHistoryNotice from './ActivityHistoryNotice.vue';
 import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
 import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
 import { actT } from '@/modules/activity/activityI18n';
@@ -21,12 +22,7 @@ function series(entries: ActivityHistoryEntry[], metric: 'wpm' | 'accuracy' | 's
 </script>
 <template>
   <div class="edu-activity-progress">
-    <p
-      v-if="progress.historyTruncated"
-      class="app-caption"
-    >
-      {{ t('education.activityHistoryLimit', { count: progress.historyLimit ?? 500 }) }}
-    </p>
+    <ActivityHistoryNotice :progress="progress" />
     <AppMetricGrid density="wide">
       <AppMetricCard
         v-if="!catalog || catalog.has('platform-typing')"

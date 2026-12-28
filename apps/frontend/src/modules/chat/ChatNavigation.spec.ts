@@ -64,6 +64,8 @@ describe('Chat navigation', () => {
       global,
       props: {
         rooms: [],
+        canCreate: true,
+        searching: false,
         activeRoomId: '',
         roomsLoading: false,
         roomsError: 'Offline',
@@ -83,6 +85,11 @@ describe('Chat navigation', () => {
       expect(create.text()).toBe('');
       await create.trigger('click');
       expect(list.emitted('new-chat')).toHaveLength(1);
+      await list.setProps({ roomsError: '', searching: true });
+      expect(list.text()).toContain(chatT('noRoomResults'));
+      expect(list.text()).not.toContain(chatT('emptyRooms'));
+      await list.setProps({ searching: false });
+      expect(list.text()).toContain(chatT('emptyRooms'));
       await list.setProps({ rooms: [room], roomsError: '', hasMoreRooms: true });
       await list.get(`button[aria-label="${chatT('loadMoreRooms')}"]`).trigger('click');
       expect(list.emitted('load-more-rooms')).toHaveLength(1);

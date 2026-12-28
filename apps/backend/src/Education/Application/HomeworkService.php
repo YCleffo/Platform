@@ -102,15 +102,19 @@ final readonly class HomeworkService
                     $recipient = $this->store->submissionRecipient($scope, $resource);
                     $this->store->teacherAssignment($scope, $recipient['assignmentId'], true);
                     $this->store->recipient($scope, $recipient['id'], true);
-                    $this->assertSubmissionAccess($scope, $recipient);
+                    $recipient = $this->visibleSubmissionRecipient($scope, $recipient);
                 }
                 $replay = $this->store->replay($scope, $operation, $key, $resource, $input);
                 if ($replay !== null) {
                     $saved = $replay['submission'] ?? null;
-                    if (!is_array($saved) || ($saved['recipientId'] ?? null) !== $recipient['id']
+                    if (!is_array($saved) || !isset($replay['recipient']) || !is_array($replay['recipient'])
+                        || ($saved['recipientId'] ?? null) !== $recipient['id']
                         || ($saved['studentId'] ?? null) !== $recipient['studentId']
                         || ($saved['personId'] ?? null) !== $recipient['personId']) {
                         throw new EducationError(409, 'idempotency_conflict');
+                    }
+                    if ($operation === 'review') {
+                        $replay['recipient']['name'] = $recipient['name'];
                     }
                     return $this->extensions->replay($scope, $replay);
                 }
@@ -128,7 +132,12 @@ final readonly class HomeworkService
                     default => throw new EducationError(404, 'not_found'),
                 };
                 if ($key !== null) {
-                    $this->store->remember($scope, $operation, $key, (string) $id, $input, $result);
+                    // Resolve the current authorized display name on reads, including replays.
+                    $snapshot = $result;
+                    if (isset($snapshot['recipient'])) {
+                        unset($snapshot['recipient']['name']);
+                    }
+                    $this->store->remember($scope, $operation, $key, (string) $id, $input, $snapshot);
                 }
                 return $result;
             });
@@ -188,18 +197,17 @@ final readonly class HomeworkService
     {
         $recipient = $this->store->submissionRecipient($scope, $id);
         $assignment = $this->store->teacherAssignment($scope, $recipient['assignmentId']);
-        $this->assertSubmissionAccess($scope, $recipient);
+        $recipient = $this->visibleSubmissionRecipient($scope, $recipient);
         return $this->detail($scope, $assignment, $recipient, $now);
     }
 
     /** @param array{assignmentId:string,studentId:string,personId:string,...} $recipient */
-    private function assertSubmissionAccess(Scope $scope, array $recipient): void
+    private function visibleSubmissionRecipient(Scope $scope, array $recipient): array
     {
         $this->access->assertResource($scope, 'homework', $recipient['assignmentId']);
         $this->access->assertResource($scope, 'student', $recipient['studentId']);
-        if (!$this->access->visibleHomeworkRecipients($scope, [$recipient])->valid()) {
-            throw new EducationError(404, 'not_found');
-        }
+        return $this->access->visibleHomeworkRecipients($scope, [$recipient])->current()
+            ?? throw new EducationError(404, 'not_found');
     }
 
     /** @return SubmissionDetail */

@@ -356,7 +356,9 @@ describe('Homework learner view', () => {
     );
     resolve(answer('SUBMITTED'));
     await flushPromises();
-    expect(wrapper.find('textarea').attributes('disabled')).toBeDefined();
+    const submittedText = wrapper.get<HTMLTextAreaElement>('#student-homework-text').element;
+    expect(submittedText.readOnly).toBe(true);
+    expect(submittedText.disabled).toBe(false);
     expect(wrapper.text()).toContain('education.homeworkSUBMITTED');
   });
 
@@ -374,6 +376,67 @@ describe('Homework learner view', () => {
     await flushPromises();
     expect(homeworkApi.draft).toHaveBeenCalledWith(org, id, 3, 'Improved explanation');
     expect(findButton(wrapper, 'education.homeworkSubmit').attributes('disabled')).toBeUndefined();
+  });
+
+  it.each([false, true])(
+    'reconciles an interrupted draft without losing the text, committed=%s',
+    async (committed) => {
+      const current = answer();
+      const next = answer();
+      if (committed) {
+        next.submission.text = 'New work';
+        next.submission.version++;
+      }
+      vi.mocked(homeworkApi.studentDetail).mockResolvedValueOnce(current).mockResolvedValue(next);
+      vi.mocked(homeworkApi.draft).mockRejectedValueOnce(new NetworkError());
+      const wrapper = open(StudentHomeworkView);
+      await flushPromises();
+      const draft = wrapper.get('textarea');
+      await draft.setValue('New work');
+      const before = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(before);
+      expect(before.defaultPrevented).toBe(true);
+      await findButton(wrapper, 'education.homeworkSaveDraft').trigger('click');
+      await flushPromises();
+      expect(wrapper.text()).toContain('education.homeworkUncertain');
+      window.dispatchEvent(new Event('online'));
+      await flushPromises();
+      expect(wrapper.get('textarea').element).toBe(draft.element);
+      expect((draft.element as HTMLTextAreaElement).value).toBe('New work');
+      expect(wrapper.text()).not.toContain('education.homeworkUncertain');
+      expect(wrapper.text().includes('education.homeworkSaved')).toBe(committed);
+      expect(
+        findButton(wrapper, 'education.homeworkSubmit').attributes('disabled') !== undefined,
+      ).toBe(!committed);
+      expect(homeworkApi.draft).toHaveBeenCalledTimes(1);
+      const after = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(after);
+      expect(after.defaultPrevented).toBe(!committed);
+    },
+  );
+
+  it('requires an explicit choice after a competing save and clears edits on account changes', async () => {
+    const other = answer();
+    other.submission.text = 'Remote draft';
+    other.submission.version++;
+    vi.mocked(homeworkApi.studentDetail).mockResolvedValueOnce(answer()).mockResolvedValue(other);
+    const wrapper = open(StudentHomeworkView);
+    await flushPromises();
+    await wrapper.get('textarea').setValue('My draft');
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(wrapper.text()).toContain('Remote draft');
+    expect(wrapper.text()).toContain('education.homeworkConflict');
+    const save = findButton(wrapper, 'education.homeworkSaveDraft');
+    expect(save.attributes('disabled')).toBeDefined();
+    await findButton(wrapper, 'education.homeworkKeepMine').trigger('click');
+    expect(save.attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('textarea').element.value).toBe('My draft');
+    studentSession.personId = 'different-person';
+    await flushPromises();
+    expect(wrapper.get('textarea').element.value).toBe('Remote draft');
+    expect(wrapper.text()).not.toContain('education.homeworkUnsaved');
+    studentSession.personId = '';
   });
 
   it('displays API errors without discarding the unsent answer', async () => {
@@ -754,6 +817,31 @@ describe('Homework teacher form', () => {
 });
 
 describe('Homework teacher review', () => {
+  it('keeps unsent feedback and prevents it from being applied to the next version', async () => {
+    const next = answer('RESUBMITTED');
+    next.submission.version++;
+    next.submission.currentVersion!.text = 'New answer';
+    vi.mocked(homeworkApi.answer)
+      .mockResolvedValueOnce(answer('SUBMITTED'))
+      .mockResolvedValue(next);
+    const wrapper = open(HomeworkReviewView);
+    await flushPromises();
+    await wrapper.get('textarea').setValue('For the previous version');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.find('[data-confirm]').exists()).toBe(true);
+    window.dispatchEvent(new Event('focus'));
+    await flushPromises();
+    expect(wrapper.text()).toContain('New answer');
+    expect(wrapper.find('[data-confirm]').exists()).toBe(false);
+    expect(wrapper.get('textarea').element.value).toBe('For the previous version');
+    expect(findButton(wrapper, 'education.homeworkAccept').attributes('disabled')).toBeDefined();
+    await wrapper.get('form').trigger('submit');
+    expect(homeworkApi.review).not.toHaveBeenCalled();
+    await findButton(wrapper, 'education.homeworkDiscardFeedback').trigger('click');
+    expect(wrapper.get('textarea').element.value).toBe('');
+    expect(findButton(wrapper, 'education.homeworkAccept').attributes('disabled')).toBeUndefined();
+  });
+
   it('requires a return comment and never sends an acceptance grade with a return', async () => {
     vi.mocked(homeworkApi.review).mockResolvedValue(answer('RETURNED'));
     vi.mocked(homeworkApi.answer)

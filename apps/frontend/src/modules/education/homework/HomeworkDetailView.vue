@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { personLabel } from '@/shared/formatting/person';
+import { directoryPersonLabel } from '@/shared/formatting/person';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from '../status';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
@@ -42,12 +42,26 @@ interface SubmissionRow {
   resultStatus?: string | null;
 }
 
+function recipientLabel(row: SubmissionRow) {
+  const duplicate = data.value?.submissions.items.some(
+    (other) => other.studentId !== row.studentId && other.name.trim() === row.name.trim(),
+  );
+  return directoryPersonLabel({ id: row.studentId, displayName: row.name }, duplicate);
+}
+function revisionKey(action: string) {
+  const transitions = new Map([
+    ['publish', 'published'],
+    ['close', 'closed'],
+    ['archive', 'archived'],
+  ]);
+  return 'education.homeworkEvent' + (transitions.get(action) ?? action);
+}
 const submissionColumns = computed<AppDataTableColumn<SubmissionRow>[]>(() => [
   {
     key: 'student',
     label: t('education.student'),
     mobile: 'primary',
-    value: (row) => personLabel(row.name),
+    value: (row) => recipientLabel(row),
   },
   { key: 'state', label: t('education.homeworkState') },
   { key: 'submittedAt', label: t('education.homeworkSubmittedAt') },
@@ -318,14 +332,14 @@ async function reconcile(): Promise<void> {
                 :to="`/homework/submissions/${row.submissionId}`"
                 class="app-compact-link"
               >
-                {{ personLabel(row.name) }}
+                {{ recipientLabel(row) }}
               </RouterLink>
               <RouterLink
                 v-else
                 :to="`/students/${row.studentId}`"
                 class="app-compact-link"
               >
-                {{ personLabel(row.name) }}
+                {{ recipientLabel(row) }}
               </RouterLink>
             </template>
             <template #cell-state="{ row }">
@@ -354,7 +368,7 @@ async function reconcile(): Promise<void> {
             >
               <span>
                 {{ t('education.homeworkVersion') }} {{ revision.version }} ·
-                {{ t(`education.homeworkEvent${revision.action}`) }}
+                {{ t(revisionKey(revision.action)) }}
               </span>
               <time>{{ formatDateTime(revision.createdAt, locale, timezone) }}</time>
             </li>

@@ -406,7 +406,7 @@ describe('CloudDriveView (Universal File Manager)', () => {
     wrapper.unmount();
   });
 
-  it('localizes the size of the listed files and keeps a single page heading', async () => {
+  it('localizes the total storage used across the drive and keeps a single page heading', async () => {
     const wrapper = mount(CloudDriveView, {
       props: { organizationId: 'org-1' },
       global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
@@ -419,11 +419,11 @@ describe('CloudDriveView (Universal File Manager)', () => {
       i18n.global.locale.value = 'en';
       await wrapper.vm.$nextTick();
       expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Cloud Drive']);
-      expect(wrapper.get(summary).text()).toBe('Listed: 2 · 2.5 MB');
+      expect(wrapper.get(summary).text()).toBe('Drive total — 2 · 2.5 MB');
       i18n.global.locale.value = 'ru';
       await wrapper.vm.$nextTick();
       expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Файловый диск']);
-      expect(wrapper.get(summary).text()).toBe('В списке: 2 · 2,5 MB');
+      expect(wrapper.get(summary).text()).toBe('Всего на Диске — 2 · 2,5 MB');
     } finally {
       i18n.global.locale.value = previousLocale;
       wrapper.unmount();
@@ -513,6 +513,36 @@ describe('CloudDriveView (Universal File Manager)', () => {
     }
   });
 
+  it('moves only search matches that are not already in the target folder', async () => {
+    vi.mocked(mediaApi.listAssets).mockImplementation(async () => listing(assetsData));
+    vi.mocked(mediaApi.moveAsset).mockResolvedValue({ ...assetsData[1]!, metadata: {} });
+    const wrapper = mount(CloudDriveView, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1' },
+      global: { plugins: [pinia, i18n], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get<HTMLInputElement>('#drive-search-input').setValue('i');
+      await vi.waitFor(() =>
+        expect(mediaApi.listAssets).toHaveBeenLastCalledWith(
+          'org-1',
+          expect.objectContaining({ q: 'i' }),
+        ),
+      );
+      await flushPromises();
+      await wrapper.get('button[aria-label="Select"]').trigger('click');
+      const boxes = wrapper.findAll('[data-testid="drive-file-row"] input[type="checkbox"]');
+      expect(boxes).toHaveLength(2);
+      for (const box of boxes) await box.setValue(true);
+      await bulkAction(wrapper, 'Move selected');
+      await submitNewFolder('/');
+      expect(mediaApi.moveAsset).toHaveBeenCalledExactlyOnceWith('org-1', 'asset-img-2', '');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('moves a selected file to the root with the shared single-field dialog', async () => {
     vi.mocked(mediaApi.moveAsset).mockResolvedValue({ ...assetsData[1]!, metadata: {} });
     const wrapper = mount(CloudDriveView, {
@@ -531,6 +561,16 @@ describe('CloudDriveView (Universal File Manager)', () => {
       await flushPromises();
       const path = document.querySelector<HTMLInputElement>('[role="dialog"] input');
       expect(path?.value).toBe('designs');
+      path!.value = '/designs//./';
+      path!.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushPromises();
+      expect(
+        document.querySelector('[role="dialog"] button[type="submit"]:disabled'),
+      ).not.toBeNull();
+      path!.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flushPromises();
+      expect(mediaApi.moveAsset).not.toHaveBeenCalled();
+      expect(showSuccess).not.toHaveBeenCalled();
       path!.value = '';
       path!.dispatchEvent(new Event('input', { bubbles: true }));
       await flushPromises();

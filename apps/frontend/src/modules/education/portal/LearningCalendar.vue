@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityHistoryNotice from '../ActivityHistoryNotice.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { computed, ref } from 'vue';
@@ -129,12 +130,10 @@ const calendar = computed(() =>
   >
     {{ t('education.calendarMoreLessons') }}
   </p>
-  <p
-    v-if="progress.data.value?.historyTruncated"
-    class="app-secondary-text"
-  >
-    {{ t('education.activityHistoryLimit', { count: progress.data.value.historyLimit ?? 500 }) }}
-  </p>
+  <ActivityHistoryNotice
+    v-if="progress.data.value"
+    :progress="progress.data.value"
+  />
   <template
     v-if="homework.data.value && (homeworkOffset || homework.data.value.nextOffset != null)"
   >

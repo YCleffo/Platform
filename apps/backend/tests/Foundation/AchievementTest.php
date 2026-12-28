@@ -6,6 +6,7 @@ namespace App\Tests\Foundation;
 
 use App\Activity\Application\ActivityOverview;
 use App\Education\Application\AchievementService;
+use App\Education\Application\EducationStore;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
 
@@ -17,6 +18,19 @@ final class AchievementTest extends ActivityEngineFixture
     {
         parent::setUp();
         $this->achievements = $this->container->get(AchievementService::class);
+    }
+
+    public function testLogicHistoryCountsMissedRoundsRatherThanShowingAnEmptyErrorCount(): void
+    {
+        $started = $this->startActivity('platform-logic');
+        $id = $started['attempt']['id'];
+        $answers = array_slice($this->correctLogicAnswers($id), 0, 3, true);
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['answers' => $answers], $id);
+        $progress = $this->achievements->progressForStudent($this->teacher->organizationId, $this->learner['id']);
+        $rounds = $progress['logic']['history'][0];
+        self::assertSame(3, $rounds['correctAnswers']);
+        self::assertSame(5, $rounds['totalRounds']);
+        self::assertSame(2, $rounds['errors']);
     }
 
     public function testOnlyPublishedAndEvaluatedExpiredAttemptsReachStudentAndParentTotals(): void
@@ -47,6 +61,59 @@ final class AchievementTest extends ActivityEngineFixture
         )->execute();
         self::assertSame(0, $totals()['attempts']);
         self::assertSame([], $published());
+    }
+
+    public function testIncompleteLogicMetricsDoNotHideOtherChartsOrInventMissedRounds(): void
+    {
+        $typed = $this->finishTyping(25);
+        $started = $this->startActivity('platform-logic', ['language' => 'ru']);
+        $id = $started['attempt']['id'];
+        $answers = array_slice($this->correctLogicAnswers($id), 0, 3, true);
+        $this->education->write('student_finish_attempt', $this->learner['scope'], ['answers' => $answers], $id);
+        $org = $this->teacher->organizationId;
+        $progress = fn() => $this->achievements->progressForStudent($org, $this->learner['id']);
+
+        // An imported result can retain the original round score, language and accuracy but no per-round metrics.
+        $this->db->createCommand(
+            "UPDATE activity.attempts SET evaluation=jsonb_build_object('metrics','{}'::jsonb),
+                    source_legacy_type='education_activity_attempt', source_legacy_id=id WHERE id=CAST(:id AS uuid)",
+            [':id' => $id],
+        )->execute();
+        $complete = $progress();
+        $entry = $complete['logic']['history'][0];
+        self::assertSame('ru', $entry['language']);
+        self::assertSame(3, $entry['correctAnswers']);
+        self::assertSame(5, $entry['totalRounds']);
+        self::assertSame(2, $entry['errors']);
+        self::assertSame(60.0, $entry['accuracy']);
+        self::assertFalse($complete['logicHistoryIncomplete']);
+        $store = $this->container->get(EducationStore::class);
+        $groupHistory = fn() => $store->groupActivityResults($this->teacher, $this->group['id'], 'platform-logic', 0);
+        $matching = fn(array $rows) => array_column($rows, null, 'id')[$id];
+        $learnerHistory = fn() => $store->studentAttempts($this->learner['scope'], 0, publishedOnly: true);
+        foreach ([$groupHistory(), $learnerHistory()] as $rows) {
+            self::assertSame(3, $matching($rows)['correctAnswers']);
+            self::assertSame(5, $matching($rows)['totalRounds']);
+        }
+
+        $this->db->createCommand(
+            'UPDATE activity.attempts SET reviewer_person_id=CAST(:reviewer AS uuid), raw_score=5, percentage=100
+              WHERE id=CAST(:id AS uuid)',
+            [':id' => $id, ':reviewer' => $this->teacher->personId],
+        )->execute();
+        $incomplete = $progress();
+        self::assertSame(1, $incomplete['logic']['attempts']);
+        self::assertSame(5, $incomplete['logic']['bestScore']);
+        self::assertSame([], $incomplete['logic']['history']);
+        self::assertTrue($incomplete['logicHistoryIncomplete']);
+        foreach ([$groupHistory(), $learnerHistory()] as $rows) {
+            self::assertNull($matching($rows)['correctAnswers']);
+            self::assertNull($matching($rows)['totalRounds']);
+        }
+        self::assertSame($typed['attemptId'], $incomplete['typing']['history'][0]['attemptId']);
+        $hidden = $this->achievements->progressForStudent($org, $this->learner['id'], allowed: fn($type, $key) => $key !== $id);
+        self::assertFalse($hidden['logicHistoryIncomplete']);
+        self::assertSame(0, $hidden['logic']['attempts']);
     }
 
     public function testProgressFiltersAllAttemptsBeforeLimitingHistory(): void

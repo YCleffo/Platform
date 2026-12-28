@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useScheduleInterval } from './useScheduleInterval';
 import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
@@ -12,8 +13,8 @@ import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
-import { validDate } from '@/shared/formatting/temporal';
-import { zonedDateTimeToIso } from '@/shared/formatting/calendar';
+import { zonedDay } from '@/shared/formatting/calendar';
+import { calendarPeriod, calendarQuery, eventLocation } from './educationCalendar';
 import type { Group } from './educationTypes';
 import { educationApi } from './api';
 import EducationGroupPicker from './EducationGroupPicker.vue';
@@ -78,18 +79,20 @@ const curriculumLessonId = ref('');
 const location = ref('');
 const eventKind = ref('meeting');
 const file = ref<File | null>(null);
-const selectedDate =
-  typeof route.query.date === 'string' && validDate(route.query.date)
-    ? route.query.date
-    : workspace.header!.date;
+const initialPeriod = calendarPeriod(route.query, workspace.header!.date);
+const selectedDate = initialPeriod.date;
 const startsAt = ref(`${selectedDate}T10:00`);
 const endsAt = ref(`${selectedDate}T11:00`);
+const { interval, startField, endField, startError, endError } = useScheduleInterval(
+  startsAt,
+  endsAt,
+  () => workspace.header?.timezone,
+);
 const snapshot = () =>
   JSON.stringify([
     name.value,
     groupId.value,
     personId.value,
-    studentMode.value,
     givenName.value,
     familyName.value,
     middleName.value,
@@ -185,7 +188,7 @@ const listPath = computed(() => {
       ? '/people'
       : props.kind === 'material'
         ? '/materials'
-        : `/calendar?date=${selectedDate}`;
+        : { path: '/calendar', query: calendarQuery(initialPeriod) };
 });
 const moreBusy = ref(false);
 const moreError = ref<unknown>(null);
@@ -212,14 +215,9 @@ async function submit(): Promise<void> {
   let start = '';
   let end = '';
   if (props.kind === 'lesson' || props.kind === 'event') {
-    try {
-      start = zonedDateTimeToIso(startsAt.value, workspace.header!.timezone);
-      end = zonedDateTimeToIso(endsAt.value, workspace.header!.timezone);
-      if (Date.parse(end) <= Date.parse(start)) throw new RangeError();
-    } catch {
-      localError.value = t('education.invalidTime');
-      return;
-    }
+    const time = interval();
+    if (!time) return;
+    ({ start, end } = time);
   }
   if (props.kind === 'material' && (!file.value || file.value.size > educationFileLimit)) {
     localError.value = t('education.fileHint');
@@ -279,6 +277,10 @@ async function submit(): Promise<void> {
           existingStudentId.value ? `/students/${result.id}` : `/groups/${groupId.value}`,
         );
       else if (props.kind === 'lesson') await router.push(`/lessons/${result.id}`);
+      else if (props.kind === 'event')
+        await router.push(
+          eventLocation(initialPeriod, zonedDay(start, workspace.header!.timezone), result.id),
+        );
       else if (props.kind === 'material' && typeof route.query.lesson === 'string')
         await router.push(`/lessons/${route.query.lesson}/materials`);
       else await router.push(listPath.value);
@@ -444,6 +446,8 @@ async function submit(): Promise<void> {
         <AppInput
           id="education-starts-at"
           v-model="startsAt"
+          ref="startField"
+          :error="startError"
           type="datetime-local"
           :label="t('education.startsAt')"
           required
@@ -452,6 +456,8 @@ async function submit(): Promise<void> {
         <AppInput
           id="education-ends-at"
           v-model="endsAt"
+          ref="endField"
+          :error="endError"
           type="datetime-local"
           :label="t('education.endsAt')"
           required

@@ -242,11 +242,11 @@ final readonly class ActivityGradingService
         }
         $explicitRawScore = $hasRawScore ? (float) $input['rawScore'] : null;
         $notes = trim((string) ($input['reviewNotes'] ?? ''));
-        $publish = array_key_exists('publish', $input) ? (bool) $input['publish'] : true;
-        $expectedRevision = $input['revision'] ?? null;
-        if ($expectedRevision !== null && (!is_int($expectedRevision) || $expectedRevision < 1)) {
-            throw new HttpError(422, 'invalid_revision');
+        $publish = array_key_exists('publish', $input) ? $input['publish'] : true;
+        if (!is_bool($publish)) {
+            throw new HttpError(422, 'invalid_publish');
         }
+        $expectedRevision = $input['revision'] ?? null;
 
         /** @var array<string, array{pointsEarned?: float, comment?: string, correct?: bool}> $qReviewMap */
         $qReviewMap = [];
@@ -262,7 +262,10 @@ final readonly class ActivityGradingService
                 continue;
             }
             $entry = [];
-            if (array_key_exists('pointsEarned', $qr) && is_numeric($qr['pointsEarned'])) {
+            if (array_key_exists('pointsEarned', $qr)) {
+                if (!is_numeric($qr['pointsEarned'])) {
+                    throw new HttpError(422, 'invalid_score_bounds', meta: ['questionId' => $qid]);
+                }
                 $entry['pointsEarned'] = (float) $qr['pointsEarned'];
             }
             if (array_key_exists('comment', $qr) && is_string($qr['comment'])) {
@@ -280,7 +283,7 @@ final readonly class ActivityGradingService
             $row = $this->db->createCommand(
                 'SELECT a.state, a.revision, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.raw_score AS "prevScore", a.max_score AS "maxScore", a.percentage AS "prevPct", a.passed AS "prevPassed",
-                        a.evaluation::text AS "evJson",
+                        a.evaluation::text AS "evJson", a.results_published_at IS NOT NULL AS published,
                         i.title, i.author_person_id::text AS "authorPersonId",
                         i.plugin_code AS "pluginCode",
                         v.passing_score_percent AS "passingScorePercent"
@@ -303,8 +306,9 @@ final readonly class ActivityGradingService
                 || !$policy->canReviewParticipantAttempt($identity, $orgId, $participantId, $assignmentId, $authorPersonId)) {
                 throw new HttpError(403, 'attempt_forbidden');
             }
-            if ($expectedRevision !== null && $expectedRevision !== (int) $row['revision']) {
-                throw new HttpError(409, 'revision_conflict');
+            self::assertRevision($expectedRevision, (int) $row['revision']);
+            if (!$publish && (bool) $row['published']) {
+                throw new HttpError(409, 'results_already_published');
             }
 
             $prevState = (string) $row['state'];
@@ -332,7 +336,7 @@ final readonly class ActivityGradingService
                         $override = $qReviewMap[$qid];
                         $pts = $override['pointsEarned'] ?? (float) ($b['pointsEarned'] ?? 0.0);
                         if ($pts < 0.0 || $pts > $qMax) {
-                            throw new HttpError(422, 'invalid_score_bounds');
+                            throw new HttpError(422, 'invalid_score_bounds', meta: ['questionId' => $qid]);
                         }
                         $pts = round($pts, 2);
                         $b['pointsEarned'] = $pts;
@@ -469,11 +473,12 @@ final readonly class ActivityGradingService
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $attId = Uuid::assertAny($attemptId, 'attemptId');
         $resetManual = ($input['resetManual'] ?? false) === true;
+        $expectedRevision = $input['revision'] ?? null;
 
         $policy = $this->access->policy();
-        $this->db->transaction(function () use ($identity, $orgId, $attId, $reviewerId, $resetManual, $policy): void {
+        $this->db->transaction(function () use ($identity, $orgId, $attId, $reviewerId, $resetManual, $policy, $expectedRevision): void {
             $row = $this->db->createCommand(
-                'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
+                'SELECT a.state, a.revision, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson", a.evaluation::text AS "evJson",
                         a.reviewer_person_id IS NOT NULL AS "reviewed",
@@ -507,6 +512,7 @@ final readonly class ActivityGradingService
                 throw new HttpError(409, 'attempt_not_reviewable');
             }
 
+            self::assertRevision($expectedRevision, (int) $row['revision']);
             $cfg = ActivityPayload::decodeObject((string) ($row['cfgJson'] ?? '{}'));
             $cfg['passingScorePercent'] = (int) ($row['passingScorePercent'] ?? $cfg['passingScorePercent'] ?? 60);
             $exercise = ActivityPayload::decodeObject((string) ($row['exJson'] ?? '{}'));
@@ -686,16 +692,21 @@ final readonly class ActivityGradingService
      *
      * @return array<string, mixed>
      */
-    public function publishAttemptResults(AuthenticatedIdentity $identity, string $organizationId, string $attemptId, bool $publish = true): array
-    {
+    public function publishAttemptResults(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $attemptId,
+        bool $publish = true,
+        ?int $expectedRevision = null,
+    ): array {
         $actorId = $this->access->assertAccess($identity, $organizationId, 'activity.review');
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $attId = Uuid::assertAny($attemptId, 'attemptId');
         $policy = $this->access->policy();
 
-        $attempt = $this->db->transaction(function () use ($identity, $orgId, $attId, $actorId, $publish, $policy): array {
+        $attempt = $this->db->transaction(function () use ($identity, $orgId, $attId, $actorId, $publish, $policy, $expectedRevision): array {
             $row = $this->db->createCommand(
-                'SELECT a.state, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
+                'SELECT a.state, a.revision, a.participant_person_id::text AS "participantId", a.assignment_id::text AS "assignmentId",
                         a.raw_score AS "rawScore", a.percentage, a.passed,
                         a.results_published_at IS NOT NULL AS published, a.evaluated_at IS NOT NULL AS evaluated,
                         i.author_person_id::text AS "authorPersonId", i.title, i.plugin_code AS "pluginCode"
@@ -722,6 +733,7 @@ final readonly class ActivityGradingService
             if (!in_array($state, ['EVALUATED', 'COMPLETED'], true) && !($state === 'EXPIRED' && (bool) $row['evaluated'])) {
                 throw new HttpError(409, 'attempt_not_evaluated');
             }
+            self::assertRevision($expectedRevision, (int) $row['revision']);
             if ((bool) $row['published'] === $publish) {
                 return $this->attempts->getAttempt($identity, $orgId, $attId);
             }
@@ -745,25 +757,36 @@ final readonly class ActivityGradingService
                 ['published' => $publish, 'percentage' => $row['percentage'] !== null ? (float) $row['percentage'] : null],
             );
 
-            if ($publish) {
-                $this->realtime->publish(
-                    organizationId: $orgId,
-                    channel: 'user:' . $participantId,
-                    eventType: 'activity.attempt.results_published',
-                    payload: ['attemptId' => $attId],
-                    actorAccountId: $identity->accountId,
-                    actorPersonId: $actorId,
-                    targetPersonIds: [$participantId],
-                    aggregateType: 'activity_attempt',
-                    aggregateId: $attId,
-                );
-            }
+            $this->realtime->publish(
+                organizationId: $orgId,
+                channel: 'user:' . $participantId,
+                eventType: $publish ? 'activity.attempt.results_published' : 'activity.attempt.results_unpublished',
+                payload: ['attemptId' => $attId],
+                actorAccountId: $identity->accountId,
+                actorPersonId: $actorId,
+                targetPersonIds: [$participantId],
+                aggregateType: 'activity_attempt',
+                aggregateId: $attId,
+            );
             $this->rows->projectResult($orgId, $attId);
             return $this->attempts->getAttempt($identity, $orgId, $attId);
         });
 
         $this->realtime->relayCommittedPending(50);
         return $attempt;
+    }
+
+    private static function assertRevision(mixed $expected, int $current): void
+    {
+        if ($expected === null) {
+            return;
+        }
+        if (!is_int($expected) || $expected < 1) {
+            throw new HttpError(422, 'invalid_revision');
+        }
+        if ($expected !== $current) {
+            throw new HttpError(409, 'revision_conflict');
+        }
     }
 
     /**

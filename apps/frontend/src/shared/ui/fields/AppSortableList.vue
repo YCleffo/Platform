@@ -366,6 +366,8 @@ onBeforeUnmount(finishDrag);
 <style scoped>
 .sortable {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 .sortable--dragging {
@@ -380,9 +382,10 @@ onBeforeUnmount(finishDrag);
 }
 .sortable__item {
   position: relative;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: clamp(var(--space-4), 2%, var(--space-8));
   min-height: var(--control-size-m);
   padding: var(--space-6) var(--space-8);
   border: var(--control-stroke) solid var(--border);
@@ -445,11 +448,10 @@ onBeforeUnmount(finishDrag);
 .sortable__label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .sortable__index {
+  flex: 0 0 auto;
   color: var(--text-3);
   font-size: var(--type-body-small-size);
   font-weight: var(--type-body-small-weight);

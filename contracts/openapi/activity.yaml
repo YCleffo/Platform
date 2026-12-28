@@ -348,6 +348,10 @@ paths:
         Viewing an assignment as a reviewer or a parent does not grant permission to run it.
       parameters:
         - in: query
+          name: runnableOnly
+          description: Select open assignments for the current participant. Starting an attempt still checks permissions, dates and limits.
+          schema: { type: integer, enum: [0, 1], default: 0 }
+        - in: query
           name: targetId
           schema: { type: string, format: uuid }
         - in: query
@@ -569,7 +573,7 @@ paths:
     post:
       operationId: reviewActivityAttempt
       summary: Record a manual review and optionally publish its result
-      description: A partial question review keeps the attempt in PENDING_REVIEW and unpublished while any question still awaits grading.
+      description: A partial review keeps the attempt in PENDING_REVIEW until every question is graded. Saving with publish=false on a published result returns 409 results_already_published. Withdraw it first. An empty question comment clears it. An omitted comment stays unchanged. Invalid points return 422 invalid_score_bounds with meta.questionId for a question error.
       requestBody:
         required: true
         content:
@@ -598,12 +602,15 @@ paths:
     post:
       operationId: regradeActivityAttempt
       summary: Recalculate the attempt result from persisted answers
-      description: Preserves manual scores unless resetManual is true. Every successful regrade advances the attempt revision.
+      description: Preserves manual scores unless resetManual is true. Every successful regrade advances the attempt revision. A stale revision returns 409 revision_conflict.
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Record'
+              type: object
+              properties:
+                revision: { type: integer, minimum: 1 }
+                resetManual: { type: boolean, default: false }
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
@@ -1284,6 +1291,7 @@ components:
         questionsCount: { type: integer }
         attemptsCount: { type: integer }
         avgScore: { type: number, nullable: true }
+        canStartOpenPractice: { type: boolean, description: Whether this item can be started without an assignment. }
         myAttemptsCount: { type: integer }
         myBestPercentage: { type: number, nullable: true }
         config: { $ref: '#/components/schemas/Record' }
@@ -1321,6 +1329,10 @@ components:
       properties:
         assignmentId: { type: string, format: uuid }
         resumeActive: { type: boolean }
+        resumeLatestOnLimit:
+          type: boolean
+          default: false
+          description: With resumeActive return the latest finished attempt in the same participant and assignment scope when the limit is reached. The usual result visibility policy applies.
         repeatAttemptId:
           type: string
           format: uuid
@@ -1411,6 +1423,10 @@ components:
     PublishWrite:
       type: object
       properties:
+        revision:
+          type: integer
+          minimum: 1
+          description: The revision the reviewer saw. A stale value returns 409 revision_conflict.
         publish: { type: boolean, default: true }
     ArchiveWrite:
       type: object

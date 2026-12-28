@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { labelWithCode } from '@/shared/i18n/codeLabel';
+import { directoryPersonLabel } from '@/shared/formatting/person';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
@@ -64,10 +66,20 @@ const options = computed(() =>
       ? [
           {
             value,
-            label: String(
-              row.displayName || row.name || row.label || row.code || row.contactType || value,
-            ),
-            description: value,
+            label:
+              props.field.source === 'persons'
+                ? directoryPersonLabel(row, true)
+                : props.field.source === 'roles' && row.name && row.code
+                  ? labelWithCode(String(row.name), row.code)
+                  : String(
+                      row.displayName ||
+                        row.name ||
+                        row.label ||
+                        row.code ||
+                        row.contactType ||
+                        value,
+                    ),
+            description: props.field.source === 'persons' ? undefined : value,
           },
         ]
       : [];

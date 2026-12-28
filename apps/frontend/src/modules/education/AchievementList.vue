@@ -3,7 +3,7 @@ import { formatDate } from '@/shared/formatting/date';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { AppIcon } from '@/shared/ui/icons';
-import { useEducationI18n } from './i18n';
+import { achievementText, useEducationI18n } from './i18n';
 import type { Achievement } from './activityTypes';
 defineProps<{ items: Achievement[]; compact?: boolean }>();
 const { t, locale } = useEducationI18n();
@@ -37,8 +37,8 @@ const { t, locale } = useEducationI18n();
         />
       </span>
       <div>
-        <strong>{{ item.name }}</strong>
-        <p class="app-secondary-text">{{ item.description }}</p>
+        <strong>{{ achievementText(item) }}</strong>
+        <p class="app-secondary-text">{{ achievementText(item, 'description') }}</p>
         <p
           v-if="item.unlockedAt"
           class="app-caption"
@@ -58,7 +58,7 @@ const { t, locale } = useEducationI18n();
             class="edu-achievement__progress"
             :value="item.progress.current"
             :max="item.progress.target"
-            :label="item.name"
+            :label="achievementText(item)"
           />
         </template>
       </div>

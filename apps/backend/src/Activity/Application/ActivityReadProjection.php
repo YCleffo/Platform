@@ -10,6 +10,23 @@ namespace App\Activity\Application;
  */
 final readonly class ActivityReadProjection
 {
+    /**
+     * Use with the attempt (a) and its item (i) inside an authorized result projection.
+     * Only infer missing Logic counters from a verified automatic round score.
+     */
+    public const RESULT_METRICS = <<<'SQL'
+        CASE WHEN i.plugin_code = 'platform-logic' AND a.reviewer_person_id IS NULL
+             AND a.max_score BETWEEN 3 AND 20 AND a.max_score = trunc(a.max_score)
+             AND a.runtime_config->'rounds' = to_jsonb(a.max_score)
+             AND a.raw_score BETWEEN 0 AND a.max_score AND a.raw_score = trunc(a.raw_score)
+             AND round(a.raw_score * 100 / NULLIF(a.max_score, 0), 2) = a.percentage
+             AND NOT jsonb_exists_any(COALESCE(a.evaluation->'metrics','{}'::jsonb),
+                 ARRAY['correctAnswers','totalRounds','correct','total','errors','errorCount'])
+        THEN COALESCE(a.evaluation->'metrics','{}'::jsonb)
+             || jsonb_build_object('totalRounds', a.max_score::int, 'correctAnswers', a.raw_score::int)
+        ELSE a.evaluation->'metrics' END
+        SQL;
+
     /** @var array<non-empty-string,string> */
     public array $params;
 
@@ -73,7 +90,7 @@ final readonly class ActivityReadProjection
                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
                 LEFT JOIN activity.assignments aa ON aa.id = a.assignment_id AND aa.organization_id = a.organization_id
                 LEFT JOIN LATERAL (
-                    SELECT a.evaluation->'metrics' AS metrics, a.percentage, a.raw_score, a.max_score, a.passed
+                    SELECT " . self::RESULT_METRICS . " AS metrics, a.percentage, a.raw_score, a.max_score, a.passed
                     WHERE a.state IN ('EVALUATED', 'COMPLETED') AND a.results_published_at IS NOT NULL
                 ) result ON TRUE
                 WHERE a.organization_id = CAST(:activityOrg AS uuid) {$activityScope}
@@ -147,21 +164,22 @@ final readonly class ActivityReadProjection
                        COALESCE(a.evaluated_at, a.submitted_at)::text AS \"finishedAt\",
                        CASE WHEN a.state IN ('CANCELLED', 'INVALIDATED') THEN a.updated_at::text ELSE NULL END AS \"revokedAt\",
                        COALESCE(
-                           NULLIF(a.evaluation->'metrics'->>'durationSeconds', '')::int,
-                           ROUND(NULLIF(a.evaluation->'metrics'->>'elapsedSeconds', '')::numeric)::int
+                           NULLIF(result.metrics->>'durationSeconds', '')::int,
+                           ROUND(NULLIF(result.metrics->>'elapsedSeconds', '')::numeric)::int
                        ) AS \"durationSeconds\",
-                       COALESCE(a.evaluation->'metrics'->>'language', a.runtime_config->>'language') AS language,
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'totalTypedChars', '')::int, NULLIF(a.evaluation->'metrics'->>'typedCharacters', '')::int) AS keystrokes,
-                       NULLIF(a.evaluation->'metrics'->>'correctChars', '')::int AS \"correctChars\",
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'errorCount', '')::int, NULLIF(a.evaluation->'metrics'->>'errors', '')::int) AS errors,
-                       NULLIF(a.evaluation->'metrics'->>'wpm', '')::float AS wpm,
-                       COALESCE(a.percentage, NULLIF(a.evaluation->'metrics'->>'accuracy', '')::numeric)::float AS accuracy,
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'correctAnswers', '')::int, NULLIF(a.evaluation->'metrics'->>'correct', '')::int) AS \"correctAnswers\",
-                       COALESCE(NULLIF(a.evaluation->'metrics'->>'totalRounds', '')::int, NULLIF(a.evaluation->'metrics'->>'total', '')::int) AS \"totalRounds\",
-                       COALESCE(ROUND(a.raw_score)::int, NULLIF(a.evaluation->'metrics'->>'score', '')::int) AS score,
+                       COALESCE(result.metrics->>'language', a.runtime_config->>'language') AS language,
+                       COALESCE(NULLIF(result.metrics->>'totalTypedChars', '')::int, NULLIF(result.metrics->>'typedCharacters', '')::int) AS keystrokes,
+                       NULLIF(result.metrics->>'correctChars', '')::int AS \"correctChars\",
+                       COALESCE(NULLIF(result.metrics->>'errorCount', '')::int, NULLIF(result.metrics->>'errors', '')::int) AS errors,
+                       NULLIF(result.metrics->>'wpm', '')::float AS wpm,
+                       COALESCE(a.percentage, NULLIF(result.metrics->>'accuracy', '')::numeric)::float AS accuracy,
+                       COALESCE(NULLIF(result.metrics->>'correctAnswers', '')::int, NULLIF(result.metrics->>'correct', '')::int) AS \"correctAnswers\",
+                       COALESCE(NULLIF(result.metrics->>'totalRounds', '')::int, NULLIF(result.metrics->>'total', '')::int) AS \"totalRounds\",
+                       COALESCE(ROUND(a.raw_score)::int, NULLIF(result.metrics->>'score', '')::int) AS score,
                        a.passed
                 FROM activity.attempts a
                 JOIN activity.items i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+                CROSS JOIN LATERAL (SELECT " . self::RESULT_METRICS . " AS metrics) result
                 WHERE a.organization_id=CAST(:activityOrg AS uuid) AND i.plugin_code=:activityCode",
             [':activityCode' => $pluginCode],
         );

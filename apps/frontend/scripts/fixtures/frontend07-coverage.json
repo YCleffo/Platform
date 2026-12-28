@@ -13295,7 +13295,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 181,
+          "line": 190,
           "routes": [
             "admin-settings"
           ]
@@ -13371,7 +13371,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 174,
+          "line": 182,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -13531,7 +13531,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 174,
+          "line": 182,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -13606,7 +13606,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 108,
+          "line": 113,
           "routes": [
             "drive"
           ]
@@ -14063,13 +14063,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 579,
+          "line": 584,
           "action": "analytics",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 579,
+          "line": 584,
           "action": "analytics",
           "owner": "activityApi"
         }
@@ -14077,14 +14077,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 76,
+          "line": 82,
           "routes": [
             "universal-activities"
           ]
         },
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 795,
+          "line": 903,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -14146,18 +14146,25 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 625,
+          "line": 637,
           "action": "listAssignments",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 625,
+          "line": 637,
           "action": "listAssignments",
           "owner": "activityApi"
         }
       ],
       "ui": [
+        {
+          "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
+          "line": 116,
+          "routes": [
+            "universal-activities"
+          ]
+        },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
           "line": 213,
@@ -14220,7 +14227,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 392,
+          "line": 396,
           "action": "getAttempt",
           "owner": "activityApi"
         }
@@ -14228,7 +14235,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 200,
+          "line": 241,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -14237,7 +14244,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 109,
+          "line": 110,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -14304,13 +14311,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 279,
+          "line": 282,
           "action": "listActivities",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 279,
+          "line": 282,
           "action": "listActivities",
           "owner": "activityApi"
         }
@@ -14318,7 +14325,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 75,
+          "line": 81,
           "routes": [
             "universal-activities"
           ]
@@ -14394,7 +14401,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 291,
+          "line": 294,
           "action": "getActivity",
           "owner": "activityApi"
         }
@@ -14421,7 +14428,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 57,
+          "line": 58,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -14482,13 +14489,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 450,
+          "line": 454,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 450,
+          "line": 454,
           "action": "listActivityAttempts",
           "owner": "activityApi"
         }
@@ -14496,7 +14503,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentResultsWorkspaceView.vue",
-          "line": 84,
+          "line": 85,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -14557,7 +14564,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 349,
+          "line": 352,
           "action": "listVersions",
           "owner": "activityApi"
         }
@@ -14766,7 +14773,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 239,
+          "line": 242,
           "action": "listModules",
           "owner": "activityApi"
         }
@@ -14774,7 +14781,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 30,
+          "line": 36,
           "routes": [
             "universal-activities"
           ]
@@ -14857,7 +14864,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 262,
+          "line": 265,
           "action": "listPlugins",
           "owner": "activityApi"
         }
@@ -14928,13 +14935,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 527,
+          "line": 532,
           "action": "listQuestionBank",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 527,
+          "line": 532,
           "action": "listQuestionBank",
           "owner": "activityApi"
         }
@@ -15868,7 +15875,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/profile/CorePrivacyRequestsView.vue",
-          "line": 133,
+          "line": 131,
           "routes": [
             "admin-profile-privacy"
           ]
@@ -17904,14 +17911,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 574,
+          "line": 575,
           "action": "accounts"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 574,
+          "line": 575,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18236,14 +18243,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 618,
+          "line": 619,
           "action": "audit"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 618,
+          "line": 619,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18397,7 +18404,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 62,
+          "line": 71,
           "routes": [
             "admin-settings"
           ]
@@ -18478,7 +18485,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 152,
+          "line": 161,
           "routes": [
             "admin-settings"
           ]
@@ -18560,7 +18567,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 117,
+          "line": 126,
           "routes": [
             "admin-settings"
           ]
@@ -18711,7 +18718,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 43,
+          "line": 51,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -18788,7 +18795,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 140,
+          "line": 148,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -19005,14 +19012,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 545,
+          "line": 546,
           "action": "organizations"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 545,
+          "line": 546,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19088,14 +19095,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 609,
+          "line": 610,
           "action": "permissions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 609,
+          "line": 610,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19171,7 +19178,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 558,
+          "line": 559,
           "action": "persons"
         },
         {
@@ -19184,7 +19191,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 558,
+          "line": 559,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19213,6 +19220,11 @@
           "type": "Contract",
           "file": "apps/frontend/scripts/workbench-contracts.test.mjs",
           "scope": "Workbench parity suite; individual assertions vary by operation"
+        },
+        {
+          "type": "Unit",
+          "file": "apps/frontend/src/shared/api/core/privacyOperator.spec.ts",
+          "scope": "persons"
         }
       ],
       "priority": {
@@ -19379,7 +19391,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/privacy/PrivacyOperationDialog.vue",
-          "line": 104,
+          "line": 119,
           "routes": [
             "admin-privacy-request"
           ]
@@ -19529,14 +19541,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 416,
+          "line": 417,
           "action": "erasure.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 416,
+          "line": 417,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19613,14 +19625,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 441,
+          "line": 442,
           "action": "erasure.evidence"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 441,
+          "line": 442,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19697,14 +19709,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 424,
+          "line": 425,
           "action": "erasure.preflight"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 424,
+          "line": 425,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19781,14 +19793,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 477,
+          "line": 478,
           "action": "incident.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 477,
+          "line": 478,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19865,14 +19877,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 627,
+          "line": 628,
           "action": "legalHolds"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 627,
+          "line": 628,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20041,7 +20053,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/privacy/PrivacyOperatorRequests.vue",
-          "line": 69,
+          "line": 70,
           "routes": [
             "admin-privacy"
           ]
@@ -20472,14 +20484,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 673,
+          "line": 674,
           "action": "distributionConsents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 673,
+          "line": 674,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20555,14 +20567,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 647,
+          "line": 648,
           "action": "erasureCases"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 647,
+          "line": 648,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20638,14 +20650,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 663,
+          "line": 664,
           "action": "privacyIncidents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 663,
+          "line": 664,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20721,14 +20733,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 637,
+          "line": 638,
           "action": "representations"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 637,
+          "line": 638,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20804,14 +20816,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 598,
+          "line": 599,
           "action": "roles"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 598,
+          "line": 599,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20916,7 +20928,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/rbac/RbacMatrixView.vue",
-          "line": 103,
+          "line": 109,
           "routes": [
             "admin-rbac"
           ]
@@ -20997,7 +21009,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 43,
+          "line": 51,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -21074,7 +21086,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 140,
+          "line": 148,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -21275,7 +21287,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/CloudDriveView.vue",
-          "line": 327,
+          "line": 328,
           "routes": [
             "drive"
           ]
@@ -21429,7 +21441,7 @@
         },
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 119,
+          "line": 124,
           "routes": [
             "drive"
           ]
@@ -21590,7 +21602,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 114,
+          "line": 122,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -22598,14 +22610,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 95,
+          "line": 96,
           "routes": [
             "education-today"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/portal/portalHome.ts",
-          "line": 54,
+          "line": 55,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -22622,7 +22634,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 260,
+          "line": 271,
           "routes": [
             "/education",
             "/parent",
@@ -24057,7 +24069,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 608,
+          "line": 613,
           "action": "revokeAssignment",
           "owner": "activityApi"
         }
@@ -24126,7 +24138,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 500,
+          "line": 505,
           "action": "publishAttemptResults",
           "owner": "activityApi"
         }
@@ -24134,7 +24146,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/UnifiedAttemptResultPanel.vue",
-          "line": 126,
+          "line": 218,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -24195,7 +24207,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 488,
+          "line": 492,
           "action": "regradeAttempt",
           "owner": "activityApi"
         }
@@ -24203,7 +24215,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/UnifiedAttemptResultPanel.vue",
-          "line": 131,
+          "line": 230,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -24264,7 +24276,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 476,
+          "line": 480,
           "action": "reviewAttempt",
           "owner": "activityApi"
         }
@@ -24272,7 +24284,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/components/UnifiedAttemptResultPanel.vue",
-          "line": 114,
+          "line": 186,
           "routes": [
             "education-assessment-attempt-result",
             "education-assessment-results"
@@ -24333,7 +24345,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 434,
+          "line": 438,
           "action": "submitAttempt",
           "owner": "activityApi"
         }
@@ -24341,7 +24353,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 717,
+          "line": 791,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -24409,7 +24421,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 302,
+          "line": 305,
           "action": "createActivity",
           "owner": "activityApi"
         }
@@ -24488,7 +24500,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 597,
+          "line": 602,
           "action": "assignActivity",
           "owner": "activityApi"
         }
@@ -24556,7 +24568,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 367,
+          "line": 371,
           "action": "startAttempt",
           "owner": "activityApi"
         }
@@ -24564,7 +24576,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 342,
+          "line": 389,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -24632,7 +24644,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 322,
+          "line": 325,
           "action": "duplicateActivity",
           "owner": "activityApi"
         }
@@ -24640,7 +24652,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 149,
+          "line": 181,
           "routes": [
             "universal-activities"
           ]
@@ -24848,7 +24860,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 379,
+          "line": 383,
           "action": "bootstrapPlugin",
           "owner": "activityApi"
         }
@@ -24856,7 +24868,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityCatalogView.vue",
-          "line": 134,
+          "line": 166,
           "routes": [
             "universal-activities"
           ]
@@ -24924,7 +24936,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 538,
+          "line": 543,
           "action": "createQuestionBankItem",
           "owner": "activityApi"
         }
@@ -24995,7 +25007,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 563,
+          "line": 568,
           "action": "archiveQuestionBankItem",
           "owner": "activityApi"
         }
@@ -25066,7 +25078,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 550,
+          "line": 555,
           "action": "importQuestionBank",
           "owner": "activityApi"
         }
@@ -26087,7 +26099,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CorePrivacyRequestsView.vue",
-          "line": 166,
+          "line": 164,
           "routes": [
             "admin-profile-privacy"
           ]
@@ -26161,7 +26173,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/profile/CorePrivacyRequestsView.vue",
-          "line": 166,
+          "line": 164,
           "routes": [
             "admin-profile-privacy"
           ]
@@ -28873,7 +28885,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/ChatNewChatDialog.vue",
-          "line": 142,
+          "line": 158,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -31456,14 +31468,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 506,
+          "line": 507,
           "action": "distribution.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 506,
+          "line": 507,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31538,14 +31550,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 523,
+          "line": 524,
           "action": "distribution.withdraw"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 523,
+          "line": 524,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31622,14 +31634,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 399,
+          "line": 400,
           "action": "erasure.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 399,
+          "line": 400,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31706,14 +31718,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 449,
+          "line": 450,
           "action": "erasure.attest"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 449,
+          "line": 450,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31790,14 +31802,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 432,
+          "line": 433,
           "action": "erasure.execute"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 432,
+          "line": 433,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31874,14 +31886,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 463,
+          "line": 464,
           "action": "incident.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 463,
+          "line": 464,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31958,14 +31970,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 498,
+          "line": 499,
           "action": "incident.notification"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 498,
+          "line": 499,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32042,14 +32054,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 485,
+          "line": 486,
           "action": "incident.transition"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 485,
+          "line": 486,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32378,14 +32390,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 390,
+          "line": 391,
           "action": "representation.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 390,
+          "line": 391,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32985,7 +32997,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/privacy/PrivacyOperatorRequests.vue",
-          "line": 164,
+          "line": 181,
           "routes": [
             "admin-privacy"
           ]
@@ -33389,7 +33401,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 169,
+          "line": 175,
           "routes": [
             "drive"
           ]
@@ -33457,7 +33469,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 156,
+          "line": 162,
           "routes": [
             "drive"
           ]
@@ -33525,7 +33537,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 137,
+          "line": 142,
           "routes": [
             "drive"
           ]
@@ -33593,7 +33605,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 188,
+          "line": 194,
           "routes": [
             "drive"
           ]
@@ -33667,7 +33679,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 97,
+          "line": 102,
           "routes": [
             "drive"
           ]
@@ -33959,7 +33971,7 @@
         },
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 170,
+          "line": 178,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -34041,7 +34053,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 264,
+          "line": 274,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -34123,7 +34135,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 231,
+          "line": 240,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -34287,7 +34299,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationInbox.ts",
-          "line": 198,
+          "line": 206,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -35341,7 +35353,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/storage/useDriveMutations.ts",
-          "line": 203,
+          "line": 209,
           "routes": [
             "drive"
           ]
@@ -35630,7 +35642,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 417,
+          "line": 421,
           "action": "saveDraft",
           "owner": "activityApi"
         }
@@ -35638,7 +35650,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityRunnerView.vue",
-          "line": 562,
+          "line": 621,
           "routes": [
             "education-student-assessment-runner",
             "universal-activity-attempt",
@@ -35706,7 +35718,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 314,
+          "line": 317,
           "action": "updateActivity",
           "owner": "activityApi"
         }
@@ -35792,7 +35804,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/activity/activityApi.ts",
-          "line": 251,
+          "line": 254,
           "action": "setModule",
           "owner": "activityApi"
         }
@@ -36278,7 +36290,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 348,
+          "line": 352,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -36365,7 +36377,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigFlagsPanel.vue",
-          "line": 193,
+          "line": 202,
           "routes": [
             "admin-settings"
           ]
@@ -36448,7 +36460,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 191,
+          "line": 199,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -36526,7 +36538,7 @@
         },
         {
           "file": "apps/frontend/src/shared/api/core/rbac.ts",
-          "line": 101,
+          "line": 102,
           "action": "setRolePermissions",
           "owner": "coreRbacApi"
         }
@@ -36550,7 +36562,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/rbac/RbacMatrixView.vue",
-          "line": 150,
+          "line": 156,
           "routes": [
             "admin-rbac"
           ]
@@ -36638,7 +36650,7 @@
         },
         {
           "file": "apps/frontend/src/modules/admin/configuration/ConfigSettingsPanel.vue",
-          "line": 191,
+          "line": 199,
           "routes": [
             "admin-modules",
             "admin-settings"
@@ -36799,7 +36811,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationPreferences.ts",
-          "line": 111,
+          "line": 145,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -36881,7 +36893,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/notifications/useNotificationPreferences.ts",
-          "line": 80,
+          "line": 113,
           "routes": [
             "education-attention",
             "education-notifications",
@@ -39073,7 +39085,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 597,
+          "line": 609,
           "action": "deleteFile",
           "owner": "educationApi"
         }
@@ -39160,7 +39172,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 514,
+          "line": 526,
           "action": "setGroupLink",
           "owner": "educationApi"
         }
@@ -39239,7 +39251,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 522,
+          "line": 534,
           "action": "removeGroupStudent",
           "owner": "educationApi"
         }
@@ -39334,7 +39346,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 409,
+          "line": 414,
           "action": "removeFile",
           "owner": "homeworkApi"
         }
@@ -39407,7 +39419,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 107,
+          "line": 108,
           "action": "catalog",
           "owner": "activityApi"
         }
@@ -39493,13 +39505,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 462,
+          "line": 474,
           "action": "activityAssignments",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 462,
+          "line": 474,
           "action": "activityAssignments",
           "owner": "educationApi"
         }
@@ -39586,7 +39598,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 270,
+          "line": 282,
           "action": "attention",
           "owner": "educationApi"
         }
@@ -39603,7 +39615,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 87,
+          "line": 88,
           "routes": [
             "education-today"
           ]
@@ -39670,7 +39682,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 241,
+          "line": 253,
           "action": "context",
           "owner": "educationApi"
         }
@@ -39966,7 +39978,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 586,
+          "line": 598,
           "routes": [
             "/education",
             "/student",
@@ -40024,7 +40036,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 397,
+          "line": 402,
           "routes": [
             "/education",
             "/parent",
@@ -40133,7 +40145,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 341,
+          "line": 353,
           "action": "files",
           "owner": "educationApi"
         }
@@ -40288,7 +40300,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 599,
+          "line": 611,
           "action": "download",
           "owner": "educationApi"
         }
@@ -40388,7 +40400,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 295,
+          "line": 307,
           "action": "groups",
           "owner": "educationApi"
         }
@@ -40492,7 +40504,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 298,
+          "line": 310,
           "action": "group",
           "owner": "educationApi"
         }
@@ -40500,7 +40512,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 160,
+          "line": 163,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -40590,7 +40602,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 163,
+          "line": 164,
           "action": "groupProgress",
           "owner": "activityApi"
         }
@@ -40667,7 +40679,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 497,
+          "line": 509,
           "action": "groupActivityResults",
           "owner": "educationApi"
         }
@@ -40749,7 +40761,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 316,
+          "line": 328,
           "action": "groupAttendance",
           "owner": "educationApi"
         }
@@ -40828,7 +40840,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 399,
+          "line": 411,
           "action": "journal",
           "owner": "educationApi"
         }
@@ -40924,7 +40936,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 300,
+          "line": 312,
           "action": "groupLinks",
           "owner": "educationApi"
         }
@@ -41003,7 +41015,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 211,
+          "line": 223,
           "action": "groupPrograms",
           "owner": "educationApi"
         }
@@ -41011,7 +41023,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 119,
+          "line": 122,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -41036,7 +41048,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 89,
+          "line": 95,
           "routes": [
             "education-edit-lesson"
           ]
@@ -41115,7 +41127,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 226,
+          "line": 238,
           "action": "groupProgress",
           "owner": "educationApi"
         }
@@ -41197,7 +41209,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 302,
+          "line": 314,
           "action": "groupScheduledLessons",
           "owner": "educationApi"
         }
@@ -41276,7 +41288,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 330,
+          "line": 342,
           "action": "groupStudents",
           "owner": "educationApi"
         }
@@ -41377,7 +41389,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 228,
+          "line": 240,
           "action": "groupTeachers",
           "owner": "educationApi"
         }
@@ -41470,7 +41482,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 301,
+          "line": 306,
           "action": "list",
           "owner": "homeworkApi"
         }
@@ -41572,7 +41584,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 310,
+          "line": 315,
           "action": "detail",
           "owner": "homeworkApi"
         }
@@ -41580,7 +41592,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 72,
+          "line": 86,
           "routes": [
             "education-homework-detail"
           ]
@@ -41660,7 +41672,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 323,
+          "line": 328,
           "action": "history",
           "owner": "homeworkApi"
         }
@@ -41668,7 +41680,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 74,
+          "line": 88,
           "routes": [
             "education-homework-detail"
           ]
@@ -41742,7 +41754,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 332,
+          "line": 337,
           "action": "submissions",
           "owner": "homeworkApi"
         }
@@ -41750,7 +41762,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 73,
+          "line": 87,
           "routes": [
             "education-homework-detail"
           ]
@@ -41892,7 +41904,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 417,
+          "line": 422,
           "action": "download",
           "owner": "homeworkApi"
         }
@@ -41992,7 +42004,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 359,
+          "line": 364,
           "action": "progress",
           "owner": "homeworkApi"
         }
@@ -42086,7 +42098,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 341,
+          "line": 346,
           "action": "answer",
           "owner": "homeworkApi"
         }
@@ -42094,7 +42106,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkReviewView.vue",
-          "line": 35,
+          "line": 44,
           "routes": [
             "education-homework-review"
           ]
@@ -42163,7 +42175,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 348,
+          "line": 360,
           "action": "lesson",
           "owner": "educationApi"
         }
@@ -42171,7 +42183,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 26,
+          "line": 27,
           "routes": [
             "education-edit-lesson"
           ]
@@ -42274,7 +42286,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 341,
+          "line": 353,
           "action": "files",
           "owner": "educationApi"
         }
@@ -42367,7 +42379,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 350,
+          "line": 362,
           "action": "participants",
           "owner": "educationApi"
         }
@@ -42460,7 +42472,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 359,
+          "line": 371,
           "action": "lessonResults",
           "owner": "educationApi"
         }
@@ -42546,7 +42558,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 268,
+          "line": 280,
           "action": "current",
           "owner": "educationApi"
         }
@@ -42627,7 +42639,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 266,
+          "line": 278,
           "action": "next",
           "owner": "educationApi"
         }
@@ -42635,7 +42647,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 86,
+          "line": 87,
           "routes": [
             "education-today"
           ]
@@ -42867,7 +42879,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/portalHome.ts",
-          "line": 53,
+          "line": 54,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -42955,7 +42967,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/LearningCalendar.vue",
-          "line": 65,
+          "line": 66,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -43148,7 +43160,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/LearningCalendar.vue",
-          "line": 53,
+          "line": 54,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -43253,7 +43265,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/LearningCalendar.vue",
-          "line": 42,
+          "line": 43,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -43435,7 +43447,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 339,
+          "line": 351,
           "action": "candidates",
           "owner": "educationApi"
         }
@@ -43443,7 +43455,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 110,
+          "line": 113,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -43516,7 +43528,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 244,
+          "line": 256,
           "action": "profile",
           "owner": "educationApi"
         }
@@ -43764,7 +43776,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 32,
+          "line": 35,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -43839,7 +43851,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 246,
+          "line": 258,
           "action": "schedule",
           "owner": "educationApi"
         }
@@ -43847,7 +43859,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
-          "line": 68,
+          "line": 56,
           "routes": [
             "education-calendar"
           ]
@@ -43936,7 +43948,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 131,
+          "line": 132,
           "action": "achievements",
           "owner": "activityApi"
         }
@@ -44029,7 +44041,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 286,
+          "line": 297,
           "action": "activities",
           "owner": "studentPortalApi"
         }
@@ -44121,7 +44133,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 294,
+          "line": 305,
           "action": "activityConfig",
           "owner": "studentPortalApi"
         }
@@ -44204,13 +44216,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 142,
+          "line": 143,
           "action": "progress",
           "owner": "activityApi"
         },
         {
           "file": "apps/frontend/src/modules/education/activityApi.ts",
-          "line": 142,
+          "line": 143,
           "action": "progress",
           "owner": "activityApi"
         }
@@ -44218,7 +44230,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/LearningCalendar.vue",
-          "line": 59,
+          "line": 60,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -44252,7 +44264,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentActivitiesView.vue",
-          "line": 27,
+          "line": 28,
           "routes": [
             "education-student-activities"
           ]
@@ -44326,7 +44338,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 296,
+          "line": 307,
           "action": "attempts",
           "owner": "studentPortalApi"
         }
@@ -44484,7 +44496,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 410,
+          "line": 422,
           "action": "myCurriculumProgress",
           "owner": "educationApi"
         }
@@ -44572,7 +44584,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 258,
+          "line": 269,
           "action": "home",
           "owner": "studentPortalApi"
         }
@@ -44666,7 +44678,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 372,
+          "line": 377,
           "action": "studentList",
           "owner": "homeworkApi"
         }
@@ -44701,7 +44713,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/portal/LearningCalendar.vue",
-          "line": 71,
+          "line": 72,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -44791,7 +44803,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 381,
+          "line": 386,
           "action": "studentDetail",
           "owner": "homeworkApi"
         }
@@ -44799,7 +44811,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 39,
+          "line": 49,
           "routes": [
             "education-student-homework-detail"
           ]
@@ -44892,7 +44904,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 359,
+          "line": 364,
           "action": "progress",
           "owner": "homeworkApi"
         }
@@ -44975,7 +44987,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 270,
+          "line": 281,
           "action": "diary",
           "owner": "studentPortalApi"
         }
@@ -45062,7 +45074,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 284,
+          "line": 295,
           "action": "lesson",
           "owner": "studentPortalApi"
         }
@@ -45144,7 +45156,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 272,
+          "line": 283,
           "action": "schedule",
           "owner": "studentPortalApi"
         }
@@ -45152,7 +45164,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/portal/LearningCalendar.vue",
-          "line": 47,
+          "line": 48,
           "routes": [
             "education-parent-diary",
             "education-parent-home",
@@ -45248,7 +45260,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 303,
+          "line": 314,
           "action": "typingHistory",
           "owner": "studentPortalApi"
         }
@@ -45340,7 +45352,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 337,
+          "line": 349,
           "action": "students",
           "owner": "educationApi"
         }
@@ -45443,7 +45455,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 412,
+          "line": 424,
           "action": "student",
           "owner": "educationApi"
         }
@@ -45451,7 +45463,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 51,
+          "line": 52,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -45545,7 +45557,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 421,
+          "line": 433,
           "action": "studentAttendance",
           "owner": "educationApi"
         }
@@ -45627,7 +45639,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 408,
+          "line": 420,
           "action": "studentCurriculumProgress",
           "owner": "educationApi"
         }
@@ -45715,7 +45727,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 438,
+          "line": 450,
           "action": "studentProgress",
           "owner": "educationApi"
         }
@@ -45797,7 +45809,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 431,
+          "line": 443,
           "action": "studentResults",
           "owner": "educationApi"
         }
@@ -46021,7 +46033,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 253,
+          "line": 265,
           "action": "timeline",
           "owner": "educationApi"
         }
@@ -46029,7 +46041,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/TodayView.vue",
-          "line": 85,
+          "line": 86,
           "routes": [
             "education-today"
           ]
@@ -46101,7 +46113,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 243,
+          "line": 255,
           "action": "header",
           "owner": "educationApi"
         }
@@ -46256,7 +46268,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 478,
+          "line": 490,
           "action": "assignActivity",
           "owner": "educationApi"
         }
@@ -46338,7 +46350,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 192,
+          "line": 198,
           "action": "createCurriculumLesson",
           "owner": "educationApi"
         }
@@ -46346,7 +46358,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 137,
+          "line": 211,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -46421,7 +46433,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 571,
+          "line": 583,
           "action": "createEvent",
           "owner": "educationApi"
         }
@@ -46429,14 +46441,14 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
-          "line": 138,
+          "line": 126,
           "routes": [
             "education-calendar"
           ]
         },
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 259,
+          "line": 257,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -46519,7 +46531,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 586,
+          "line": 598,
           "action": "upload",
           "owner": "educationApi"
         }
@@ -46527,7 +46539,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 267,
+          "line": 265,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -46626,7 +46638,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 586,
+          "line": 598,
           "routes": [
             "/education",
             "/student",
@@ -46684,7 +46696,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 397,
+          "line": 402,
           "routes": [
             "/education",
             "/parent",
@@ -46802,7 +46814,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 586,
+          "line": 598,
           "routes": [
             "/education",
             "/student",
@@ -46860,7 +46872,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 397,
+          "line": 402,
           "routes": [
             "/education",
             "/parent",
@@ -47045,7 +47057,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 508,
+          "line": 520,
           "action": "createGroup",
           "owner": "educationApi"
         }
@@ -47053,7 +47065,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 235,
+          "line": 233,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -47133,7 +47145,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 512,
+          "line": 524,
           "action": "archiveGroup",
           "owner": "educationApi"
         }
@@ -47217,7 +47229,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 219,
+          "line": 231,
           "action": "assignProgram",
           "owner": "educationApi"
         }
@@ -47299,7 +47311,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 524,
+          "line": 536,
           "action": "transferStudent",
           "owner": "educationApi"
         }
@@ -47394,7 +47406,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 312,
+          "line": 317,
           "action": "create",
           "owner": "homeworkApi"
         }
@@ -47488,7 +47500,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 316,
+          "line": 321,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -47496,7 +47508,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 117,
+          "line": 131,
           "routes": [
             "education-homework-detail"
           ]
@@ -47576,7 +47588,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 316,
+          "line": 321,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -47584,7 +47596,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 117,
+          "line": 131,
           "routes": [
             "education-homework-detail"
           ]
@@ -47653,7 +47665,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 397,
+          "line": 402,
           "action": "upload",
           "owner": "homeworkApi"
         }
@@ -47819,7 +47831,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 316,
+          "line": 321,
           "action": "lifecycle",
           "owner": "homeworkApi"
         }
@@ -47827,7 +47839,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 117,
+          "line": 131,
           "routes": [
             "education-homework-detail"
           ]
@@ -47912,7 +47924,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 318,
+          "line": 323,
           "action": "recipients",
           "owner": "homeworkApi"
         }
@@ -47920,7 +47932,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkDetailView.vue",
-          "line": 129,
+          "line": 143,
           "routes": [
             "education-homework-detail"
           ]
@@ -47994,7 +48006,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 352,
+          "line": 357,
           "action": "review",
           "owner": "homeworkApi"
         }
@@ -48002,7 +48014,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkReviewView.vue",
-          "line": 84,
+          "line": 116,
           "routes": [
             "education-homework-review"
           ]
@@ -48076,7 +48088,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 544,
+          "line": 556,
           "action": "createLesson",
           "owner": "educationApi"
         }
@@ -48084,7 +48096,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 250,
+          "line": 248,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -48167,7 +48179,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 560,
+          "line": 572,
           "action": "cancelLesson",
           "owner": "educationApi"
         }
@@ -48248,7 +48260,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 558,
+          "line": 570,
           "action": "completeLesson",
           "owner": "educationApi"
         }
@@ -48575,7 +48587,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 113,
+          "line": 196,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -48819,7 +48831,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 419,
+          "line": 424,
           "action": "attachActivity",
           "owner": "homeworkApi"
         }
@@ -48827,7 +48839,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 119,
+          "line": 157,
           "routes": [
             "education-student-homework-detail"
           ]
@@ -48969,7 +48981,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 397,
+          "line": 402,
           "action": "upload",
           "owner": "homeworkApi"
         }
@@ -49140,7 +49152,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 385,
+          "line": 390,
           "action": "submit",
           "owner": "homeworkApi"
         }
@@ -49148,7 +49160,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 143,
+          "line": 183,
           "routes": [
             "education-student-homework-detail"
           ]
@@ -49222,13 +49234,13 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 531,
+          "line": 543,
           "action": "enroll",
           "owner": "educationApi"
         },
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 533,
+          "line": 545,
           "action": "enrollStudent",
           "owner": "educationApi"
         }
@@ -49236,7 +49248,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 248,
+          "line": 246,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -49247,7 +49259,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 239,
+          "line": 237,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -49322,7 +49334,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 445,
+          "line": 457,
           "action": "inviteStudent",
           "owner": "educationApi"
         }
@@ -49404,7 +49416,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 454,
+          "line": 466,
           "action": "revokeStudentAccount",
           "owner": "educationApi"
         }
@@ -49860,7 +49872,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 240,
+          "line": 252,
           "action": "createStudent",
           "owner": "educationApi"
         }
@@ -49868,7 +49880,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CreateView.vue",
-          "line": 241,
+          "line": 239,
           "routes": [
             "education-create-event",
             "education-create-group",
@@ -50020,7 +50032,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 203,
+          "line": 215,
           "action": "updateCurriculumLesson",
           "owner": "educationApi"
         }
@@ -50028,7 +50040,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 153,
+          "line": 147,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -50098,7 +50110,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 180,
+          "line": 186,
           "action": "updateCurriculumModule",
           "owner": "educationApi"
         }
@@ -50106,7 +50118,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 130,
+          "line": 155,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -50176,7 +50188,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 573,
+          "line": 585,
           "action": "moveNote",
           "owner": "educationApi"
         }
@@ -50184,7 +50196,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/CalendarView.vue",
-          "line": 151,
+          "line": 145,
           "routes": [
             "education-calendar"
           ]
@@ -50258,7 +50270,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 510,
+          "line": 522,
           "action": "updateGroup",
           "owner": "educationApi"
         }
@@ -50347,7 +50359,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 514,
+          "line": 526,
           "action": "setGroupLink",
           "owner": "educationApi"
         }
@@ -50426,7 +50438,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 230,
+          "line": 242,
           "action": "assignTeachers",
           "owner": "educationApi"
         }
@@ -50519,7 +50531,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 314,
+          "line": 319,
           "action": "update",
           "owner": "homeworkApi"
         }
@@ -50591,7 +50603,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 556,
+          "line": 568,
           "action": "updateLesson",
           "owner": "educationApi"
         }
@@ -50599,7 +50611,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/LessonEditView.vue",
-          "line": 134,
+          "line": 131,
           "routes": [
             "education-edit-lesson"
           ]
@@ -50678,7 +50690,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 575,
+          "line": 587,
           "action": "attendance",
           "owner": "educationApi"
         }
@@ -50767,7 +50779,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 364,
+          "line": 376,
           "action": "saveLessonReport",
           "owner": "educationApi"
         }
@@ -50853,7 +50865,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 371,
+          "line": 383,
           "action": "saveLessonResult",
           "owner": "educationApi"
         }
@@ -50941,7 +50953,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/api.ts",
-          "line": 583,
+          "line": 595,
           "action": "saveProfile",
           "owner": "educationApi"
         }
@@ -51031,7 +51043,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/ProgramView.vue",
-          "line": 89,
+          "line": 162,
           "routes": [
             "education-curriculum-module",
             "education-program"
@@ -51255,7 +51267,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/homework/api.ts",
-          "line": 383,
+          "line": 388,
           "action": "draft",
           "owner": "homeworkApi"
         }
@@ -51263,7 +51275,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/StudentHomeworkView.vue",
-          "line": 130,
+          "line": 169,
           "routes": [
             "education-student-homework-detail"
           ]

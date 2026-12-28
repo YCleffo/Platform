@@ -14,7 +14,7 @@ import MediaPlayer from '@/shared/ui/media/MediaPlayer.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import { actT } from '../activityI18n';
+import { actT, activityCount } from '../activityI18n';
 import type { ActivityAttempt, QuizChoice, QuizProgress } from '../activityApi';
 import { assessmentMedia } from '../assessmentMedia';
 import type { AssessmentQuestionView } from '../assessmentTypes';
@@ -106,7 +106,7 @@ const winners = computed(() => {
 const canAnswer = computed(() => !blocked.value && (!teams.value.length || team.value !== ''));
 
 function points(value: number) {
-  return actT('quizPoints', { points: formatNumber(value, locale.value) });
+  return activityCount('points', value);
 }
 
 function status(id: string) {

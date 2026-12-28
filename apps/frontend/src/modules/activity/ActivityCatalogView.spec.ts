@@ -214,6 +214,76 @@ it('requires confirmation before closing Mafia rooms and ignores a late result f
   }
 });
 
+it('offers only the current participant assignments for a controlled item', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/activities', component: ActivityCatalogView },
+      {
+        path: '/activities/:activityId/run',
+        name: 'universal-activity-run',
+        component: ActivityRunnerView,
+      },
+    ],
+  });
+  await router.push('/activities');
+  vi.spyOn(activityApi, 'listActivities').mockResolvedValue({
+    items: [{ ...item, canStartOpenPractice: false }],
+    limit: 24,
+    offset: 0,
+    nextOffset: null,
+  });
+  vi.spyOn(activityApi, 'analytics').mockResolvedValue({
+    summary: {
+      totalAttempts: 0,
+      completedAttempts: 0,
+      passedAttempts: 0,
+      averagePercentage: 0,
+      bestPercentage: 0,
+    },
+    recentAttempts: [],
+  });
+  const list = vi.spyOn(activityApi, 'listAssignments').mockResolvedValue({
+    items: [
+      {
+        id: 'course',
+        activityId: item.id,
+        targetType: 'person',
+        targetId: 'student',
+        createdAt: '2026-01-03T08:00:00Z',
+        dueAt: null,
+      },
+    ],
+    offset: 0,
+    limit: 10,
+    nextOffset: null,
+  });
+  const wrapper = mount(ActivityCatalogView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, i18n, router] },
+  });
+  try {
+    await flushPromises();
+    expect(wrapper.find('a[href="/activities/item/run"]').exists()).toBe(false);
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === actT('chooseAssignment'))!
+      .trigger('click');
+    await flushPromises();
+    expect(list).toHaveBeenCalledWith(
+      'org',
+      expect.objectContaining({ runnableOnly: true, activityId: 'item' }),
+      expect.any(AbortSignal),
+    );
+    expect(document.body.textContent).toContain(actT('assignmentNoDeadline'));
+    expect(
+      document.querySelector('a[href="/activities/item/run?assignmentId=course"]'),
+    ).not.toBeNull();
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it('shows published percentage points and follows the server offset without refetching analytics', async () => {
   const router = createRouter({
     history: createMemoryHistory(),

@@ -199,11 +199,18 @@ final readonly class ParentReadService
     }
 
     /** @return array{items:list<array<string, mixed>>,limit:int,offset:int,nextOffset:?int} */
-    private function homework(ParentScope $scope, int $offset): array
+    private function homework(ParentScope $scope, int $offset, ?DateTimeImmutable $openAt = null): array
     {
+        $params = [...self::params($scope), ':child' => $scope->studentPersonId, ':offset' => $offset];
+        $selection = "h.status IN ('PUBLISHED','CLOSED','ARCHIVED')";
+        if ($openAt !== null) {
+            $params[':now'] = $openAt->format(DATE_ATOM);
+            $selection = "h.status='PUBLISHED' AND (s.state IS NULL OR s.state IN ('IN_PROGRESS','RETURNED'))
+                AND (h.due_at IS NULL OR h.due_at>=CAST(:now AS timestamptz) OR h.allow_late)";
+        }
         $rows = $this->all(
             "SELECT h.id::text,h.title,h.description,h.instructions,h.type,h.due_at::text AS \"dueAt\",h.status,
-            COALESCE(s.state,'IN_PROGRESS') AS \"submissionState\",v.submitted_at::text AS \"submittedAt\",
+            COALESCE(s.state,'NOT_STARTED') AS \"submissionState\",v.submitted_at::text AS \"submittedAt\",
             review.decision AS \"reviewDecision\",review.result_status AS \"reviewResultStatus\",review.comment AS \"reviewComment\",
             review.created_at::text AS \"reviewCreatedAt\"
             FROM education.homework_recipients recipient
@@ -213,10 +220,10 @@ final readonly class ParentReadService
                 WHERE sv.submission_id=s.id AND sv.organization_id=s.organization_id ORDER BY sv.sequence DESC LIMIT 1) v ON true
             LEFT JOIN education.homework_reviews review ON review.submission_version_id=v.id AND review.organization_id=h.organization_id
             WHERE recipient.organization_id=CAST(:org AS uuid) AND recipient.student_id=CAST(:student AS uuid)
-            AND recipient.person_id=CAST(:child AS uuid) AND h.deleted_at IS NULL AND h.status IN ('PUBLISHED','CLOSED','ARCHIVED')
-            ORDER BY CASE WHEN h.status='ARCHIVED' THEN 2 WHEN s.state='REVIEWED' THEN 1 ELSE 0 END,
+            AND recipient.person_id=CAST(:child AS uuid) AND h.deleted_at IS NULL AND $selection
+            ORDER BY CASE WHEN h.status='ARCHIVED' THEN 3 WHEN h.status='CLOSED' THEN 2 WHEN s.state='REVIEWED' THEN 1 ELSE 0 END,
                 h.due_at ASC NULLS LAST,h.created_at DESC,h.id LIMIT 51 OFFSET :offset",
-            [...self::params($scope),':child' => $scope->studentPersonId,':offset' => $offset],
+            $params,
         );
         $page = EducationPage::page($rows, $offset);
         $items = [];
@@ -274,7 +281,7 @@ final readonly class ParentReadService
         $programs = array_values(array_filter($programs, fn(array $p): bool => $this->allowed($scope, 'group', $p['groupId'])
             && $this->allowed($scope, 'program', $p['programId'])));
         $counts = ['total' => 0,'submitted' => 0,'reviewed' => 0,'returned' => 0];
-        $facts = $this->all("SELECT h.id::text,COALESCE(s.state,'IN_PROGRESS') AS state FROM education.homework_recipients r
+        $facts = $this->all("SELECT h.id::text,COALESCE(s.state,'NOT_STARTED') AS state FROM education.homework_recipients r
             JOIN education.homework_assignments h ON h.id=r.assignment_id AND h.organization_id=r.organization_id
             LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id
             WHERE r.organization_id=CAST(:org AS uuid) AND r.student_id=CAST(:student AS uuid)
@@ -337,7 +344,7 @@ final readonly class ParentReadService
             : 0;
         [$upcomingAssessments, $activityResults] = $this->activityOverview($scope);
         return ['child' => $this->child($scope),'nextLesson' => $next,'results' => array_slice($results, 0, 5),
-            'homework' => array_slice($this->homework($scope, 0)['items'], 0, 5),'attendance' => $this->attendance($scope, $month),
+            'homework' => array_slice($this->homework($scope, 0, $now)['items'], 0, 5),'attendance' => $this->attendance($scope, $month),
             'upcomingAssessments' => $upcomingAssessments, 'activityResults' => $activityResults,
             'unreadCount' => $unread];
     }

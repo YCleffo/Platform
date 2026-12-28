@@ -294,6 +294,21 @@ describe('parent activity progress integration', () => {
     expect(useParentWorkspace().child).toBeNull();
   });
 
+  it('keeps verified charts visible alongside an incomplete Logic history notice', async () => {
+    const partial = progress();
+    partial.activityProgress.logicHistoryIncomplete = true;
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(partial);
+    const wrapper = open();
+    await flushPromises();
+    expect(wrapper.text()).toContain(i18n.global.t('education.logicHistoryIncomplete'));
+    expect(wrapper.findAll('svg[role="img"]')).toHaveLength(3);
+    vi.mocked(coreAdminHttp.request).mockResolvedValue({
+      ...partial,
+      activityProgress: { ...partial.activityProgress, logicHistoryIncomplete: 'true' },
+    });
+    await expect(parentApi.progress(child)).rejects.toBeInstanceOf(ApiResponseError);
+  });
+
   it('rejects malformed activity histories at the real parent API boundary', async () => {
     expect(
       activityExerciseGuard({

@@ -87,7 +87,7 @@ final readonly class ChatRoomService
             $params[':ctxId'] = $contextId;
         }
         if ($search !== '') {
-            $where .= " AND (r.title ILIKE :q ESCAPE '!' OR peers.matched)";
+            $where .= " AND (peers.matched OR ((r.room_type <> 'direct' OR COALESCE(peers.name, '') = '') AND r.title ILIKE :q ESCAPE '!'))";
             $params[':q'] = ChatContactSearch::likePattern($search);
         }
 
@@ -95,7 +95,7 @@ final readonly class ChatRoomService
 
         $rows = $this->db->createCommand(
             "WITH peers AS (
-                SELECT d.room, count(*)::int AS cnt, bool_or(d.matched) AS matched,
+                SELECT d.room, count(*)::int AS cnt, bool_or(d.matched AND d.person <> CAST(:person AS uuid)) AS matched,
                     (array_agg(d.person::text ORDER BY m.joined_at, d.person)
                         FILTER (WHERE d.person <> CAST(:person AS uuid)))[1] AS person_id,
                     (array_agg(d.name ORDER BY m.joined_at, d.person)

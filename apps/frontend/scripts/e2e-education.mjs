@@ -877,7 +877,15 @@ try {
   await today(page);
   await page.locator('[data-action="writeMessage"]').click();
   await page.locator(`#chat-contact-${seeded.accounts.colleague.personId}`).check();
-  await page.locator('#uchat-new-title').fill('После занятия');
+  assert.equal(
+    await page.locator('#uchat-new-title').count(),
+    0,
+    'Direct conversations use the peer name',
+  );
+  await page
+    .getByRole('dialog')
+    .getByText(/Выберите собеседника|Choose a person/i)
+    .waitFor();
   await page.locator('#uchat-new-body').fill('Встречаемся после занятия.');
   await page
     .getByRole('dialog')

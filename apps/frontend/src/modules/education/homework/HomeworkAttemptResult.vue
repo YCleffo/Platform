@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, activityCount } from '@/modules/activity/activityI18n';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { useEducationI18n } from '../i18n';
 import type { HomeworkActivityResult } from './api';
@@ -18,7 +18,7 @@ const { t, locale } = useEducationI18n();
       <template v-else-if="result.wpm != null">
         {{ formatNumber(result.wpm, locale) }} {{ actT('typingWpm') }}
       </template>
-      <template v-else>{{ formatNumber(result.score, locale) }} {{ actT('score') }}</template>
+      <template v-else>{{ activityCount('points', result.score) }}</template>
     </strong>
     · {{ formatPercent(result.accuracy, locale) }} · {{ formatNumber(result.errors, locale) }}
     {{ t('education.errors') }}

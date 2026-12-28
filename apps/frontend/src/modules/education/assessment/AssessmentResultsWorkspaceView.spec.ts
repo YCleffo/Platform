@@ -1,7 +1,7 @@
 import { createActivityWorkspacePinia } from '@/test/activityWorkspace';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { coreAdminSession } from '@/core/admin/session';
 import { ApiError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
@@ -80,8 +80,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function render() {
-  const router = createRouter({
+function resultsRouter() {
+  return createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: AssessmentResultsWorkspaceView },
@@ -93,6 +93,10 @@ async function render() {
       { path: '/assessments', name: 'education-assessments', component: { template: '<div />' } },
     ],
   });
+}
+
+async function render() {
+  const router = resultsRouter();
   await router.push('/');
   const wrapper = mount(AssessmentResultsWorkspaceView, {
     props: { assessmentId: 'activity', attemptId: 'first' },
@@ -275,6 +279,173 @@ it('does not render a result from an unrelated activity', async () => {
   try {
     expect(wrapper.find('.uact-result-panel').exists()).toBe(false);
     expect(wrapper.get('.app-error').text()).toContain(actT('loadError'));
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+const gradedAttempt: ActivityAttempt = {
+  ...attempt,
+  id: 'first',
+  revision: 3,
+  resultsPublished: false,
+  evaluation: {
+    breakdown: [{ questionId: 'q', pointsEarned: 1, maxPoints: 1, comment: 'Original' }],
+  },
+};
+
+it('rejects empty and invalid scores, preserves zero and clears deleted comments explicitly', async () => {
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue(gradedAttempt);
+  const review = vi.spyOn(activityApi, 'reviewAttempt').mockResolvedValue({
+    ...gradedAttempt,
+    revision: 4,
+    resultsPublished: true,
+    evaluation: { breakdown: [{ questionId: 'q', pointsEarned: 0, maxPoints: 1, comment: null }] },
+  });
+  const wrapper = await render();
+  try {
+    const score = wrapper.get('#attempt-score-q');
+    const publish = wrapper.get('.uact-result-panel__actions button');
+    for (const invalid of ['', '2', '-1', '0.001']) {
+      await score.setValue(invalid);
+      await publish.trigger('click');
+      await flushPromises();
+      expect(score.attributes('aria-invalid')).toBe('true');
+      expect(review).not.toHaveBeenCalled();
+    }
+    await score.setValue('0');
+    await wrapper.get('#attempt-comment-q').setValue('');
+    await publish.trigger('click');
+    await flushPromises();
+    expect(review).toHaveBeenCalledExactlyOnceWith(
+      'org',
+      'first',
+      expect.objectContaining({
+        revision: 3,
+        publish: true,
+        questionReviews: [{ questionId: 'q', pointsEarned: 0, comment: '' }],
+      }),
+    );
+    expect(wrapper.text()).toContain(actT('saveReviewSuccess'));
+    expect(wrapper.text()).not.toContain(actT('saveDraftReview'));
+    await wrapper.get('#attempt-review-notes').setValue('Next');
+    expect(wrapper.text()).not.toContain(actT('saveReviewSuccess'));
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('only changes the selected attempt once a valid review draft has been saved', async () => {
+  vi.spyOn(activityApi, 'getAttempt')
+    .mockResolvedValueOnce(gradedAttempt)
+    .mockResolvedValue(attempt);
+  const review = vi
+    .spyOn(activityApi, 'reviewAttempt')
+    .mockResolvedValue({ ...gradedAttempt, revision: 4 });
+  const router = resultsRouter();
+  const firstPath = '/assessments/activity/attempts/first';
+  const nextPath = '/assessments/activity/attempts/second';
+  await router.push(firstPath);
+  const wrapper = mount(RouterView, {
+    global: { plugins: [i18n, router], directives: { tooltip: () => {} } },
+    attachTo: document.body,
+  });
+  const draft = () =>
+    Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"]:not([inert]) button'),
+    ).find((button) => button.textContent?.trim() === actT('saveDraftAndLeave'));
+  try {
+    await flushPromises();
+    await wrapper.get('#attempt-score-q').setValue('');
+    await wrapper.get('#attempt-comment-q').setValue('For this answer');
+    await wrapper.get('#attempt-review-notes').setValue('For this attempt');
+    const invalid = router.push(nextPath);
+    await flushPromises();
+    expect(draft()).toBeDefined();
+    draft()!.click();
+    await invalid;
+    expect(router.currentRoute.value.path).toBe(firstPath);
+    expect(review).not.toHaveBeenCalled();
+    await wrapper.get('#attempt-score-q').setValue('0.5');
+    const valid = router.push(nextPath);
+    await flushPromises();
+    draft()!.click();
+    await valid;
+    await flushPromises();
+    expect(review).toHaveBeenCalledExactlyOnceWith(
+      'org',
+      'first',
+      expect.objectContaining({
+        revision: 3,
+        publish: false,
+        reviewNotes: 'For this attempt',
+        questionReviews: [{ questionId: 'q', pointsEarned: 0.5, comment: 'For this answer' }],
+      }),
+    );
+    expect(router.currentRoute.value.path).toBe(nextPath);
+    const notes = wrapper.get<HTMLTextAreaElement>('#attempt-review-notes');
+    expect(notes.element.value).toBe('');
+    await notes.setValue('Already published');
+    const back = router.push(firstPath);
+    await flushPromises();
+    expect(draft()).toBeUndefined();
+    const stay = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"]:not([inert]) button'),
+    ).find((button) => button.textContent?.trim() === i18n.global.t('common.keepEditing'));
+    stay!.click();
+    await back;
+    expect(router.currentRoute.value.path).toBe(nextPath);
+    expect(notes.element.value).toBe('Already published');
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('does not publish an older saved result or recalculate over an edited review', async () => {
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue(gradedAttempt);
+  const publish = vi
+    .spyOn(activityApi, 'publishAttemptResults')
+    .mockResolvedValue({ ...gradedAttempt, resultsPublished: true });
+  const review = vi
+    .spyOn(activityApi, 'reviewAttempt')
+    .mockRejectedValue(new ApiError(409, 'revision_conflict', 'conflict'));
+  const wrapper = await render();
+  try {
+    const find = (label: string) =>
+      wrapper.findAll('button').find((button) => button.text() === label)!;
+    await wrapper.get('#attempt-score-q').setValue('0.5');
+    await wrapper.get('#attempt-review-notes').setValue('Local text');
+    expect(find(actT('publishResultsBtn')).attributes('disabled')).toBeDefined();
+    expect(find(actT('regradeBtn')).attributes('disabled')).toBeDefined();
+    await find(actT('saveAndPublish')).trigger('click');
+    await flushPromises();
+    expect(review).toHaveBeenCalledWith(
+      'org',
+      'first',
+      expect.objectContaining({
+        questionReviews: [{ questionId: 'q', pointsEarned: 0.5, comment: 'Original' }],
+      }),
+    );
+    expect(publish).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain(actT('reviewConflict'));
+    expect(wrapper.get<HTMLTextAreaElement>('#attempt-review-notes').element.value).toBe(
+      'Local text',
+    );
+    const close = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(close);
+    expect(close.defaultPrevented).toBe(true);
+  } finally {
+    wrapper.unmount();
+  }
+});
+
+it('keeps in-progress attempts read-only even for reviewers', async () => {
+  vi.spyOn(activityApi, 'getAttempt').mockResolvedValue({ ...gradedAttempt, state: 'IN_PROGRESS' });
+  const wrapper = await render();
+  try {
+    expect(wrapper.text()).toContain(actT('reviewUnavailable'));
+    expect(wrapper.find('.uact-result-panel__actions').exists()).toBe(false);
+    expect(wrapper.find('#attempt-score-q').exists()).toBe(false);
   } finally {
     wrapper.unmount();
   }

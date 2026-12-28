@@ -19,6 +19,35 @@ afterEach(() => {
   permissions.delete('core.privacy.requests.manage');
 });
 
+it('uses an unambiguous directory caption in cells and action labels even without a display name', async () => {
+  const items = ['First', 'First', ''].map((givenName, index) => ({
+    id: '01900000-0000-7000-8000-00000000001' + index,
+    displayName: null,
+    givenName,
+    familyName: givenName ? 'Last' : '',
+    status: 'active',
+  }));
+  vi.spyOn(coreAdminHttp, 'get').mockResolvedValue({
+    items,
+    pagination: { total: 3, limit: 50, offset: 0 },
+  });
+  const wrapper = mount(ResourceTable, {
+    props: { config: coreResources.find((resource) => resource.key === 'persons')! },
+    global: { plugins: [createPinia(), i18n] },
+  });
+  try {
+    await flushPromises();
+    for (const item of items) {
+      const row = wrapper.get(`[data-row-key="${item.id}"]`);
+      const caption = item.givenName ? 'First Last · ' + item.id : item.id;
+      expect(row.text()).toContain(caption);
+      expect(row.get('[data-context-trigger]').attributes('aria-label')).toContain(caption);
+    }
+  } finally {
+    wrapper.unmount();
+  }
+});
+
 it.each(['resource-details', 'person.detail'])(
   'loads offline notices with both permissions via %s',
   async (action) => {

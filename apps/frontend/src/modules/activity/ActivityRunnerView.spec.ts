@@ -11,6 +11,7 @@ import { i18n } from '@/shared/i18n';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
 import { activityApi, type ActivityAttempt } from './activityApi';
 import { actT } from './activityI18n';
+import AssessmentRunnerPlugin from './plugins/AssessmentRunnerPlugin.vue';
 import ActivityRunnerView from './ActivityRunnerView.vue';
 import { loadLocalDraft } from './draftStorage';
 
@@ -143,6 +144,217 @@ describe('answers changed in two places', () => {
       .trigger('click');
     await flushPromises();
   };
+
+  function assessment(revision = 2): ActivityAttempt {
+    return {
+      ...attempt(revision, { q: 'true' }),
+      pluginCode: 'platform-assessment',
+      exercise: {
+        questions: [
+          { id: 'q', questionType: 'true_false', content: { prompt: 'Question' }, points: 1 },
+        ],
+      },
+      telemetry: { flagged: { q: true, removed: true } },
+    };
+  }
+
+  it('restores question flags and saves toggling the last flag without changing an answer', async () => {
+    await open({}, assessment());
+    const plugin = wrapper.getComponent(AssessmentRunnerPlugin);
+    expect(plugin.text()).toContain(actT('unflagQuestion'));
+    expect(plugin.text()).not.toContain(actT('flaggedCount') + ': 2');
+    save.mockResolvedValueOnce({ saved: true, revision: 3 });
+    await plugin
+      .findAll('button')
+      .find((b) => b.text() === actT('unflagQuestion'))!
+      .trigger('click');
+    await autosave();
+    expect(save).toHaveBeenCalledWith(
+      'org',
+      'attempt',
+      expect.objectContaining({
+        answers: { q: 'true' },
+        telemetry: expect.objectContaining({ flagged: { q: false } }),
+      }),
+    );
+    expect(plugin.text()).toContain(actT('flagQuestion'));
+  });
+
+  it('keeps an explicit retry after an offline submission until the server confirms the submission', async () => {
+    await open({}, assessment());
+    window.dispatchEvent(new Event('offline'));
+    const send = () =>
+      wrapper
+        .getComponent(AssessmentRunnerPlugin)
+        .vm.$emit('submit', { answers: { q: 'true' } }, { flagged: { q: true } });
+    send();
+    await flushPromises();
+    expect(submit).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain(actT('submitPending'));
+    read.mockResolvedValue(assessment());
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+    expect(wrapper.text()).toContain(actT('retrySubmit'));
+    expect(submit).not.toHaveBeenCalled();
+    submit.mockResolvedValueOnce({ ...assessment(3), state: 'PENDING_REVIEW' });
+    send();
+    await flushPromises();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).not.toContain(actT('submitPending'));
+  });
+
+  it.each([false, true])(
+    'reconciles expiry after an offline deadline with pending submission %s',
+    async (pending) => {
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'],
+      });
+      await open({}, { ...assessment(), remainingSeconds: 1 });
+      window.dispatchEvent(new Event('offline'));
+      if (pending) {
+        wrapper
+          .getComponent(AssessmentRunnerPlugin)
+          .vm.$emit('submit', { answers: { q: 'true' } }, {});
+        await flushPromises();
+        expect(wrapper.text()).toContain(actT('submitPending'));
+      }
+      await vi.advanceTimersByTimeAsync(2200);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(wrapper.text()).toContain(actT('checkResultOnline'));
+      expect(wrapper.text()).not.toContain(actT('retrySubmit'));
+      expect(wrapper.find('.uact-runner__timer').exists()).toBe(false);
+      read.mockResolvedValueOnce({
+        ...assessment(3),
+        state: 'EXPIRED',
+        percentage: 100,
+        rawScore: 1,
+        maxScore: 1,
+      });
+      window.dispatchEvent(new Event('online'));
+      await flushPromises();
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(wrapper.text()).toContain(actT('timeExpiredNote'));
+      expect(wrapper.text()).not.toContain(actT('checkResultOnline'));
+      expect(save).not.toHaveBeenCalled();
+      expect(submit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the timeout distinct from an early submission after manual grading', async () => {
+    await open(
+      {},
+      {
+        ...assessment(5),
+        state: 'EVALUATED',
+        resultsPublished: false,
+        resultHistory: [
+          {
+            id: 'timeout',
+            fromState: 'IN_PROGRESS',
+            toState: 'EXPIRED',
+            reason: 'deadline_exceeded',
+            createdAt: '2026-12-29T01:00:00Z',
+            actorPersonId: 'student',
+            metadata: {},
+          },
+        ],
+      },
+    );
+    expect(wrapper.text()).toContain(actT('timeExpiredNote'));
+    expect(wrapper.text()).toContain(actT('pendingPublicationNote'));
+    expect(wrapper.find('.uact-runner__timer').exists()).toBe(false);
+  });
+
+  it('removes the stale network error after the server confirms expiry', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'],
+    });
+    await open({}, { ...assessment(), remainingSeconds: 1 });
+    read.mockRejectedValueOnce(new Error('connection lost'));
+    await vi.advanceTimersByTimeAsync(2100);
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    window.dispatchEvent(new Event('offline'));
+    read.mockResolvedValueOnce({ ...assessment(3), state: 'EXPIRED' });
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+    expect(wrapper.text()).toContain(actT('timeExpiredNote'));
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it('reconciles an accepted submission after a lost response without submitting twice', async () => {
+    await open({}, assessment());
+    submit.mockRejectedValueOnce(new Error('connection lost'));
+    read.mockResolvedValueOnce({ ...assessment(3), state: 'PENDING_REVIEW' });
+    wrapper.getComponent(AssessmentRunnerPlugin).vm.$emit('submit', { answers: { q: 'true' } }, {});
+    await flushPromises();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain(actT('pendingReviewNote'));
+    expect(wrapper.text()).not.toContain(actT('retrySubmit'));
+  });
+
+  it('hides a withdrawn review immediately, then fetches the latest result when back online', async () => {
+    const result = {
+      ...attempt(2, {}, 'EVALUATED'),
+      percentage: 100,
+      rawScore: 1,
+      maxScore: 1,
+      pluginCode: 'platform-assessment',
+      resultsPublished: true,
+      remainingSeconds: 0,
+      expiresAt: '2026-10-01T10:00:00Z',
+      canRevealAnswers: true,
+      exercise: {
+        questions: [
+          { id: 'q', questionType: 'true_false', content: { prompt: 'True?' }, points: 1 },
+        ],
+      },
+      reviewNotes: 'Overall',
+      evaluation: {
+        feedback: 'Overall',
+        breakdown: [{ questionId: 'q', correct: true, comment: 'Question note' }],
+      },
+    };
+    await open({}, result);
+    expect(wrapper.find('.uact-runner__timer').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Question note');
+    expect(wrapper.text()).not.toContain(actT('timeExpiredNote'));
+    expect(wrapper.text()).toContain('Overall');
+    const listener = vi
+      .mocked(realtimeClient.subscribe)
+      .mock.calls.find(([key]) => key === 'user:student')![1];
+    read.mockResolvedValueOnce({
+      ...result,
+      revision: 3,
+      resultsPublished: false,
+      percentage: null,
+      reviewNotes: null,
+      evaluation: {},
+    });
+    listener({
+      seq: 1,
+      eventId: 'hidden',
+      organizationId: 'org',
+      channel: 'user:student',
+      eventType: 'activity.attempt.results_unpublished',
+      aggregateType: 'activity_attempt',
+      aggregateId: 'attempt',
+      actorAccountId: 'account',
+      actorPersonId: 'teacher',
+      payload: { attemptId: 'attempt' },
+      targetPersonIds: ['student'],
+      createdAt: new Date().toISOString(),
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Question note');
+    expect(wrapper.text()).not.toContain('Overall');
+    expect(wrapper.text()).toContain(actT('pendingPublicationNote'));
+    window.dispatchEvent(new Event('offline'));
+    read.mockResolvedValueOnce({ ...result, revision: 4 });
+    window.dispatchEvent(new Event('online'));
+    await flushPromises();
+    expect(wrapper.text()).toContain('Question note');
+  });
 
   it.each(['words', 'quote'])(
     'awaits the first IME grapheme before a fast %s submission',

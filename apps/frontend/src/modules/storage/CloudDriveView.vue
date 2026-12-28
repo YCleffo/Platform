@@ -267,6 +267,7 @@ const {
   openRenameModal,
   handleRenameFile,
   targetMoveFolder,
+  canMove,
   showMoveModal,
   openMoveModal,
   handleMoveFiles,
@@ -446,7 +447,13 @@ onMounted(() => void reload());
     :loading-variant="viewMode === 'list' ? 'list' : 'card'"
     :loading-rows="5"
     :error="error || null"
-    :empty="!activeOrgId ? t('workspace.noOrganization') : emptyFolder ? t('drive.noFiles') : null"
+    :empty="
+      !activeOrgId
+        ? t('workspace.noOrganization')
+        : emptyFolder
+          ? t(currentFolder ? 'drive.emptyFolder' : 'drive.noFiles')
+          : null
+    "
     :search-empty="showEmpty && searchActive ? t('menus.noResults') : null"
     @retry="reload"
     @clear-search="clearFilters"
@@ -596,6 +603,7 @@ onMounted(() => void reload());
         :label="t('drive.folderPath')"
         :busy="saving"
         allow-empty
+        :submit-disabled="!canMove"
         @submit="handleMoveFiles"
       />
 

@@ -1,3 +1,4 @@
+import { formatNumber } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
 import { codeLabel } from '@/shared/i18n/codeLabel';
 import type { ActivityAttempt } from './activityApi';
@@ -40,7 +41,13 @@ const dict = {
     quizTeamError: 'Укажите разные названия команд длиной до 40 символов.',
     quizStart: 'Начать игру',
     quizProgress: 'Сыграно вопросов {count} из {total}',
-    quizPoints: '{points} баллов',
+    assessmentTitle: 'Название теста',
+    previewComplete: 'Предпросмотр завершён. Ответы не отправлены и не оцениваются.',
+    previewRestart: 'Пройти ещё раз',
+    pointOne: 'балл',
+    pointFew: 'балла',
+    questionOne: 'вопрос',
+    questionFew: 'вопроса',
     quizFinalLocked: 'Финал откроется после остальных вопросов.',
     quizAnswer: 'Ответить',
     quizSkip: 'Пропустить',
@@ -241,7 +248,10 @@ const dict = {
     saveError: 'Не удалось сохранить',
     submitError: 'Не удалось отправить ответы. Попробуйте ещё раз.',
     offlineBanner:
-      'Нет соединения. Ответы сохраняются на устройстве и отправятся при восстановлении связи.',
+      'Нет соединения. После восстановления связи синхронизируется только черновик. Для сдачи теста нужно быть в сети.',
+    submitPending:
+      'Сдача теста не подтверждена. Проверьте ответы и отправьте их повторно после восстановления связи.',
+    retrySubmit: 'Отправить повторно',
     retrySync: 'Синхронизировать',
     multiTabConflict:
       'Ответы изменены в другой вкладке. Ваши несохранённые ответы оставлены, остальные обновлены.',
@@ -253,6 +263,8 @@ const dict = {
     cancelBtn: 'Вернуться к тесту',
     timeRemaining: 'Осталось',
     expiredState: 'Время вышло',
+    checkingResult: 'Сверяем результат с сервером…',
+    checkResultOnline: 'Когда связь восстановится, проверим, какие ответы получил сервер.',
     answeredLabel: 'С ответом',
     skippedLabel: 'Пропущено',
     flaggedLabel: 'Отмечено',
@@ -266,6 +278,13 @@ const dict = {
     assignTarget: 'Выберите получателя',
     opensAtLabel: 'Доступно с',
     dueAtLabel: 'Срок сдачи',
+    chooseAssignment: 'Выбрать назначение',
+    assignmentDue: 'Сдать до {date}',
+    assignmentNoDeadline: 'Без срока сдачи',
+    assignedOn: 'Назначено {date}',
+    assignmentRequired:
+      'Для запуска нужно открытое назначение от преподавателя. Сейчас доступных назначений нет.',
+    attemptsExhausted: 'Доступные попытки закончились.',
     allowLateLabel: 'Разрешить сдачу после срока',
     assignSubmit: 'Назначить',
     assignPrevious: 'Этот тест уже назначали получателю. Последнее назначение — {date}.',
@@ -299,6 +318,7 @@ const dict = {
     questionScoreLabel: 'Баллы за вопрос',
     overallFeedbackLabel: 'Общий комментарий преподавателя',
     saveDraftReview: 'Сохранить черновик',
+    saveDraftAndLeave: 'Сохранить черновик и выйти',
     saveAndPublish: 'Сохранить и опубликовать',
     publishResultsBtn: 'Опубликовать результаты',
     unpublishResultsBtn: 'Снять с публикации',
@@ -318,6 +338,12 @@ const dict = {
     resultsUnpublished: 'Снятие результатов с публикации',
     regraded: 'Пересчёт оценки',
     loadError: 'Не удалось загрузить данные. Повторите попытку.',
+    reviewConflict:
+      'Попытка изменилась. Проверьте свои правки и обновите данные перед сохранением.',
+    reviewUnavailable: 'На этом этапе попытку ещё нельзя проверить.',
+    questionScoreInvalid: 'Введите число от 0 до {max}, не более двух знаков после запятой.',
+    scoreInvalid: 'Проверьте баллы за вопросы и допустимый диапазон.',
+    openReview: 'Проверить попытку',
     saveReviewSuccess: 'Оценки и комментарии сохранены.',
     score: 'баллов',
     exerciseSettings: 'Настройки упражнения',
@@ -458,7 +484,13 @@ const dict = {
     quizTeamError: 'Enter unique team names of up to 40 characters.',
     quizStart: 'Start game',
     quizProgress: '{count} of {total} questions played',
-    quizPoints: '{points} points',
+    assessmentTitle: 'Assessment title',
+    previewComplete: 'Preview finished. Answers were not submitted or graded.',
+    previewRestart: 'Restart preview',
+    pointOne: 'point',
+    pointFew: 'points',
+    questionOne: 'question',
+    questionFew: 'questions',
     quizFinalLocked: 'Play all other questions to unlock the final.',
     quizAnswer: 'Answer',
     quizSkip: 'Skip',
@@ -653,7 +685,11 @@ const dict = {
     saved: 'Saved',
     saveError: 'Save error',
     submitError: 'Could not submit this attempt. Please try again.',
-    offlineBanner: 'You are offline. Answers are saved locally and will sync when reconnected.',
+    offlineBanner:
+      'You are offline. Only the draft syncs when you reconnect. Submitting the assessment requires a connection.',
+    submitPending:
+      'Submission is not confirmed. Check your answers and submit again when connected.',
+    retrySubmit: 'Submit again',
     retrySync: 'Retry sync',
     multiTabConflict:
       'Answers were changed in another tab. Your unsaved answers are kept, the others are updated.',
@@ -666,6 +702,8 @@ const dict = {
     timeRemaining: 'Remaining',
     timeExpiredNote: 'Time expired. Saved answers were submitted automatically.',
     expiredState: 'Expired',
+    checkingResult: 'Checking the result with the server…',
+    checkResultOnline: 'When you reconnect, we’ll check which answers the server received.',
     answeredLabel: 'Answered',
     skippedLabel: 'Skipped',
     flaggedLabel: 'Flagged',
@@ -681,6 +719,13 @@ const dict = {
     assignTarget: 'Select target',
     opensAtLabel: 'Opens at',
     dueAtLabel: 'Due at',
+    chooseAssignment: 'Choose assignment',
+    assignmentDue: 'Due by {date}',
+    assignmentNoDeadline: 'No deadline',
+    assignedOn: 'Assigned on {date}',
+    assignmentRequired:
+      'An open assignment from your teacher is required. No assignments are currently available.',
+    attemptsExhausted: 'No attempts remaining.',
     allowLateLabel: 'Allow late submissions',
     assignSubmit: 'Assign',
     assignPrevious:
@@ -718,6 +763,7 @@ const dict = {
     questionScoreLabel: 'Question points',
     overallFeedbackLabel: 'Overall instructor feedback',
     saveDraftReview: 'Save draft',
+    saveDraftAndLeave: 'Save draft and leave',
     saveAndPublish: 'Save & publish',
     publishResultsBtn: 'Publish results',
     unpublishResultsBtn: 'Unpublish results',
@@ -738,6 +784,11 @@ const dict = {
     regraded: 'Score recalculated',
     backToList: 'Back to assessments',
     loadError: 'Failed to load data. Please try again.',
+    reviewConflict: 'The attempt changed. Check your edits and refresh the result before saving.',
+    reviewUnavailable: 'This attempt is not available for review at this stage.',
+    questionScoreInvalid: 'Enter a number from 0 to {max} with up to two decimal places.',
+    scoreInvalid: 'Check the scores and the allowed range for each question.',
+    openReview: 'Review attempt',
     saveReviewSuccess: 'Grading and comments saved.',
     score: 'points',
     exerciseSettings: 'Exercise settings',
@@ -851,6 +902,21 @@ export function actT(
 ): string {
   const message = `activity.${key}`;
   return params ? i18n.global.t(message, params) : i18n.global.t(message);
+}
+
+export function activityCount(
+  unit: 'points' | 'questions',
+  count: number | null | undefined,
+): string {
+  const locale = i18n.global.locale.value;
+  if (count == null || !Number.isFinite(count)) return formatNumber(null, locale);
+  const rule = new Intl.PluralRules(locale).select(count);
+  const few = rule === 'few' || (rule === 'other' && locale.startsWith('ru'));
+  const word =
+    unit === 'points'
+      ? actT(rule === 'one' ? 'pointOne' : few ? 'pointFew' : 'score')
+      : actT(rule === 'one' ? 'questionOne' : few ? 'questionFew' : 'questionsCount');
+  return `${formatNumber(count, locale)} ${word}`;
 }
 
 type ActivityMessage = keyof (typeof dict)['en'];

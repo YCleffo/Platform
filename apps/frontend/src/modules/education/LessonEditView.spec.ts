@@ -55,6 +55,7 @@ const program: GroupProgram = {
     {
       id: 'module',
       name: 'Arithmetic',
+      version: 1,
       description: '',
       position: 0,
       archivedAt: null,
@@ -62,6 +63,7 @@ const program: GroupProgram = {
         {
           id: 'replacement',
           title: 'Mixed fractions',
+          version: 1,
           description: '',
           position: 0,
           archivedAt: null,
@@ -121,6 +123,21 @@ async function open() {
 }
 
 describe('editing scheduled lesson curriculum', () => {
+  it.each(['11:00', '12:00'])(
+    'links invalid end %s to the end field and keeps the edit',
+    async (time) => {
+      const wrapper = await open();
+      const end = wrapper.get('#education-edit-ends-at');
+      await end.setValue('2026-11-24T' + time);
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(end.attributes('error')).toBe('education.endAfterStart');
+      expect(educationApi.updateLesson).not.toHaveBeenCalled();
+      await end.setValue('2026-11-24T13:00');
+      expect(end.attributes('error')).toBeUndefined();
+      wrapper.unmount();
+    },
+  );
   it('keeps the historical curriculum link on a time-only edit', async () => {
     const wrapper = await open();
     expect(wrapper.get('#education-edit-curriculum-lesson').text()).toContain(

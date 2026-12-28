@@ -2,6 +2,33 @@ import { useI18n } from 'vue-i18n';
 import { i18n } from '@/shared/i18n';
 
 export const educationCopy = {
+  awardTraining: ['Первая тренировка', 'First training'],
+  awardTrainingHint: [
+    'Завершите тренировку по печати, набрав хотя бы один символ.',
+    'Finish a typing training with at least one typed character.',
+  ],
+  awardLogic: ['Знакомство с логикой', 'Logic explorer'],
+  awardLogicHint: ['Завершите игру на логику.', 'Finish a Logic game.'],
+  awardHomework: ['Домашняя работа принята', 'Homework accepted'],
+  awardHomeworkHint: [
+    'Получите первую принятую преподавателем домашнюю работу.',
+    'Have one homework submission accepted by a teacher.',
+  ],
+  awardAccuracy: ['Точная печать', 'Careful typing'],
+  awardAccuracyHint: [
+    'Напечатайте хотя бы 20 символов правильно с итоговой точностью от 95%.',
+    'Reach 95% final text accuracy with at least 20 correct characters.',
+  ],
+  awardBest: ['Личный рекорд', 'Personal best'],
+  awardBestHint: [
+    'Улучшите результат печати при тех же языке, режиме, сложности и длительности.',
+    'Improve a previous typing best with the same language, mode, difficulty and duration.',
+  ],
+  awardStreak: ['Три успешных упражнения', 'Three successful exercises'],
+  awardStreakHint: [
+    'Успешно выполните три упражнения подряд.',
+    'Pass three consecutive completed exercises.',
+  ],
   fileSizeUnit: ['КБ', 'KB'],
   assessmentAttemptVersion: ['Версия', 'Version'],
   assessmentAttemptStatus: ['Статус', 'Status'],
@@ -84,6 +111,11 @@ export const educationCopy = {
     'Получено новое достижение. Посмотрите условия и результат.',
     'You unlocked an achievement. View its conditions and result.',
   ],
+  logicHistoryIncomplete: [
+    'Для некоторых попыток по логике нет подробных данных. Они учтены в сводке, но не показаны на графике и в календаре.',
+    'Some logic attempts lack round details. They count toward the summary and are omitted from the chart and calendar.',
+  ],
+  latestDetailedResult: ['Последний результат с подробностями', 'Latest result with details'],
   activityHistoryLimit: [
     'Графики показывают последние {count} завершённых попыток.',
     'Charts show the latest {count} completed attempts.',
@@ -458,6 +490,22 @@ export const educationCopy = {
     'You have unsaved changes. Save your draft before submitting.',
   ],
   homeworkLocked: ['Ответ доступен только для чтения.', 'This answer is read only.'],
+  homeworkReviewFor: [
+    'Ученик — {name}. Задание — «{title}».',
+    'Student — {name}. Assignment — “{title}”.',
+  ],
+  homeworkConflict: [
+    'Ответ изменён в другом окне. Сравните сохранённый текст со своим и выберите, какой оставить.',
+    'The answer changed in another window. Compare the saved text with your own and choose which one to keep.',
+  ],
+  homeworkServerText: ['Сохранённый ответ', 'Saved answer'],
+  homeworkUseSaved: ['Заменить мой ответ сохранённым', 'Replace my answer with the saved one'],
+  homeworkKeepMine: ['Оставить мой текст для сохранения', 'Keep my text for the next save'],
+  homeworkStaleReview: [
+    'Версия работы изменилась. Несохранённый отзыв относится к прежней версии. Скопируйте нужный текст перед сбросом.',
+    'The submission changed. Your unsaved feedback is for an earlier version. Copy any text you need before discarding it.',
+  ],
+  homeworkDiscardFeedback: ['Сбросить прежний отзыв', 'Discard previous feedback'],
   homeworkReload: ['Обновить', 'Refresh'],
   homeworkUncertain: [
     'Ответ сервера не получен. Обновите состояние перед повторным действием.',
@@ -519,6 +567,19 @@ export const educationCopy = {
   position: ['Порядок', 'Order'],
   assignProgram: ['Назначить программу', 'Assign program'],
   assignedPrograms: ['Программа группы', 'Group programs'],
+  catalogArchiveTitle: ['Архивировать «{name}»?', 'Archive “{name}”?'],
+  catalogArchiveHint: [
+    'В архив попадёт последняя сохранённая версия. Несохранённые изменения в этом разделе, включая вложенные уроки, будут удалены.',
+    'The last saved version will be archived. Unsaved changes in this section, including its lessons, will be discarded.',
+  ],
+  catalogConflict: [
+    'В другом окне изменили «{name}». Ваш ввод сохранён в форме. Скопируйте нужные правки перед загрузкой новой версии.',
+    '“{name}” changed elsewhere. Your edits are still in the form. Copy any changes you need before loading the new version.',
+  ],
+  catalogReload: [
+    'Сбросить мои правки и загрузить новую версию',
+    'Discard my edits and load the new version',
+  ],
   catalogHistoryHint: [
     'Группа сохраняет назначенную версию программы.',
     'The group keeps the version it was assigned.',
@@ -802,6 +863,8 @@ export const educationCopy = {
   endsAt: ['Окончание', 'Ends at'],
   location: ['Место или ссылка на встречу', 'Location or meeting link'],
   timezone: ['Часовой пояс', 'Timezone'],
+  endAfterStart: ['Окончание должно быть позже начала.', 'The end must be after the start.'],
+  maxDay: ['Продолжительность не может превышать 24 часа.', 'The duration cannot exceed 24 hours.'],
   invalidTime: [
     'Проверьте время. Оно должно существовать в выбранном часовом поясе и однозначно определять момент.',
     'Check the time. It must exist and be unambiguous in the selected timezone.',
@@ -1255,8 +1318,8 @@ export const educationCopy = {
     'There are overdue or returned assignments requiring attention.',
   ],
   parentNoDebtsDesc: [
-    'Все домашние задания сданы в срок!',
-    'All homework assignments submitted on time!',
+    'Среди показанных заданий нет просроченных или возвращённых на доработку.',
+    'None of the assignments shown are overdue or awaiting revision.',
   ],
   parentRecentFeedbackTitle: [
     'Новые оценки и отзывы преподавателя',
@@ -1360,6 +1423,29 @@ for (const [locale, index] of [
     ),
   });
 }
+const builtInAwards = new Map<
+  string,
+  'awardTraining' | 'awardLogic' | 'awardHomework' | 'awardAccuracy' | 'awardBest' | 'awardStreak'
+>([
+  ['first-training', 'awardTraining'],
+  ['first-logic', 'awardLogic'],
+  ['first-homework', 'awardHomework'],
+  ['typing-accuracy', 'awardAccuracy'],
+  ['personal-best', 'awardBest'],
+  ['successful-streak', 'awardStreak'],
+] as const);
+
+export function achievementText(
+  item: { name: string; description?: string; code?: string; ruleVersion?: number },
+  field: 'name' | 'description' = 'name',
+): string {
+  const original = item[field] ?? '';
+  const key = item.ruleVersion === 1 && item.code ? builtInAwards.get(item.code) : undefined;
+  if (!key) return original;
+  const message = field === 'name' ? key : (`${key}Hint` as const);
+  return original === educationCopy[message][1] ? i18n.global.t('education.' + message) : original;
+}
+
 export function useEducationI18n() {
   const { t, locale } = useI18n();
   function students(count: number): string {

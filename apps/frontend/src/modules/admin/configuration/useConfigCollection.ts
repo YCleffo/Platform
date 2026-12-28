@@ -1,6 +1,6 @@
 import { ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import { ApiError, SupersededOperationError } from '@/shared/api/errors';
+import { isMutationOutcomeUnknown, ApiError, SupersededOperationError } from '@/shared/api/errors';
 import { useAdminOperation } from '../useAdminOperation';
 
 /** No cache: records, forms and pending operations belong to the mounting Core session. */
@@ -55,9 +55,7 @@ export function useConfigCollection<T>(
     } catch (e) {
       if (!mutationGuard.current(op) || e instanceof SupersededOperationError) return;
       actionError.value = e;
-      uncertain.value =
-        !(e instanceof TypeError) &&
-        !(e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408);
+      uncertain.value = !(e instanceof TypeError) && isMutationOutcomeUnknown(e);
       if (e instanceof ApiError && [401, 403].includes(e.status)) {
         items.value = [];
         ready.value = false;

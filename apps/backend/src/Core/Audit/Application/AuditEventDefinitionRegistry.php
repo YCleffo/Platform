@@ -91,6 +91,11 @@ final class AuditEventDefinitionRegistry
             SecurityAction::ACCOUNT_ENABLED, SecurityAction::ACCOUNT_ARCHIVED => ['revokedSessions' => 'int'],
             SecurityAction::ACCOUNT_SETTINGS_UPDATED => ['changedPaths' => 'path_list'],
             SecurityAction::ROLE_ASSIGNED, SecurityAction::ROLE_REVOKED => ['roleId' => 'uuid', 'roleCode' => 'code'],
+            SecurityAction::ROLE_PERMISSIONS_UPDATED => [
+                'roleCode' => 'code', 'permissionCount' => 'int',
+                'grantedCount' => 'int', 'revokedCount' => 'int',
+                'grantedPermission' => 'code', 'revokedPermission' => 'code',
+            ],
             SecurityAction::EXTERNAL_LOGIN_SUCCEEDED, SecurityAction::EXTERNAL_LOGIN_FAILED,
             SecurityAction::EXTERNAL_IDENTITY_LINKED, SecurityAction::EXTERNAL_IDENTITY_UNLINKED,
             SecurityAction::MFA_RECOVERY_EXTERNAL_REAUTH_SUCCEEDED,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useScheduleInterval } from './useScheduleInterval';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -6,7 +7,7 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
-import { isoToZonedDateTime, zonedDateTimeToIso } from '@/shared/formatting/calendar';
+import { isoToZonedDateTime } from '@/shared/formatting/calendar';
 import type { Group } from './educationTypes';
 import { educationApi } from './api';
 import EducationGroupPicker from './EducationGroupPicker.vue';
@@ -34,8 +35,13 @@ const selectedGroup = ref<Group | null>(null);
 const curriculumLessonId = ref('');
 const startsAt = ref('');
 const endsAt = ref('');
+const { interval, startField, endField, startError, endError } = useScheduleInterval(
+  startsAt,
+  endsAt,
+  () => workspace.header?.timezone,
+);
 const location = ref('');
-const localError = ref('');
+
 const snapshot = () =>
   JSON.stringify([
     title.value,
@@ -111,24 +117,15 @@ const locked = computed(() => !!data.value && data.value.lesson.status !== 'sche
 const mutation = useEducationMutation();
 const { busy, error: actionError, uncertain } = mutation;
 const actionMessage = computed(() => {
-  if (localError.value) return localError.value;
   if (!actionError.value) return null;
   return uncertain.value ? t('education.uncertain') : issue(actionError.value);
 });
 async function submit(): Promise<void> {
   const lesson = data.value?.lesson;
   if (!lesson || locked.value || !selectedGroup.value) return;
-  localError.value = '';
-  let start = '';
-  let end = '';
-  try {
-    start = zonedDateTimeToIso(startsAt.value, workspace.header!.timezone);
-    end = zonedDateTimeToIso(endsAt.value, workspace.header!.timezone);
-    if (Date.parse(end) <= Date.parse(start)) throw new RangeError();
-  } catch {
-    localError.value = t('education.invalidTime');
-    return;
-  }
+  const time = interval();
+  if (!time) return;
+  const { start, end } = time;
   await mutation.run(
     () =>
       educationApi.updateLesson(workspace.organizationId, id.value, {
@@ -227,6 +224,8 @@ async function submit(): Promise<void> {
       <AppInput
         id="education-edit-starts-at"
         v-model="startsAt"
+        ref="startField"
+        :error="startError"
         type="datetime-local"
         :label="t('education.startsAt')"
         required
@@ -235,6 +234,8 @@ async function submit(): Promise<void> {
       <AppInput
         id="education-edit-ends-at"
         v-model="endsAt"
+        ref="endField"
+        :error="endError"
         type="datetime-local"
         :label="t('education.endsAt')"
         required

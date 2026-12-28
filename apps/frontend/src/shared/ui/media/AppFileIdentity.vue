@@ -81,6 +81,7 @@ const detailsId = `file-details-${useId()}`;
 }
 
 .app-file-identity {
+  min-inline-size: 0;
   max-inline-size: 100%;
   padding: 0;
   border-radius: var(--radius-control-s);
@@ -108,6 +109,7 @@ button.app-file-identity:focus-visible strong {
 .app-file-summary__details,
 .app-file-summary__metadata {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   max-inline-size: 100%;
   justify-items: start;
@@ -122,8 +124,7 @@ button.app-file-identity:focus-visible strong {
 
 .app-file-identity strong {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 </style>

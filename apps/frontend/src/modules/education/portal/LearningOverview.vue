@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { notificationTitle } from '@/modules/notifications/notificationI18n';
+import { achievementText } from '../i18n';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { actT } from '@/modules/activity/activityI18n';
@@ -183,6 +185,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
     <AppPageSection :title="t('education.parentActivityResults')">
       <ActivityResultList
         :items="home.activities"
+        :can-open-assessment="!!student && canOpen('education-student-assessment-runner')"
         :timezone="timezone"
         :empty="t('education.parentNoActivityResults')"
       />
@@ -204,7 +207,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
         :key="item.id"
         class="app-item-list__row"
       >
-        <strong>{{ item.title }}</strong>
+        <strong>{{ notificationTitle(item) }}</strong>
         <time
           class="app-secondary-text"
           :datetime="item.createdAt"
@@ -308,7 +311,7 @@ function attemptRoute(attempt: ActivityAttemptSummary) {
           :key="achievement.id"
           class="app-item-list__row"
         >
-          <strong>{{ achievement.name }}</strong>
+          <strong>{{ achievementText(achievement) }}</strong>
           <span>{{ formatDate(achievement.unlockedAt, locale, timezone) }}</span>
         </li>
       </AppItemList>

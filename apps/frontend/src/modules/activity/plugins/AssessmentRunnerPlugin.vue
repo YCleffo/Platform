@@ -10,23 +10,29 @@ import AssessmentAnswerField from '../components/AssessmentAnswerField.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import AppProgress from '@/shared/ui/feedback/AppProgress.vue';
 import { actT } from '../activityI18n';
-const { t } = useI18n();
+import { formatNumber } from '@/shared/formatting/number';
+const { t, locale } = useI18n();
 
 interface BreakdownItem {
   questionId?: string;
-  correct?: boolean;
+  correct?: boolean | null;
+  partial?: boolean;
   pointsEarned?: number;
   earnedPoints?: number;
   maxPoints?: number;
   expected?: unknown;
   correctAnswer?: unknown;
   explanation?: string;
+  comment?: string | null;
 }
 
 const props = defineProps<{
   exercise: Record<string, unknown>;
+  flagged?: Record<string, boolean>;
+  submitPending?: boolean;
   initialAnswers?: Record<string, unknown>;
   readonly?: boolean;
+  preview?: boolean;
   saveState?: 'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error';
   isOnline?: boolean;
   submitting?: boolean;
@@ -51,7 +57,17 @@ const questions = computed<AssessmentQuestionView[]>(() =>
 const answers = ref<Record<string, unknown>>({ ...(props.initialAnswers ?? {}) });
 const currentIndex = ref(0);
 const visited = ref<Record<string, boolean>>({});
-const flagged = ref<Record<string, boolean>>({});
+const markedQuestions = ref<Record<string, boolean>>({});
+watch(
+  [questions, () => props.flagged],
+  ([items, state]) => {
+    if (!state) return;
+    markedQuestions.value = Object.fromEntries(
+      items.filter((item) => state[item.id] === true).map((item) => [item.id, true]),
+    );
+  },
+  { immediate: true },
+);
 const showSubmitConfirm = ref(false);
 
 watch(
@@ -102,25 +118,22 @@ const skippedCount = computed(() =>
 const unansweredCount = computed(() => Math.max(0, questions.value.length - answeredCount.value));
 
 const flaggedCount = computed(() =>
-  questions.value.reduce((acc, q) => (flagged.value[q.id] ? acc + 1 : acc), 0),
+  questions.value.reduce((acc, q) => (markedQuestions.value[q.id] ? acc + 1 : acc), 0),
 );
 
 const progressPercent = computed(() =>
   questions.value.length > 0 ? Math.round((answeredCount.value / questions.value.length) * 100) : 0,
 );
 
-const breakdownByQid = computed<Record<string, BreakdownItem>>(() => {
-  const map: Record<string, BreakdownItem> = {};
-  for (const item of props.evaluation?.breakdown ?? []) {
-    if (item.questionId) {
-      map[item.questionId] = item;
-    }
-  }
-  return map;
+const feedback = computed(() => {
+  const id = currentQuestion.value?.id;
+  return id ? props.evaluation?.breakdown?.find((item) => item.questionId === id) : undefined;
 });
 
 function toggleFlag(qid: string): void {
-  flagged.value = { ...flagged.value, [qid]: !flagged.value[qid] };
+  if (props.readonly || props.submitting) return;
+  markedQuestions.value = { ...markedQuestions.value, [qid]: !markedQuestions.value[qid] };
+  updateSubmission();
 }
 
 function goToQuestion(idx: number): void {
@@ -132,10 +145,14 @@ function goToQuestion(idx: number): void {
 function setAnswer(questionId: string, value: unknown) {
   if (props.readonly) return;
   answers.value = { ...answers.value, [questionId]: value };
+  updateSubmission();
+}
+
+function updateSubmission() {
   emit(
     'update:submission',
     { answers: answers.value },
-    { flagged: flagged.value, currentIndex: currentIndex.value },
+    { flagged: markedQuestions.value, currentIndex: currentIndex.value },
   );
 }
 
@@ -151,7 +168,7 @@ function confirmSubmit(): void {
     'submit',
     { answers: answers.value },
     {
-      flagged: flagged.value,
+      flagged: markedQuestions.value,
       currentIndex: currentIndex.value,
     },
   );
@@ -160,15 +177,22 @@ function confirmSubmit(): void {
 
 <template>
   <div class="uact-assess">
+    <p
+      v-if="submitPending && !readonly"
+      class="uact-assess__banner uact-assess__banner--offline"
+      role="alert"
+    >
+      {{ actT('submitPending') }}
+    </p>
     <!-- Offline banner -->
     <div
-      v-if="isOnline === false || saveState === 'offline'"
+      v-if="!preview && !readonly && (isOnline === false || saveState === 'offline')"
       class="uact-assess__banner uact-assess__banner--offline"
       role="status"
     >
       <span>{{ actT('offlineBanner') }}</span>
       <AppButton
-        v-if="!readonly"
+        v-if="isOnline"
         size="s"
         variant="secondary"
         @click="emit('retry-sync')"
@@ -203,7 +227,7 @@ function confirmSubmit(): void {
           </template>
         </span>
         <span
-          v-if="!readonly"
+          v-if="!preview && !readonly && saveState !== 'idle'"
           class="uact-assess__save-pill"
           :class="`uact-assess__save-pill--${saveState ?? 'idle'}`"
         >
@@ -233,7 +257,7 @@ function confirmSubmit(): void {
         :class="{
           'is-answered': isAnswered(q.id),
           'is-skipped': visited[q.id] && !isAnswered(q.id) && idx !== currentIndex,
-          'is-flagged': !!flagged[q.id],
+          'is-flagged': !!markedQuestions[q.id],
         }"
         :aria-current="idx === currentIndex ? 'step' : undefined"
         :label="
@@ -244,7 +268,7 @@ function confirmSubmit(): void {
               : visited[q.id] && idx !== currentIndex
                 ? actT('skippedLabel')
                 : actT('unansweredLabel'),
-            flagged[q.id] ? actT('flaggedLabel') : null,
+            markedQuestions[q.id] ? actT('flaggedLabel') : null,
           ]
             .filter(Boolean)
             .join(', ')
@@ -253,7 +277,7 @@ function confirmSubmit(): void {
       >
         <span>{{ idx + 1 }}</span>
         <span
-          v-if="flagged[q.id]"
+          v-if="markedQuestions[q.id]"
           class="uact-assess__flag-dot"
           aria-hidden="true"
         />
@@ -273,7 +297,7 @@ function confirmSubmit(): void {
             {{ questions.length }}
           </strong>
           <span class="uact-assess__qpts">
-            {{ currentQuestion.points }} {{ actT('pointsLabel') }}
+            {{ formatNumber(currentQuestion.points, locale) }} {{ actT('pointsLabel') }}
             <template v-if="isAssessmentQuestionType(currentQuestion.questionType)">
               · {{ actT(`questionType_${currentQuestion.questionType}`) }}
             </template>
@@ -282,10 +306,10 @@ function confirmSubmit(): void {
         <AppButton
           v-if="!readonly"
           size="s"
-          :variant="flagged[currentQuestion.id] ? 'soft' : 'secondary'"
+          :variant="markedQuestions[currentQuestion.id] ? 'soft' : 'secondary'"
           @click="toggleFlag(currentQuestion.id)"
         >
-          {{ flagged[currentQuestion.id] ? actT('unflagQuestion') : actT('flagQuestion') }}
+          {{ markedQuestions[currentQuestion.id] ? actT('unflagQuestion') : actT('flagQuestion') }}
         </AppButton>
       </header>
 
@@ -310,25 +334,27 @@ function confirmSubmit(): void {
 
       <!-- Post-evaluation feedback for current question (only when revealed by server policy) -->
       <div
-        v-if="readonly && breakdownByQid[currentQuestion.id]"
+        v-if="readonly && feedback"
         class="uact-assess__feedback"
-        :class="breakdownByQid[currentQuestion.id]!.correct ? 'is-correct' : 'is-incorrect'"
+        :class="{
+          'is-correct': !feedback.partial && feedback.correct === true,
+          'is-incorrect': !feedback.partial && feedback.correct === false,
+          'is-partial': feedback.partial,
+        }"
       >
         <strong>
-          {{
-            breakdownByQid[currentQuestion.id]!.correct
-              ? actT('correctLabel')
-              : actT('incorrectLabel')
-          }}
-          ({{
-            breakdownByQid[currentQuestion.id]!.pointsEarned ??
-            breakdownByQid[currentQuestion.id]!.earnedPoints ??
-            0
-          }}
-          / {{ breakdownByQid[currentQuestion.id]!.maxPoints ?? currentQuestion.points }})
+          <template v-if="feedback.partial">{{ actT('partialCreditBadge') }}</template>
+          <template v-else-if="feedback.correct != null">
+            {{ feedback.correct ? actT('correctLabel') : actT('incorrectLabel') }}
+          </template>
+          <template v-if="feedback.pointsEarned != null || feedback.earnedPoints != null">
+            ({{ formatNumber(feedback.pointsEarned ?? feedback.earnedPoints, locale) }} /
+            {{ formatNumber(feedback.maxPoints ?? currentQuestion.points, locale) }})
+          </template>
         </strong>
-        <p v-if="breakdownByQid[currentQuestion.id]!.explanation">
-          {{ actT('explanationLabel') }}: {{ breakdownByQid[currentQuestion.id]!.explanation }}
+        <p v-if="feedback.comment">{{ actT('teacherCommentLabel') }}: {{ feedback.comment }}</p>
+        <p v-if="feedback.explanation">
+          {{ actT('explanationLabel') }}: {{ feedback.explanation }}
         </p>
       </div>
     </article>
@@ -365,10 +391,10 @@ function confirmSubmit(): void {
       <AppButton
         v-if="!readonly"
         variant="primary"
-        :disabled="submitting"
+        :disabled="submitting || (submitPending && !isOnline)"
         @click="requestSubmit"
       >
-        {{ actT('submit') }}
+        {{ actT(submitPending ? 'retrySubmit' : 'submit') }}
       </AppButton>
     </footer>
 
@@ -522,6 +548,9 @@ function confirmSubmit(): void {
 }
 .uact-assess__feedback.is-correct {
   border-color: var(--success-text);
+}
+.uact-assess__feedback.is-partial {
+  border-color: var(--warning-text);
 }
 .uact-assess__feedback.is-incorrect {
   border-color: var(--danger-text);

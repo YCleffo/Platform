@@ -32,6 +32,7 @@ export const educationRoutes: RouteRecordRaw[] = [
   {
     path: '/parent/activate',
     component: AuthLayout,
+    meta: { restoreCoreSession: true },
     children: [
       {
         path: '',

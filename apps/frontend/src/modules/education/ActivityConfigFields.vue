@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, activityCount } from '@/modules/activity/activityI18n';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { ApiError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -110,7 +110,7 @@ const assessmentOptions = computed(() => [
   { value: '', label: t('education.selectAssessmentPlaceholder') },
   ...publishedAssessments.value.map((item) => ({
     value: item.id,
-    label: `${item.title} (${item.questionsCount} ${actT('questionsCount')})`,
+    label: `${item.title} (${activityCount('questions', item.questionsCount)})`,
   })),
 ]);
 const timeLimitOptions = computed(() =>

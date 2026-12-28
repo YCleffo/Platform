@@ -9,9 +9,11 @@ import { shellAction,
   createCommercialAccount,
   launchBrowser,
   navigateClientSide,
+  openTableControls,
   redactBrowserFailure,
   registerAndVerify,
   revealTableRow,
+  selectDropdown,
   submitLogin,
   stableScreenshot,
   verifySecuritySession,
@@ -178,6 +180,42 @@ async function main() {
     check(await ownerMembership.getByText('Owner', { exact: true }).isVisible(), 'members list shows the role');
     await assertNoOverflow(page, 'members 393');
     await stableScreenshot(page, join(outDir, 'frontend04-members-393-light.png'));
+
+    await openTableControls(page);
+    const addMember = page.getByRole('button', { name: 'Add by user ID', exact: true });
+    await addMember.click();
+    const memberDialog = page.getByRole('dialog', { name: 'Add by user ID', exact: true });
+    const directId = memberDialog.locator('#membership-existing-user');
+    const directRole = memberDialog.locator('button[aria-haspopup="menu"]');
+    const directAck = memberDialog.locator('#membership-direct-ack');
+    const directSubmit = memberDialog.getByRole('button', { name: 'Add', exact: true });
+    const originalRole = await directRole.innerText();
+    const expectUnconfirmed = async () => {
+      assert.equal(await directAck.isChecked(), false);
+      assert.equal(await directSubmit.isDisabled(), true);
+    };
+    await directId.fill(accountA);
+    await directAck.check();
+    assert.equal(await directSubmit.isEnabled(), true);
+    await directId.selectText();
+    await page.keyboard.insertText(accountB);
+    await expectUnconfirmed();
+    await directAck.check();
+    await selectDropdown(page, await directRole.getAttribute('id'), 'owner');
+    await expectUnconfirmed();
+    await directAck.check();
+    await directId.clear();
+    await expectUnconfirmed();
+    await directId.fill(accountB);
+    await directAck.check();
+    await page.keyboard.press('Escape');
+    await memberDialog.waitFor({ state: 'hidden' });
+    await addMember.click();
+    assert.equal(await directId.inputValue(), '');
+    assert.equal(await directRole.innerText(), originalRole);
+    await expectUnconfirmed();
+    await page.keyboard.press('Escape');
+    await memberDialog.waitFor({ state: 'hidden' });
 
     const invitationsPath = `/accounts/${accountA}/invitations`;
     const billingPath = `/accounts/${accountA}/billing`;

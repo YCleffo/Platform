@@ -1806,6 +1806,10 @@ export default {
     roleCode: 'Role code',
     roleName: 'Role name',
     roleDescription: 'Role description',
+    rbacMatrixRechecked:
+      'The save was not confirmed. Current permissions for {role} have been reloaded. Check them before making further changes.',
+    rbacMatrixConflict:
+      'Role permissions changed. Check the latest permissions before editing again.',
     rbacMatrixUpdated: 'Permissions for {role} updated successfully.',
     roleCreated: 'Role {name} created successfully.',
     roleAssigned: 'Role assigned successfully.',
@@ -1847,6 +1851,11 @@ export default {
       subscription_plan_change: 'Plan change',
     },
     actions: {
+      core: {
+        rbac: {
+          permissions_updated: 'Role permissions updated',
+        },
+      },
       auth: {
         account: {
           activated: 'Account activated',
@@ -2211,7 +2220,8 @@ export default {
     breadcrumbs: 'Folder breadcrumbs',
     title: 'Cloud Drive',
     subtitle: 'Manage your documents, file versions, and cloud synchronization.',
-    storageSummary: 'Listed: {count} · {size}',
+    storageSummary: 'Drive total — {count} · {size}',
+    emptyFolder: 'This folder is empty.',
     usedOf: '{used} used of {limit}',
     uploadFile: 'Upload file',
     uploadSuccess: 'File uploaded successfully.',
@@ -2664,6 +2674,13 @@ export default {
     notificationsGroupToggle: 'Group by category',
     notificationsShowToasts: 'Show pop-up alerts',
     notificationsVibrate: 'Vibration',
+    quietStartMissing: 'Enter a start time or clear the end time.',
+    quietEndMissing: 'Enter an end time or clear the start time.',
+    quietStartInvalid: 'Check the start time. Use HH:MM.',
+    quietEndInvalid: 'Check the end time. Use HH:MM.',
+    quietEqual: 'Quiet hours must start and end at different times.',
+    invalidDelivery: 'Check both quiet hours and your account time zone.',
+    saveDeliveryAndLeave: 'Save and leave',
     notificationsQuietStart: 'Quiet hours start',
     notificationsQuietEnd: 'Quiet hours end',
     notificationCoreSecurity: 'Account security updated',
@@ -2680,6 +2697,10 @@ export default {
     notificationAchievementUnlocked: 'Achievement unlocked',
     notificationActivityAssigned: 'Activity assigned: {title}',
     notificationActivityRevoked: 'Activity assignment revoked',
+    notificationActivitySubmitted: 'Activity submitted — {title}',
+    notificationNeedsReview: 'Some answers require manual review.',
+    notificationScore: 'Score — {score} out of {max}.',
+    notificationsArchived: 'Archived',
     notificationActivityEvaluated: 'Activity reviewed: {title}',
     notificationActivityRegraded: 'Score changed: {title}',
     notificationMediaCompleted: 'File processed',

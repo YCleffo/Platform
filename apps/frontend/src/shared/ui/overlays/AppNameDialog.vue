@@ -10,6 +10,7 @@ const props = defineProps<{
   maxlength?: number;
   busy?: boolean;
   allowEmpty?: boolean;
+  submitDisabled?: boolean;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -18,7 +19,9 @@ const emit = defineEmits<{ submit: [value: string] }>();
 
 const formId = `name-form-${useId()}`;
 const trimmedName = computed(() => name.value.trim());
-const canSubmit = computed(() => props.allowEmpty || trimmedName.value.length > 0);
+const canSubmit = computed(
+  () => !props.submitDisabled && (props.allowEmpty || trimmedName.value.length > 0),
+);
 
 function submit(): void {
   if (open.value && !props.busy && canSubmit.value) emit('submit', trimmedName.value);

@@ -906,6 +906,8 @@ final class Platform12ChatRealtimeTest extends TestCase
             self::assertSame($expected, $history['items'][0]['senderName']);
             $search = $this->chat->searchMessages($reader['identity'], $org, 'Hello', $roomId);
             self::assertSame($expected, $search['items'][0]['senderName']);
+            self::assertSame($expected !== '' ? $expected : $room['title'], $search['items'][0]['roomTitle']);
+            self::assertArrayNotHasKey('roomType', $search['items'][0]);
             $this->realtime->setTyping($sender['accountId'], $sender['personId'], $org, $roomId, true);
             self::assertSame($expected, $this->redis->get("typing:room:{$roomId}:person:{$sender['personId']}"));
             $this->realtime->setTyping($sender['accountId'], $sender['personId'], $org, $roomId, false);
@@ -914,6 +916,9 @@ final class Platform12ChatRealtimeTest extends TestCase
             'body' => 'Reply', 'replyToId' => $message['id'],
         ]);
         self::assertSame('Alias', $reply['senderName']);
+        self::assertSame('Alias', $this->chat->searchMessages($reader['identity'], $org, 'Reply')['items'][0]['roomTitle']);
+        self::assertSame([$roomId], array_column($this->chat->listRooms($reader['identity'], $org, ['q' => 'Alias'])['items'], 'id'));
+        self::assertSame([], $this->chat->listRooms($reader['identity'], $org, ['q' => $room['title']])['items']);
         self::assertSame($message['id'], $reply['replyTo']['id']);
         $this->db->createCommand(
             "UPDATE core.organization_memberships SET status='left', left_at=now()

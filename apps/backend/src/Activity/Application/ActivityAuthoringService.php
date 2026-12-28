@@ -110,6 +110,7 @@ final readonly class ActivityAuthoringService
                 }
                 $decodedTags = json_decode((string) ($row['tagsJson'] ?? '[]'), true);
                 $row['tags'] = is_array($decodedTags) ? $decodedTags : [];
+                $row['canStartOpenPractice'] = $policy->canStartOpenPractice($identity, $orgId, $row);
                 unset($row['tagsJson'], $row['configJson'], $row['config']);
                 $visible[] = $row;
             }
@@ -772,6 +773,12 @@ final readonly class ActivityAuthoringService
 
         $where = 'a.organization_id = CAST(:org AS uuid) AND a.revoked_at IS NULL AND i.deleted_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId];
+        $runnableOnly = ($query['runnableOnly'] ?? null) === '1';
+        if ($runnableOnly) {
+            $where .= " AND a.status = 'ACTIVE' AND i.status = 'PUBLISHED'
+                AND (a.opens_at IS NULL OR a.opens_at <= now())
+                AND (a.due_at IS NULL OR a.allow_late OR a.due_at >= now())";
+        }
         if ($targetFilter !== null) {
             $where .= ' AND a.target_id = CAST(:tid AS uuid)';
             $params[':tid'] = $targetFilter;
@@ -809,7 +816,7 @@ final readonly class ActivityAuthoringService
         $skip = $offset;
         $nextOffset = null;
         $allowed = $this->access->availability->enabledCodes($orgId);
-        foreach ($this->access->viewableAssignments($identity, $orgId, $rows) as $row) {
+        foreach ($this->access->viewableAssignments($identity, $orgId, $rows, includeViewers: !$runnableOnly) as $row) {
             if (!in_array($row['pluginCode'], $allowed, true)) {
                 continue;
             }

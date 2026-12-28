@@ -125,7 +125,15 @@ it('loads revoked and pending work alongside completed attempts and rejects unkn
         status: 'pending_review',
         activityCode: 'platform-assessment',
       },
-      { ...attempt, id: '00000000-0000-4000-8000-000000000006', status: 'finished' },
+      {
+        ...attempt,
+        id: '00000000-0000-4000-8000-000000000006',
+        status: 'finished',
+        activityCode: 'platform-assessment',
+        rawScore: 0.25,
+        maxScore: 1,
+        score: 0,
+      },
     ],
   };
   vi.spyOn(coreAdminHttp, 'request')
@@ -140,6 +148,9 @@ it('loads revoked and pending work alongside completed attempts and rejects unkn
     expect(wrapper.text()).toContain(i18n.global.t('education.attempt_revoked'));
     expect(wrapper.text()).toContain(i18n.global.t('education.assessmentAttempt_PENDING_REVIEW'));
     expect(wrapper.text()).toContain(i18n.global.t('education.attempt_finished'));
+    const marks = wrapper.findAll('.app-item-list__row').at(-1)!.text();
+    expect(marks).toMatch(/0[.,]25 \/ 1/);
+    expect(marks).not.toMatch(/0 (?:баллов|points)/);
     expect(wrapper.find('a').exists()).toBe(false);
     await expect(studentPortalApi.attempts('school-a')).rejects.toThrow(ApiResponseError);
   } finally {

@@ -3,7 +3,7 @@ import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
-import { ApiError } from '@/shared/api/errors';
+import { isMutationOutcomeUnknown, ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
@@ -25,6 +25,7 @@ import { useActivityAccess, useActivityModuleChanges } from './activityAccess';
 import { createAttemptTabSync } from './attemptTabSync';
 import { mergeAnswers, sameAnswers } from './mergeAnswers';
 import {
+  assessmentFlags,
   loadLocalDraft,
   clearAttemptDraft,
   storeActiveAttemptId,
@@ -64,17 +65,43 @@ const participant = computed(() => props.participantPersonId || access.personId.
 const orgId = ref('');
 const personId = ref('');
 const attempt = ref<ActivityAttempt | null>(null);
+const reviewTarget = computed(() => {
+  const item = attempt.value;
+  const name = 'education-assessment-attempt-result';
+  return item?.canReview && item.pluginCode === 'platform-assessment' && router?.hasRoute(name)
+    ? { name, params: { id: item.activityId, attemptId: item.id } }
+    : undefined;
+});
 const runner = ref<InstanceType<typeof AppPage> | null>(null);
 const loading = ref(true);
 const submitting = ref(false);
 const errorMsg = ref('');
 const loadFailure = ref<ReturnType<typeof resolvePageErrorKind>>();
 const statusMsg = ref('');
+const startUnavailable = ref('');
 const saveState = ref<'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error'>('idle');
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
 const currentSubmission = ref<Record<string, unknown>>({});
 const initialAnswers = ref<Record<string, unknown>>({});
 const currentTelemetry = ref<Record<string, unknown>>({});
+const submitPending = ref(false);
+let syncedFlags: Record<string, boolean> = {};
+const flags = computed(() => assessmentFlags(currentTelemetry.value.flagged));
+
+function persistDraft(current: ActivityAttempt): void {
+  if (!personId.value || current.pluginCode === 'platform-quiz' || !isActiveAttempt(current))
+    return;
+  void saveLocalDraft(
+    orgId.value,
+    personId.value,
+    current.id,
+    current.revision,
+    answerPayload(currentSubmission.value),
+    current.pluginCode === 'platform-assessment'
+      ? { flagged: flags.value, submitPending: submitPending.value }
+      : undefined,
+  );
+}
 const practiceHistory = ref<Array<Record<string, unknown>>>([]);
 const practiceSummary = ref<ActivityAnalytics['summary'] | null>(null);
 const practiceHistoryError = ref(false);
@@ -131,6 +158,8 @@ function restoreSubmission(
   initialAnswers.value = answers;
   currentSubmission.value = current.pluginCode === 'platform-typing' ? answers : { answers };
   currentTelemetry.value = current.telemetry;
+  syncedFlags = assessmentFlags(current.telemetry?.flagged);
+  if (!isActiveAttempt(current)) submitPending.value = false;
 }
 
 const countdown = useActivityCountdown({
@@ -140,11 +169,23 @@ const countdown = useActivityCountdown({
       clearTimeout(autosaveTimer);
       autosaveTimer = null;
     }
-    void syncAttemptStateFromServer(attemptId).catch(reportSyncFailure);
+    if (isOnline.value) void syncAttemptStateFromServer(attemptId).catch(reportSyncFailure);
   },
 });
 const { secondsLeft, formattedTimeLeft, isDeadlineReached } = countdown;
 
+const waitingForExpiry = computed(
+  () => !!attempt.value && isActiveAttempt(attempt.value) && isDeadlineReached.value,
+);
+const finishedOnTimeout = computed(() => {
+  const current = attempt.value;
+  return (
+    current?.state === 'EXPIRED' ||
+    (!!current &&
+      ['PENDING_REVIEW', 'EVALUATED', 'COMPLETED'].includes(current.state) &&
+      current.resultHistory?.some((event) => event.toState === 'EXPIRED'))
+  );
+});
 const isReadonly = computed(
   () => attempt.value !== null && (!isActiveAttempt(attempt.value) || isDeadlineReached.value),
 );
@@ -166,7 +207,7 @@ function emitFinishedIfFinalized(att: ActivityAttempt): void {
       percentage: Number(att.percentage ?? 0),
       passed: Boolean(att.passed ?? false),
       breakdown: att.evaluation?.breakdown,
-      feedback: att.evaluation?.feedback,
+      feedback: att.reviewNotes ?? undefined,
     });
   }
 }
@@ -213,7 +254,7 @@ async function syncAttemptStateFromServer(attId: string): Promise<void> {
   countdown.syncMonotonicDeadline(fresh);
   if (canSaveDraft.value && fresh.pluginCode !== 'platform-quiz') mergeUnsavedAnswers(fresh);
   else restoreSubmission(fresh);
-  if (fresh.pluginCode === 'platform-quiz') {
+  if (fresh.pluginCode === 'platform-quiz' || !isActiveAttempt(fresh)) {
     draftDirty = false;
     saveState.value = 'saved';
     errorMsg.value = '';
@@ -235,6 +276,10 @@ function mergeUnsavedAnswers(fresh: ActivityAttempt): void {
   const local = answerPayload(currentSubmission.value);
   const server = answerPayload(fresh.answers);
   const telemetry = currentTelemetry.value;
+  const mergedFlags =
+    fresh.pluginCode === 'platform-assessment'
+      ? mergeAnswers(syncedFlags, flags.value, assessmentFlags(fresh.telemetry?.flagged))
+      : undefined;
   // A typing submission is one continuous text with its timing, so its fields are not separable.
   const separable = fresh.pluginCode !== 'platform-typing';
   const merged =
@@ -242,11 +287,11 @@ function mergeUnsavedAnswers(fresh: ActivityAttempt): void {
       ? mergeAnswers(syncedAnswers, local, server)
       : local;
   restoreSubmission(fresh, merged);
-  draftDirty = !sameAnswers(merged, server);
+  draftDirty =
+    !sameAnswers(merged, server) || (!!mergedFlags && !sameAnswers(mergedFlags, syncedFlags));
   if (!draftDirty) return;
-  currentTelemetry.value = telemetry;
-  if (personId.value)
-    void saveLocalDraft(orgId.value, personId.value, fresh.id, fresh.revision, merged);
+  currentTelemetry.value = mergedFlags ? { ...telemetry, flagged: mergedFlags } : telemetry;
+  persistDraft(fresh);
 }
 
 function resumeAutosave(): void {
@@ -261,6 +306,7 @@ function clearAttemptResources(): void {
   autosaveTimer = null;
   draftInFlight = null;
   draftDirty = false;
+  submitPending.value = false;
   unsubRealtime?.();
   unsubRealtime = null;
   tabSync.close();
@@ -288,6 +334,7 @@ async function initAttempt(
   loading.value = true;
   errorMsg.value = '';
   loadFailure.value = undefined;
+  startUnavailable.value = '';
   statusMsg.value = '';
   practiceHistory.value = [];
   practiceSummary.value = null;
@@ -342,6 +389,7 @@ async function initAttempt(
         current = await activityApi.startAttempt(activeOrganization, activityId, {
           assignmentId,
           resumeActive: !restarting,
+          ...(!restarting && assignmentId ? { resumeLatestOnLimit: true } : {}),
           ...(repeatAttemptId ? { repeatAttemptId } : {}),
           ...(!assignmentId && config ? { config } : {}),
         });
@@ -367,10 +415,17 @@ async function initAttempt(
     orgId.value = activeOrganization;
     personId.value = person;
     attempt.value = current;
-    restoreSubmission(
-      current,
-      local && local.revision >= current.revision ? local.answers : undefined,
-    );
+    const recover = local && local.revision >= current.revision ? local : null;
+    restoreSubmission(current, recover?.answers);
+    if (current.pluginCode === 'platform-assessment') {
+      submitPending.value = !!local?.assessment?.submitPending;
+      if (recover?.assessment) {
+        currentTelemetry.value = { ...currentTelemetry.value, flagged: recover.assessment.flagged };
+        draftDirty =
+          !sameAnswers(recover.answers, syncedAnswers) || !sameAnswers(flags.value, syncedFlags);
+        if (draftDirty && isOnline.value) queueDraftSave();
+      }
+    }
     countdown.syncMonotonicDeadline(current);
     tabSync.open(current.id);
 
@@ -401,6 +456,8 @@ async function initAttempt(
             [
               'activity.attempt.evaluated',
               'activity.attempt.results_published',
+              'activity.attempt.results_unpublished',
+              'activity.attempt.pending_review',
               'activity.attempt.cancelled',
             ].includes(event.eventType) &&
             event.payload.attemptId === currentId
@@ -408,6 +465,7 @@ async function initAttempt(
             void syncAttemptStateFromServer(currentId).catch(reportSyncFailure);
           }
         },
+        reconcileResult,
       );
     }
 
@@ -421,6 +479,15 @@ async function initAttempt(
     if (hasPracticeHistory(current.pluginCode)) void refreshPracticeHistory();
   } catch (error) {
     if (operation === generation) {
+      if (
+        error instanceof ApiError &&
+        ['max_attempts_reached', 'assignment_required'].includes(error.code)
+      ) {
+        startUnavailable.value = actT(
+          error.code === 'assignment_required' ? 'assignmentRequired' : 'attemptsExhausted',
+        );
+        return;
+      }
       loadFailure.value = resolvePageErrorKind(error);
       if (error instanceof ApiError && error.code === 'module_unavailable') {
         disabledModule = '';
@@ -505,15 +572,7 @@ function onSubmissionUpdate(
     void saveDraftNow();
     return;
   }
-  if (personId.value) {
-    void saveLocalDraft(
-      orgId.value,
-      personId.value,
-      current.id,
-      current.revision,
-      answerPayload(submission),
-    );
-  }
+  persistDraft(current);
   if (!isOnline.value) {
     saveState.value = 'offline';
     return;
@@ -603,6 +662,7 @@ async function saveDraftNow(): Promise<void> {
   errorMsg.value = '';
   saveState.value = 'saving';
   const sent = copyAnswers(answerPayload(currentSubmission.value));
+  const sentFlags = flags.value;
   const run = (async () => {
     try {
       const response = await activityApi.saveDraft(orgId.value, current.id, {
@@ -619,6 +679,7 @@ async function saveDraftNow(): Promise<void> {
       }
       attempt.value.revision = response.revision;
       syncedAnswers = sent;
+      syncedFlags = sentFlags;
       if (current.pluginCode === 'platform-quiz') {
         attempt.value.quiz = response.quiz;
         attempt.value.answers = answerPayload(currentSubmission.value);
@@ -633,15 +694,7 @@ async function saveDraftNow(): Promise<void> {
           serverNow: response.serverNow,
         });
       }
-      if (draftDirty && personId.value) {
-        void saveLocalDraft(
-          orgId.value,
-          personId.value,
-          current.id,
-          response.revision,
-          answerPayload(currentSubmission.value),
-        );
-      }
+      if (draftDirty || submitPending.value) persistDraft(attempt.value);
       saveState.value = 'saved';
       statusMsg.value = actT('revisionSynced');
       tabSync.publish({ type: 'revision_updated', revision: response.revision });
@@ -704,6 +757,17 @@ async function submitNow(
   }
 
   errorMsg.value = '';
+  if (attempt.value.pluginCode === 'platform-assessment') {
+    if (sub) currentSubmission.value = sub;
+    if (tel) currentTelemetry.value = tel;
+    if (!isOnline.value) {
+      submitPending.value = true;
+      saveState.value = 'offline';
+      persistDraft(attempt.value);
+      submitting.value = false;
+      return;
+    }
+  }
   if (!submitIdempotencyKey) {
     submitIdempotencyKey =
       typeof crypto !== 'undefined' && crypto.randomUUID
@@ -712,6 +776,16 @@ async function submitNow(
   }
 
   try {
+    if (submitPending.value) {
+      const expectedRevision = attempt.value.revision;
+      await syncAttemptStateFromServer(attempt.value.id);
+      if (operation !== generation || !attempt.value || isReadonly.value) return;
+      if (attempt.value.revision !== expectedRevision) {
+        submitIdempotencyKey = null;
+        errorMsg.value = actT('submitConflict');
+        return;
+      }
+    }
     const finalSub = sub ?? currentSubmission.value;
     const finalTel = tel ?? currentTelemetry.value;
     const submitted = await activityApi.submitAttempt(orgId.value, attempt.value.id, {
@@ -761,14 +835,48 @@ async function submitNow(
       reportSyncFailure(err);
       return;
     }
+    if (
+      attempt.value?.pluginCode === 'platform-assessment' &&
+      isActiveAttempt(attempt.value) &&
+      isMutationOutcomeUnknown(err)
+    ) {
+      submitPending.value = true;
+      persistDraft(attempt.value);
+      if (isOnline.value)
+        await syncAttemptStateFromServer(attempt.value.id).catch(reportSyncFailure);
+      return;
+    }
     errorMsg.value = resolveErrorMessage(err, actT('submitError'));
   } finally {
     if (operation === generation) submitting.value = false;
   }
 }
 
+function reconcileResult(): void {
+  const current = attempt.value;
+  if (current && isReadonly.value && isOnline.value)
+    void syncAttemptStateFromServer(current.id).catch(reportSyncFailure);
+}
+
 function handleOnline(): void {
   isOnline.value = true;
+  if (isReadonly.value) {
+    saveState.value = 'idle';
+    reconcileResult();
+    return;
+  }
+  if (submitPending.value && attempt.value) {
+    const operation = generation;
+    void syncAttemptStateFromServer(attempt.value.id)
+      .then(() => {
+        if (operation !== generation || isReadonly.value) return;
+        saveState.value = 'idle';
+        errorMsg.value = '';
+        if (draftDirty) void saveDraftNow();
+      })
+      .catch(reportSyncFailure);
+    return;
+  }
   if (saveState.value === 'offline' || saveState.value === 'error') {
     if (attempt.value?.pluginCode === 'platform-quiz' && !draftDirty) {
       saveState.value = 'idle';
@@ -883,12 +991,35 @@ onBeforeUnmount(() => {
       variant="card"
       :lines="3"
     />
+    <div
+      v-if="startUnavailable"
+      class="uact-result"
+    >
+      <p role="status">{{ startUnavailable }}</p>
+      <AppButton
+        v-if="showClose"
+        @click="emit('close')"
+      >
+        {{ i18n.global.t('common.back') }}
+      </AppButton>
+      <AppButton
+        v-else
+        :to="{
+          name:
+            router.hasRoute('education-student-home') && route.path.startsWith('/student/')
+              ? 'education-student-home'
+              : 'universal-activities',
+        }"
+      >
+        {{ i18n.global.t('common.back') }}
+      </AppButton>
+    </div>
     <AppErrorState
       v-if="errorMsg || loadFailure"
       :message="errorMsg"
       :kind="loadFailure"
-      :retry="!attempt && !loading"
-      @retry="initAttempt()"
+      :retry="!loading && (!attempt || (isReadonly && isOnline))"
+      @retry="attempt ? reconcileResult() : initAttempt()"
     />
     <AppErrorState
       v-if="practiceHistoryError"
@@ -911,9 +1042,11 @@ onBeforeUnmount(() => {
           v-if="attempt"
           #status
         >
-          <AppBadge variant="primary">{{ attemptStateLabel(attempt.state) }}</AppBadge>
+          <AppBadge variant="primary">
+            {{ waitingForExpiry ? actT('expiredState') : attemptStateLabel(attempt.state) }}
+          </AppBadge>
           <span
-            v-if="formattedTimeLeft !== null"
+            v-if="!isReadonly && formattedTimeLeft !== null"
             class="uact-runner__timer"
             :class="{ 'is-urgent': secondsLeft !== null && secondsLeft <= 60 }"
           >
@@ -922,9 +1055,17 @@ onBeforeUnmount(() => {
           </span>
         </template>
         <template
-          v-if="attempt && (canSaveDraft || showClose)"
+          v-if="attempt && (canSaveDraft || showClose || reviewTarget)"
           #actions
         >
+          <AppButton
+            v-if="reviewTarget"
+            :to="reviewTarget"
+            size="s"
+            variant="secondary"
+          >
+            {{ actT('openReview') }}
+          </AppButton>
           <AppButton
             v-if="canSaveDraft && attempt.pluginCode !== 'platform-quiz'"
             size="s"
@@ -947,6 +1088,13 @@ onBeforeUnmount(() => {
 
     <template v-if="attempt">
       <div
+        v-if="finishedOnTimeout"
+        class="uact-result uact-result--expired"
+        role="status"
+      >
+        <strong>{{ actT('timeExpiredNote') }}</strong>
+      </div>
+      <div
         v-if="submitting"
         class="uact-result"
         role="status"
@@ -954,7 +1102,17 @@ onBeforeUnmount(() => {
         {{ actT('submittingNote') }}
       </div>
       <div
-        v-else-if="attempt.state === 'PENDING_REVIEW'"
+        v-else-if="waitingForExpiry && !errorMsg"
+        class="uact-result"
+        role="status"
+      >
+        {{ actT(isOnline ? 'checkingResult' : 'checkResultOnline') }}
+      </div>
+      <div
+        v-else-if="
+          attempt.state === 'PENDING_REVIEW' ||
+          (attempt.state === 'EXPIRED' && attempt.submittedAt && !attempt.evaluatedAt)
+        "
         class="uact-result"
         role="status"
       >
@@ -963,7 +1121,7 @@ onBeforeUnmount(() => {
 
       <div
         v-else-if="
-          attempt.state === 'EVALUATED' &&
+          (attempt.state === 'EVALUATED' || (attempt.state === 'EXPIRED' && attempt.evaluatedAt)) &&
           attempt.resultsPublished === false &&
           attempt.percentage === null
         "
@@ -974,22 +1132,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        v-else-if="attempt.state === 'EXPIRED'"
-        class="uact-result uact-result--expired"
-      >
-        <strong>{{ actT('timeExpiredNote') }}</strong>
-        <p v-if="attempt.percentage !== null">
-          {{ actT('scoreSummary') }}: {{ formatPercent(attempt.percentage, locale) }} ({{
-            formatNumber(attempt.rawScore, locale)
-          }}
-          / {{ formatNumber(attempt.maxScore, locale) }})
-        </p>
-      </div>
-
-      <div
         v-else-if="
-          (attempt.state === 'EVALUATED' || attempt.state === 'COMPLETED') &&
-          !hasPracticeHistory(attempt.pluginCode) &&
+          (attempt.state === 'EXPIRED' ||
+            (['EVALUATED', 'COMPLETED'].includes(attempt.state) &&
+              !hasPracticeHistory(attempt.pluginCode))) &&
           attempt.percentage !== null
         "
         class="uact-result"
@@ -1000,12 +1146,14 @@ onBeforeUnmount(() => {
           }}
           / {{ formatNumber(attempt.maxScore, locale) }})
         </h2>
-        <p v-if="attempt.evaluation?.feedback">{{ attempt.evaluation.feedback }}</p>
+        <p v-if="attempt.reviewNotes">{{ attempt.reviewNotes }}</p>
       </div>
 
       <ActivityRunnerStage
         :attempt="attempt"
         :initial-answers="initialAnswers"
+        :flagged="flags"
+        :submit-pending="submitPending"
         :readonly="isReadonly"
         :save-state="saveState"
         :typing-clock-busy="typingClockBusy"

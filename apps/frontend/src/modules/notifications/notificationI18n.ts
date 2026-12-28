@@ -1,4 +1,5 @@
 import { i18n } from '@/shared/i18n';
+import { formatNumber } from '@/shared/formatting/number';
 
 const familyNoticeCopy = {
   parent_activity_finished: [
@@ -63,4 +64,80 @@ for (const [locale, index] of [
       Object.entries(familyNoticeCopy).map(([kind, copy]) => [kind, copy[index]]),
     ),
   });
+}
+
+export const kindLabels: Readonly<Record<string, string>> = {
+  achievement_unlocked: 'workspace.notificationAchievementUnlocked',
+  core_account_security_changed: 'workspace.notificationCoreSecurity',
+  storage_file_conflict: 'workspace.notificationStorageConflict',
+  chat_call_missed: 'workspace.notificationMissedCall',
+  classroom_session_needs_attention: 'workspace.notificationClassroomAttention',
+  homework_published: 'workspace.notificationHomeworkPublished',
+  homework_submitted: 'workspace.notificationHomeworkSubmitted',
+  homework_reviewed: 'workspace.notificationHomeworkReviewed',
+  homework_returned: 'workspace.notificationHomeworkReturned',
+  homework_deadline_changed: 'workspace.notificationHomeworkDeadlineChanged',
+  schedule_created: 'workspace.notificationScheduleCreated',
+  schedule_changed: 'workspace.notificationScheduleChanged',
+  activity_assigned: 'workspace.notificationActivityAssigned',
+  activity_assignment_revoked: 'workspace.notificationActivityRevoked',
+  activity_submitted: 'workspace.notificationActivitySubmitted',
+  activity_evaluated: 'workspace.notificationActivityEvaluated',
+  activity_regraded: 'workspace.notificationActivityRegraded',
+  media_processing_completed: 'workspace.notificationMediaCompleted',
+  media_processing_failed: 'workspace.notificationMediaFailed',
+  device_revoked: 'workspace.notificationDeviceRevoked',
+  'auth.password.changed': 'workspace.notificationSecurityPasswordChanged',
+  'auth.password.reset': 'workspace.notificationSecurityPasswordReset',
+  'auth.totp.enabled': 'workspace.notificationSecurityTotpEnabled',
+  'auth.totp.disabled': 'workspace.notificationSecurityTotpDisabled',
+  'auth.passkey.registered': 'workspace.notificationSecurityPasskeyRegistered',
+  'auth.passkey.revoked': 'workspace.notificationSecurityPasskeyRevoked',
+  'auth.external_identity.linked': 'workspace.notificationSecurityExternalLinked',
+  'auth.external_identity.unlinked': 'workspace.notificationSecurityExternalUnlinked',
+  'auth.mfa.recovery_requested': 'workspace.notificationSecurityRecoveryRequested',
+  'auth.mfa.recovery_completed': 'workspace.notificationSecurityRecoveryCompleted',
+  'auth.recovery_codes.regenerated': 'workspace.notificationSecurityRecoveryCodes',
+};
+
+export interface NotificationSummary {
+  id: string;
+  kind: string;
+  title: string;
+  createdAt: string;
+  parentStudentId?: string | null;
+  body?: string | null;
+  payload?: Record<string, unknown> | [];
+}
+
+export function notificationTitle(item: NotificationSummary): string {
+  const { t } = i18n.global;
+  const familyLabel = item.parentStudentId && familyNoticeLabels[item.kind];
+  if (familyLabel) return t(familyLabel);
+  const label = kindLabels[item.kind];
+  if (label) {
+    const title = item.title?.trim();
+    const text = t(label, { title: title || '' });
+    return title ? text : text.replace(/\s*[:—]\s*$/u, '').trim();
+  }
+  if (item.kind?.startsWith('auth.')) return t('workspace.notificationSecurityGeneric');
+  return item.title || t('nav.notifications');
+}
+
+export function notificationBody(item: NotificationSummary): string {
+  if (item.parentStudentId) return '';
+  const { t, locale } = i18n.global;
+  if (item.kind === 'achievement_unlocked') return t('education.activityAwardNotice');
+  if (item.kind === 'activity_assigned') return '';
+  if (item.kind === 'activity_submitted') {
+    const payload = Array.isArray(item.payload) ? undefined : item.payload;
+    if (payload?.requiresManualReview) return t('workspace.notificationNeedsReview');
+    if (typeof payload?.score === 'number' && typeof payload.maxScore === 'number')
+      return t('workspace.notificationScore', {
+        score: formatNumber(payload.score, locale.value),
+        max: formatNumber(payload.maxScore, locale.value),
+      });
+    return '';
+  }
+  return item.body ?? '';
 }

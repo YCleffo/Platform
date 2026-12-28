@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useActionAcknowledgement } from '@/shared/composables/useActionAcknowledgement';
 import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -13,7 +14,7 @@ import {
   type PrivacyRequestType,
   type PrivacyRepresentation,
 } from '@/shared/api/core/privacy';
-import { ApiError } from '@/shared/api/errors';
+import { isMutationOutcomeUnknown, ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
@@ -37,7 +38,7 @@ const discoveryError = ref<unknown>(null);
 const createOpen = ref(false);
 const subject = ref('self');
 const type = ref<PrivacyRequestType>('access');
-const acknowledged = ref(false);
+const acknowledged = useActionAcknowledgement(subject, type);
 const submitting = ref(false);
 const actionError = ref<unknown>(null);
 const requestError = computed(() => {
@@ -107,9 +108,6 @@ function open(): void {
   uncertain.value = false;
   createOpen.value = true;
 }
-watch(type, () => {
-  acknowledged.value = false;
-});
 watch(
   coreAdminSessionEpoch,
   () => {
@@ -174,11 +172,7 @@ async function submit(): Promise<void> {
   } catch (caught) {
     if (actions.current(request)) {
       actionError.value = caught;
-      uncertain.value = !(
-        caught instanceof ApiError &&
-        caught.status >= 400 &&
-        caught.status < 500
-      );
+      uncertain.value = isMutationOutcomeUnknown(caught);
     }
   } finally {
     if (actions.current(request)) submitting.value = false;

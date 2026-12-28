@@ -6,7 +6,18 @@ const SESSION_PREFIX = 'uact_draft:';
 const ACTIVE_PREFIX = 'uact_active:';
 let draftGeneration = 0;
 
+export interface AssessmentDraft {
+  flagged: Record<string, boolean>;
+  submitPending: boolean;
+}
+
+export function assessmentFlags(value: unknown): Record<string, boolean> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([, flagged]) => flagged === true));
+}
+
 interface DraftRecord {
+  assessment?: AssessmentDraft;
   key: string;
   organizationId: string;
   personId: string;
@@ -43,7 +54,19 @@ function draftRecord(value: unknown, key: string): DraftRecord | null {
     value.answers === null
   )
     return null;
+  const assessment =
+    'assessment' in value &&
+    value.assessment &&
+    typeof value.assessment === 'object' &&
+    'flagged' in value.assessment &&
+    'submitPending' in value.assessment
+      ? {
+          flagged: assessmentFlags(value.assessment.flagged),
+          submitPending: value.assessment.submitPending === true,
+        }
+      : undefined;
   return {
+    ...(assessment && { assessment }),
     key,
     organizationId: value.organizationId,
     personId: value.personId,
@@ -91,6 +114,7 @@ export async function saveLocalDraft(
   attemptId: string,
   revision: number,
   answers: Record<string, unknown>,
+  assessment?: AssessmentDraft,
 ): Promise<void> {
   const generation = draftGeneration;
   const plainAnswers = JSON.parse(JSON.stringify(answers ?? {})) as Record<string, unknown>;
@@ -101,6 +125,7 @@ export async function saveLocalDraft(
     attemptId,
     revision,
     answers: plainAnswers,
+    ...(assessment && { assessment }),
     updatedAt: new Date().toISOString(),
   };
   const db = await openDb();

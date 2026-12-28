@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { formatDateTime } from '@/shared/formatting/date';
+import AppDialog from '@/shared/ui/overlays/AppDialog.vue';
+import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
+import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
+import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import {
   useOrganizationMutation,
@@ -94,6 +100,32 @@ watch(collection.data, (result) => {
 const items = computed(
   () => collection.data.value?.page.items.filter((item) => pluginAllowed(item.pluginCode)) ?? [],
 );
+const auth = useAdminAuthStore();
+const selection = ref<{ id: string; offset: number }>();
+const selected = computed(() => items.value.find((item) => item.id === selection.value?.id));
+watch(
+  [organization, coreAdminSessionEpoch, items],
+  () => {
+    selection.value = undefined;
+  },
+  { flush: 'sync' },
+);
+const choices = useOrganizationResource(
+  () => (selected.value ? organization.value : ''),
+  (org, signal) =>
+    activityApi.listAssignments(
+      org,
+      {
+        activityId: selection.value!.id,
+        runnableOnly: true,
+        offset: selection.value!.offset,
+        limit: 10,
+      },
+      signal,
+    ),
+  [selection],
+);
+
 const loading = computed(
   () => context.loading.value || modules.loading.value || collection.loading.value,
 );
@@ -290,7 +322,15 @@ async function duplicate(id: string): Promise<void> {
         <p>{{ item.description }}</p>
         <template #actions>
           <AppButton
-            v-if="item.status === 'PUBLISHED'"
+            v-if="item.status === 'PUBLISHED' && item.canStartOpenPractice === false"
+            size="s"
+            variant="primary"
+            @click="selection = { id: item.id, offset: 0 }"
+          >
+            {{ actT('chooseAssignment') }}
+          </AppButton>
+          <AppButton
+            v-else-if="item.status === 'PUBLISHED'"
             size="s"
             variant="primary"
             :to="`/activities/${item.id}/run`"
@@ -318,4 +358,77 @@ async function duplicate(id: string): Promise<void> {
       </AppCard>
     </div>
   </AppCollectionPage>
+  <AppDialog
+    :model-value="!!selected"
+    :title="selected?.title || actT('chooseAssignment')"
+    @update:model-value="
+      (open) => {
+        if (!open) selection = undefined;
+      }
+    "
+  >
+    <AppContentState
+      compact
+      :loading="choices.loading.value"
+      :error="choices.error.value ? resolveErrorMessage(choices.error.value) : undefined"
+      :error-kind="resolvePageErrorKind(choices.error.value)"
+      :empty="choices.data.value?.items.length ? undefined : actT('assignmentRequired')"
+      retry
+      @retry="choices.refresh"
+    >
+      <AppItemList>
+        <li
+          v-for="choice in choices.data.value?.items"
+          :key="choice.id"
+          class="app-item-list__row"
+        >
+          <div class="app-item-list__main">
+            <strong>
+              {{
+                choice.dueAt
+                  ? actT('assignmentDue', {
+                      date: formatDateTime(
+                        choice.dueAt,
+                        locale,
+                        auth.identity?.timezone ?? undefined,
+                      ),
+                    })
+                  : actT('assignmentNoDeadline')
+              }}
+            </strong>
+            <span class="app-secondary-text">
+              {{
+                actT('assignedOn', {
+                  date: formatDateTime(
+                    choice.createdAt,
+                    locale,
+                    auth.identity?.timezone ?? undefined,
+                  ),
+                })
+              }}
+            </span>
+          </div>
+          <AppButton
+            size="s"
+            :to="{
+              name: 'universal-activity-run',
+              params: { activityId: choice.activityId },
+              query: { assignmentId: choice.id },
+            }"
+            @click="selection = undefined"
+          >
+            {{ actT('runNow') }}
+          </AppButton>
+        </li>
+      </AppItemList>
+      <AppPagination
+        v-if="selection"
+        :offset="selection.offset"
+        :limit="10"
+        :next-offset="choices.data.value?.nextOffset"
+        :label="actT('chooseAssignment')"
+        @update:offset="selection = { id: selection!.id, offset: $event }"
+      />
+    </AppContentState>
+  </AppDialog>
 </template>

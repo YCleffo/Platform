@@ -74,6 +74,21 @@ describe('Core workflow request contracts', () => {
     expect(operation('account.enable').blocked!({ status: 'disabled' })).toBe(false);
     expect(operation('person.update').permission).toBe('core.persons.manage');
   });
+  it.each(['declared', 'verification_pending', 'verified', 'revoked', 'rejected', 'expired'])(
+    'binds representation actions to the selected %s record',
+    (status) => {
+      const verify = operation('representation.verify');
+      const revoke = operation('representation.revoke');
+      expect(verify.blocked!({ status })).toBe(
+        !['declared', 'verification_pending'].includes(status),
+      );
+      expect(revoke.blocked!({ status })).toBe(status !== 'verified');
+      expect(operationPath(verify, { id }, {})).toBe(
+        '/core/privacy/representations/' + id + '/verify',
+      );
+      expect(verify.fields.some((field) => field.name === 'id')).toBe(false);
+    },
+  );
   it('uses the public credential identifier and limits new keys to active machine accounts', () => {
     const create = operation('credential.create');
     const rotate = operation('credential.rotate');

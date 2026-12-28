@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActivityHistoryNotice from '../ActivityHistoryNotice.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationFeedback } from '../resources';
 import { actT } from '@/modules/activity/activityI18n';
@@ -64,6 +65,10 @@ function latest(code: string): string {
         {{ t('education.achievements') }}
       </RouterLink>
     </template>
+    <ActivityHistoryNotice
+      v-if="progress.data.value"
+      :progress="progress.data.value"
+    />
     <ul
       v-if="items"
       class="app-card-grid"
@@ -104,7 +109,15 @@ function latest(code: string): string {
                 : t('education.typingModes')
             }}
           </p>
-          <p>{{ t('education.lastResult') }}: {{ latest(activity.code) }}</p>
+          <p>
+            {{
+              t(
+                activity.code === 'platform-logic' && progress.data.value?.logicHistoryIncomplete
+                  ? 'education.latestDetailedResult'
+                  : 'education.lastResult',
+              )
+            }}: {{ latest(activity.code) }}
+          </p>
           <p v-if="progress.data.value">
             {{ t('education.bestTyping') }}:
             {{

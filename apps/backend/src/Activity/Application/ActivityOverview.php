@@ -24,7 +24,7 @@ final readonly class ActivityOverview
         $engine = $this->db->createCommand(
             'SELECT a.id::text AS "attemptId", i.plugin_code AS "pluginCode",
                     a.raw_score AS "rawScore", a.max_score AS "maxScore",
-                    a.percentage, a.passed, a.state, a.evaluation->\'metrics\' AS metrics,
+                    a.percentage, a.passed, a.state, ' . ActivityReadProjection::RESULT_METRICS . ' AS metrics,
                     CASE WHEN i.plugin_code=\'platform-logic\' THEN a.evaluation->\'breakdown\' END AS rounds,
                     a.results_published_at::text AS "resultsPublishedAt"
              FROM activity.attempts a
@@ -151,7 +151,7 @@ final readonly class ActivityOverview
                        a.assignment_id::text AS "assignmentId",
                        i.plugin_code AS code,
                        a.runtime_config AS config,
-                       (a.evaluation->\'metrics\') AS metrics,
+                       ' . ActivityReadProjection::RESULT_METRICS . ' AS metrics,
                        a.raw_score::float AS "rawScore",
                        a.percentage::float AS percentage,
                        a.passed

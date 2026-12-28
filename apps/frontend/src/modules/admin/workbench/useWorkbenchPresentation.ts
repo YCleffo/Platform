@@ -9,7 +9,9 @@ function canonical(key: string): string {
 }
 
 export function isWorkbenchDate(name: string): boolean {
-  return ['createdAt', 'occurredAt', 'releasedAt'].includes(canonical(name));
+  return ['createdAt', 'updatedAt', 'archivedAt', 'occurredAt', 'releasedAt'].includes(
+    canonical(name),
+  );
 }
 
 export function useWorkbenchPresentation() {

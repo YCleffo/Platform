@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ApiError } from '@/shared/api/errors';
+import type { NewChatType } from './chatTypes';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -17,6 +19,7 @@ const open = defineModel<boolean>({ required: true });
 const props = withDefaults(
   defineProps<{
     organizationId: string;
+    allowedTypes: readonly NewChatType[];
     contextType?: string;
     contextId?: string;
     initialRecipientId?: string;
@@ -26,7 +29,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   created: [roomId: string];
-  error: [message: string];
 }>();
 
 const context = computed(() =>
@@ -34,7 +36,8 @@ const context = computed(() =>
     ? { type: props.contextType, id: props.contextId }
     : undefined,
 );
-const newRoomType = ref<'direct' | 'group' | 'organization' | 'support'>('direct');
+const newRoomType = ref<NewChatType>('direct');
+const failure = ref<'createDenied' | 'createUnavailable' | null>(null);
 const newRoomTitle = ref('');
 const newRoomFirstBody = ref('');
 const selectedContacts = ref<ChatContact[]>([]);
@@ -64,13 +67,32 @@ const visibleContacts = computed(() => {
   );
 });
 
-const roomTypes = ['direct', 'group', 'organization', 'support'] as const;
 const roomTypeTabs = computed<AppTabItem[]>(() =>
-  roomTypes.map((roomType) => ({ value: roomType, label: roomTypeLabel(roomType) })),
+  props.allowedTypes.map((roomType) => ({ value: roomType, label: roomTypeLabel(roomType) })),
 );
+const allowed = computed(() => props.allowedTypes.includes(newRoomType.value));
+const canSubmit = computed(
+  () =>
+    allowed.value &&
+    (newRoomType.value === 'organization' ||
+      (newRoomType.value === 'direct'
+        ? selectedContacts.value.length === 1
+        : selectedContacts.value.length > 0)),
+);
+const targetContext = computed(() => {
+  if (context.value) return context.value;
+  const contact = selectedContacts.value[0];
+  return newRoomType.value === 'direct' && contact?.contextType === 'student' && contact.contextId
+    ? { type: contact.contextType, id: contact.contextId }
+    : undefined;
+});
+const named = computed(() => newRoomType.value !== 'direct' || !!targetContext.value);
 
 function selectRoomType(value: string): void {
-  newRoomType.value = value as (typeof roomTypes)[number];
+  const selected = props.allowedTypes.find((type) => type === value);
+  if (!selected || creatingRoom.value) return;
+  failure.value = null;
+  newRoomType.value = selected;
   if (newRoomType.value !== 'direct' && context.value?.type !== 'student') {
     selectedContacts.value = selectedContacts.value.filter(
       (contact) => contact.contextType !== 'student',
@@ -105,7 +127,8 @@ function resetDialogState(): void {
   createController = null;
   creatingRoom.value = false;
   selectedContacts.value = [];
-  newRoomType.value = 'direct';
+  failure.value = null;
+  newRoomType.value = props.allowedTypes[0] ?? 'direct';
   newRoomTitle.value = '';
   newRoomFirstBody.value = '';
   initialRecipientApplied = false;
@@ -124,33 +147,26 @@ watch(contacts, (items) => {
 });
 
 async function submit(): Promise<void> {
-  if (!props.organizationId || creatingRoom.value) return;
+  if (!props.organizationId || creatingRoom.value || !canSubmit.value) return;
+  failure.value = null;
   creatingRoom.value = true;
   const generation = dialogGeneration;
   const organization = props.organizationId;
   const controller = new AbortController();
   createController = controller;
   try {
-    const onlyContact = selectedContacts.value.length === 1 ? selectedContacts.value[0] : undefined;
-    const targetContext =
-      context.value ??
-      (newRoomType.value === 'direct' &&
-      onlyContact?.contextType === 'student' &&
-      onlyContact.contextId
-        ? { type: onlyContact.contextType, id: onlyContact.contextId }
-        : undefined);
     const created = await chatApi.createRoom(
       organization,
       {
-        roomType: targetContext ? 'context' : newRoomType.value,
-        title: newRoomTitle.value.trim() || undefined,
+        roomType: targetContext.value ? 'context' : newRoomType.value,
+        title: named.value ? newRoomTitle.value.trim() || undefined : undefined,
         memberPersonIds:
           newRoomType.value === 'organization'
             ? []
             : selectedContacts.value.map((contact) => contact.personId),
         includeAllOrgMembers: newRoomType.value === 'organization',
-        contextType: targetContext?.type,
-        contextId: targetContext?.id,
+        contextType: targetContext.value?.type,
+        contextId: targetContext.value?.id,
         body: newRoomFirstBody.value.trim() || undefined,
         clientKey,
       },
@@ -167,9 +183,10 @@ async function submit(): Promise<void> {
     creatingRoom.value = false;
     open.value = false;
     emit('created', created.id);
-  } catch {
+  } catch (error) {
     if (generation !== dialogGeneration || controller.signal.aborted || !open.value) return;
-    emit('error', chatT('createUnavailable'));
+    failure.value =
+      error instanceof ApiError && error.status === 403 ? 'createDenied' : 'createUnavailable';
   } finally {
     if (createController === controller) createController = null;
     if (generation === dialogGeneration) creatingRoom.value = false;
@@ -192,11 +209,8 @@ onBeforeUnmount(resetDialogState);
     v-model="open"
     :persistent="false"
     :submitting="creatingRoom"
-    :submit-disabled="
-      newRoomType !== 'organization' &&
-      (selectedContactIds.length === 0 ||
-        (newRoomType === 'direct' && selectedContactIds.length !== 1))
-    "
+    :submit-disabled="!canSubmit"
+    :action-error="!allowed ? chatT('createDenied') : failure ? chatT(failure) : null"
     :confirm-close="
       !creatingRoom && Boolean(newRoomTitle || newRoomFirstBody || selectedContactIds.length)
     "
@@ -207,17 +221,26 @@ onBeforeUnmount(resetDialogState);
     size="m"
   >
     <AppTabs
-      v-if="!context"
+      v-if="!context && roomTypeTabs.length"
       :model-value="newRoomType"
       :items="roomTypeTabs"
       :label="chatT('newChat')"
       @update:model-value="selectRoomType"
     />
     <AppInput
+      v-if="named"
       id="uchat-new-title"
+      :maxlength="180"
+      :disabled="creatingRoom"
       v-model="newRoomTitle"
       :label="chatT('roomTitleLabel')"
     />
+    <p
+      v-else
+      class="app-secondary-text"
+    >
+      {{ chatT('directHint') }}
+    </p>
     <div
       v-if="newRoomType !== 'organization'"
       class="uchat__contact-block"
@@ -252,6 +275,7 @@ onBeforeUnmount(resetDialogState);
             :id="`chat-contact-${contactKey(contact)}`"
             :key="contactKey(contact)"
             :label="chatContactLabel(contact)"
+            :disabled="creatingRoom"
             :model-value="selectedContactIds.includes(contactKey(contact))"
             @update:model-value="toggleContact(contact, $event)"
           />
@@ -261,7 +285,7 @@ onBeforeUnmount(resetDialogState);
             :empty="
               visibleContacts.length === 0
                 ? contactQuery.trim()
-                  ? chatT('noSearchResults')
+                  ? chatT('noContactResults')
                   : chatT('noContacts')
                 : null
             "
@@ -283,6 +307,8 @@ onBeforeUnmount(resetDialogState);
     </div>
     <AppInput
       id="uchat-new-body"
+      :disabled="creatingRoom"
+      :maxlength="10000"
       v-model="newRoomFirstBody"
       :label="chatT('firstMessage')"
     />

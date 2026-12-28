@@ -3786,6 +3786,7 @@
             "format": "uuid"
           },
           "roomTitle": {
+            "description": "Visible conversation label. For a direct conversation the current peer name takes precedence over the stored title.",
             "type": "string"
           },
           "senderName": {

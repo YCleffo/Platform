@@ -61,6 +61,7 @@ watch(
     v-if="activeOrg && personId && canUse"
     :organization-id="activeOrg"
     :person-id="personId"
+    :timezone="auth.identity?.timezone || undefined"
     :heading-level="1"
   >
     <template #context>

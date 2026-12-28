@@ -6,6 +6,8 @@ import { activityRunnerPlugin, hasPracticeHistory } from './activityRunnerPlugin
 const props = defineProps<{
   attempt: ActivityAttempt;
   initialAnswers: Record<string, unknown>;
+  flagged?: Record<string, boolean>;
+  submitPending?: boolean;
   readonly: boolean;
   saveState: 'idle' | 'saving' | 'saved' | 'offline' | 'conflict' | 'error';
   isOnline: boolean;
@@ -59,6 +61,8 @@ const pluginProps = computed(() => {
   if (props.attempt.pluginCode === 'platform-assessment') {
     return {
       ...shared,
+      flagged: props.flagged,
+      submitPending: props.submitPending,
       saveState: props.saveState,
       isOnline: props.isOnline,
       submitting: props.submitting,

@@ -24,35 +24,69 @@ import HomeworkActivitySummary from './HomeworkActivitySummary.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import ActivityRunnerView from '@/modules/activity/ActivityRunnerView.vue';
 import { homeworkApi } from './api';
-import {
-  useOrganizationMutation,
-  useOrganizationResource,
-} from '@/shared/composables/useOrganizationResource';
+import { useHomeworkAnswer } from './useHomeworkAnswer';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
+import { ApiError } from '@/shared/api/errors';
 const route = useRoute(),
   { t } = useEducationI18n(),
   { issue } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? '')),
   org = () => studentSession.organizationId;
 const catalog = useStudentActivityCatalog();
-const { data, loading, error, refresh } = useOrganizationResource(
-  org,
-  (organization, signal) => homeworkApi.studentDetail(organization, id.value, signal),
-  [id],
-);
-const { busy, error: actionError, uncertain, run } = useOrganizationMutation(org, () => id.value);
-const text = ref(''),
-  saved = ref(false),
-  confirm = ref(false);
+const {
+  data,
+  loading,
+  error,
+  busy,
+  actionError,
+  uncertain,
+  run,
+  blocked,
+  confirm,
+  reconcile,
+  identity,
+} = useHomeworkAnswer(id, org, () => studentSession.personId, homeworkApi.studentDetail);
+const text = ref('');
+const saved = ref(false);
+const conflict = ref(false);
+let pendingSave: string | undefined;
 const submitKeys = new Map<string, string>();
 const runningActivity = ref(false);
-watch(data, (value) => {
-  if (value) text.value = value.submission.text;
-});
+function useSavedText() {
+  text.value = data.value?.submission.text ?? '';
+  conflict.value = false;
+  saved.value = false;
+  pendingSave = undefined;
+}
 watch(
-  [id, org],
+  data,
+  (value, previous) => {
+    if (!value) {
+      useSavedText();
+      return;
+    }
+    const server = value.submission;
+    const accepted =
+      pendingSave !== undefined && pendingSave === text.value && server.text === pendingSave.trim();
+    const localChanges = previous && text.value !== previous.submission.text;
+    if (accepted || !localChanges || text.value === server.text) {
+      if (text.value !== server.text || conflict.value) useSavedText();
+      if (accepted) saved.value = true;
+    } else if (
+      server.version !== previous.submission.version ||
+      value.assignment.status !== previous.assignment.status
+    ) {
+      conflict.value = true;
+    }
+    pendingSave = undefined;
+  },
+  { flush: 'sync' },
+);
+watch(
+  identity,
   () => {
-    text.value = '';
-    saved.value = false;
+    useSavedText();
     confirm.value = false;
     runningActivity.value = false;
     submitKeys.clear();
@@ -74,7 +108,7 @@ watch(activityAvailable, (available) => {
 });
 watch(catalog.changes, (change) => {
   if (activity.value && change && (!change.code || change.code === activityCode.value)) {
-    void refresh();
+    void reconcile();
   }
 });
 const trainerPath = computed(() => {
@@ -91,6 +125,10 @@ const editable = computed(
     ['NOT_STARTED', 'IN_PROGRESS', 'RETURNED'].includes(data.value.submission.state),
 );
 const dirty = computed(() => text.value !== (data.value?.submission.text ?? ''));
+const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(dirty);
+watch(dirty, (dirty) => {
+  if (!dirty) conflict.value = false;
+});
 const overdue = computed(
   () =>
     !!data.value?.assignment.dueAt &&
@@ -124,18 +162,20 @@ async function onActivityComplete(result: ActivityFinishedResult): Promise<void>
   );
 }
 async function save(): Promise<void> {
-  if (!data.value || !editable.value) return;
+  if (!data.value || !editable.value || blocked.value || conflict.value) return;
   const version = data.value.submission.version;
+  pendingSave = text.value;
   await run(
     () => homeworkApi.draft(org(), id.value, version, text.value),
     (result) => {
       data.value = result;
+      useSavedText();
       saved.value = true;
     },
   );
 }
 async function submit(): Promise<void> {
-  if (!data.value || !canSubmit.value) return;
+  if (!data.value || !canSubmit.value || blocked.value) return;
   const version = data.value.submission.version,
     key = `${id.value}:${version}`;
   if (!submitKeys.has(key)) submitKeys.set(key, crypto.randomUUID());
@@ -148,13 +188,10 @@ async function submit(): Promise<void> {
     },
   );
 }
-async function reconcile(): Promise<void> {
-  await refresh();
-  if (data.value && !error.value) {
-    uncertain.value = false;
-    actionError.value = null;
-  }
-}
+watch(actionError, (failure) => {
+  if (failure) confirm.value = false;
+  if (failure instanceof ApiError && failure.status === 409) void reconcile();
+});
 </script>
 <template>
   <AppEntityPage
@@ -162,11 +199,30 @@ async function reconcile(): Promise<void> {
     :title="data?.assignment.title ?? t('education.myHomework')"
     back-to="/student/homework"
     :back-label="t('education.myHomework')"
-    :loading="loading"
-    :error="error ? issue(error) : null"
+    :loading="loading && !data"
+    :error="error && !data ? issue(error) : null"
     :error-kind="resolvePageErrorKind(error)"
-    @retry="refresh"
+    @retry="reconcile"
   >
+    <template
+      #actions
+      v-if="data"
+    >
+      <AppButton
+        icon="restart"
+        :label="t('education.homeworkReload')"
+        variant="secondary"
+        :disabled="busy || loading"
+        @click="reconcile"
+      />
+    </template>
+    <p
+      v-if="error && data"
+      role="alert"
+      class="app-feedback-error"
+    >
+      {{ issue(error) }}
+    </p>
     <template
       v-if="data"
       #status
@@ -278,7 +334,8 @@ async function reconcile(): Promise<void> {
             multiline
             :rows="9"
             maxlength="20000"
-            :disabled="!editable || busy || uncertain"
+            :disabled="busy"
+            :readonly="!editable || uncertain"
             @update:model-value="saved = false"
           />
           <HomeworkFiles
@@ -286,10 +343,10 @@ async function reconcile(): Promise<void> {
             :assignment-id="id"
             :files="data.submission.files"
             :editable="editable"
-            :disabled="dirty || busy || uncertain"
+            :disabled="dirty || blocked"
             student
             :title="t('education.homeworkAttachments')"
-            @changed="refresh"
+            @changed="reconcile"
           />
           <p
             v-if="dirty"
@@ -298,6 +355,33 @@ async function reconcile(): Promise<void> {
           >
             {{ t('education.homeworkUnsaved') }}
           </p>
+          <div
+            v-if="conflict"
+            role="alert"
+            class="app-notice app-notice--warning"
+          >
+            <p>{{ t('education.homeworkConflict') }}</p>
+            <strong>{{ t('education.homeworkServerText') }}</strong>
+            <p class="app-multiline">
+              {{ data.submission.text || t('education.homeworkNoAnswer') }}
+            </p>
+            <AppButton
+              v-if="editable"
+              variant="secondary"
+              :disabled="blocked"
+              @click="conflict = false"
+            >
+              {{ t('education.homeworkKeepMine') }}
+            </AppButton>
+          </div>
+          <AppButton
+            v-if="dirty && !uncertain"
+            variant="secondary"
+            :disabled="busy || loading"
+            @click="useSavedText"
+          >
+            {{ t('education.homeworkUseSaved') }}
+          </AppButton>
         </template>
         <p
           v-if="saved"
@@ -325,13 +409,13 @@ async function reconcile(): Promise<void> {
             v-if="!activity"
             variant="secondary"
             :loading="busy"
-            :disabled="uncertain"
+            :disabled="blocked || conflict"
             @click="save"
           >
             {{ t('education.homeworkSaveDraft') }}
           </AppButton>
           <AppButton
-            :disabled="!canSubmit || busy || uncertain"
+            :disabled="!canSubmit || blocked"
             @click="confirm = true"
           >
             {{ t('education.homeworkSubmit') }}
@@ -358,13 +442,6 @@ async function reconcile(): Promise<void> {
     >
       {{ t('education.homeworkUncertain') }}
     </p>
-    <AppButton
-      icon="restart"
-      :label="t('education.homeworkReload')"
-      v-if="actionError || uncertain"
-      variant="secondary"
-      @click="reconcile"
-    />
     <template #overlays>
       <AppConfirmDialog
         v-model="confirm"
@@ -372,7 +449,12 @@ async function reconcile(): Promise<void> {
         :description="t('education.homeworkSubmitConfirm')"
         :confirm-label="t('education.homeworkSubmit')"
         :busy="busy"
+        :confirm-disabled="blocked || !canSubmit"
         @confirm="submit"
+      />
+      <AppUnsavedChangesDialog
+        v-model="discardOpen"
+        @discard="confirmDiscard"
       />
     </template>
   </AppEntityPage>

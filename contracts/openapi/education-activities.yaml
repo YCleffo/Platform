@@ -2676,17 +2676,17 @@
           "correctAnswers": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 10
+            "maximum": 20
           },
           "totalRounds": {
             "type": "integer",
-            "minimum": 5,
-            "maximum": 10
+            "minimum": 3,
+            "maximum": 20
           },
           "errors": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 10
+            "maximum": 20
           },
           "score": {
             "type": "integer",
@@ -2795,6 +2795,10 @@
             "enum": [
               500
             ]
+          },
+          "logicHistoryIncomplete": {
+            "type": "boolean",
+            "description": "True when some Logic attempts contribute to totals but lack reliable round data for the detailed history."
           },
           "historyTruncated": {
             "type": "boolean"

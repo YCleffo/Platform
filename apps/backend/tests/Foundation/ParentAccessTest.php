@@ -91,6 +91,10 @@ final class ParentAccessTest extends HomeworkFixture
         self::assertSame(1, $progress['activityProgress']['typing']['attempts']);
         self::assertSame(1, $progress['activityProgress']['logic']['attempts']);
         self::assertEquals($result['score'], $progress['activityProgress']['logic']['bestScore']);
+        $rounds = $progress['activityProgress']['logic']['history'][0];
+        self::assertSame(5, $rounds['correctAnswers']);
+        self::assertSame(5, $rounds['totalRounds']);
+        self::assertSame(0, $rounds['errors']);
         self::assertNotEmpty(array_filter($progress['achievements'], static fn(array $award): bool => $award['code'] === 'first-logic' && $award['unlockedAt'] !== null));
         $json = json_encode($progress, JSON_THROW_ON_ERROR);
         foreach (['correctOptionId','exercise_payload','clientState','explanation','accountId'] as $secret) {
@@ -302,6 +306,46 @@ final class ParentAccessTest extends HomeworkFixture
         $this->db->createCommand('DELETE FROM core.account_roles WHERE account_id=CAST(:id AS uuid)', [':id' => $parent['accountId']])->execute();
         $this->rejection([403, 404], fn() => $this->parents->read('home', $scope));
         $this->rejection([403, 404], fn() => $this->scopeFor($parent));
+    }
+
+    public function testHomeworkDeadlinesAndHistoryDistinguishRecipientsFromDraftsAndArchivedWork(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $scope = $this->scopeFor($parent);
+        $history = fn(): array => $this->parents->read('homework', $scope)['items'];
+        $upcoming = fn(): array => $this->parents->read('home', $scope)['homework'];
+        $assignment = $this->publish(['dueAt' => null]);
+        $id = $assignment['id'];
+        self::assertSame('NOT_STARTED', $history()[0]['submissionState']);
+        self::assertSame('NOT_STARTED', $upcoming()[0]['submissionState']);
+        self::assertSame('NOT_STARTED', $this->detail($id)['submission']['state']);
+        self::assertSame('NOT_STARTED', $history()[0]['submissionState']);
+        $this->answer($id, 'Homework text');
+        self::assertSame('IN_PROGRESS', $upcoming()[0]['submissionState']);
+        $submission = $this->submit($id)['submission'];
+        self::assertSame([], $upcoming());
+        self::assertSame('SUBMITTED', $history()[0]['submissionState']);
+        $list = $this->homework->read('teacher_submissions', $this->teacher, [], $id)['items'];
+        $expected = array_column($list, 'name', 'studentId')[$this->learner['id']];
+        $review = $this->homework->read('teacher_submission_detail', $this->teacher, [], $submission['id']);
+        self::assertNotEmpty($expected);
+        self::assertSame($expected, $review['recipient']['name']);
+        self::assertArrayNotHasKey('name', $this->detail($id)['recipient']);
+        $this->rejection(404, fn() => $this->homework->read('teacher_submission_detail', $this->outsider, [], $submission['id']));
+        $request = ['version' => $submission['version'], 'idempotencyKey' => $this->id(), 'decision' => 'returned', 'comment' => 'Please revise'];
+        $returned = $this->homework->write('review', $this->teacher, $request, $submission['id']);
+        self::assertSame($expected, $returned['recipient']['name']);
+        self::assertSame($expected, $this->homework->write('review', $this->teacher, $request, $submission['id'])['recipient']['name']);
+        self::assertSame('RETURNED', $upcoming()[0]['submissionState']);
+        foreach ([$assignment, $this->publish(['dueAt' => null])] as $item) {
+            $closed = $this->homework->write('close', $this->teacher, ['version' => $item['version']], $item['id'])['assignment'];
+            self::assertNotContains($item['id'], array_column($upcoming(), 'id'));
+            $this->homework->write('archive', $this->teacher, ['version' => $closed['version']], $item['id']);
+        }
+        self::assertSame([], $upcoming());
+        self::assertSame(['ARCHIVED', 'ARCHIVED'], array_column($history(), 'status'));
+        self::assertEqualsCanonicalizing(['RETURNED', 'NOT_STARTED'], array_column($history(), 'submissionState'));
     }
 
     public function testHomeworkProjectionIncludesOnlyPublishedAssignmentStateAndItsOwnReviewedComment(): void

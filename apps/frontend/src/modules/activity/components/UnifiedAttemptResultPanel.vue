@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import AppMetricCard from '@/shared/ui/data/AppMetricCard.vue';
 import AppMetricGrid from '@/shared/ui/data/AppMetricGrid.vue';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { ApiError } from '@/shared/api/errors';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AttemptResultBadge from './AttemptResultBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -29,7 +32,7 @@ const emit = defineEmits<{
 }>();
 
 interface QuestionDraft {
-  pointsEarned: number;
+  pointsEarned: number | string;
   comment: string;
 }
 
@@ -39,7 +42,25 @@ const { busy, error, uncertain, run } = useOrganizationMutation(
   () => props.organizationId,
   () => props.attempt.id,
 );
-const saving = computed(() => busy.value || uncertain.value);
+const conflict = computed(() => error.value instanceof ApiError && error.value.status === 409);
+const saving = computed(() => busy.value || uncertain.value || conflict.value);
+const reviewable = computed(
+  () =>
+    props.canReview &&
+    ['SUBMITTED', 'PENDING_REVIEW', 'EVALUATED', 'COMPLETED', 'EXPIRED'].includes(
+      props.attempt.state,
+    ),
+);
+const publishable = computed(
+  () =>
+    ['EVALUATED', 'COMPLETED'].includes(props.attempt.state) ||
+    (props.attempt.state === 'EXPIRED' && !!props.attempt.evaluatedAt),
+);
+const scoreErrors = ref<Record<string, string>>({});
+const initial = ref('');
+const snapshot = computed(() => JSON.stringify([reviewNotes.value, drafts]));
+const dirty = computed(() => !!reviewable.value && snapshot.value !== initial.value);
+const { discardOpen, confirmDiscard, requestDiscard } = useUnsavedChangesGuard(dirty);
 const saved = ref(false);
 watch(
   () => props.attempt.id,
@@ -69,9 +90,50 @@ watch(
         comment: typeof item.comment === 'string' ? item.comment : '',
       };
     }
+    initial.value = snapshot.value;
+    scoreErrors.value = {};
   },
   { immediate: true },
 );
+
+watch(snapshot, () => {
+  if (!dirty.value) return;
+  saved.value = false;
+  if (!uncertain.value && !conflict.value) error.value = null;
+});
+
+const reviewError = computed(() => {
+  const failure = error.value;
+  if (!failure) return undefined;
+  if (conflict.value) return actT('reviewConflict');
+  if (failure instanceof ApiError && failure.code === 'invalid_score_bounds')
+    return actT('scoreInvalid');
+  return resolveErrorMessage(failure, actT('saveError'));
+});
+
+async function reloadReview() {
+  if (await requestDiscard()) emit('refresh');
+}
+
+function scoreError(item: Record<string, unknown>, draft: QuestionDraft): string {
+  const points = draft.pointsEarned;
+  const max = Number(item.maxPoints ?? 1);
+  if (
+    typeof points !== 'number' ||
+    !Number.isFinite(points) ||
+    points < 0 ||
+    points > max ||
+    Math.abs(points * 100 - Math.round(points * 100)) > 1e-8
+  )
+    return actT('questionScoreInvalid', { max: formatNumber(max, locale.value) });
+  return '';
+}
+
+async function focusFirstError() {
+  await nextTick();
+  const id = Object.keys(scoreErrors.value)[0];
+  if (id) document.getElementById('attempt-score-' + id)?.focus();
+}
 
 const isPendingReview = computed(() => props.attempt.state === 'PENDING_REVIEW');
 const isPendingPublication = computed(
@@ -81,54 +143,94 @@ const isPendingPublication = computed(
     props.attempt.state === 'EVALUATED',
 );
 
-function formatAnswer(val: unknown): string {
+function formatAnswer(val: unknown, type?: unknown): string {
+  if (type === 'true_false' && (val === 'true' || val === 'false'))
+    return actT(val === 'true' ? 'trueLabel' : 'falseLabel');
   if (val === null || val === undefined || val === '') return '—';
   if (typeof val === 'boolean') return actT(val ? 'trueLabel' : 'falseLabel');
   if (typeof val === 'number') return formatNumber(val, locale.value);
-  if (Array.isArray(val)) return val.map(formatAnswer).join(', ');
+  if (Array.isArray(val)) return val.map((value) => formatAnswer(value, type)).join(', ');
   if (typeof val === 'object') return JSON.stringify(val);
   return String(val);
 }
 function updateAttempt(action: () => Promise<ActivityAttempt>, showConfirmation = false) {
-  if (!props.canReview || !props.organizationId || saving.value) return;
+  if (!reviewable.value || !props.organizationId || saving.value) return;
   saved.value = false;
   return run(action, (updated) => {
     saved.value = showConfirmation;
     emit('updated', updated);
+    if (showConfirmation && discardOpen.value) confirmDiscard();
   });
 }
-function submitReview(publish: boolean) {
-  return updateAttempt(() => {
-    const questionReviews = breakdown.value
-      .map((item) => {
-        const qid = String(item.questionId ?? '');
-        if (!qid || !drafts[qid]) return null;
-        return {
-          questionId: qid,
-          pointsEarned: Number(drafts[qid].pointsEarned ?? 0),
-          comment: drafts[qid].comment.trim() || undefined,
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
+async function submitReview(publish: boolean) {
+  if (!reviewable.value || saving.value || (!publish && props.attempt.resultsPublished)) return;
+  scoreErrors.value = {};
+  const questionReviews: Array<{ questionId: string; pointsEarned: number; comment: string }> = [];
+  for (const item of breakdown.value) {
+    const questionId = String(item.questionId ?? '');
+    const draft = drafts[questionId];
+    if (!questionId || !draft) continue;
+    const message = scoreError(item, draft);
+    if (message) scoreErrors.value[questionId] = message;
+    else
+      questionReviews.push({
+        questionId,
+        pointsEarned: Number(draft.pointsEarned),
+        comment: draft.comment.trim(),
+      });
+  }
+  if (Object.keys(scoreErrors.value).length) return focusFirstError();
 
-    return activityApi.reviewAttempt(props.organizationId, props.attempt.id, {
-      revision: props.attempt.revision,
-      questionReviews: questionReviews.length > 0 ? questionReviews : undefined,
-      rawScore: questionReviews.length === 0 ? Number(props.attempt.rawScore ?? 0) : undefined,
-      reviewNotes: reviewNotes.value.trim(),
-      publish,
-    });
-  }, true);
+  await updateAttempt(
+    () =>
+      activityApi.reviewAttempt(props.organizationId, props.attempt.id, {
+        revision: props.attempt.revision,
+        questionReviews: questionReviews.length > 0 ? questionReviews : undefined,
+        rawScore: questionReviews.length === 0 ? Number(props.attempt.rawScore ?? 0) : undefined,
+        reviewNotes: reviewNotes.value.trim(),
+        publish,
+      }),
+    true,
+  );
+  const failure = error.value;
+  if (failure instanceof ApiError && failure.code === 'invalid_score_bounds') {
+    const questionId = failure.meta?.questionId;
+    if (typeof questionId === 'string' && drafts[questionId]) {
+      scoreErrors.value[questionId] = actT('scoreInvalid');
+      await focusFirstError();
+    }
+  }
+}
+
+async function saveDraftAndLeave() {
+  if (saving.value || props.attempt.resultsPublished) return;
+  await submitReview(false);
+  if (discardOpen.value) {
+    // Invalid input or an unsuccessful write must keep the original attempt open.
+    discardOpen.value = false;
+    await focusFirstError();
+  }
 }
 
 function togglePublish(publish: boolean) {
+  if (dirty.value || !publishable.value) return;
   return updateAttempt(() =>
-    activityApi.publishAttemptResults(props.organizationId, props.attempt.id, publish),
+    activityApi.publishAttemptResults(
+      props.organizationId,
+      props.attempt.id,
+      publish,
+      props.attempt.revision,
+    ),
   );
 }
 
 function regrade() {
-  return updateAttempt(() => activityApi.regradeAttempt(props.organizationId, props.attempt.id));
+  if (dirty.value) return;
+  return updateAttempt(() =>
+    activityApi.regradeAttempt(props.organizationId, props.attempt.id, {
+      revision: props.attempt.revision,
+    }),
+  );
 }
 </script>
 
@@ -156,7 +258,13 @@ function regrade() {
     </template>
 
     <p
-      v-if="isPendingReview"
+      v-if="canReview && !reviewable"
+      class="uact-result-panel__notice"
+    >
+      {{ actT('reviewUnavailable') }}
+    </p>
+    <p
+      v-else-if="isPendingReview"
       class="uact-result-panel__notice uact-result-panel__notice--warn"
     >
       {{ actT('pendingReviewNote') }}
@@ -169,7 +277,7 @@ function regrade() {
     </p>
 
     <AppMetricGrid
-      v-if="!isPendingPublication"
+      v-if="!isPendingPublication && (!canReview || reviewable)"
       density="compact"
     >
       <AppMetricCard
@@ -222,18 +330,19 @@ function regrade() {
             </AppBadge>
           </div>
           <strong class="uact-breakdown-item__pts">
-            {{ item.pointsEarned ?? 0 }} / {{ item.maxPoints ?? 1 }} {{ actT('pointsLabel') }}
+            {{ formatNumber(Number(item.pointsEarned ?? 0), locale) }} /
+            {{ formatNumber(Number(item.maxPoints ?? 1), locale) }} {{ actT('pointsLabel') }}
           </strong>
         </div>
 
         <div class="uact-breakdown-item__answers">
           <div>
             <span class="uact-muted">{{ actT('studentAnswerLabel') }}:</span>
-            <span>{{ formatAnswer(item.actual) }}</span>
+            <span>{{ formatAnswer(item.actual, item.questionType) }}</span>
           </div>
           <div v-if="item.expected !== undefined">
             <span class="uact-muted">{{ actT('correctAnswerLabel') }}:</span>
-            <span>{{ formatAnswer(item.expected) }}</span>
+            <span>{{ formatAnswer(item.expected, item.questionType) }}</span>
           </div>
           <p
             v-if="item.explanation"
@@ -250,7 +359,7 @@ function regrade() {
         </div>
 
         <div
-          v-if="canReview && item.questionId && drafts[String(item.questionId)]"
+          v-if="reviewable && item.questionId && drafts[String(item.questionId)]"
           class="uact-breakdown-item__review-row"
         >
           <AppInput
@@ -260,14 +369,19 @@ function regrade() {
             :label="`${actT('questionScoreLabel')} (0\u2013${item.maxPoints ?? 1})`"
             type="number"
             size="s"
-            step="0.5"
+            required
+            step="0.01"
+            :disabled="busy"
+            :error="scoreErrors[String(item.questionId)]"
+            @update:model-value="delete scoreErrors[String(item.questionId)]"
             min="0"
-            :max="Number(item.maxPoints ?? 100)"
+            :max="Number(item.maxPoints ?? 1)"
           />
           <AppInput
             :id="`attempt-comment-${item.questionId}`"
             v-model="drafts[String(item.questionId)]!.comment"
             class="uact-comment-input"
+            :disabled="busy"
             :label="actT('teacherCommentLabel')"
           />
         </div>
@@ -283,12 +397,13 @@ function regrade() {
     </div>
 
     <section
-      v-if="canReview"
+      v-if="reviewable"
       class="uact-result-panel__grader"
     >
       <AppInput
         id="attempt-review-notes"
         v-model="reviewNotes"
+        :disabled="busy"
         :label="actT('overallFeedbackLabel')"
         multiline
         :rows="3"
@@ -296,10 +411,10 @@ function regrade() {
 
       <AppErrorState
         inline
-        :message="error ? resolveErrorMessage(error, actT('loadError')) : undefined"
-        :retry="uncertain"
+        :message="reviewError"
+        :retry="uncertain || conflict"
         :retry-label="i18n.global.t('common.refresh')"
-        @retry="emit('refresh')"
+        @retry="reloadReview"
       />
       <p
         v-if="saved"
@@ -318,6 +433,7 @@ function regrade() {
           {{ actT('saveAndPublish') }}
         </AppButton>
         <AppButton
+          v-if="!attempt.resultsPublished"
           :disabled="saving"
           variant="secondary"
           @click="void submitReview(false)"
@@ -325,15 +441,15 @@ function regrade() {
           {{ actT('saveDraftReview') }}
         </AppButton>
         <AppButton
-          v-if="attempt.state === 'EVALUATED' || attempt.state === 'COMPLETED'"
-          :disabled="saving"
+          v-if="publishable"
+          :disabled="saving || dirty"
           variant="secondary"
           @click="void togglePublish(!attempt.resultsPublished)"
         >
           {{ attempt.resultsPublished ? actT('unpublishResultsBtn') : actT('publishResultsBtn') }}
         </AppButton>
         <AppButton
-          :disabled="saving"
+          :disabled="saving || dirty"
           variant="ghost"
           @click="void regrade()"
         >
@@ -368,6 +484,15 @@ function regrade() {
       </ul>
     </section>
   </AppEntityPage>
+  <AppUnsavedChangesDialog
+    v-model="discardOpen"
+    :busy="busy"
+    :save-label="
+      !attempt.resultsPublished && !conflict && !uncertain ? actT('saveDraftAndLeave') : undefined
+    "
+    @save="saveDraftAndLeave"
+    @discard="confirmDiscard"
+  />
 </template>
 
 <style scoped>

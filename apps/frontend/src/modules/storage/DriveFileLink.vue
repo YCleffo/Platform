@@ -38,7 +38,7 @@ const { t, locale } = useI18n();
     <small v-if="grid">
       {{ t(kindLabelKey(asset.kind)) }} · {{ formatFileSize(asset.sizeBytes, locale) }}
     </small>
-    <small v-if="grid">{{ formatDateTime(asset.updatedAt ?? asset.createdAt) }}</small>
+    <small v-if="grid">{{ formatDateTime(asset.updatedAt ?? asset.createdAt, locale) }}</small>
     <small v-if="getAssetFolder(asset) !== currentFolder">/{{ getAssetFolder(asset) }}</small>
     <AppBadge
       v-if="isPreviewProcessing(asset)"

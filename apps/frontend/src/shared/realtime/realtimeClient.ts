@@ -720,8 +720,8 @@ export class PlatformRealtimeClient {
       };
     } catch (error) {
       if (!current()) return;
-      // The HTTP client has already attempted session renewal before returning a 401.
-      if (error instanceof ApiError && error.status === 401) {
+      // A final authentication or access failure needs a new session or scope.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         this.disconnect(false);
         return;
       }

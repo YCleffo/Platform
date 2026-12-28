@@ -2,6 +2,8 @@
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { realtimeClient } from '@/shared/realtime/realtimeClient';
+import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
+import { availableChatTypes } from './chatTypes';
 import { coreAdminSession } from '@/core/admin/session';
 import { useI18n } from 'vue-i18n';
 import { formatNumber } from '@/shared/formatting/number';
@@ -92,6 +94,8 @@ const shellSearch = useHeaderSearch();
 const searchField = ref<InstanceType<typeof AppSearchField> | null>(null);
 const roomSearchTarget = ref<HTMLElement | null>(null);
 const showMobileSearch = ref(false);
+const auth = useAdminAuthStore();
+const allowedTypes = computed(() => availableChatTypes(auth.can, !!context.value));
 const isNewChatOpen = ref(false);
 const forwardingMessage = ref<ChatMessage | null>(null);
 const keyboardOffset = ref(0);
@@ -496,6 +500,8 @@ onBeforeUnmount(() => {
     :style="{ '--uchat-keyboard-offset': keyboardOffset + 'px' }"
   >
     <ChatConversationList
+      :can-create="allowedTypes.length > 0"
+      :searching="Boolean(searchQuery.trim())"
       :heading-level="showRoomPageHeading ? 2 : headingLevel"
       :rooms="rooms"
       :active-room-id="activeRoomId"
@@ -756,6 +762,7 @@ onBeforeUnmount(() => {
 
     <ChatNewChatDialog
       v-model="isNewChatOpen"
+      :allowed-types="allowedTypes"
       :organization-id="organizationId"
       :context-type="contextType"
       :context-id="contextId"
@@ -766,7 +773,6 @@ onBeforeUnmount(() => {
           await session.openRoom(roomId);
         }
       "
-      @error="setError"
     />
 
     <ChatForwardDialog

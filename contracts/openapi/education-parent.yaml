@@ -2781,6 +2781,7 @@
           "submissionState": {
             "type": "string",
             "enum": [
+              "NOT_STARTED",
               "IN_PROGRESS",
               "SUBMITTED",
               "RETURNED",
@@ -2973,6 +2974,7 @@
           },
           "homework": {
             "type": "array",
+            "description": "Up to five published assignments still open for this child to submit. Closed, archived and already submitted work remains in the homework history.",
             "items": {
               "$ref": "#/components/schemas/Homework"
             }
@@ -4105,6 +4107,10 @@
           "historyLimit": {
             "type": "integer",
             "minimum": 0
+          },
+          "logicHistoryIncomplete": {
+            "type": "boolean",
+            "description": "True when some Logic attempts contribute to totals but lack reliable round data for the detailed history."
           },
           "historyTruncated": {
             "type": "boolean"

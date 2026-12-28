@@ -35,8 +35,10 @@ final readonly class RolePermissionsAction
             return $codes === null ? $responses->notFound(ApiMessage::RBAC_TARGET_NOT_FOUND) : $responses->success(['permissions' => $codes]);
         }
         $body = $request->getParsedBody();
-        if (!is_array($body) || array_keys($body) !== ['permissions']
-            || !is_array($body['permissions']) || !array_is_list($body['permissions'])) {
+        if (!is_array($body) || array_diff_key($body, ['permissions' => true, 'expectedPermissions' => true]) !== []
+            || !isset($body['permissions']) || !is_array($body['permissions']) || !array_is_list($body['permissions'])
+            || (array_key_exists('expectedPermissions', $body)
+                && (!is_array($body['expectedPermissions']) || !array_is_list($body['expectedPermissions'])))) {
             return $responses->error(ApiMessage::VALIDATION_INVALID, httpCode: Status::UNPROCESSABLE_ENTITY);
         }
         try {
@@ -45,6 +47,7 @@ final readonly class RolePermissionsAction
                 $id,
                 $body['permissions'],
                 ClientContext::fromRequest($request),
+                $body['expectedPermissions'] ?? null,
             );
             return $codes === null ? $responses->notFound(ApiMessage::RBAC_TARGET_NOT_FOUND) : $responses->success(['permissions' => $codes]);
         } catch (ConflictException) {

@@ -18,7 +18,7 @@ import {
   type PrivacyDeadline,
 } from '@/shared/api/core/privacy';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
-import { ApiError } from '@/shared/api/errors';
+import { isMutationOutcomeUnknown, ApiError } from '@/shared/api/errors';
 import { formatDateTime } from '@/shared/formatting/date';
 import { useAdminOperation } from '../useAdminOperation';
 import PrivacyOperationDialog from './PrivacyOperationDialog.vue';
@@ -201,11 +201,7 @@ async function execute(command: OperatorCommand) {
   } catch (caught) {
     if (actions.current(request)) {
       actionError.value = caught;
-      uncertain.value = !(
-        caught instanceof ApiError &&
-        caught.status >= 400 &&
-        caught.status < 500
-      );
+      uncertain.value = isMutationOutcomeUnknown(caught);
       if (caught instanceof ApiError && [403, 404].includes(caught.status)) {
         operation.value = null;
         await load(true);

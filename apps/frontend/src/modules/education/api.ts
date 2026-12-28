@@ -159,7 +159,7 @@ export const educationApi = {
   updateProgram: (
     org: string,
     id: string,
-    values: { name: string; description: string; archived?: boolean },
+    values: { name: string; description: string; archived?: boolean; version: number },
   ) => write(`/programs/${pathId(id)}`, org, values, programGuard, 'PUT'),
   createCurriculumModule: (
     org: string,
@@ -175,7 +175,13 @@ export const educationApi = {
   updateCurriculumModule: (
     org: string,
     id: string,
-    values: { name: string; description: string; position: number; archived?: boolean },
+    values: {
+      name: string;
+      description: string;
+      position: number;
+      archived?: boolean;
+      version: number;
+    },
   ) =>
     write(
       `/curriculum-modules/${pathId(id)}`,
@@ -198,7 +204,13 @@ export const educationApi = {
   updateCurriculumLesson: (
     org: string,
     id: string,
-    values: { title: string; description: string; position: number; archived?: boolean },
+    values: {
+      title: string;
+      description: string;
+      position: number;
+      archived?: boolean;
+      version: number;
+    },
   ) =>
     write(
       `/curriculum-lessons/${pathId(id)}`,

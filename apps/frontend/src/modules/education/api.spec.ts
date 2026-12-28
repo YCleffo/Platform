@@ -277,10 +277,13 @@ describe('Education response boundary', () => {
             {
               id,
               name: 'Module',
+              version: 1,
               description: '',
               position: 0,
               archivedAt: null,
-              lessons: [{ id, title: 'Lesson', description: '', position: 0, archivedAt: null }],
+              lessons: [
+                { id, title: 'Lesson', version: 1, description: '', position: 0, archivedAt: null },
+              ],
             },
           ],
         },

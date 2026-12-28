@@ -59,7 +59,11 @@ watch(data, (items) => {
 });
 const workspace = computed(() => {
   if (props.surface !== 'workspace') return props.context;
-  return { organizationId: selectedOrgId.value, personId: personId.value, timezone: undefined };
+  return {
+    organizationId: selectedOrgId.value,
+    personId: personId.value,
+    timezone: auth.identity?.timezone || undefined,
+  };
 });
 
 const initialMessageId = computed(() =>

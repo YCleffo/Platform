@@ -36,6 +36,19 @@ final readonly class ActivityAction
 
             $orgId = OrganizationInput::Request->resolve($request);
 
+            $publish = true;
+            $revision = null;
+            if ($operation === 'publish_attempt_results') {
+                $publish = array_key_exists('publish', $body) ? $body['publish'] : true;
+                if (!is_bool($publish)) {
+                    throw new HttpError(422, 'invalid_publish');
+                }
+                $revision = $body['revision'] ?? null;
+                if ($revision !== null && !is_int($revision)) {
+                    throw new HttpError(422, 'invalid_revision');
+                }
+            }
+
             $result = match ($operation) {
                 'modules' => $engine->listModules($identity, $orgId),
                 'set_module' => $engine->setModule($identity, $orgId, $id, $body),
@@ -55,7 +68,7 @@ final readonly class ActivityAction
                 'submit_attempt' => $engine->submitAttempt($identity, $orgId, $id, $body),
                 'review_attempt' => $engine->reviewAttempt($identity, $orgId, $id, $body),
                 'regrade_attempt' => $engine->regradeAttempt($identity, $orgId, $id, $body),
-                'publish_attempt_results' => $engine->publishAttemptResults($identity, $orgId, $id, (bool) ($body['publish'] ?? true)),
+                'publish_attempt_results' => $engine->publishAttemptResults($identity, $orgId, $id, $publish, $revision),
                 'list_activity_attempts' => $engine->listActivityAttempts($identity, $orgId, $id, $query),
                 'question_bank_list' => $engine->listQuestionBank($identity, $orgId, $query),
                 'question_bank_create' => $engine->createQuestionBankItem($identity, $orgId, $body),

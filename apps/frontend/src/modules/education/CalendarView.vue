@@ -2,13 +2,12 @@
 import { resolvePageErrorKind } from '@/shared/errors/humanize';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { validDate } from '@/shared/formatting/temporal';
+import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { zonedDay } from '@/shared/formatting/calendar';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCalendar from '@/shared/ui/calendar/AppCalendar.vue';
 import {
   calendarFetchRange,
-  calendarMaxEnd,
-  calendarModes,
   type AppCalendarPeriod,
   type AppCalendarItem,
 } from '@/shared/ui/calendar/calendarModel';
@@ -22,6 +21,9 @@ import CalendarNoteDialog from './CalendarNoteDialog.vue';
 import { educationApi } from './api';
 import {
   calendarItemCounts,
+  calendarPeriod,
+  calendarQuery,
+  eventLocation,
   droppedNoteStart,
   noteStart,
   filterCalendarItems,
@@ -40,28 +42,14 @@ const { t, locale } = useEducationI18n();
 const { issue } = useEducationFeedback();
 const initialHeader = workspace.header!;
 const header = computed(() => workspace.header ?? initialHeader);
+const contained = useMediaQuery('(min-width: 768px) and (min-height: 40rem)');
 const period = computed<AppCalendarPeriod>({
-  get: (): AppCalendarPeriod => {
-    const rawDate = route.query.date;
-    const date = typeof rawDate === 'string' && validDate(rawDate) ? rawDate : header.value.date;
-    const end = route.query.end;
-    if (typeof end === 'string' && validDate(end) && end > date && end <= calendarMaxEnd(date))
-      return { date, end, mode: 'agenda' };
-    const mode = calendarModes.find((value) => value === route.query.view) ?? 'week';
-    return { date, mode };
-  },
-  set: ({ date, mode, end }: AppCalendarPeriod) => {
-    void router.replace({
-      query: {
-        ...route.query,
-        date,
-        end,
-        view: mode,
-      },
-    });
+  get: () => calendarPeriod(route.query, header.value.date),
+  set: (value) => {
+    void router.replace({ query: { ...route.query, ...calendarQuery(value) } });
   },
 });
-
+const createQuery = computed(() => calendarQuery(period.value));
 const filter = ref<CalendarFilter>('all');
 const fetched = computed(() => calendarFetchRange(period.value));
 const { data, loading, error, refresh } = useEducationResource(
@@ -136,11 +124,17 @@ async function saveNote(values: {
   if (!canWrite.value) return;
   await run(
     () => educationApi.createEvent(workspace.organizationId, { ...values, kind: 'note' }),
-    async () => {
+    async (created) => {
       draft.value = null;
       filter.value = 'all';
       toast.show(t('education.noteSaved'), 'success');
-      await refresh();
+      const previous = fetched.value;
+      const wasYear = period.value.mode === 'year';
+      await router.replace(
+        eventLocation(period.value, zonedDay(created.startsAt, header.value.timezone), created.id),
+      );
+      if (!wasYear && previous.from === fetched.value.from && previous.to === fetched.value.to)
+        await refresh();
     },
   );
   if (uncertain.value) await refresh();
@@ -183,14 +177,14 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
 <template>
   <AppPage
     width="full"
-    contained-body
+    :contained-body="contained"
   >
     <template #header>
       <AppPageHeader :title="t('calendar.title')">
         <template #actions>
           <AppButton
             leading-icon="plus"
-            :to="`/lessons/new?date=${period.date}`"
+            :to="{ path: '/lessons/new', query: createQuery }"
             variant="primary"
           >
             {{ t('education.createLesson') }}
@@ -203,7 +197,7 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
             {{ t('education.createNote') }}
           </AppButton>
           <AppButton
-            :to="`/calendar/new?date=${period.date}`"
+            :to="{ path: '/calendar/new', query: createQuery }"
             variant="secondary"
           >
             {{ t('education.createEvent') }}
@@ -213,7 +207,7 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
     </template>
     <AppCalendar
       v-model="period"
-      contained
+      :contained="contained"
       :can-create="canWrite"
       @create="createNote"
       @open="viewNote"

@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import ChatNewChatDialog from './ChatNewChatDialog.vue';
+import { ApiError } from '@/shared/api/errors';
+import { availableChatTypes } from './chatTypes';
 import { chatT } from './chatI18n';
 import { chatApi } from './chatApi';
 
@@ -12,6 +14,7 @@ vi.mock('./chatApi', () => ({
   },
 }));
 
+const allowedTypes = availableChatTypes(() => true, false);
 const contact = {
   id: 'person-colleague',
   personId: 'person-colleague',
@@ -34,7 +37,7 @@ describe('ChatNewChatDialog', () => {
       });
 
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-1' },
+      props: { modelValue: true, allowedTypes, organizationId: 'org-1' },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     try {
@@ -64,6 +67,53 @@ describe('ChatNewChatDialog', () => {
     }
   });
 
+  it('shows only permitted types, preserves direct text on denied creation and blocks a live permission change', async () => {
+    vi.mocked(chatApi.listContacts).mockResolvedValue({
+      items: [contact],
+      hasMore: false,
+      offset: 0,
+    });
+    vi.mocked(chatApi.createRoom).mockRejectedValueOnce(
+      new ApiError(403, 'access_denied', 'Denied'),
+    );
+    const direct = (permission: string) => permission === 'chat.rooms.direct';
+    expect(availableChatTypes(direct, true)).toEqual(['direct']);
+    expect(availableChatTypes(() => false, false)).toEqual([]);
+    const wrapper = mount(ChatNewChatDialog, {
+      attachTo: document.body,
+      props: {
+        modelValue: true,
+        organizationId: 'org',
+        allowedTypes: availableChatTypes(direct, false),
+      },
+      global: { plugins: [i18n], stubs: { teleport: true } },
+    });
+    try {
+      await flushPromises();
+      expect(wrapper.text()).not.toContain(chatT('roomTypeOrg'));
+      expect(wrapper.text()).not.toContain(chatT('roomTypeGroup'));
+      expect(wrapper.find('#uchat-new-title').exists()).toBe(false);
+      await wrapper.get('input[type="checkbox"]').setValue(true);
+      await wrapper.get('#uchat-new-body').setValue('My question');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(vi.mocked(chatApi.createRoom).mock.calls.at(-1)?.[1]).toMatchObject({
+        roomType: 'direct',
+        title: undefined,
+        body: 'My question',
+      });
+      expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain(chatT('createDenied'));
+      expect(wrapper.get('#uchat-new-body').element).toHaveProperty('value', 'My question');
+      const attempts = vi.mocked(chatApi.createRoom).mock.calls.length;
+      await wrapper.setProps({ allowedTypes: [] });
+      expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('form').trigger('submit');
+      expect(chatApi.createRoom).toHaveBeenCalledTimes(attempts);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('loads contacts when the dialog is mounted already open', async () => {
     vi.mocked(chatApi.listContacts).mockResolvedValue({
       items: [{ ...contact, role: 'core.member' }],
@@ -72,7 +122,7 @@ describe('ChatNewChatDialog', () => {
     });
 
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-1' },
+      props: { modelValue: true, allowedTypes, organizationId: 'org-1' },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();
@@ -97,7 +147,7 @@ describe('ChatNewChatDialog', () => {
     });
 
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: '' },
+      props: { modelValue: true, allowedTypes, organizationId: '' },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();
@@ -122,7 +172,7 @@ describe('ChatNewChatDialog', () => {
       offset: 0,
     });
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-1' },
+      props: { modelValue: true, allowedTypes, organizationId: 'org-1' },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();
@@ -142,12 +192,19 @@ describe('ChatNewChatDialog', () => {
       offset: 0,
     });
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-1' },
+      props: { modelValue: true, allowedTypes, organizationId: 'org-1' },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();
 
     await wrapper.get('#chat-contact-person-colleague').setValue(true);
+    expect(wrapper.find('#uchat-new-title').exists()).toBe(false);
+    const selectGroup = () =>
+      wrapper
+        .findAll('[role="tab"]')
+        .find((tab) => tab.text().includes(chatT('roomTypeGroup')))!
+        .trigger('click');
+    await selectGroup();
     await wrapper.get('#uchat-new-title').setValue('Временное название');
     await wrapper.get('#uchat-contact-search').setValue('Анна');
     expect(wrapper.text()).toContain('Анна');
@@ -157,6 +214,8 @@ describe('ChatNewChatDialog', () => {
     await wrapper.setProps({ modelValue: true });
     await flushPromises();
 
+    expect(wrapper.find('#uchat-new-title').exists()).toBe(false);
+    await selectGroup();
     expect(wrapper.get('#uchat-new-title').element).toHaveProperty('value', '');
     expect(wrapper.get('#uchat-contact-search').element).toHaveProperty('value', '');
     expect(
@@ -174,6 +233,7 @@ describe('ChatNewChatDialog', () => {
     const wrapper = mount(ChatNewChatDialog, {
       props: {
         modelValue: true,
+        allowedTypes,
         organizationId: 'org-1',
         contextType: 'group',
         contextId: 'group-1',
@@ -212,7 +272,7 @@ describe('ChatNewChatDialog', () => {
       >);
       const wrapper = mount(ChatNewChatDialog, {
         attachTo: document.body,
-        props: { modelValue: true, organizationId: 'org-1' },
+        props: { modelValue: true, allowedTypes, organizationId: 'org-1' },
         global: { plugins: [i18n], stubs: { teleport: true } },
       });
       try {
@@ -250,7 +310,12 @@ describe('ChatNewChatDialog', () => {
     >);
     const wrapper = mount(ChatNewChatDialog, {
       attachTo: document.body,
-      props: { modelValue: true, organizationId: 'org-1', initialRecipientId: contact.personId },
+      props: {
+        modelValue: true,
+        allowedTypes,
+        organizationId: 'org-1',
+        initialRecipientId: contact.personId,
+      },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     try {
@@ -262,6 +327,7 @@ describe('ChatNewChatDialog', () => {
       const boxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
       expect(boxes.map((box) => box.element.checked)).toEqual([false, false]);
       await boxes[1]!.setValue(true);
+      await wrapper.get('#uchat-new-title').setValue('Child two');
       expect(boxes.map((box) => box.element.checked)).toEqual([false, true]);
       await wrapper
         .findAll('button')
@@ -272,6 +338,7 @@ describe('ChatNewChatDialog', () => {
         roomType: 'context',
         contextType: 'student',
         contextId: 'two',
+        title: 'Child two',
         memberPersonIds: [teacher.personId],
       });
     } finally {
@@ -296,6 +363,7 @@ describe('ChatNewChatDialog', () => {
       attachTo: document.body,
       props: {
         modelValue: true,
+        allowedTypes,
         organizationId: 'org-1',
         contextType: 'group',
         contextId: 'group-1',
@@ -337,7 +405,7 @@ describe('ChatNewChatDialog', () => {
       .mockResolvedValueOnce({ items: [contact], hasMore: false, offset: 0 });
 
     const wrapper = mount(ChatNewChatDialog, {
-      props: { modelValue: true, organizationId: 'org-old' },
+      props: { modelValue: true, allowedTypes, organizationId: 'org-old' },
       global: { plugins: [i18n], stubs: { teleport: true } },
     });
     await flushPromises();

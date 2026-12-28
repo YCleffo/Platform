@@ -1,3 +1,4 @@
+import type { NotificationSummary } from '@/modules/notifications/notificationI18n';
 import type { PortalLesson } from '../educationTypes';
 import type { RouteLocationRaw } from 'vue-router';
 import { workspaceApi } from '@/shared/api/workspaceApi';
@@ -22,7 +23,7 @@ export interface PortalHome {
   }>;
   activities: ParentActivityResult[];
   unreadCount: number | null;
-  notifications?: { id: string; title: string; createdAt: string }[];
+  notifications?: NotificationSummary[];
   family?: Pick<ParentHome, 'attendance' | 'homework'>;
   student?: StudentDashboard;
 }

@@ -1809,6 +1809,10 @@ export default {
     roleCode: 'Код роли',
     roleName: 'Название роли',
     roleDescription: 'Описание роли',
+    rbacMatrixRechecked:
+      'Подтверждение записи не получено. Загружены текущие права роли {role}. Проверьте их перед следующим изменением.',
+    rbacMatrixConflict:
+      'Права роли изменились. Проверьте актуальные разрешения перед повторным изменением.',
     rbacMatrixUpdated: 'Права роли {role} успешно обновлены.',
     roleCreated: 'Роль {name} успешно создана.',
     roleAssigned: 'Роль успешно назначена.',
@@ -1850,6 +1854,11 @@ export default {
       subscription_plan_change: 'Смена тарифа',
     },
     actions: {
+      core: {
+        rbac: {
+          permissions_updated: 'Разрешения роли изменены',
+        },
+      },
       auth: {
         account: {
           activated: 'Учётная запись активирована',
@@ -2217,7 +2226,8 @@ export default {
     breadcrumbs: 'Путь к папке',
     title: 'Файловый диск',
     subtitle: 'Управление личными документами, версиями файлов и облачной синхронизацией.',
-    storageSummary: 'В списке: {count} · {size}',
+    storageSummary: 'Всего на Диске — {count} · {size}',
+    emptyFolder: 'В этой папке пока нет файлов.',
     usedOf: 'Использовано {used} из {limit}',
     uploadFile: 'Загрузить файл',
     uploadSuccess: 'Файл успешно загружен.',
@@ -2662,6 +2672,13 @@ export default {
     notificationsGroupToggle: 'Группировать по категориям',
     notificationsShowToasts: 'Всплывающие уведомления',
     notificationsVibrate: 'Вибрация',
+    quietStartMissing: 'Укажите начало тихих часов или очистите время окончания.',
+    quietEndMissing: 'Укажите окончание тихих часов или очистите время начала.',
+    quietStartInvalid: 'Проверьте время начала. Используйте формат ЧЧ:ММ.',
+    quietEndInvalid: 'Проверьте время окончания. Используйте формат ЧЧ:ММ.',
+    quietEqual: 'Начало и окончание тихих часов должны различаться.',
+    invalidDelivery: 'Проверьте время начала и окончания тихих часов и часовой пояс аккаунта.',
+    saveDeliveryAndLeave: 'Сохранить и выйти',
     notificationsQuietStart: 'Начало тихих часов',
     notificationsQuietEnd: 'Конец тихих часов',
     notificationCoreSecurity: 'Настройки безопасности аккаунта изменились',
@@ -2678,6 +2695,10 @@ export default {
     notificationAchievementUnlocked: 'Получено достижение',
     notificationActivityAssigned: 'Назначена активность: {title}',
     notificationActivityRevoked: 'Назначение активности отозвано',
+    notificationActivitySubmitted: 'Ответ отправлен на проверку — {title}',
+    notificationNeedsReview: 'Есть ответы для ручной проверки.',
+    notificationScore: 'Результат — {score} из {max}.',
+    notificationsArchived: 'В архиве',
     notificationActivityEvaluated: 'Активность проверена: {title}',
     notificationActivityRegraded: 'Оценка изменена: {title}',
     notificationMediaCompleted: 'Файл обработан',

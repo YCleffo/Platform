@@ -20,7 +20,10 @@ const props = withDefaults(
     attendance?: AttendanceTotals | null;
     results?: readonly PortalLesson[];
     lessonLink?: (id: string) => RouteLocationRaw;
-    homework?: readonly Pick<ParentHomework, 'id' | 'title' | 'dueAt' | 'submissionState'>[];
+    homework?: readonly Pick<
+      ParentHomework,
+      'id' | 'title' | 'dueAt' | 'submissionState' | 'status'
+    >[];
     timezone?: string;
     hideDebts?: boolean;
   }>(),
@@ -102,6 +105,7 @@ const resultRows = computed<ChartRow[]>(() => [
 const nowTime = Date.now();
 const homeworkDebts = computed(() => {
   return props.homework.filter((hw) => {
+    if (hw.status !== 'PUBLISHED') return false;
     const isOverdue =
       hw.dueAt &&
       Date.parse(hw.dueAt) < nowTime &&

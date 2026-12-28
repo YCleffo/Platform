@@ -413,11 +413,26 @@ try {
   await navigateClientSide(page, '/admin/settings');
   await openConfigurationTab('Feature flags');
   await button('Add feature flag').click();
-  await page.locator('#config-flag-code').fill(prefix + 'flag');
+  const flagAck = page.locator('#config-flag-ack');
+  const flagCode = page.locator('#config-flag-code');
+  const expectFreshReview = async () => {
+    assert.equal(await flagAck.isChecked(), false);
+    assert.equal(await button('Save changes', true).isDisabled(), true);
+  };
+  await flagCode.fill(prefix + 'another');
+  await flagAck.check();
+  await flagCode.fill(prefix + 'flag');
+  await expectFreshReview();
+  await flagAck.check();
   await selectDropdown(page, 'config-flag-module', moduleCode);
+  await expectFreshReview();
+  await flagAck.check();
   await page.locator('#config-flag-enabled').check();
+  await expectFreshReview();
+  await flagAck.check();
   await page.locator('#config-flag-rollout').focus();
   await page.keyboard.press('End');
+  await expectFreshReview();
   await button('Add item', true).click();
   await page.locator('input[id^="value-key-"]').fill('label');
   await page.locator('input[id^="value-text-"]').fill('Real feature');
@@ -431,6 +446,11 @@ try {
     .locator('.config-card')
     .filter({ has: page.getByRole('heading', { name: prefix + 'flag', exact: true }) }), 'Edit');
   assert.equal(await page.locator('#config-flag-enabled').isChecked(), true);
+  await flagAck.check();
+  await page.locator('#config-flag-enabled').uncheck();
+  await expectFreshReview();
+  await page.locator('#config-flag-enabled').check();
+  await expectFreshReview();
   await button('Cancel', true).click();
   states.push(
     'related-module feature flag form persists boolean, rollout and structured config; fresh edit reloads current DTO',

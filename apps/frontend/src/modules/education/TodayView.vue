@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  notificationTitle,
+  notificationBody,
+  type NotificationSummary,
+} from '@/modules/notifications/notificationI18n';
 import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppLinkSection from '@/shared/ui/surfaces/AppLinkSection.vue';
@@ -50,12 +55,8 @@ interface DashboardManualGrading {
   submittedAt: string | null;
 }
 
-interface DashboardNotificationItem {
-  id: string;
-  title: string;
-  body?: string | null;
+interface DashboardNotificationItem extends NotificationSummary {
   resourcePath?: string | null;
-  createdAt: string;
   readAt?: string | null;
 }
 
@@ -161,8 +162,8 @@ const recentNotifications = computed(() => {
     { data?: { items?: DashboardNotificationItem[] } } | undefined;
   return (widget?.data?.items ?? []).map((item) => ({
     id: item.id,
-    title: item.title,
-    description: item.body,
+    title: notificationTitle(item),
+    description: notificationBody(item),
     to: item.resourcePath || '/notifications',
     ...(!item.readAt ? { badge: t('education.unread') } : {}),
   }));

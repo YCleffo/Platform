@@ -77,6 +77,7 @@ export const progressGuard: Guard<ActivityProgress> = (v): v is ActivityProgress
   (v.logic.bestScore === null || num(v.logic.bestScore)) &&
   Array.isArray(v.logic.history) &&
   v.logic.history.every(historyGuard) &&
+  (v.logicHistoryIncomplete === undefined || typeof v.logicHistoryIncomplete === 'boolean') &&
   Array.isArray(v.achievements) &&
   v.achievements.every(achievementGuard) &&
   count(v.completedAssignments);

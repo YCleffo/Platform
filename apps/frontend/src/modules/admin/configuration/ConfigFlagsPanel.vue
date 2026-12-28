@@ -1,4 +1,5 @@
 ﻿<script setup lang="ts">
+import { useActionAcknowledgement } from '@/shared/composables/useActionAcknowledgement';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -43,7 +44,15 @@ const enabled = ref(false);
 const rollout = ref(0);
 const description = ref('');
 const draft = ref(draftValue({}));
-const ack = ref(false);
+const ack = useActionAcknowledgement(
+  code,
+  moduleCode,
+  enabled,
+  rollout,
+  description,
+  draft,
+  deleting,
+);
 const snapshot = () =>
   JSON.stringify([
     code.value,

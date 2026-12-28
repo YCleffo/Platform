@@ -91,15 +91,23 @@ export function useNotificationInbox(options: InboxOptions) {
     toast.error(resolveErrorMessage(error));
   }
 
-  const hasSelectedRead = computed(() =>
-    items.value.some(
-      (item) => selectedIds.value.includes(item.id) && item.readAt && !item.archivedAt,
-    ),
-  );
-
-  const hasSelectedArchived = computed(() =>
-    items.value.some((item) => selectedIds.value.includes(item.id) && item.archivedAt),
-  );
+  const targets = computed(() => {
+    const selection = new Set(selectedIds.value);
+    const read: string[] = [];
+    const unread: string[] = [];
+    const archive: string[] = [];
+    const restore: string[] = [];
+    for (const item of items.value) {
+      if (!selection.has(item.id)) continue;
+      if (item.archivedAt) {
+        restore.push(item.id);
+      } else {
+        archive.push(item.id);
+        (item.readAt ? unread : read).push(item.id);
+      }
+    }
+    return { read, unread, archive, restore };
+  });
 
   async function refresh(): Promise<void> {
     const scope = currentScope();
@@ -223,14 +231,15 @@ export function useNotificationInbox(options: InboxOptions) {
   }
 
   async function handleBulkRead(read = true): Promise<void> {
-    if (bulkBusy.value || selectedIds.value.length === 0) return;
+    const ids = read ? targets.value.read : targets.value.unread;
+    if (bulkBusy.value || !ids.length) return;
     const scope = currentScope();
     const token = scopeRevision;
     bulkBusy.value = true;
     try {
       const res = await notificationsApi.bulkRead(
         scope.organizationId,
-        { ids: selectedIds.value, category: categoryFilter.value || undefined, read },
+        { ids, category: categoryFilter.value || undefined, read },
         scope.parentStudentId,
       );
       if (!isScopeCurrent(token)) return;
@@ -256,7 +265,8 @@ export function useNotificationInbox(options: InboxOptions) {
   }
 
   async function handleBulkArchive(readOnly = false, archived = true): Promise<void> {
-    if (bulkBusy.value || (!readOnly && selectedIds.value.length === 0)) return;
+    const ids = archived ? targets.value.archive : targets.value.restore;
+    if (bulkBusy.value || (!readOnly && !ids.length)) return;
     const scope = currentScope();
     const token = scopeRevision;
     bulkBusy.value = true;
@@ -265,7 +275,7 @@ export function useNotificationInbox(options: InboxOptions) {
         scope.organizationId,
         readOnly
           ? { readOnly: true, category: categoryFilter.value || undefined }
-          : { ids: selectedIds.value, category: categoryFilter.value || undefined, archived },
+          : { ids, category: categoryFilter.value || undefined, archived },
         scope.parentStudentId,
       );
       if (!isScopeCurrent(token)) return;
@@ -418,8 +428,7 @@ export function useNotificationInbox(options: InboxOptions) {
     setSelectionMode,
     bulkBusy,
     markingAllRead,
-    hasSelectedRead,
-    hasSelectedArchived,
+    targets,
     clearFilters,
     refresh,
     markRead,

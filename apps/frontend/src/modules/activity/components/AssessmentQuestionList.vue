@@ -5,7 +5,7 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, activityCount } from '@/modules/activity/activityI18n';
 import { QUESTION_TYPES, type AssessmentQuestion } from '../assessmentTypes';
 import type { AssessmentQuestionActions } from '../composables/useAssessmentQuestions';
 import AssessmentQuestionCard from './AssessmentQuestionCard.vue';
@@ -65,10 +65,8 @@ async function addQuizQuestion() {
     <AppToolbar>
       <template #start>
         <p>
-          <strong>{{ questions.length }}</strong>
-          {{ actT('questionsCount') }} ·
-          <strong>{{ totalPoints }}</strong>
-          {{ actT('score') }}
+          {{ activityCount('questions', questions.length) }} ·
+          {{ activityCount('points', totalPoints) }}
         </p>
       </template>
       <template

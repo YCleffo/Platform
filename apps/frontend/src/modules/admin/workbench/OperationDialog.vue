@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { labelWithCode } from '@/shared/i18n/codeLabel';
+import { useActionAcknowledgement } from '@/shared/composables/useActionAcknowledgement';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { isRolePermissions } from '@/shared/api/core/rbac';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { loadOrganizationPage } from '@/shared/api/core/organizationPages';
-import { ApiError, ApiResponseError } from '@/shared/api/errors';
+import { isMutationOutcomeUnknown, ApiError, ApiResponseError } from '@/shared/api/errors';
 import { writeClipboardText } from '@/shared/browser/clipboard';
 import { coreAdminSession } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -34,7 +37,7 @@ const props = defineProps<{
     signal: AbortSignal,
   ) => Promise<unknown>;
 }>();
-const emit = defineEmits<{ done: [] }>();
+const emit = defineEmits<{ done: []; refresh: [] }>();
 const open = defineModel<boolean>({ required: true });
 const { t, te } = useI18n();
 const toast = useToast();
@@ -44,12 +47,17 @@ const error = ref('');
 const fieldError = ref('');
 const busy = ref(false);
 const preparing = ref(false);
-const ack = ref(false);
+const ack = useActionAcknowledgement(
+  data,
+  () => props.row,
+  () => props.operation,
+);
 const result = ref<unknown>(null);
 const page = ref<{ total: number; offset: number; limit: number } | null>(null);
 const resultOpen = ref(false);
 const unavailable = ref(false);
 const stepUp = ref(false);
+let originalPermissions: string[] | undefined;
 let generation = 0;
 let controller: AbortController | undefined;
 const uncertain = ref(false);
@@ -86,6 +94,7 @@ async function closeResult(isOpen: boolean): Promise<void> {
 }
 
 function clear(): void {
+  originalPermissions = undefined;
   generation++;
   controller?.abort();
   data.value = {};
@@ -121,6 +130,11 @@ async function prepare(): Promise<void> {
     if (version !== generation || epoch !== coreAdminSession.epoch()) return;
     if (!record || typeof record !== 'object' || Array.isArray(record))
       throw new ApiResponseError(path);
+    if (op.key === 'role.replace') {
+      if (!isRolePermissions(record)) throw new ApiResponseError(path);
+      originalPermissions = [...record.permissions];
+      uncertain.value = false;
+    }
     data.value = initialData(op.fields, { ...props.row, ...record });
     initial.value = JSON.stringify(data.value);
   } catch (e) {
@@ -171,6 +185,10 @@ async function submit(offset = 0): Promise<void> {
   try {
     body = serialize(op.fields, data.value);
     path = operationPath(op, props.row, data.value);
+    if (op.key === 'role.replace') {
+      if (!originalPermissions) throw new ApiResponseError(path);
+      body.expectedPermissions = originalPermissions;
+    }
     if (op.key === 'account.create' && body.accountType === 'human' && !body.personId)
       throw new FormValidationError('personId', 'required');
     if (op.key === 'hold.create' && body.scopeType === 'subject' && !body.subjectPersonId)
@@ -229,6 +247,19 @@ async function submit(offset = 0): Promise<void> {
   } catch (e) {
     if (version !== generation) return;
     error.value = resolveErrorMessage(e);
+    if (
+      op.key === 'representation.verify' &&
+      e instanceof ApiError &&
+      [409, 422].includes(e.status)
+    ) {
+      error.value = t('workbench.checkRepresentation');
+      unavailable.value = true;
+      emit('refresh');
+    }
+    if (op.key === 'role.replace' && e instanceof ApiError && e.status === 409) {
+      unavailable.value = true;
+      error.value = t('admin.rbacMatrixConflict');
+    }
     stepUp.value =
       !!props.run &&
       e instanceof ApiError &&
@@ -243,7 +274,8 @@ async function submit(offset = 0): Promise<void> {
         result.value = [];
       }
     }
-    if (op.method !== 'GET' && (!(e instanceof ApiError) || e.status >= 500)) {
+    if (op.method !== 'GET' && isMutationOutcomeUnknown(e)) {
+      if (op.key === 'role.replace') unavailable.value = true;
       uncertain.value = true;
       reviewed.value = false;
     }
@@ -303,7 +335,12 @@ onBeforeUnmount(clear);
       v-if="row.name || row.displayName || row.label || row.id"
       class="app-secondary-text app-multiline"
     >
-      {{ row.name || row.displayName || row.label || row.id }}
+      {{
+        operation?.key.startsWith('role.') && typeof row.name === 'string'
+          ? labelWithCode(row.name, row.code)
+          : row.name || row.displayName || row.label || row.id
+      }}
+      <span v-if="operation?.key.startsWith('representation.') && row.name">· {{ row.id }}</span>
     </p>
     <AppContentState
       :loading="preparing"

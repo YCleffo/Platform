@@ -15,6 +15,8 @@ import { isRoomMuted, kindLabel, roomLabel, roomTypeLabel, wsStatusLabel } from 
 
 defineProps<{
   headingLevel: 1 | 2;
+  canCreate: boolean;
+  searching: boolean;
   rooms: ChatRoomSummary[];
   activeRoomId: string;
   roomsLoading: boolean;
@@ -76,6 +78,7 @@ function roomPreview(room: ChatRoomSummary): string {
         </template>
       </AppPageHeader>
       <AppButton
+        v-if="canCreate"
         icon="plus"
         :label="chatT('newChat')"
         size="s"
@@ -119,7 +122,7 @@ function roomPreview(room: ChatRoomSummary): string {
                 loading-variant="list"
                 :loading-lines="5"
                 :error="roomsError"
-                :empty="chatT('emptyRooms')"
+                :empty="searching ? chatT('noRoomResults') : chatT('emptyRooms')"
                 compact
               />
             </li>

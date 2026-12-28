@@ -101,6 +101,94 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame(4.0, (float) $engine->regradeAttempt($teacher, $org, $id)['rawScore']);
     }
 
+    public function testAssignmentSelectionAndLimitRespectTheSameParticipantAndVisibility(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $player = $this->learner['identity'];
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-assessment', 'title' => 'Controlled test', 'publish' => true,
+            'maxAttempts' => 1, 'config' => ['openPractice' => false],
+            'content' => ['questions' => [
+                ['id' => 'essay', 'questionType' => 'long_text', 'content' => ['prompt' => 'Explain'], 'points' => 1],
+            ]],
+        ]);
+        $aid = $activity['id'];
+        $assigned = $engine->assignActivity($teacher, $org, $aid, [
+            'targetType' => 'student', 'targetId' => $this->learner['id'],
+        ]);
+        $engine->assignActivity($teacher, $org, $aid, ['targetType' => 'student', 'targetId' => $this->peer['id']]);
+        $filter = ['activityId' => $aid, 'runnableOnly' => '1'];
+        self::assertSame([$assigned['id']], array_column($engine->listAssignments($player, $org, $filter)['items'], 'id'));
+        self::assertSame([], $engine->listAssignments($teacher, $org, $filter)['items']);
+        $items = array_column($engine->listActivities($player, $org)['items'], null, 'id');
+        self::assertFalse($items[$aid]['canStartOpenPractice']);
+        $this->assertActivityError(403, 'assignment_required', fn() => $engine->startAttempt($player, $org, $aid, []));
+        $input = ['assignmentId' => $assigned['id'], 'resumeActive' => true];
+        $attempt = $engine->startAttempt($player, $org, $aid, $input);
+        $engine->submitAttempt($player, $org, $attempt['id'], ['revision' => $attempt['revision'], 'answers' => ['essay' => 'Done']]);
+        $this->assertActivityError(409, 'max_attempts_reached', fn() => $engine->startAttempt($player, $org, $aid, $input));
+        $reopened = $engine->startAttempt($player, $org, $aid, $input + ['resumeLatestOnLimit' => true]);
+        self::assertSame($attempt['id'], $reopened['id']);
+        self::assertSame('PENDING_REVIEW', $reopened['state']);
+        self::assertNull($reopened['rawScore']);
+        self::assertFalse($reopened['canRevealAnswers']);
+        $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->startAttempt($this->peer['identity'], $org, $aid, $input + ['resumeLatestOnLimit' => true]));
+    }
+
+    public function testReviewCannotExposeDraftOrPublishAStaleRevision(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacherIdentity();
+        $org = $this->teacher->organizationId;
+        $player = $this->learner['identity'];
+        $activity = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-assessment', 'title' => 'Review publication', 'publish' => true,
+            'content' => ['questions' => [
+                ['id' => 'essay', 'questionType' => 'long_text', 'content' => ['prompt' => 'Explain'], 'points' => 1],
+            ]],
+        ]);
+        $assigned = $engine->assignActivity($teacher, $org, $activity['id'], [
+            'targetType' => 'student', 'targetId' => $this->learner['id'],
+        ]);
+        $start = $engine->startAttempt($player, $org, $activity['id'], ['assignmentId' => $assigned['id']]);
+        $id = $start['id'];
+        $review = fn(mixed $points, string $text, bool $publish) => $engine->reviewAttempt($teacher, $org, $id, [
+            'questionReviews' => [['questionId' => 'essay', 'pointsEarned' => $points, 'comment' => $text]],
+            'reviewNotes' => $text, 'publish' => $publish,
+        ]);
+        $read = fn() => $engine->getAttempt($player, $org, $id);
+        $this->assertActivityError(409, 'attempt_not_reviewable', fn() => $review(1, 'Early', true));
+        $engine->submitAttempt($player, $org, $id, ['revision' => $start['revision'], 'answers' => ['essay' => 'Answer']]);
+        $this->assertActivityError(422, 'invalid_score_bounds', fn() => $review('', '', false));
+        $this->assertActivityError(422, 'invalid_score_bounds', fn() => $review(2, '', true));
+        $published = $review(1, 'Public', true);
+        $this->assertActivityError(409, 'results_already_published', fn() => $review(0, 'Private', false));
+        self::assertSame(1.0, (float) $read()['rawScore']);
+        self::assertSame('Public', $read()['evaluation']['breakdown'][0]['comment']);
+        $hidden = $engine->publishAttemptResults($teacher, $org, $id, false, $published['revision']);
+        self::assertFalse($hidden['resultsPublished']);
+        $events = $this->db->createCommand(
+            "SELECT payload::text FROM realtime.outbox_events
+             WHERE organization_id=CAST(:org AS uuid) AND event_type='activity.attempt.results_unpublished' AND channel=:channel",
+            [':org' => $org, ':channel' => 'user:' . $player->personId],
+        )->queryColumn();
+        self::assertCount(1, $events);
+        self::assertSame(['attemptId' => $id], json_decode($events[0], true, flags: JSON_THROW_ON_ERROR));
+        $draft = $review(0.5, 'Private', false);
+        self::assertSame(0.5, (float) $draft['rawScore']);
+        self::assertNull($read()['rawScore']);
+        self::assertStringNotContainsString('Private', json_encode($read(), JSON_THROW_ON_ERROR));
+        $this->assertActivityError(409, 'revision_conflict', fn() => $engine->publishAttemptResults($teacher, $org, $id, true, $hidden['revision']));
+        $this->assertActivityError(409, 'revision_conflict', fn() => $engine->regradeAttempt($teacher, $org, $id, ['revision' => $hidden['revision']]));
+        $cleared = $review(0, '', false);
+        self::assertNull($cleared['evaluation']['breakdown'][0]['comment']);
+        $engine->publishAttemptResults($teacher, $org, $id, true, $cleared['revision']);
+        self::assertSame(0.0, (float) $read()['rawScore']);
+        self::assertStringNotContainsString('Private', json_encode($read(), JSON_THROW_ON_ERROR));
+    }
+
     public function testRegradePreservesWholeManualScoreUntilExplicitlyReset(): void
     {
         $engine = $this->container->get(ActivityEngineService::class);

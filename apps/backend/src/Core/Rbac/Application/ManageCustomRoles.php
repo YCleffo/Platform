@@ -93,6 +93,12 @@ final readonly class ManageCustomRoles
         if ($this->roles->findById($id) === null) {
             return null;
         }
+        return $this->readPermissionCodes($id);
+    }
+
+    /** @return list<string> */
+    private function readPermissionCodes(string $id): array
+    {
         $rows = $this->db->createCommand(<<<'SQL'
             SELECT p.code FROM core.role_permissions rp
             JOIN core.permissions p ON p.id = rp.permission_id
@@ -101,10 +107,11 @@ final readonly class ManageCustomRoles
         return array_values(array_map(strval(...), $rows));
     }
 
-    /** @param list<mixed> $codes
-     *  @return list<string>|null
+    /**
+     * @param list<mixed> $codes
+     * @return list<string>
      */
-    public function replacePermissions(string $actor, string $id, array $codes, ClientContext $context): ?array
+    private static function validateCodes(array $codes): array
     {
         if (count($codes) > 100) {
             throw new DomainException('Permission list is invalid.');
@@ -119,13 +126,34 @@ final readonly class ManageCustomRoles
         if (count($validCodes) !== count(array_unique($validCodes))) {
             throw new DomainException('Permission list contains duplicates.');
         }
-        return $this->db->transaction(function () use ($actor, $id, $validCodes, $context): ?array {
+        return $validCodes;
+    }
+
+    /**
+     * @param list<mixed> $codes
+     * @param list<mixed>|null $expectedPermissions
+     * @return list<string>|null
+     */
+    public function replacePermissions(
+        string $actor,
+        string $id,
+        array $codes,
+        ClientContext $context,
+        ?array $expectedPermissions = null,
+    ): ?array {
+        $validCodes = self::validateCodes($codes);
+        $expected = $expectedPermissions === null ? null : self::validateCodes($expectedPermissions);
+        return $this->db->transaction(function () use ($actor, $id, $validCodes, $context, $expected): ?array {
             $this->authorize($actor);
             $row = $this->lock($id);
             if ($row === null) {
                 return null;
             }
             self::assertMutable($row);
+            $current = $this->readPermissionCodes($id);
+            if ($expected !== null && (count($expected) !== count($current) || array_diff($expected, $current) !== [])) {
+                throw new ConflictException('Role permissions changed.');
+            }
             $permissionIds = [];
             foreach ($validCodes as $code) {
                 $permissionId = $this->db->createCommand('SELECT id::text FROM core.permissions WHERE code = :code', [':code' => $code])->queryScalar();
@@ -141,15 +169,31 @@ final readonly class ManageCustomRoles
                     VALUES (CAST(:role AS uuid), CAST(:permission AS uuid), CAST(:actor AS uuid))
                     SQL, [':role' => $id, ':permission' => $permissionId, ':actor' => $actor])->execute();
             }
-            $this->audit($actor, $id, SecurityAction::ROLE_PERMISSIONS_UPDATED, $context);
-            return $this->permissionCodes($id);
+            $saved = $this->readPermissionCodes($id);
+            $granted = array_values(array_diff($saved, $current));
+            $revoked = array_values(array_diff($current, $saved));
+            $metadata = [
+                'roleCode' => (string) $row['code'],
+                'permissionCount' => count($saved),
+                'grantedCount' => count($granted),
+                'revokedCount' => count($revoked),
+            ];
+            // Individual toggles fit the audit code field. Never log a partial list for a bulk change.
+            if (count($granted) === 1 && strlen($granted[0]) <= 120) {
+                $metadata['grantedPermission'] = $granted[0];
+            }
+            if (count($revoked) === 1 && strlen($revoked[0]) <= 120) {
+                $metadata['revokedPermission'] = $revoked[0];
+            }
+            $this->audit($actor, $id, SecurityAction::ROLE_PERMISSIONS_UPDATED, $context, $metadata);
+            return $saved;
         });
     }
 
     /** @return array<string, mixed>|null */
     private function lock(string $id): ?array
     {
-        $row = $this->db->createCommand('SELECT id, is_system, is_protected FROM core.roles WHERE id = CAST(:id AS uuid) FOR UPDATE', [':id' => $id])->queryOne();
+        $row = $this->db->createCommand('SELECT id, code, is_system, is_protected FROM core.roles WHERE id = CAST(:id AS uuid) FOR UPDATE', [':id' => $id])->queryOne();
         return is_array($row) ? $row : null;
     }
 
@@ -168,7 +212,8 @@ final readonly class ManageCustomRoles
         }
     }
 
-    private function audit(string $actor, string $id, string $action, ClientContext $context): void
+    /** @param array<string, int|string> $metadata */
+    private function audit(string $actor, string $id, string $action, ClientContext $context, array $metadata = []): void
     {
         $this->audit->record(new SecurityAuditCommand(
             action: $action,
@@ -178,6 +223,7 @@ final readonly class ManageCustomRoles
             requestId: $context->requestId,
             ipAddress: $context->ipAddress,
             userAgent: $context->userAgent,
+            metadata: $metadata,
         ));
     }
 

@@ -9,7 +9,8 @@ import type { Achievement } from '../activityTypes';
 import { studentSession } from './session';
 import StudentAchievementsView from './StudentAchievementsView.vue';
 
-vi.mock('../i18n', () => ({
+vi.mock('../i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../i18n')>()),
   useEducationI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }));
 vi.mock('../activityApi', () => ({ activityApi: { achievements: vi.fn() } }));

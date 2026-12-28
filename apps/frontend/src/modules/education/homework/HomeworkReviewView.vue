@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { personLabel } from '@/shared/formatting/person';
+import { ApiError } from '@/shared/api/errors';
+import { directoryPersonLabel } from '@/shared/formatting/person';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from '../status';
@@ -18,10 +19,7 @@ import HomeworkFiles from './HomeworkFiles.vue';
 import HomeworkAttemptResult from './HomeworkAttemptResult.vue';
 import HomeworkAnswerHistory from './HomeworkAnswerHistory.vue';
 import { homeworkApi } from './api';
-import {
-  useOrganizationMutation,
-  useOrganizationResource,
-} from '@/shared/composables/useOrganizationResource';
+import { useHomeworkAnswer } from './useHomeworkAnswer';
 import AppEntityPage from '@/shared/ui/pages/AppEntityPage.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
@@ -30,42 +28,69 @@ const workspace = useEducationWorkspace(),
   { t } = useEducationI18n(),
   { issue, actionFailure } = useEducationFeedback();
 const id = computed(() => String(route.params.id ?? ''));
-const { data, loading, error, refresh } = useOrganizationResource(
-  () => workspace.organizationId,
-  (org, signal) => homeworkApi.answer(org, id.value, signal),
-  [id],
-);
 const {
+  data,
+  loading,
+  error,
   busy,
-  error: actionError,
+  actionError,
   uncertain,
   run,
-} = useOrganizationMutation(
+  blocked,
+  confirm,
+  reconcile,
+  revalidate,
+  identity,
+} = useHomeworkAnswer(
+  id,
   () => workspace.organizationId,
-  () => id.value,
+  () => workspace.context?.personId,
+  homeworkApi.answer,
 );
+const recipientName = computed(() =>
+  directoryPersonLabel(
+    { id: data.value?.recipient.studentId, displayName: data.value?.recipient.name },
+    true,
+  ),
+);
+const staleReview = ref(false);
 const comment = ref(''),
   resultStatus = ref(''),
   localError = ref(''),
-  confirm = ref(false),
   decision = ref<'accepted' | 'returned'>('accepted');
 const keys = new Map<string, string>();
 const reviewable = computed(
   () => data.value && ['SUBMITTED', 'RESUBMITTED'].includes(data.value.submission.state),
 );
+const dirty = computed(() => !!(comment.value || resultStatus.value));
+function resetFeedback() {
+  comment.value = '';
+  resultStatus.value = '';
+  localError.value = '';
+  confirm.value = false;
+  staleReview.value = false;
+  keys.clear();
+}
+watch([identity, () => workspace.revision], resetFeedback, { flush: 'sync' });
 watch(
-  [id, () => workspace.revision],
-  () => {
-    comment.value = '';
-    resultStatus.value = '';
-    localError.value = '';
-    confirm.value = false;
-    keys.clear();
+  data,
+  (value, previous) => {
+    if (!value) resetFeedback();
+    else if (
+      dirty.value &&
+      previous &&
+      (value.submission.version !== previous.submission.version ||
+        value.submission.state !== previous.submission.state)
+    )
+      staleReview.value = true;
   },
   { flush: 'sync' },
 );
+watch(actionError, (failure) => {
+  if (failure instanceof ApiError && failure.status === 409) void reconcile();
+});
 function propose(value: 'accepted' | 'returned'): void {
-  if (!reviewable.value || busy.value || uncertain.value) return;
+  if (!reviewable.value || blocked.value || staleReview.value) return;
   localError.value = '';
   if (value === 'returned' && !comment.value.trim()) {
     localError.value = t('education.homeworkReturnComment');
@@ -75,9 +100,16 @@ function propose(value: 'accepted' | 'returned'): void {
   confirm.value = true;
 }
 async function review(): Promise<void> {
-  if (!data.value || !reviewable.value) return;
+  if (!data.value || !reviewable.value || blocked.value || staleReview.value || !confirm.value)
+    return;
   const version = data.value.submission.version,
-    key = `${id.value}:${version}:${decision.value}`;
+    key = JSON.stringify([
+      id.value,
+      version,
+      decision.value,
+      comment.value.trim(),
+      resultStatus.value,
+    ]);
   if (!keys.has(key)) keys.set(key, crypto.randomUUID());
   await run(
     () =>
@@ -88,22 +120,13 @@ async function review(): Promise<void> {
         comment: comment.value.trim(),
         resultStatus: decision.value === 'accepted' ? resultStatus.value || null : null,
       }),
-    async () => {
-      confirm.value = false;
-      comment.value = '';
-      resultStatus.value = '';
-      await refresh();
+    async (reviewed) => {
+      resetFeedback();
+      data.value = reviewed;
+      await revalidate();
       void workspace.refreshHeader();
     },
   );
-}
-async function reconcile(): Promise<void> {
-  await refresh();
-  if (data.value && !error.value) {
-    uncertain.value = false;
-    actionError.value = null;
-    if (!reviewable.value) confirm.value = false;
-  }
 }
 </script>
 <template>
@@ -111,10 +134,29 @@ async function reconcile(): Promise<void> {
     :title="t('education.homeworkReview')"
     :back-to="data ? `/homework/${data.assignment.id}` : '/homework'"
     :loading="loading && !data"
-    :error="error ? issue(error) : null"
+    :error="error && !data ? issue(error) : null"
     :error-kind="resolvePageErrorKind(error)"
-    @retry="refresh"
+    @retry="reconcile"
   >
+    <template
+      #actions
+      v-if="data"
+    >
+      <AppButton
+        icon="restart"
+        :label="t('education.homeworkReload')"
+        variant="secondary"
+        :disabled="busy || loading"
+        @click="reconcile"
+      />
+    </template>
+    <p
+      v-if="error && data"
+      role="alert"
+      class="app-feedback-error"
+    >
+      {{ issue(error) }}
+    </p>
     <template
       v-if="data"
       #status
@@ -130,7 +172,7 @@ async function reconcile(): Promise<void> {
       v-if="data"
       #meta
     >
-      {{ personLabel(data.recipient.name) }}
+      {{ recipientName }}
     </template>
     <template v-if="data">
       <AppPageSection :title="data.assignment.title">
@@ -156,13 +198,27 @@ async function reconcile(): Promise<void> {
           :result="data.submission.activityResult"
         />
       </AppPageSection>
-      <AppPageSection v-if="reviewable">
+      <AppPageSection v-if="reviewable || dirty">
+        <div
+          v-if="staleReview"
+          role="alert"
+          class="app-notice app-notice--warning"
+        >
+          <p>{{ t('education.homeworkStaleReview') }}</p>
+          <AppButton
+            variant="secondary"
+            :disabled="busy"
+            @click="resetFeedback"
+          >
+            {{ t('education.homeworkDiscardFeedback') }}
+          </AppButton>
+        </div>
         <AppFormPage
-          :unsaved="!!(comment || resultStatus)"
+          :unsaved="dirty"
           guard-unsaved
           width="full"
           :submitting="busy"
-          :submit-disabled="uncertain"
+          :submit-disabled="blocked || staleReview"
           @submit="propose('accepted')"
         >
           <AppInput
@@ -173,6 +229,7 @@ async function reconcile(): Promise<void> {
             :rows="5"
             maxlength="5000"
             :disabled="busy || uncertain"
+            :readonly="staleReview"
             :error="localError || undefined"
             @update:model-value="localError = ''"
           />
@@ -188,19 +245,19 @@ async function reconcile(): Promise<void> {
                 label: t(`education.${resultStatusKey(value)}`),
               }))
             "
-            :disabled="busy || uncertain"
+            :disabled="busy || uncertain || staleReview"
           />
           <template #actions>
             <AppButton
               leading-icon="check"
               type="submit"
-              :disabled="busy || uncertain"
+              :disabled="blocked || staleReview"
             >
               {{ t('education.homeworkAccept') }}
             </AppButton>
             <AppButton
               variant="secondary"
-              :disabled="busy || uncertain"
+              :disabled="blocked || staleReview"
               @click="propose('returned')"
             >
               {{ t('education.homeworkReturn') }}
@@ -228,7 +285,12 @@ async function reconcile(): Promise<void> {
         t(decision === 'accepted' ? 'education.homeworkAccept' : 'education.homeworkReturn')
       "
       :busy="busy"
-      :confirm-disabled="uncertain || !reviewable"
+      :description="
+        data
+          ? t('education.homeworkReviewFor', { name: recipientName, title: data.assignment.title })
+          : ''
+      "
+      :confirm-disabled="blocked || !reviewable || staleReview"
       @confirm="review"
     >
       <AppErrorState

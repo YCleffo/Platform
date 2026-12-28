@@ -9,7 +9,12 @@ import {
 } from 'vue';
 import { matchedRouteKey } from 'vue-router';
 import { coreAdminSession, coreAdminSessionEpoch } from '@/core/admin/session';
-import { ApiError, RequestAbortedError, SupersededOperationError } from '@/shared/api/errors';
+import {
+  isMutationOutcomeUnknown,
+  ApiError,
+  RequestAbortedError,
+  SupersededOperationError,
+} from '@/shared/api/errors';
 
 // RouterView reuses one component across distinct records, e.g. the lesson tabs.
 // Stop reads only when this outlet switches views, before old watchers see unrelated ids.
@@ -30,17 +35,20 @@ export function useOrganizationResource<T>(
   const active = useResourceRouteActive();
   let generation = 0,
     controller: AbortController | null = null;
-  async function refresh(): Promise<void> {
+  async function read(keepCurrent: boolean): Promise<void> {
     controller?.abort();
     controller = new AbortController();
     const signal = controller.signal;
     const org = organization(),
       epoch = coreAdminSession.epoch(),
       version = ++generation;
-    data.value = null;
+    if (!keepCurrent) data.value = null;
     error.value = null;
     loading.value = !!org && !!coreAdminSession.accessToken() && active();
-    if (!loading.value) return;
+    if (!loading.value) {
+      data.value = null;
+      return;
+    }
     const current = () =>
       !signal.aborted &&
       generation === version &&
@@ -55,12 +63,19 @@ export function useOrganizationResource<T>(
         current() &&
         !(failure instanceof RequestAbortedError) &&
         !(failure instanceof SupersededOperationError)
-      )
+      ) {
+        if (failure instanceof ApiError && [401, 403, 404, 410].includes(failure.status))
+          data.value = null;
         error.value = failure;
+      }
     } finally {
       if (current()) loading.value = false;
     }
   }
+  const refresh = () => read(false);
+  // Only an explicit refresh in the current scope may retain a live editor.
+  // Reactive changes to the identity, route or dependencies always clear it.
+  const revalidate = () => read(true);
   watch(
     [organization, coreAdminSessionEpoch, active, ...dependencies],
     () => {
@@ -72,7 +87,7 @@ export function useOrganizationResource<T>(
     generation++;
     controller?.abort();
   });
-  return { data, loading, error, refresh };
+  return { data, loading, error, refresh, revalidate };
 }
 export function useOrganizationMutation(
   organization: () => string,
@@ -117,7 +132,7 @@ export function useOrganizationMutation(
     } catch (failure) {
       if (current() && !(failure instanceof SupersededOperationError)) {
         error.value = failure;
-        uncertain.value = !(failure instanceof ApiError && failure.status < 500);
+        uncertain.value = isMutationOutcomeUnknown(failure);
         if (failure instanceof ApiError && failure.status === 403) hooks.onForbidden?.(failure);
       }
     } finally {

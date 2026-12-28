@@ -2279,6 +2279,10 @@
       "Recipient": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string",
+            "description": "Current display name from the authorized teacher recipient list. Omitted on learner reads."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

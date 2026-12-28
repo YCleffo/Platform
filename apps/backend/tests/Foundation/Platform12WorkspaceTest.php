@@ -2786,7 +2786,12 @@ final class Platform12WorkspaceTest extends TestCase
         $confirmed = $this->mediaRequest($owner, $org, 'confirm', $id, $confirm);
         self::assertSame(1, $confirmed['width']);
         self::assertSame('Art/2026/Plans', $confirmed['metadata']['folderPath']);
+        $this->db->createCommand("UPDATE media.assets SET updated_at = now() - interval '1 day' WHERE id = CAST(:id AS uuid)", [':id' => $id])->execute();
+        $before = $this->media->asset($scope, $id);
+        $unchanged = $this->media->moveAsset($scope, $id, '/Art//./2026/Plans/');
+        self::assertSame($before['updatedAt'], $unchanged['updatedAt']);
         $moved = $this->media->moveAsset($scope, $id, '/Done');
+        self::assertNotSame($before['updatedAt'], $moved['updatedAt']);
         $replay = $this->mediaRequest($owner, $org, 'confirm', $id, $confirm);
         self::assertSame('Done', $replay['metadata']['folderPath']);
         self::assertSame($moved['updatedAt'], $replay['updatedAt']);

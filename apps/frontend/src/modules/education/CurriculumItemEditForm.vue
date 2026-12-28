@@ -22,6 +22,7 @@ const { t } = useEducationI18n();
       :id="`${idPrefix}-name`"
       v-model="name"
       :label="t('education.name')"
+      :disabled="busy || uncertain"
       required
       :maxlength="160"
     />
@@ -29,7 +30,8 @@ const { t } = useEducationI18n();
       :id="`${idPrefix}-description`"
       v-model="description"
       :label="t('common.description')"
-      :maxlength="5000"
+      :disabled="busy || uncertain"
+      :maxlength="8000"
     />
     <AppInput
       :id="`${idPrefix}-position`"
@@ -37,6 +39,7 @@ const { t } = useEducationI18n();
       :label="t('education.position')"
       type="number"
       min="0"
+      :disabled="busy || uncertain"
       required
     />
     <template #actions>

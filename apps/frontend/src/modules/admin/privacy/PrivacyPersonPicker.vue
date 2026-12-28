@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { directoryPersonLabel } from '@/shared/formatting/person';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { privacyOperator, type PersonOption } from '@/shared/api/core/privacyOperator';
@@ -21,8 +22,7 @@ const error = ref<unknown>(null);
 const options = computed(() =>
   rows.value.map((p) => ({
     value: p.id,
-    label: p.displayName || [p.givenName, p.familyName].join(' '),
-    description: p.id,
+    label: directoryPersonLabel(p, true),
   })),
 );
 async function load() {

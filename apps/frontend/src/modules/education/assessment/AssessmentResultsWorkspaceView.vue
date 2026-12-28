@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AttemptResultBadge from '@/modules/activity/components/AttemptResultBadge.vue';
 import { ApiError } from '@/shared/api/errors';
+import { subscribeUserEvents } from '@/shared/realtime/userChannel';
 import { personLabel } from '@/shared/formatting/person';
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { useOrganizationResource } from '@/shared/composables/useOrganizationResource';
@@ -117,6 +118,38 @@ const {
   },
   [resolvedAttemptId, resolvedAssessmentId],
 );
+function reconcileAttempts() {
+  if (!definition.data.value) return;
+  void loadList();
+  if (selectedAttempt.value && ['CREATED', 'IN_PROGRESS'].includes(selectedAttempt.value.state))
+    void loadAttempt();
+}
+
+watch(
+  [organizationId, () => workspace.context?.personId],
+  ([org, person], _, onCleanup) => {
+    if (!org || !person) return;
+    const stop = subscribeUserEvents(
+      { organizationId: org, personId: person },
+      (event) => {
+        if (event.eventType === 'notification.created' && event.payload.category === 'assessment')
+          reconcileAttempts();
+      },
+      reconcileAttempts,
+    );
+    function refreshPending() {
+      if (selectedAttempt.value && ['CREATED', 'IN_PROGRESS'].includes(selectedAttempt.value.state))
+        reconcileAttempts();
+    }
+    window.addEventListener('focus', refreshPending);
+    onCleanup(() => {
+      stop();
+      window.removeEventListener('focus', refreshPending);
+    });
+  },
+  { immediate: true },
+);
+
 const filterTabs = computed<AppTabItem[]>(() => {
   const complete =
     query.value.filter === 'ALL' && list.value?.offset === 0 && list.value.nextOffset === null;
@@ -153,8 +186,6 @@ async function selectAttempt(attId: string): Promise<void> {
       name: 'education-assessment-attempt-result',
       params: { id: resolvedAssessmentId.value, attemptId: attId },
     });
-  } else {
-    await loadAttempt();
   }
 }
 
@@ -286,7 +317,10 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
           <UnifiedAttemptResultPanel
             v-if="selectedAttempt && organizationId"
             :key="selectedAttempt.id"
-            @refresh="loadList"
+            @refresh="
+              loadAttempt();
+              loadList();
+            "
             :organization-id="organizationId"
             :attempt="selectedAttempt"
             :can-review="selectedAttempt.canReview === true"

@@ -102,12 +102,20 @@ const materialsByAssignment = computed(() => {
           </AppItemList>
         </template>
       </div>
-      <AppBadge
-        size="s"
-        :variant="educationStatusVariant(assignment.submissionState)"
-      >
-        {{ t(`education.homework${assignment.submissionState}`) }}
-      </AppBadge>
+      <div class="app-inline-actions">
+        <AppBadge
+          size="s"
+          :variant="educationStatusVariant(assignment.status)"
+        >
+          {{ t(`education.homework${assignment.status}`) }}
+        </AppBadge>
+        <AppBadge
+          size="s"
+          :variant="educationStatusVariant(assignment.submissionState)"
+        >
+          {{ t(`education.homework${assignment.submissionState}`) }}
+        </AppBadge>
+      </div>
     </li>
   </AppItemList>
 </template>

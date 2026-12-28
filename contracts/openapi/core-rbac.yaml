@@ -151,7 +151,7 @@ paths:
         "403":
           description: Недостаточно прав
         "409":
-          description: Роль недоступна для изменения
+          description: Роль недоступна для изменения или разрешения изменились с момента чтения
   /api/core/permissions:
     get:
       operationId: listPermissions
@@ -390,6 +390,14 @@ components:
       properties:
         permissions:
           type: array
+          items:
+            type: string
+        expectedPermissions:
+          description: Исходный набор из GET. При передаче сервер под блокировкой сверяет набор без учёта порядка. Несовпадение возвращает 409 без записи.
+          writeOnly: true
+          type: array
+          uniqueItems: true
+          maxItems: 100
           items:
             type: string
   securitySchemes:

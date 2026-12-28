@@ -300,29 +300,36 @@ describe('PlatformRealtimeClient security & lifecycle', () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
   });
 
-  it('stops background reconnection after the shared HTTP client returns a final 401', async () => {
-    vi.useFakeTimers();
-    const client = new PlatformRealtimeClient();
-    vi.mocked(coreAdminHttp.request).mockRejectedValueOnce(
-      new ApiError(401, 'auth.required', 'Authentication required.'),
-    );
-    try {
-      await client.connect('org-1');
-      window.dispatchEvent(new Event('online'));
-      await vi.advanceTimersByTimeAsync(20_000);
+  it.each([401, 403])(
+    'stops background reconnection after the shared HTTP client returns a final %i',
+    async (status) => {
+      vi.useFakeTimers();
+      const client = new PlatformRealtimeClient();
+      vi.mocked(coreAdminHttp.request).mockRejectedValueOnce(
+        new ApiError(
+          status,
+          status === 401 ? 'auth.required' : 'access_denied',
+          'Authentication or access required.',
+        ),
+      );
+      try {
+        await client.connect('org-1');
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(20_000);
 
-      expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
-      expect(client.getConnectionStatus()).toBe('disconnected');
-      expect(FakeWebSocket.instances).toHaveLength(0);
+        expect(coreAdminHttp.request).toHaveBeenCalledTimes(1);
+        expect(client.getConnectionStatus()).toBe('disconnected');
+        expect(FakeWebSocket.instances).toHaveLength(0);
 
-      await client.connect('org-2');
-      expect(coreAdminHttp.request).toHaveBeenCalledTimes(2);
-      expect(FakeWebSocket.instances).toHaveLength(1);
-    } finally {
-      client.disconnect();
-      vi.useRealTimers();
-    }
-  });
+        await client.connect('org-2');
+        expect(coreAdminHttp.request).toHaveBeenCalledTimes(2);
+        expect(FakeWebSocket.instances).toHaveLength(1);
+      } finally {
+        client.disconnect();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('continues to reconnect after a temporary ticket network failure', async () => {
     vi.useFakeTimers();

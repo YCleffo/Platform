@@ -63,6 +63,8 @@ export interface ActivityAnalytics {
 }
 
 export interface ActivityAssignment {
+  dueAt?: string | null;
+  versionNumber?: number;
   canRevoke?: boolean;
   id: string;
   activityId: string;
@@ -93,6 +95,7 @@ export interface ActivityItem {
   gradingPolicy?: string;
   revealAnswersPolicy?: 'never' | 'immediate' | 'after_grading' | 'deadline';
   updatedAt: string;
+  canStartOpenPractice?: boolean;
   myAttemptsCount?: number;
   myBestPercentage?: number | null;
   questionsCount?: number;
@@ -361,6 +364,7 @@ export const activityApi = {
       assignmentId?: string;
       idempotencyKey?: string;
       resumeActive?: boolean;
+      resumeLatestOnLimit?: boolean;
       repeatAttemptId?: string;
     },
   ): Promise<ActivityAttempt> {
@@ -483,7 +487,7 @@ export const activityApi = {
   async regradeAttempt(
     organizationId: string,
     attemptId: string,
-    payload?: { resetManual?: boolean },
+    payload?: { resetManual?: boolean; revision?: number },
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/regrade`, {
       method: 'POST',
@@ -496,11 +500,12 @@ export const activityApi = {
     organizationId: string,
     attemptId: string,
     publish = true,
+    revision?: number,
   ): Promise<ActivityAttempt> {
     return coreAdminHttp.request(`/activity/attempts/${encodeURIComponent(attemptId)}/publish`, {
       method: 'POST',
       headers: organizationHeaders(organizationId),
-      body: { publish },
+      body: { publish, revision },
     });
   },
 
@@ -615,10 +620,17 @@ export const activityApi = {
   },
   async listAssignments(
     organizationId: string,
-    params?: { targetId?: string; activityId?: string; offset?: number; limit?: number },
+    params?: {
+      targetId?: string;
+      activityId?: string;
+      offset?: number;
+      limit?: number;
+      runnableOnly?: boolean;
+    },
     signal?: AbortSignal,
   ): Promise<ActivityPage<ActivityAssignment>> {
     const q = pageQuery(params);
+    if (params?.runnableOnly) q.set('runnableOnly', '1');
     if (params?.targetId) q.set('targetId', params.targetId);
     if (params?.activityId) q.set('activityId', params.activityId);
     const qs = q.toString();

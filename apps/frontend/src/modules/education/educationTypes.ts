@@ -265,6 +265,7 @@ export interface Page<T> {
 
 export interface CurriculumLesson {
   id: string;
+  version: number;
   title: string;
   description: string;
   position: number;
@@ -272,6 +273,7 @@ export interface CurriculumLesson {
 }
 export interface CurriculumModule {
   id: string;
+  version: number;
   name: string;
   description: string;
   position: number;
@@ -280,6 +282,7 @@ export interface CurriculumModule {
 }
 export interface EducationProgram {
   id: string;
+  version: number;
   name: string;
   description: string;
   archivedAt: string | null;

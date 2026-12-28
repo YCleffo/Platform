@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, activityCount } from '@/modules/activity/activityI18n';
 import EducationStudentPicker from './EducationStudentPicker.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import RevokeAssignmentButton from '@/modules/activity/components/RevokeAssignmentButton.vue';
@@ -498,10 +498,14 @@ function applyPeriod(): void {
               {{ formatPercent(attempt.accuracy, locale) }}
             </span>
             <span v-else-if="attempt.score !== null && attempt.score !== undefined">
-              {{ formatNumber(attempt.correctAnswers, locale) }} /
-              {{ formatNumber(attempt.totalRounds, locale) }} ·
-              {{ formatPercent(attempt.accuracy, locale) }} ·
-              {{ attempt.score }}
+              <template v-if="attempt.correctAnswers != null && attempt.totalRounds != null">
+                {{ formatNumber(attempt.correctAnswers, locale) }} /
+                {{ formatNumber(attempt.totalRounds, locale) }} ·
+              </template>
+              <template v-if="attempt.accuracy != null">
+                {{ formatPercent(attempt.accuracy, locale) }} ·
+              </template>
+              {{ activityCount('points', attempt.score) }}
             </span>
             <span v-else>{{ t(`education.attempt_${attempt.status}`) }}</span>
           </template>

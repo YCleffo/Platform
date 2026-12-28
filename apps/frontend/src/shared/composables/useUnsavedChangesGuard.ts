@@ -1,8 +1,11 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router';
 
 /** Use the Platform dialog for SPA navigation, and the browser guard for tab close/reload. */
-export function useUnsavedChangesGuard(isDirty: Readonly<Ref<boolean>>) {
+export function useUnsavedChangesGuard(
+  isDirty: Readonly<Ref<boolean>>,
+  keepsDraft?: (to: RouteLocationNormalized) => boolean,
+) {
   const discardOpen = ref(false);
   let pending: { result: Promise<boolean>; resolve: (confirmed: boolean) => void } | undefined;
 
@@ -26,8 +29,9 @@ export function useUnsavedChangesGuard(isDirty: Readonly<Ref<boolean>>) {
     return result;
   }
 
-  onBeforeRouteLeave(requestDiscard);
-  onBeforeRouteUpdate((to, from) => (to.path === from.path ? true : requestDiscard()));
+  const checkNavigation = (to: RouteLocationNormalized) => keepsDraft?.(to) || requestDiscard();
+  onBeforeRouteLeave(checkNavigation);
+  onBeforeRouteUpdate((to, from) => (to.path === from.path ? true : checkNavigation(to)));
 
   watch(
     discardOpen,

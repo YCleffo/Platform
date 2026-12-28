@@ -14,9 +14,17 @@ export interface DriveBreadcrumb {
   path: string;
 }
 
+export function driveFolderPath(raw: string): string {
+  return raw
+    .split(/[\\/]/)
+    .map((part) => part.trim())
+    .filter((part) => part && part !== '.')
+    .join('/');
+}
+
 export function getAssetFolder(asset: MediaAsset): string {
   const raw = asset.metadata?.folderPath;
-  return typeof raw === 'string' ? raw.replace(/^\/+|\/+$/g, '') : '';
+  return typeof raw === 'string' ? driveFolderPath(raw) : '';
 }
 
 export function isReady(asset: MediaAsset): boolean {

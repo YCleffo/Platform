@@ -13,6 +13,7 @@ import { notificationsApi, type NotificationDeliverySettings } from '@/shared/ap
 import { clearToasts } from '@/shared/composables/useToast';
 import AppToast from '@/shared/ui/feedback/AppToast.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
+import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import TrashView from './TrashView.vue';
 import GlobalSearchView from './GlobalSearchView.vue';
@@ -1075,7 +1076,14 @@ describe('Workspace views and components', () => {
           { ...item, id: 'n-2', kind: 'media_processing_failed', fileName: 'Запись.webm' },
           { ...item, id: 'n-3', resourceAvailable: false, fileName: 'deleted.png' },
           { ...item, id: 'n-4', parentStudentId: 'child', fileName: 'private.png' },
-          { ...item, id: 'n-5', fileName: undefined },
+          {
+            ...item,
+            id: 'n-5',
+            fileName: undefined,
+            groupKey: 'other-media',
+            archivedAt: '2026-11-25T10:02:00Z',
+            readAt: '2026-11-25T10:01:00Z',
+          },
         ],
       });
       const router = createAppRouter(createMemoryHistory());
@@ -1089,6 +1097,8 @@ describe('Workspace views and components', () => {
         expect(rows).toHaveLength(5);
         const first = wrapper.get('[data-testid="notif-item"]');
         expect(first.text()).toContain('File processed');
+        expect(rows[4]!.text()).toContain(i18n.global.t('workspace.notificationsArchived'));
+        expect(first.text()).not.toContain(i18n.global.t('workspace.notificationsArchived'));
         expect(first.find('photo').exists()).toBe(false);
         expect(wrapper.findAll('bdi').map((label) => label.text())).toEqual([
           '<photo>.jpg',
@@ -1101,8 +1111,22 @@ describe('Workspace views and components', () => {
           expect(table.find('input[data-table-selection]').exists()).toBe(false);
           await wrapper.get('button[aria-label="Select"]').trigger('click');
           expect(first.get('label').text()).toContain('<photo>.jpg');
+          expect(rows[4]!.get('label').text()).toContain(
+            i18n.global.t('workspace.notificationsArchived'),
+          );
           const calls = vi.mocked(notificationsApi.list).mock.calls.length;
+          const actions = () =>
+            wrapper
+              .getComponent(AppTableToolbar)
+              .props('selection')
+              ?.options.map((option) => option.value);
+          const archived = rows[4]!.get('input[data-table-selection]');
+          await archived.setValue(true);
+          expect(actions()).toEqual(['restore']);
           await first.get('input[data-table-selection]').setValue(true);
+          expect(actions()).toEqual(['read', 'restore', 'archive']);
+          await archived.setValue(false);
+          expect(actions()).toEqual(['read', 'archive']);
           await wrapper.get('button[aria-label="More table controls"]').trigger('click');
           await wrapper.get('[data-testid="notif-grouped-toggle"]').setValue(true);
           await flushPromises();
@@ -1235,6 +1259,71 @@ describe('Workspace views and components', () => {
       undefined,
     );
     wrapper.unmount();
+  });
+
+  it('keeps quiet hours when the panel closes and rejects incomplete or identical times before sending', async () => {
+    const delivery: NotificationDeliverySettings = {
+      quietStart: '21:00',
+      quietEnd: '06:00',
+      timezone: 'Asia/Yekaterinburg',
+      displayToasts: true,
+      vibrate: false,
+    };
+    vi.mocked(notificationsApi.list).mockResolvedValueOnce({
+      offset: 0,
+      hasMore: false,
+      unreadCount: 0,
+      items: [],
+    });
+    vi.mocked(notificationsApi.deliverySettings).mockResolvedValueOnce(delivery);
+    vi.mocked(notificationsApi.getPreferences).mockResolvedValueOnce({ items: [] });
+    const cleared = { ...delivery, quietStart: null, quietEnd: null };
+    vi.mocked(notificationsApi.saveDeliverySettings)
+      .mockRejectedValueOnce(new ApiError(422, 'validation_error', 'Invalid interval'))
+      .mockResolvedValueOnce(cleared);
+    const wrapper = mount(NotificationsCenterView, {
+      props: { organizationId: 'org-quiet', personId: 'person-quiet' },
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+    });
+    try {
+      await flushPromises();
+      const toggle = async () => {
+        await wrapper.get('button[aria-label="Delivery preferences"]').trigger('click');
+        await flushPromises();
+      };
+      await toggle();
+      const start = () => wrapper.get<HTMLInputElement>('#notif-quiet-start');
+      const end = () => wrapper.get<HTMLInputElement>('#notif-quiet-end');
+      const submit = () => wrapper.get<HTMLButtonElement>('form button[type="submit"]');
+      await end().setValue('');
+      expect(wrapper.text()).toContain(i18n.global.t('workspace.quietEndMissing'));
+      expect(submit().element.disabled).toBe(true);
+      await wrapper.get('form').trigger('submit');
+      await toggle();
+      await toggle();
+      expect(end().element.value).toBe('');
+      await end().setValue('21:00');
+      expect(wrapper.text()).toContain(i18n.global.t('workspace.quietEqual'));
+      expect(submit().element.disabled).toBe(true);
+      await start().setValue('');
+      expect(wrapper.text()).toContain(i18n.global.t('workspace.quietStartMissing'));
+      expect(notificationsApi.saveDeliverySettings).not.toHaveBeenCalled();
+      await start().setValue('20:00');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(wrapper.text()).toContain(i18n.global.t('workspace.invalidDelivery'));
+      expect(submit().element.disabled).toBe(true);
+      expect(start().element.value).toBe('20:00');
+      await start().setValue('');
+      await end().setValue('');
+      expect(submit().element.disabled).toBe(false);
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(notificationsApi.saveDeliverySettings).toHaveBeenLastCalledWith('org-quiet', cleared);
+      expect(submit().element.disabled).toBe(true);
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('preserves notification delivery edits after a rejected checkbox change and locks the form during save', async () => {

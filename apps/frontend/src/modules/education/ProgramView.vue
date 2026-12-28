@@ -6,11 +6,14 @@ import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
+import { ApiError } from '@/shared/api/errors';
+import AppUnsavedChangesDialog from '@/shared/ui/overlays/AppUnsavedChangesDialog.vue';
+import { useUnsavedChangesGuard } from '@/shared/composables/useUnsavedChangesGuard';
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import CurriculumItemEditForm from './CurriculumItemEditForm.vue';
-import type { CurriculumModule, CurriculumLesson } from './educationTypes';
+import type { CurriculumModule, CurriculumLesson, EducationProgram } from './educationTypes';
 import { educationApi } from './api';
 import { useEducationWorkspace } from './workspace';
 import { useEducationResource, useEducationMutation, useEducationFeedback } from './resources';
@@ -34,48 +37,100 @@ const data = computed(() => (response.value?.id === id.value ? response.value : 
 const activeModule = computed(() =>
   data.value?.modules?.find((item) => item.id === moduleId.value),
 );
-const name = ref('');
-const description = ref('');
 const moduleName = ref('');
 const moduleDescription = ref('');
 const editing = ref(false);
 const archiveOpen = ref(false);
-type ArchiveTarget =
-  | { kind: 'program' }
-  | { kind: 'module'; value: CurriculumModule }
-  | { kind: 'lesson'; value: CurriculumLesson };
-const archiveTarget = ref<ArchiveTarget | null>(null);
-const moduleDrafts = reactive(
-  new Map<string, { name: string; description: string; position: number }>(),
-);
-const lessonDrafts = reactive(
-  new Map<string, { title: string; description: string; position: number }>(),
-);
+type CatalogItem = EducationProgram | CurriculumModule | CurriculumLesson;
+const archiveTarget = ref<CatalogItem | null>(null);
 const lessonNames = reactive<Record<string, string>>({});
+const itemName = (item: CatalogItem) => ('title' in item ? item.title : item.name);
+const itemKey = (item: CatalogItem) =>
+  `${'title' in item ? 'lesson' : 'position' in item ? 'module' : 'program'}:${item.id}`;
+function savedFields(item: CatalogItem) {
+  return {
+    name: itemName(item),
+    description: item.description,
+    position: 'position' in item ? item.position : 0,
+    version: item.version,
+  };
+}
+type Fields = ReturnType<typeof savedFields>;
+const drafts = reactive(new Map<string, { saved: Fields; fields: Fields }>());
+function changed({ saved, fields }: { saved: Fields; fields: Fields }) {
+  return (
+    fields.name !== saved.name ||
+    fields.description !== saved.description ||
+    fields.position !== saved.position
+  );
+}
+function resetDraft(item: CatalogItem) {
+  const saved = savedFields(item);
+  drafts.set(itemKey(item), { saved, fields: { ...saved } });
+}
+function draft(item: CatalogItem) {
+  return drafts.get(itemKey(item))!.fields;
+}
+function resetInputs() {
+  moduleName.value = '';
+  moduleDescription.value = '';
+  for (const key of Object.keys(lessonNames)) delete lessonNames[key];
+}
 watch(
   [id, () => workspace.revision],
   () => {
     editing.value = false;
     archiveOpen.value = false;
     archiveTarget.value = null;
-    moduleName.value = '';
-    moduleDescription.value = '';
-    moduleDrafts.clear();
-    lessonDrafts.clear();
-    for (const key of Object.keys(lessonNames)) delete lessonNames[key];
+    resetInputs();
+    drafts.clear();
   },
   { flush: 'sync' },
 );
-watch(data, (value) => {
-  if (!value) return;
-  name.value = value.name;
-  description.value = value.description;
-  for (const m of value.modules ?? []) {
-    moduleDrafts.set(m.id, { name: m.name, description: m.description, position: m.position });
-    for (const l of m.lessons)
-      lessonDrafts.set(l.id, { title: l.title, description: l.description, position: l.position });
-  }
-});
+const catalog = computed<CatalogItem[]>(() =>
+  data.value ? [data.value, ...(data.value.modules ?? []).flatMap((m) => [m, ...m.lessons])] : [],
+);
+watch(
+  catalog,
+  (items) => {
+    for (const item of items) {
+      const current = drafts.get(itemKey(item));
+      if (!current || !changed(current)) resetDraft(item);
+    }
+  },
+  { flush: 'sync' },
+);
+const conflicts = computed(() =>
+  catalog.value.filter((item) => draft(item).version !== item.version),
+);
+const conflictNotices = ref<HTMLElement[]>([]);
+const actionNotice = ref<HTMLElement>();
+watch(
+  conflicts,
+  (items, previous) => {
+    const added = items.find(
+      (item) => !previous.some((before) => itemKey(before) === itemKey(item)),
+    );
+    if (added) {
+      conflictNotices.value.find((notice) => notice.dataset.item === itemKey(added))?.focus();
+    }
+  },
+  { flush: 'post' },
+);
+const dirty = computed(() =>
+  Boolean(
+    moduleName.value ||
+    moduleDescription.value ||
+    Object.values(lessonNames).some(Boolean) ||
+    [...drafts.values()].some(changed),
+  ),
+);
+const { discardOpen, confirmDiscard } = useUnsavedChangesGuard(
+  dirty,
+  (to) =>
+    (to.name === 'education-program' || to.name === 'education-curriculum-module') &&
+    to.params.id === id.value,
+);
 const modules = computed(() =>
   (data.value?.modules ?? [])
     .filter((m) => !moduleId.value || m.id === moduleId.value)
@@ -83,29 +138,57 @@ const modules = computed(() =>
 );
 const mutation = useEducationMutation(id);
 const { busy, error: actionError, uncertain } = mutation;
-async function save(): Promise<void> {
+async function save(item: CatalogItem, archived = false): Promise<void> {
+  const { name, description, position, version } = archived ? savedFields(item) : draft(item);
+  const org = workspace.organizationId;
   await mutation.run(
-    () =>
-      educationApi.updateProgram(workspace.organizationId, id.value, {
-        name: name.value,
-        description: description.value,
-      }),
+    () => {
+      if ('title' in item)
+        return educationApi.updateCurriculumLesson(org, item.id, {
+          title: name,
+          description,
+          position,
+          archived,
+          version,
+        });
+      if ('position' in item)
+        return educationApi.updateCurriculumModule(org, item.id, {
+          name,
+          description,
+          position,
+          archived,
+          version,
+        });
+      return educationApi.updateProgram(org, item.id, { name, description, archived, version });
+    },
     async () => {
-      editing.value = false;
+      resetDraft(item);
+      if (!('position' in item)) editing.value = false;
+      if (archived) {
+        archiveOpen.value = false;
+        if ('lessons' in item) {
+          delete lessonNames[item.id];
+          item.lessons.forEach(resetDraft);
+        } else if (!('position' in item)) {
+          resetInputs();
+          catalog.value.forEach(resetDraft);
+        }
+      }
       await refresh();
     },
   );
-}
-async function archive(): Promise<void> {
-  await mutation.run(
-    () =>
-      educationApi.updateProgram(workspace.organizationId, id.value, {
-        name: name.value,
-        description: description.value,
-        archived: true,
-      }),
-    () => refresh(),
-  );
+  if (actionError.value instanceof ApiError && actionError.value.status === 409) {
+    archiveOpen.value = false;
+    const failure = actionError.value;
+    await refresh();
+    if (actionError.value !== failure) return;
+    if (conflicts.value.some((entry) => itemKey(entry) === itemKey(item))) {
+      actionError.value = null;
+      conflictNotices.value.find((notice) => notice.dataset.item === itemKey(item))?.focus();
+    } else {
+      actionNotice.value?.focus();
+    }
+  }
 }
 async function addModule(): Promise<void> {
   await mutation.run(
@@ -122,15 +205,6 @@ async function addModule(): Promise<void> {
     },
   );
 }
-async function saveModule(m: CurriculumModule, archived = false): Promise<void> {
-  const draft = moduleDrafts.get(m.id);
-  if (draft)
-    await mutation.run(
-      () =>
-        educationApi.updateCurriculumModule(workspace.organizationId, m.id, { ...draft, archived }),
-      () => refresh(),
-    );
-}
 async function addLesson(m: CurriculumModule): Promise<void> {
   await mutation.run(
     () =>
@@ -145,27 +219,10 @@ async function addLesson(m: CurriculumModule): Promise<void> {
     },
   );
 }
-async function saveLesson(l: CurriculumLesson, archived = false): Promise<void> {
-  const draft = lessonDrafts.get(l.id);
-  if (draft)
-    await mutation.run(
-      () =>
-        educationApi.updateCurriculumLesson(workspace.organizationId, l.id, { ...draft, archived }),
-      () => refresh(),
-    );
-}
-function askArchive(target: ArchiveTarget): void {
+function askArchive(item: CatalogItem): void {
   actionError.value = null;
-  archiveTarget.value = target;
+  archiveTarget.value = item;
   archiveOpen.value = true;
-}
-async function confirmArchive(): Promise<void> {
-  const target = archiveTarget.value;
-  if (!target) return;
-  if (target.kind === 'program') await archive();
-  else if (target.kind === 'module') await saveModule(target.value, true);
-  else await saveLesson(target.value, true);
-  if (!actionError.value) archiveOpen.value = false;
 }
 </script>
 <template>
@@ -210,18 +267,46 @@ async function confirmArchive(): Promise<void> {
       <AppButton
         variant="danger"
         :disabled="busy || uncertain"
-        @click="askArchive({ kind: 'program' })"
+        @click="askArchive(data)"
       >
         {{ t('education.archive') }}
       </AppButton>
     </template>
     <p
-      v-if="actionError && !archiveOpen"
+      v-if="
+        actionError &&
+        !archiveOpen &&
+        !(actionError instanceof ApiError && actionError.status === 409 && loading)
+      "
+      ref="actionNotice"
+      tabindex="-1"
       class="app-feedback-error"
       role="alert"
     >
       {{ uncertain ? t('education.uncertain') : issue(actionError) }}
     </p>
+    <AppUnsavedChangesDialog
+      v-model="discardOpen"
+      @discard="confirmDiscard"
+    />
+    <div
+      v-for="item in conflicts"
+      :key="itemKey(item)"
+      ref="conflictNotices"
+      tabindex="-1"
+      :data-item="itemKey(item)"
+      role="alert"
+      class="app-notice app-notice--warning"
+    >
+      <p>{{ t('education.catalogConflict', { name: itemName(item) }) }}</p>
+      <p>{{ [draft(item).name, draft(item).description].filter(Boolean).join(' · ') }}</p>
+      <AppButton
+        :disabled="busy"
+        @click="resetDraft(item)"
+      >
+        {{ t('education.catalogReload') }}
+      </AppButton>
+    </div>
     <template v-if="data">
       <p
         v-if="data.archivedAt"
@@ -240,18 +325,20 @@ async function confirmArchive(): Promise<void> {
           :show-cancel="false"
           :submit-disabled="busy || uncertain"
           :submit-label="t('education.save')"
-          @submit="save"
+          @submit="save(data)"
         >
           <AppInput
             id="edit-program-name"
-            v-model="name"
+            v-model="draft(data).name"
+            :disabled="busy || uncertain"
             :label="t('education.name')"
             :maxlength="160"
             required
           />
           <AppInput
             id="edit-program-description"
-            v-model="description"
+            v-model="draft(data).description"
+            :disabled="busy || uncertain"
             :label="t('common.description')"
             multiline
             :rows="4"
@@ -299,15 +386,14 @@ async function confirmArchive(): Promise<void> {
           :label="t('education.edit')"
         >
           <CurriculumItemEditForm
-            v-if="moduleDrafts.get(m.id)"
             :id-prefix="`curriculum-module-${m.id}`"
-            v-model:name="moduleDrafts.get(m.id)!.name"
-            v-model:description="moduleDrafts.get(m.id)!.description"
-            v-model:position="moduleDrafts.get(m.id)!.position"
+            v-model:name="draft(m).name"
+            v-model:description="draft(m).description"
+            v-model:position="draft(m).position"
             :busy="busy"
             :uncertain="uncertain"
-            @save="saveModule(m)"
-            @archive="askArchive({ kind: 'module', value: m })"
+            @save="save(m)"
+            @archive="askArchive(m)"
           />
         </AppDisclosure>
         <ol class="edu-module__lessons">
@@ -331,15 +417,14 @@ async function confirmArchive(): Promise<void> {
               :label="t('education.edit')"
             >
               <CurriculumItemEditForm
-                v-if="lessonDrafts.get(lesson.id)"
                 :id-prefix="`curriculum-lesson-${lesson.id}`"
-                v-model:name="lessonDrafts.get(lesson.id)!.title"
-                v-model:description="lessonDrafts.get(lesson.id)!.description"
-                v-model:position="lessonDrafts.get(lesson.id)!.position"
+                v-model:name="draft(lesson).name"
+                v-model:description="draft(lesson).description"
+                v-model:position="draft(lesson).position"
                 :busy="busy"
                 :uncertain="uncertain"
-                @save="saveLesson(lesson)"
-                @archive="askArchive({ kind: 'lesson', value: lesson })"
+                @save="save(lesson)"
+                @archive="askArchive(lesson)"
               />
             </AppDisclosure>
           </li>
@@ -355,6 +440,7 @@ async function confirmArchive(): Promise<void> {
           <AppInput
             :id="`new-lesson-${m.id}`"
             v-model="lessonNames[m.id]"
+            :disabled="busy || uncertain"
             :label="t('education.addCurriculumLesson')"
             required
             :maxlength="160"
@@ -375,6 +461,7 @@ async function confirmArchive(): Promise<void> {
           <AppInput
             id="new-module-name"
             v-model="moduleName"
+            :disabled="busy || uncertain"
             :label="t('education.name')"
             required
             :maxlength="160"
@@ -382,6 +469,7 @@ async function confirmArchive(): Promise<void> {
           <AppInput
             id="new-module-description"
             v-model="moduleDescription"
+            :disabled="busy || uncertain"
             :label="t('common.description')"
             :maxlength="5000"
           />
@@ -390,13 +478,15 @@ async function confirmArchive(): Promise<void> {
     </template>
     <AppConfirmDialog
       v-model="archiveOpen"
-      :title="t('education.archive')"
-      :description="t('education.catalogHistoryHint')"
+      :title="
+        t('education.catalogArchiveTitle', { name: archiveTarget ? itemName(archiveTarget) : '' })
+      "
+      :description="t('education.catalogArchiveHint') + ' ' + t('education.catalogHistoryHint')"
       :confirm-label="t('education.archive')"
       :busy="busy"
       :confirm-disabled="uncertain"
       danger
-      @confirm="confirmArchive"
+      @confirm="archiveTarget && save(archiveTarget, true)"
     >
       <p
         v-if="actionError"

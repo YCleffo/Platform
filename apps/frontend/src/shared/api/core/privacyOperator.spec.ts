@@ -21,6 +21,16 @@ const row: OwnPrivacyRequest = {
 };
 beforeEach(() => vi.resetAllMocks());
 describe('operator privacy boundary', () => {
+  it('accepts a mixed page with pending names but rejects missing identity fields', async () => {
+    const named = { id, givenName: 'First', familyName: 'Last', displayName: null };
+    const pending = { id: person, givenName: '', familyName: '', displayName: null };
+    const page = { items: [pending, named], pagination: { total: 2 } };
+    vi.mocked(coreAdminHttp.get)
+      .mockResolvedValueOnce(page)
+      .mockResolvedValueOnce({ ...page, items: [{ ...pending, givenName: null }] });
+    await expect(privacyOperator.persons()).resolves.toEqual(page);
+    await expect(privacyOperator.persons()).rejects.toBeInstanceOf(ApiResponseError);
+  });
   it('serializes browser dates at the second precision accepted by Core', async () => {
     vi.mocked(coreAdminHttp.post).mockResolvedValue({ id });
     await privacyOperator.intake({

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { labelWithCode } from '@/shared/i18n/codeLabel';
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { moduleLabel } from '@/shared/i18n/codeLabel';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { coreRbacApi, type CorePermission, type CoreRole } from '@/shared/api/core/rbac';
+import { isMutationOutcomeUnknown, ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
@@ -50,8 +52,12 @@ function cancelRequest(): void {
   request = undefined;
 }
 
+function roleLabel(role: CoreRole): string {
+  return labelWithCode(role.name, role.code);
+}
+
 const roleOptions = computed(() =>
-  roles.value.map((role) => ({ value: role.id, label: role.name })),
+  roles.value.map((role) => ({ value: role.id, label: roleLabel(role) })),
 );
 const selectedRole = computed(() => roles.value.find((role) => role.id === selectedRoleId.value));
 watch(roles, (items) => {
@@ -147,12 +153,31 @@ async function togglePermission(
   request = controller;
   const { signal } = controller;
   try {
-    const saved = await coreRbacApi.setRolePermissions(role.id, updatedPerms, signal);
+    const saved = await coreRbacApi.setRolePermissions(
+      role.id,
+      updatedPerms,
+      role.permissions,
+      signal,
+    );
     if (signal.aborted) return;
     role.permissions = saved;
-    toast.success(t('admin.rbacMatrixUpdated', { role: role.name }));
+    toast.success(t('admin.rbacMatrixUpdated', { role: roleLabel(role) }));
   } catch (caught) {
-    if (!signal.aborted) toast.error(resolveErrorMessage(caught));
+    if (signal.aborted) return;
+    const conflict = caught instanceof ApiError && caught.status === 409;
+    if (!conflict && !isMutationOutcomeUnknown(caught)) {
+      toast.error(resolveErrorMessage(caught));
+      return;
+    }
+    try {
+      const currentPermissions = await coreRbacApi.getRolePermissions(role.id, signal);
+      if (signal.aborted) return;
+      role.permissions = currentPermissions;
+      const message = conflict ? 'admin.rbacMatrixConflict' : 'admin.rbacMatrixRechecked';
+      toast.error(t(message, { role: roleLabel(role) }));
+    } catch (readError) {
+      if (!signal.aborted) error.value = resolveErrorMessage(readError);
+    }
   } finally {
     if (request === controller) {
       request = undefined;
@@ -257,7 +282,7 @@ onBeforeUnmount(cancelRequest);
       </template>
       <template v-if="mobile && selectedRole">
         <div class="rbac-matrix__selected-role">
-          <strong>{{ selectedRole.name }}</strong>
+          <strong>{{ roleLabel(selectedRole) }}</strong>
           <AppBadge
             :variant="selectedRole.isSystem ? 'neutral' : 'info'"
             size="s"
@@ -279,7 +304,7 @@ onBeforeUnmount(cancelRequest);
           >
             <AppCheckbox
               :id="`${uid}-${selectedRole.id}-${perm.id}`"
-              :label="`${selectedRole.name}: ${perm.name}`"
+              :label="`${roleLabel(selectedRole)}: ${perm.name}`"
               :model-value="hasPermission(selectedRole, perm.code)"
               :disabled="cannotEdit(selectedRole)"
               hide-label
@@ -305,7 +330,7 @@ onBeforeUnmount(cancelRequest);
                 class="rbac-matrix__col-role"
               >
                 <div class="rbac-matrix__role-header">
-                  <span class="rbac-matrix__role-name">{{ role.name }}</span>
+                  <span class="rbac-matrix__role-name">{{ roleLabel(role) }}</span>
                   <AppBadge
                     v-if="role.isSystem"
                     variant="neutral"
@@ -358,7 +383,7 @@ onBeforeUnmount(cancelRequest);
                 >
                   <AppCheckbox
                     :id="`${uid}-${role.id}-${perm.id}`"
-                    :label="`${role.name}: ${perm.name}`"
+                    :label="`${roleLabel(role)}: ${perm.name}`"
                     :model-value="hasPermission(role, perm.code)"
                     :disabled="cannotEdit(role)"
                     hide-label
@@ -425,6 +450,7 @@ onBeforeUnmount(cancelRequest);
 }
 
 .rbac-matrix__role-name {
+  overflow-wrap: anywhere;
   font-size: var(--type-body-small-emphasis-size);
   line-height: var(--type-body-small-emphasis-line);
   font-weight: var(--type-body-small-emphasis-weight);

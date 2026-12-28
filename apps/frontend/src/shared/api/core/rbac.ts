@@ -42,7 +42,7 @@ export function isRole(value: unknown): value is CoreRole {
   return hasRbacFields(value) && typeof value.isProtected === 'boolean';
 }
 
-function isRolePermissions(value: unknown): value is RolePermissions {
+export function isRolePermissions(value: unknown): value is RolePermissions {
   return (
     isRecord(value) &&
     Array.isArray(value.permissions) &&
@@ -95,10 +95,15 @@ export const coreRbacApi = {
   async setRolePermissions(
     roleId: string,
     permissions: string[],
+    expectedPermissions: string[],
     signal?: AbortSignal,
   ): Promise<string[]> {
     const path = rolePermissionsPath(roleId);
-    const result = await coreAdminHttp.put<unknown>(path, { permissions }, signal);
+    const result = await coreAdminHttp.put<unknown>(
+      path,
+      { permissions, expectedPermissions },
+      signal,
+    );
     if (!isRolePermissions(result)) throw new ApiResponseError(path);
     return result.permissions;
   },

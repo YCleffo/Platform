@@ -259,7 +259,7 @@ final readonly class ChatMessageQueryService
 
         $rows = $this->db->createCommand(
             "SELECT
-                m.id::text, m.room_id::text AS \"roomId\", r.title AS \"roomTitle\",
+                m.id::text, m.room_id::text AS \"roomId\", r.title AS \"roomTitle\", r.room_type AS \"roomType\",
                 m.sender_person_id::text AS \"senderPersonId\",
                 COALESCE(p.public_name, '') AS \"senderName\",
                 m.body, m.kind, m.created_at::text AS \"createdAt\"
@@ -281,6 +281,28 @@ final readonly class ChatMessageQueryService
         if ($hasMore) {
             array_pop($rows);
         }
+        // Only resolve peers for direct rooms on this page, using the same scoped
+        // directory as the room list. Named context threads keep their own title.
+        $direct = [];
+        foreach ($rows as $row) {
+            if ($row['roomType'] === 'direct') {
+                $direct[(string) $row['roomId']] = true;
+            }
+        }
+        $names = [];
+        if ($direct !== []) {
+            $directory = $this->access->visibility->directory($identity->accountId, $personId, $orgId, array_keys($direct));
+            foreach ($directory as $member) {
+                if ($member['person'] !== $personId && $member['name'] !== '') {
+                    $names[$member['room']] = $member['name'];
+                }
+            }
+        }
+        foreach ($rows as &$row) {
+            $row['roomTitle'] = $names[(string) $row['roomId']] ?? $row['roomTitle'];
+            unset($row['roomType']);
+        }
+        unset($row);
         return ['items' => $rows, 'hasMore' => $hasMore, 'offset' => $offset];
     }
 }

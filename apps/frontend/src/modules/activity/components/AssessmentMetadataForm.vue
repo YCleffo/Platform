@@ -25,7 +25,7 @@ const { t } = useI18n();
     <AppInput
       id="asm-title"
       v-model="title"
-      :label="actT(quiz ? 'quizTitle' : 'quizTitlePlaceholder')"
+      :label="actT(quiz ? 'quizTitle' : 'assessmentTitle')"
       required
       :disabled="isReadOnly"
       :placeholder="actT('quizTitlePlaceholder')"

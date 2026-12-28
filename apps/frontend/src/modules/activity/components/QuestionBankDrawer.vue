@@ -16,7 +16,7 @@ import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { activityApi } from '../activityApi';
 import { assessmentMedia } from '../assessmentMedia';
 import QuestionBankImport from './QuestionBankImport.vue';
-import { actT, questionTypeLabel } from '../activityI18n';
+import { actT, activityCount, questionTypeLabel } from '../activityI18n';
 import {
   isAssessmentQuestionType,
   type AssessmentQuestion,
@@ -280,7 +280,7 @@ function handleSelect(item: QuestionBankItem): void {
                 variant="neutral"
                 size="s"
               >
-                {{ item.defaultPoints }} {{ actT('score') }}
+                {{ activityCount('points', item.defaultPoints) }}
               </AppBadge>
               <AppBadge
                 variant="neutral"

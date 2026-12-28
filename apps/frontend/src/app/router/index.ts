@@ -717,7 +717,13 @@ export function createAppRouter(
     const login = to.name === 'login' || to.name === 'admin-login' || to.name === 'education-login';
     const personal = usesCommercialSession(to);
     const operator = to.meta.interfaceScope === 'operator';
-    if (requiresCore || login || personal || (operator && hasPlatformSessionHint())) {
+    if (
+      requiresCore ||
+      to.meta.restoreCoreSession === true ||
+      login ||
+      personal ||
+      (operator && hasPlatformSessionHint())
+    ) {
       await session.restore(personal || commonTool);
     }
     if (requiresCore && !adminAuth.isAuthenticated) {

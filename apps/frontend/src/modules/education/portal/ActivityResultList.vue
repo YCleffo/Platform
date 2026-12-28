@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, activityCount } from '@/modules/activity/activityI18n';
 import { formatDateTime } from '@/shared/formatting/date';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
@@ -17,7 +17,13 @@ type Result = ParentActivityResult &
       'startedAt' | 'speedMeasured' | 'wpm' | 'score' | 'correctAnswers' | 'totalRounds'
     >
   >;
-defineProps<{ items: readonly Result[]; timezone: string; empty: string; canResume?: boolean }>();
+defineProps<{
+  items: readonly Result[];
+  timezone: string;
+  empty: string;
+  canResume?: boolean;
+  canOpenAssessment?: boolean;
+}>();
 const { t, locale } = useEducationI18n();
 </script>
 
@@ -33,7 +39,24 @@ const { t, locale } = useEducationI18n();
       class="app-item-list__row"
     >
       <div class="app-item-list__main">
-        <strong>{{ item.activityName }}</strong>
+        <strong>
+          <RouterLink
+            v-if="
+              canOpenAssessment &&
+              item.id &&
+              item.activityId &&
+              item.activityCode === 'platform-assessment'
+            "
+            :to="{
+              name: 'education-student-assessment-runner',
+              params: { id: item.activityId },
+              query: { attemptId: item.id },
+            }"
+          >
+            {{ item.activityName }} · {{ actT('scoreSummary') }}
+          </RouterLink>
+          <template v-else>{{ item.activityName }}</template>
+        </strong>
         <time
           v-if="item.finishedAt || item.startedAt"
           class="app-secondary-text"
@@ -67,14 +90,14 @@ const { t, locale } = useEducationI18n();
         </AppBadge>
         <AppBadge
           size="s"
-          v-if="item.score != null"
+          v-else-if="item.rawScore != null || item.score != null"
           variant="primary"
         >
           <template v-if="item.correctAnswers != null && item.totalRounds != null">
             {{ formatNumber(item.correctAnswers, locale) }} /
             {{ formatNumber(item.totalRounds, locale) }} ·
           </template>
-          {{ formatNumber(item.score, locale) }} {{ actT('score') }}
+          {{ activityCount('points', item.rawScore ?? item.score) }}
         </AppBadge>
         <AppBadge
           size="s"

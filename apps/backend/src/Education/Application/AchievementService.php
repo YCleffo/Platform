@@ -187,14 +187,14 @@ final readonly class AchievementService
     /**
      * The student feed and both notification paths use the same live source visibility.
      * @param list<string>|null $ids
-     * @return list<array{id:string,personId:string,definitionId:string,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}>
+     * @return list<array{id:string,personId:string,definitionId:string,code:string,ruleVersion:int,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}>
      */
     public function availableUnlocks(string $organizationId, string $studentId, ?array $ids = null, ?int $limit = null): array
     {
         $timeline = ActivityReadProjection::attemptTimeline($organizationId);
-        /** @var list<array{id:string,personId:string,definitionId:string,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}> $rows */
+        /** @var list<array{id:string,personId:string,definitionId:string,code:string,ruleVersion:int,name:string,unlockedAt:string,sourceType:string,sourceId:string,eventId:string}> $rows */
         $rows = $this->db->createCommand(
-            "SELECT u.id::text, s.person_id::text AS \"personId\", d.id::text AS \"definitionId\", d.name,
+            "SELECT u.id::text, s.person_id::text AS \"personId\", d.id::text AS \"definitionId\", d.name, d.code, d.rule_version AS \"ruleVersion\",
                     u.unlocked_at::text AS \"unlockedAt\", e.id::text AS \"eventId\",
                     e.source_type AS \"sourceType\", e.source_id::text AS \"sourceId\"
              FROM education.achievement_unlocks u
@@ -235,6 +235,8 @@ final readonly class AchievementService
             if ($allowed($type, $row['sourceId'])) {
                 $recent[] = [
                     'id' => $row['definitionId'],
+                    'code' => $row['code'],
+                    'ruleVersion' => $row['ruleVersion'],
                     'name' => $row['name'],
                     'unlockedAt' => (new \DateTimeImmutable($row['unlockedAt']))->format(DATE_ATOM),
                 ];
@@ -373,7 +375,7 @@ final readonly class AchievementService
      * @return array{
      *     typing:array{attempts:int,bestWpm:?float,averageAccuracy:?float,history:list<array>},
      *     logic:array{attempts:int,bestScore:?int,history:list<array>},
-     *     achievements:array,completedAssignments:int,historyLimit:int,historyTruncated:bool
+     *     achievements:array,completedAssignments:int,historyLimit:int,historyTruncated:bool,logicHistoryIncomplete:bool
      * }
      */
     public function progressForStudent(string $organizationId, string $studentId, ?string $from = null, ?string $to = null, ?string $activity = null, ?callable $allowed = null): array
@@ -389,6 +391,7 @@ final readonly class AchievementService
         $assignments = [];
         $typingCount = 0;
         $logicCount = 0;
+        $logicHistoryIncomplete = false;
         $bestWpm = null;
         $bestScore = null;
         $accuracySum = 0.0;
@@ -406,7 +409,6 @@ final readonly class AchievementService
                 $metrics['passed'] = (bool) ($row['passed'] ?? $metrics['passed'] ?? false);
             } elseif ($row['code'] === 'platform-logic' && ($metrics !== [] || $row['rawScore'] !== null)) {
                 $metrics['score'] = (int) ($metrics['score'] ?? round((float) ($row['rawScore'] ?? 0)));
-                $metrics['accuracy'] = (float) ($metrics['accuracy'] ?? $row['percentage'] ?? 0.0);
                 $metrics['passed'] = (bool) ($row['passed'] ?? $metrics['passed'] ?? false);
             }
             if ($metrics === []) {
@@ -429,6 +431,14 @@ final readonly class AchievementService
                 continue;
             }
             $config = Input::json($row['config']);
+            if ($row['code'] === 'platform-logic') {
+                $detail = self::logicHistory($metrics, $config);
+                if ($detail === null) {
+                    $logicHistoryIncomplete = true;
+                    continue;
+                }
+                $metrics = $detail;
+            }
             unset($metrics['rounds']);
             $item = [
                 'attemptId' => $row['attemptId'],
@@ -455,6 +465,32 @@ final readonly class AchievementService
             'completedAssignments' => count($assignments),
             'historyLimit' => 500,
             'historyTruncated' => $total > 500,
+            'logicHistoryIncomplete' => $logicHistoryIncomplete,
+        ];
+    }
+
+    /**
+     * @param array<array-key,mixed> $metrics
+     * @param array<array-key,mixed> $config
+     * @return array<string,mixed>|null
+     */
+    private static function logicHistory(array $metrics, array $config): ?array
+    {
+        $language = $metrics['language'] ?? $config['language'] ?? null;
+        $rounds = $metrics['totalRounds'] ?? $metrics['total'] ?? null;
+        $correct = $metrics['correctAnswers'] ?? $metrics['correct'] ?? null;
+        if (!is_int($rounds) || $rounds < 1 || !is_int($correct) || $correct < 0 || $correct > $rounds
+            || !in_array($language, ['en', 'ru'], true)) {
+            return null;
+        }
+        return [
+            'language' => $language,
+            'totalRounds' => $rounds,
+            'correctAnswers' => $correct,
+            'errors' => $rounds - $correct,
+            'accuracy' => (float) ($metrics['accuracy'] ?? round($correct * 100 / $rounds, 2)),
+            'score' => $metrics['score'],
+            'passed' => $metrics['passed'],
         ];
     }
 }

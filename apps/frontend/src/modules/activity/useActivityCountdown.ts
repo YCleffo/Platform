@@ -28,6 +28,7 @@ export function useActivityCountdown(options: {
 
   function syncMonotonicDeadline(snapshot: DeadlineSnapshot): void {
     const { remainingSeconds, expiresAt, serverNow } = snapshot;
+    if (remainingSeconds !== 0) expiryRefreshTriggered = false;
     if (!isActiveAttempt(snapshot)) {
       serverDeadlinePerfMs = null;
       secondsLeft.value = expiresAt ? 0 : null;
@@ -55,9 +56,11 @@ export function useActivityCountdown(options: {
       if (attempt && !attempt.expiresAt) secondsLeft.value = null;
       return;
     }
-    const diff = Math.max(0, Math.ceil((serverDeadlinePerfMs - performance.now()) / 1000));
-    secondsLeft.value = diff;
-    if (diff === 0 && !expiryRefreshTriggered) {
+    const remainingMs = serverDeadlinePerfMs - performance.now();
+    secondsLeft.value = Math.max(0, Math.ceil(remainingMs / 1000));
+    // ActivityAttemptDeadline includes the last whole second. Lock input at zero,
+    // then read the terminal result once the server considers the attempt overdue.
+    if (remainingMs <= -1000 && !expiryRefreshTriggered) {
       expiryRefreshTriggered = true;
       options.onExpire(attempt.id);
     }

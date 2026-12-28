@@ -409,7 +409,11 @@ describe('Assessment Studio Components', () => {
       await button(actT('assignSubmit')).trigger('click');
       await flushPromises();
       if (sent) {
-        expect(send).toHaveBeenCalledExactlyOnceWith('org-1', 'asm-1', expect.objectContaining(sent));
+        expect(send).toHaveBeenCalledExactlyOnceWith(
+          'org-1',
+          'asm-1',
+          expect.objectContaining(sent),
+        );
       } else {
         expect(send).not.toHaveBeenCalled();
         expect(document.body.textContent).toContain('education.invalidTime');
@@ -440,7 +444,7 @@ describe('Assessment Studio Components', () => {
     await flushPromises();
 
     expect(wrapper.findAll('article.edu-question-card.app-card--stacked')).toHaveLength(2);
-    expect(wrapper.text()).toContain(actT('score'));
+    expect(wrapper.text()).toContain(`2 ${actT('questionFew')} · 2 ${actT('pointFew')}`);
   });
 
   it('AssessmentEditorView supports all 8 question types, unique option IDs, duplication, preview, and published immutability', async () => {
@@ -535,6 +539,8 @@ describe('Assessment Studio Components', () => {
     await previewBtn!.trigger('click');
     await flushPromises();
     expect(wrapper.get('.app-notice.app-notice--info').text()).toBe(actT('previewBanner'));
+    expect(wrapper.text()).not.toContain(actT('offlineBanner'));
+    expect(wrapper.text()).not.toContain(actT('retrySync'));
   });
 
   it('loads the student assessment with the common runner and handles answer selection', async () => {

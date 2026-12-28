@@ -68,6 +68,8 @@ export const named = (value: unknown): value is PersonChoice =>
   record(value) && uuid(value.id) && text(value.name);
 const curriculumLessonGuard: Guard<CurriculumLesson> = (v): v is CurriculumLesson =>
   record(v) &&
+  integer(v.version) &&
+  v.version > 0 &&
   uuid(v.id) &&
   text(v.title) &&
   text(v.description) &&
@@ -75,6 +77,8 @@ const curriculumLessonGuard: Guard<CurriculumLesson> = (v): v is CurriculumLesso
   nullableInstant(v.archivedAt);
 const curriculumModuleGuard: Guard<CurriculumModule> = (v): v is CurriculumModule =>
   record(v) &&
+  integer(v.version) &&
+  v.version > 0 &&
   uuid(v.id) &&
   text(v.name) &&
   text(v.description) &&
@@ -84,6 +88,8 @@ const curriculumModuleGuard: Guard<CurriculumModule> = (v): v is CurriculumModul
   v.lessons.every(curriculumLessonGuard);
 export const programGuard: Guard<EducationProgram> = (v): v is EducationProgram =>
   record(v) &&
+  integer(v.version) &&
+  v.version > 0 &&
   uuid(v.id) &&
   text(v.name) &&
   text(v.description) &&

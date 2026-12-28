@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useActionAcknowledgement } from '@/shared/composables/useActionAcknowledgement';
 import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -14,7 +15,7 @@ import { privacyTypes } from '@/shared/api/core/privacy';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { ApiError } from '@/shared/api/errors';
+import { isMutationOutcomeUnknown, ApiError } from '@/shared/api/errors';
 import { useAdminOperation } from '../useAdminOperation';
 import PrivacyPersonPicker from './PrivacyPersonPicker.vue';
 import PrivacyRequestCard from './PrivacyRequestCard.vue';
@@ -91,7 +92,6 @@ const createOpen = ref(false);
 const saving = ref(false);
 const actionError = ref<unknown>(null);
 const uncertain = ref(false);
-const acknowledged = ref(false);
 const input = ref<IntakeInput>({
   subjectPersonId: '',
   requestType: 'access',
@@ -101,6 +101,20 @@ const input = ref<IntakeInput>({
   sourceChannel: 'paper',
 });
 const receivedLocal = ref('');
+const acknowledged = useActionAcknowledgement(input, receivedLocal);
+const baseline = ref('');
+const snapshot = computed(() =>
+  JSON.stringify([input.value, receivedLocal.value, acknowledged.value]),
+);
+watch(
+  () => input.value.subjectPersonId,
+  () => {
+    input.value.identityEvidenceReference = '';
+    input.value.identityVerificationCode = '';
+    delete input.value.representativeVerificationReference;
+  },
+  { flush: 'sync' },
+);
 const receivedError = ref(false);
 watch(receivedLocal, () => {
   receivedError.value = false;
@@ -132,6 +146,7 @@ function open() {
       sourceChannel: 'paper',
     };
     acknowledged.value = false;
+    baseline.value = snapshot.value;
     actionError.value = null;
   }
   createOpen.value = true;
@@ -149,6 +164,8 @@ async function submit() {
     uncertain.value ||
     !acknowledged.value ||
     !input.value.subjectPersonId ||
+    !input.value.identityVerificationCode ||
+    !input.value.identityEvidenceReference.trim() ||
     !auth.can('core.privacy.requests.manage')
   )
     return;
@@ -177,11 +194,7 @@ async function submit() {
   } catch (caught) {
     if (actions.current(version)) {
       actionError.value = caught;
-      uncertain.value = !(
-        caught instanceof ApiError &&
-        caught.status >= 400 &&
-        caught.status < 500
-      );
+      uncertain.value = isMutationOutcomeUnknown(caught);
     }
   } finally {
     if (actions.current(version)) saving.value = false;
@@ -197,6 +210,11 @@ watch(
     actionError.value = null;
     error.value = null;
     input.value.subjectPersonId = '';
+    input.value.identityEvidenceReference = '';
+    delete input.value.representativeVerificationReference;
+    uncertain.value = false;
+    saving.value = false;
+    acknowledged.value = false;
   },
   { flush: 'sync' },
 );
@@ -323,8 +341,13 @@ onMounted(() => {
         size="l"
         form-class="core-privacy"
         :submitting="saving"
+        :confirm-close="!uncertain && snapshot !== baseline"
         :submit-disabled="
-          uncertain || !acknowledged || !input.subjectPersonId || !input.identityVerificationCode
+          uncertain ||
+          !acknowledged ||
+          !input.subjectPersonId ||
+          !input.identityVerificationCode ||
+          !input.identityEvidenceReference.trim()
         "
         :submit-label="$t('privacyOperator.register')"
         :action-error="actionError ? resolveErrorMessage(actionError) : undefined"

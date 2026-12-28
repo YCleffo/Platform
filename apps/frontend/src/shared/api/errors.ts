@@ -20,6 +20,16 @@ export class ApiError extends Error {
   }
 }
 
+/** A lost response or timeout does not establish whether the write reached the server. */
+export function isMutationOutcomeUnknown(error: unknown): boolean {
+  return !(
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408
+  );
+}
+
 export class NetworkError extends Error {
   constructor(message = 'The network request could not be completed.') {
     super(message);

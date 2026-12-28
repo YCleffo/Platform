@@ -1201,15 +1201,22 @@ final readonly class MediaService
         $normalized = self::normalizeFolderPath($folderPath);
         $owner = self::OWNER_FILES;
         $metadata = "CASE WHEN jsonb_typeof(a.metadata) = 'object' THEN a.metadata ELSE '{}'::jsonb END";
-        $affected = $this->db->createCommand(
-            "UPDATE media.assets a SET
-                metadata = CASE WHEN CAST(:path AS text) = '' THEN ({$metadata}) - 'folderPath'
-                    ELSE ({$metadata}) || jsonb_build_object('folderPath', CAST(:path AS text)) END,
-                updated_at = now()
-             WHERE a.id = CAST(:id AS uuid) AND {$owner}",
+        $folder = self::ASSET_FOLDER;
+        $owned = $this->db->createCommand(
+            "WITH owned AS (
+                SELECT a.id, {$folder} AS folder FROM media.assets a
+                WHERE a.id = CAST(:id AS uuid) AND {$owner} FOR UPDATE
+             ), moved AS (
+                UPDATE media.assets a SET
+                    metadata = CASE WHEN CAST(:path AS text) = '' THEN ({$metadata}) - 'folderPath'
+                        ELSE ({$metadata}) || jsonb_build_object('folderPath', CAST(:path AS text)) END,
+                    updated_at = now()
+                FROM owned WHERE a.id = owned.id AND owned.folder <> CAST(:path AS text)
+             )
+             SELECT id FROM owned",
             [':id' => $assetId, ':org' => $scope->organizationId, ':person' => $scope->personId, ':path' => $normalized],
-        )->execute();
-        if ($affected === 0) {
+        )->queryScalar();
+        if (!is_string($owned)) {
             if ($this->asset($scope, $assetId) === null) {
                 throw new MediaError(404, 'not_found');
             }

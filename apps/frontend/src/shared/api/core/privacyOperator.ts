@@ -152,8 +152,8 @@ export const privacyOperator = {
           (p) =>
             object(p) &&
             uuid(p.id) &&
-            text(p.givenName) &&
-            text(p.familyName) &&
+            typeof p.givenName === 'string' &&
+            typeof p.familyName === 'string' &&
             nullable(p.displayName),
         ) &&
         object(v.pagination) &&
