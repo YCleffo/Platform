@@ -39,7 +39,6 @@ const InvitationsView = () => import('@/modules/commercial/invitations/Invitatio
 const InvitationAcceptView = () =>
   import('@/modules/commercial/invitations/InvitationAcceptView.vue');
 const LoginView = () => import('@/modules/commercial/auth/LoginView.vue');
-const RegisterView = () => import('@/modules/commercial/onboarding/RegisterView.vue');
 const MfaChallengeView = () => import('@/modules/commercial/auth/MfaChallengeView.vue');
 const EmailRequestView = () => import('@/modules/commercial/auth/EmailRequestView.vue');
 const PasswordLinkView = () => import('@/modules/commercial/auth/PasswordLinkView.vue');
@@ -618,7 +617,14 @@ export function createAppRouter(
       {
         path: '/register',
         component: AuthLayout,
-        children: [{ path: '', name: 'register', component: RegisterView }],
+        children: [
+          {
+            path: '',
+            name: 'register',
+            component: EmailRequestView,
+            props: { purpose: 'registration' },
+          },
+        ],
       },
       {
         path: '/verify-email',

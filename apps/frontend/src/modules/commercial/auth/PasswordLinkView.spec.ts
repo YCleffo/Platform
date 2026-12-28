@@ -44,11 +44,34 @@ async function open(path: string) {
 }
 
 describe('Commercial password links', () => {
+  it.each([
+    ['/forgot-password', '/api/control/auth/password/reset/request'],
+    ['/resend-verification', '/api/control/auth/verification/resend'],
+  ])('keeps %s independent of registration and its redirect', async (path, endpoint) => {
+    const { page, fetch } = await open(path + '?redirect=/cabinet');
+    const email = 'owner@example.test';
+    expect(page.get('a[href="/login"]').text()).toBe(t('nav.login'));
+    expect(page.find('a[href="/resend-verification"]').exists()).toBe(false);
+    await page.get('input').setValue(email);
+    fetch.mockResolvedValueOnce(Response.json({ status: 'accepted' }, { status: 202 }));
+    await page.get('form').trigger('submit');
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = fetch.mock.calls[0]!;
+    expect(url).toBe(location.origin + endpoint);
+    expect(JSON.parse(String(options?.body))).toEqual({ email });
+    expect(page.get('a[href="/login"]').text()).toBe(t('nav.login'));
+    expect(page.find('button').exists()).toBe(false);
+  });
+
   it('requests a registration link once using only the address and active locale', async () => {
     const { page, fetch } = await open('/register?redirect=/cabinet');
     const email = 'owner@example.test';
     const form = page.get('form');
     expect(page.findAll('input')).toHaveLength(1);
+    expect(form.text()).toContain(t('auth.haveAccount') + ' ' + t('nav.login'));
+    expect(page.get('a[href="/login?redirect=/cabinet"]').text()).toBe(t('nav.login'));
+    expect(page.get('a[href="/resend-verification"]').text()).toBe(t('auth.resendLink'));
     await page.get('#register-email').setValue('invalid');
     await form.trigger('submit');
     expect(fetch).not.toHaveBeenCalled();
