@@ -1552,12 +1552,61 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(['paid_unapplied', 'refunded'], $this->changeColumn('status', $changes));
     }
 
-    public function testExpiredSystemRefundRetainsReservationUntilVerifiedProviderOutcome(): void
+    public function testMissingSystemRefundTransfersTheDebtWithoutOpeningAnotherPayout(): void
+    {
+        [$changes, $refunds] = $this->expiredCompensations('missing-system');
+        $gateway = new FakeRefundProviderGateway();
+        $submission = $this->refundSubmission($gateway);
+        $actor = $this->integrationOperator('payment')->id();
+        $second = $this->integrationOperator('payment')->id();
+        $id = $refunds[0];
+        self::assertFalse($submission->submit($id, $this->uuid()));
+        [$row, , $request] = (new RefundSnapshot())->load($this->connection, $id);
+        self::assertSame($changes[0], $row['plan_change_id']);
+        $owner = $this->connection->fetchOne("SELECT control_user_id FROM commercial.commercial_account_memberships
+            WHERE commercial_account_id=? AND role='owner'", [$row['commercial_account_id']]);
+        self::assertIsString($owner);
+        $gateway->refunds['unknown'] = new ProviderRefund('unknown', $request->providerPaymentId, 'pending', 1, 'RUB', null);
+        try {
+            $submission->closeMissing($actor, $id, $this->uuid());
+            self::fail('An unmatched provider entry cannot prove absence.');
+        } catch (\DomainException) {
+            self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$id]));
+        }
+        $gateway->refunds = [];
+        $closed = $submission->closeMissing($actor, $id, $this->uuid());
+        self::assertSame(['id' => $id, 'status' => 'canceled'], $closed);
+        self::assertSame($closed, $submission->closeMissing($actor, $id, $this->uuid()));
+        self::assertSame(2, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+        $handover = new MarkFailedPlanChangeCompensations($this->connection);
+        foreach ([null, 1, 0] as $expected) {
+            if ($expected !== null) self::assertSame($expected, $handover->runBatch(100, $this->uuid()));
+            self::assertSame(0, $this->paymentReader()->get($owner, $row['commercial_account_id'], $row['payment_id'])['refundable_minor']);
+            self::assertSame(['paid_unapplied', 'paid_unapplied'], $this->changeColumn('status', $changes));
+        }
+        self::assertSame(['recovery_required', 'pending'], $this->changeColumn('compensation_status', $changes));
+        $external = new ExternalPlanChangeCompensation($this->connection);
+        $hash = hash('sha256', 'executed transfer');
+        $proposal = $external->propose($actor, $changes[0], 'bank-missing', 'urn:proof:executed', $hash, $this->uuid());
+        self::assertSame('approved', $external->review($second, $proposal['id'], 'bank-missing', 'urn:proof:executed',
+            $hash, true, null, $this->uuid())['status']);
+        self::assertSame(['refunded', 'paid_unapplied'], $this->changeColumn('status', $changes));
+        self::assertSame([], $gateway->createCalls);
+    }
+
+    /** @return array{list<string>,list<string>} */
+    private function expiredCompensations(string $prefix): array
     {
         // Backdate only new reservations inside this fixture's rolled-back transaction.
         // Production guards make the creation timestamp immutable after insertion.
         $this->connection->executeStatement("ALTER TABLE commercial.refunds ALTER COLUMN created_at SET DEFAULT (now()-interval '25 hours')");
-        [$changes, $refunds] = $this->unappliedUpgrades('expired-compensation');
+        return $this->unappliedUpgrades($prefix);
+    }
+
+    public function testExpiredSystemRefundRetainsReservationUntilVerifiedProviderOutcome(): void
+    {
+        [$changes, $refunds] = $this->expiredCompensations('expired-compensation');
         $gateway = new FakeRefundProviderGateway();
         $submission = $this->refundSubmission($gateway);
         $operator = $this->integrationOperator('payment')->id();

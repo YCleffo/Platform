@@ -11,6 +11,18 @@ use Symfony\Component\Uid\Uuid;
 /** Reserve a full refund with the existing provider reconciliation workflow. */
 final readonly class ReserveUnappliedPlanChangeRefund
 {
+    /** A null review also occurs on historical customer refunds. Require the exact system reservation. Alias r is commercial.refunds. */
+    public const PLAN_CHANGE_ID = <<<'SQL'
+(
+ SELECT c.id FROM commercial.subscription_plan_changes c
+ JOIN commercial.payments p ON p.invoice_id=c.invoice_id
+ WHERE r.review_status IS NULL AND p.id=r.payment_id AND p.status='succeeded'
+   AND c.status IN ('paid_unapplied','refunded') AND c.commercial_account_id=r.commercial_account_id
+   AND r.client_request_key='plan-change-unapplied-' || c.id::text
+   AND p.amount_minor=r.amount_minor AND p.currency=r.currency
+)
+SQL;
+
     public function reserveInTransaction(Connection $db, string $changeId, string $invoiceId,
         string $accountId, string $correlationId): ?string
     {

@@ -7,6 +7,7 @@ namespace ControlPlane\Infrastructure\Http;
 use ControlPlane\Identity\Application\OperatorAccess;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
 use ControlPlane\Privacy\ControlPrivacyOperator;
+use ControlPlane\Refund\Application\ReserveUnappliedPlanChangeRefund;
 use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -51,9 +52,10 @@ final class OperatorWorkspaceController extends AbstractController
         $this->requireFinance();
         [$limit, $offset] = $this->pagination($request);
         $queue = ReviewRefund::QUEUE_PREDICATE;
+        $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
         $items = $this->db->fetchAllAssociative(<<<SQL
 SELECT r.id, r.payment_id, ac.display_name AS account_name, r.review_status, r.reviewed_at,
- r.requested_by, r.provider_refund_id, r.last_error_code, r.missing_check_after,
+ r.requested_by, r.provider_refund_id, r.last_error_code, r.missing_check_after, $planChange AS plan_change_id,
  CASE WHEN r.review_status='requested' THEN 'requested' ELSE 'manual_review' END AS status,
  CASE WHEN r.last_error_code='refund_manual_review' AND r.provider_refund_id IS NULL AND EXISTS (
    SELECT FROM commercial.audit_events e
@@ -69,6 +71,9 @@ SQL, [$limit, $offset]);
         foreach ($items as $index => $row) {
             $items[$index] = array_intersect_key($row, array_flip(['id', 'payment_id', 'account_name', 'status', 'amount_minor', 'currency', 'created_at']));
             if ($row['status'] === 'manual_review') {
+                if ($row['plan_change_id'] !== null) {
+                    $items[$index]['plan_change_id'] = $row['plan_change_id'];
+                }
                 $items[$index]['marker_not_found_at'] = $row['marker_not_found_at'];
                 $items[$index]['can_close_missing'] = ReviewRefund::canCloseMissing($row, $actor);
             }

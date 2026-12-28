@@ -43,16 +43,20 @@ SQL;
      */
     public static function balance(Connection $connection, array $payment): array
     {
-        $totals = $connection->fetchAssociative(<<<'SQL'
+        $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
+        $totals = $connection->fetchAssociative(<<<SQL
 SELECT COALESCE(sum(amount_minor) FILTER (WHERE status = 'succeeded'), 0) AS refunded,
        COALESCE(sum(amount_minor), 0) AS reserved,
        CASE WHEN EXISTS (
            SELECT 1 FROM commercial.external_compensation_attestations
            WHERE payment_id = ? AND status IN ('proposed', 'approved')
+       ) OR EXISTS (
+           SELECT FROM commercial.refunds r WHERE r.payment_id=? AND r.status='canceled'
+             AND r.last_error_code=? AND $planChange IS NOT NULL
        ) THEN 1 ELSE 0 END AS external_claim
 FROM commercial.refunds
 WHERE payment_id = ? AND status IN ('pending', 'succeeded')
-SQL, [$payment['id'], $payment['id']]);
+SQL, [$payment['id'], $payment['id'], RefundHistory::MISSING, $payment['id']]);
         if ($totals === false) {
             throw new \LogicException('Refund balance is unavailable.');
         }

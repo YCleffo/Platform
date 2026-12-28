@@ -21,8 +21,9 @@ final readonly class RefundSnapshot
     /** @return array{array<string, mixed>, ProviderAccount, RefundProviderRequest} */
     public function load(Connection $connection, string $refundId): array
     {
-        $row = $connection->fetchAssociative(<<<'SQL'
-SELECT r.*, pa.provider_payment_id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.receipt_mode,
+        $changeId = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
+        $row = $connection->fetchAssociative(<<<SQL
+SELECT r.*, $changeId AS plan_change_id, pa.provider_payment_id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.receipt_mode,
        ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode, ppa.tax_system_code, ppa.enabled_methods,
        ppa.revision AS merchant_revision, ppa.test_mode
 FROM commercial.refunds r

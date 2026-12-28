@@ -44,10 +44,15 @@ SQL;
     /** @param array<string,mixed> $row */
     public static function canCloseMissing(array $row, string $actorId): bool
     {
-        return $row['review_status'] === 'approved' && $row['last_error_code'] === 'refund_manual_review'
+        $start = match ($row['review_status']) {
+            'approved' => $row['reviewed_at'],
+            null => is_string($row['plan_change_id']) ? $row['created_at'] : null,
+            default => null,
+        };
+        return is_string($start) && ProviderRequestWindow::expired($start)
+            && $row['last_error_code'] === 'refund_manual_review'
             && $row['provider_refund_id'] === null && $row['requested_by'] !== strtolower($actorId)
-            && ($row['missing_check_after'] === null || new \DateTimeImmutable((string) $row['missing_check_after']) <= new \DateTimeImmutable())
-            && is_string($row['reviewed_at']) && ProviderRequestWindow::expired($row['reviewed_at']);
+            && ($row['missing_check_after'] === null || new \DateTimeImmutable((string) $row['missing_check_after']) <= new \DateTimeImmutable());
     }
 
     /** @return array{id:string,review_status:string} */
