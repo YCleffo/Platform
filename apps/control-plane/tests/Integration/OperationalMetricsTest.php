@@ -41,6 +41,12 @@ final class OperationalMetricsTest extends RefundTestCase
             $record($account, 'unrelated-resource', 'failure');
             $record($account, $id, 'denied');
             self::assertStringContainsString($metric . $before . "\n", $this->metrics());
+
+            // Durable evidence survives audit retention. A legacy record and a fresh observation
+            // of the same refund must still produce a single actionable discrepancy.
+            $this->connection->executeStatement("INSERT INTO commercial.refund_late_conflicts (refund_id, provider_refund_id)
+                VALUES (?, NULL), (?, 'late-success')", [$id, $id]);
+            self::assertStringContainsString($metric . ($before + 1) . "\n", $this->metrics());
         } finally {
             $this->connection->rollBack();
         }
