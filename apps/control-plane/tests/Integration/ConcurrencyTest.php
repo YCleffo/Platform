@@ -179,7 +179,7 @@ final class ConcurrencyTest extends TestCase
         }
         self::assertSame(2, $status);
         self::assertSame('pending_verification', $this->connection->fetchOne('SELECT status FROM commercial.control_users WHERE id = ?', [$registered['user_id']]));
-        self::assertSame($registered['user_id'], $auth->verifyEmail($newToken, $correlation));
+        self::assertSame($registered['user_id'], $auth->verifyEmail($newToken, 'correct horse battery staple', $correlation));
     }
 
     public function testLogoutAndRefreshOfTheSameCredentialPairCannotBothSucceed(): void
@@ -190,7 +190,7 @@ final class ConcurrencyTest extends TestCase
         $email = 'logout-' . bin2hex(random_bytes(6)) . '@example.test';
         $password = 'correct horse battery staple';
         $registered = $services->sessions->register($email, $password, $ip, $correlation);
-        $services->sessions->verifyEmail($registered['verification_token'], $correlation);
+        $services->sessions->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $services->security->login($email, $password, $ip, 'PHPUnit', $correlation);
         $principal = $services->sessions->authenticateAccessToken($session['access_token']);
         $start = (string) (microtime(true) + 0.4);

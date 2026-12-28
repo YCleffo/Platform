@@ -39,7 +39,7 @@ async function seed() {
         matches: (message) => message.Subject === 'Verify your Platform email address' && !message.MessageID?.startsWith('preview-'),
         pattern: /\/verify-email\?(?:[^\s"'<>]*?(?:&|&amp;))?token=(v1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43})(?=[\s"'<>&]|$)/,
         accept: async (token, deadline) => {
-          const verified = await post('/auth/verify', { token }, undefined, deadline);
+          const verified = await post('/auth/verify', { token, password }, undefined, deadline);
           if (verified.status === 200) return true;
           const { error } = await verified.json().catch(() => ({}));
           // An older email already in transit may arrive after its token was invalidated by the resend.

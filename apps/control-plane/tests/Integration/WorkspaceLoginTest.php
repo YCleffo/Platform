@@ -32,7 +32,7 @@ final class WorkspaceLoginTest extends DatabaseTestCase
         $email = 'workspace-' . $this->uuid() . '@example.test';
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '127.0.0.1', $this->uuid());
-        $auth->verifyEmail($registered['verification_token'], $this->uuid());
+        $auth->verifyEmail($registered['verification_token'], $password, $this->uuid());
         $session = $this->authSecurityService()->login($email, $password, '127.0.0.1', 'Workspace test', $this->uuid(), true);
         $this->access = $session['access_token'];
         $this->principal = $auth->authenticateAccessToken($this->access, true);
@@ -87,7 +87,7 @@ final class WorkspaceLoginTest extends DatabaseTestCase
         $auth = $this->authService();
         $password = 'correct horse battery staple';
         $registration = $auth->register($email, $password, '192.0.2.77', $this->uuid());
-        $auth->verifyEmail($registration['verification_token'], $this->uuid());
+        $auth->verifyEmail($registration['verification_token'], $password, $this->uuid());
         $session = $this->authSecurityService()->login($email, $password, '192.0.2.77', 'Test', $this->uuid());
         self::assertArrayHasKey('access_token', $session);
         self::assertArrayHasKey('refresh_token', $session);

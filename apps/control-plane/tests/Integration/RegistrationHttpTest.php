@@ -49,6 +49,14 @@ final class RegistrationHttpTest extends DatabaseTestCase
             $contract = Yaml::parseFile($path);
             self::assertIsArray($contract);
             self::assertArrayHasKey($response->getStatusCode(), $contract['paths']['/api/control/auth/register']['post']['responses']);
+            $verify = $contract['paths']['/api/control/auth/verify']['post'];
+            self::assertSame('#/components/requestBodies/TokenPassword', $verify['requestBody']['$ref']);
+            $schema = $contract['components']['requestBodies']['TokenPassword']['content']['application/json']['schema'];
+            self::assertEqualsCanonicalizing(['token', 'password'], $schema['required']);
+            self::assertSame('password', $schema['properties']['password']['format']);
+            foreach ([200, 400, 422] as $status) {
+                self::assertArrayHasKey($status, $verify['responses']);
+            }
             $duplicate = $kernel->handle(clone $request);
             self::assertSame($response->getStatusCode(), $duplicate->getStatusCode());
             $repeat = json_decode((string) $duplicate->getContent(), true, 8, JSON_THROW_ON_ERROR);

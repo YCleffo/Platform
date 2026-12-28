@@ -18,7 +18,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $email = 'recent-' . bin2hex(random_bytes(5)) . '@example.test';
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '192.0.2.77', $correlation);
-        $auth->verifyEmail($registered['verification_token'], $correlation);
+        $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.77', 'recent test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);
@@ -58,7 +58,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $email = 'replay-' . bin2hex(random_bytes(5)) . '@example.test';
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '192.0.2.78', $correlation);
-        $auth->verifyEmail($registered['verification_token'], $correlation);
+        $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.78', 'replay test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);
@@ -82,7 +82,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $email = 'wrong-' . bin2hex(random_bytes(5)) . '@example.test';
         $password = 'correct horse battery staple';
         $registered = $auth->register($email, $password, '192.0.2.79', $correlation);
-        $auth->verifyEmail($registered['verification_token'], $correlation);
+        $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.79', 'wrong test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
         $setup = $security->beginTotpSetup($principal, $correlation);

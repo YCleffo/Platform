@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 3.17.0
+  version: 4.0.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -1079,11 +1079,18 @@ paths:
     post:
       security: []
       operationId: verifyEmail
+      description: |
+        The mailbox holder must set the login password when redeeming the one-time link,
+        including links issued before version 4. A token alone never activates a password.
+        Missing or invalid passwords return 422 without consuming the link.
+        Invalid, expired or previously used links return 400. Verification creates no session.
       requestBody:
-        $ref: "#/components/requestBodies/Token"
+        $ref: "#/components/requestBodies/TokenPassword"
       responses:
         "200":
           $ref: "#/components/responses/Object"
+        "400":
+          $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
   /api/control/auth/login:
@@ -1358,7 +1365,7 @@ paths:
       security: []
       operationId: confirmPasswordReset
       requestBody:
-        $ref: "#/components/requestBodies/ResetConfirm"
+        $ref: "#/components/requestBodies/TokenPassword"
       responses:
         "200":
           $ref: "#/components/responses/Object"
@@ -3067,17 +3074,6 @@ components:
               password:
                 type: string
                 format: password
-    Token:
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            required:
-              - token
-            properties:
-              token:
-                type: string
     RefreshToken:
       required: true
       content:
@@ -3087,7 +3083,7 @@ components:
             required: [refresh_token]
             properties:
               refresh_token: { type: string }
-    ResetConfirm:
+    TokenPassword:
       required: true
       content:
         application/json:

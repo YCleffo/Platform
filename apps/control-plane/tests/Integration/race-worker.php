@@ -147,7 +147,7 @@ try {
         case 'verify_after_resend':
         case 'verify':
             try {
-                (new IdentityServices($connection))->sessions->verifyEmail($value, $extra);
+                (new IdentityServices($connection))->sessions->verifyEmail($value, 'correct horse battery staple', $extra);
             } catch (AuthFailure $failure) {
                 $expected = $mode === 'verify_after_resend' ? 'verification_invalid' : 'verification_used';
                 exit($failure->errorCode === $expected ? 2 : 3);

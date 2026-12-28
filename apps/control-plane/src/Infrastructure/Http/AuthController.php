@@ -92,7 +92,7 @@ final class AuthController extends AbstractController
     public function verify(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $this->auth->verifyEmail(ApiRequest::string($data, 'token'), ApiRequest::correlationId($request));
+        $this->auth->verifyEmail(ApiRequest::string($data, 'token'), ApiRequest::string($data, 'password'), ApiRequest::correlationId($request));
 
         return new JsonResponse(['status' => 'verified']);
     }

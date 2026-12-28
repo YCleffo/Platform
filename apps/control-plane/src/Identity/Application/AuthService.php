@@ -143,7 +143,11 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
         });
     }
 
-    public function verifyEmail(string $token, string $correlationId): string
+    public function verifyEmail(
+        #[\SensitiveParameter] string $token,
+        #[\SensitiveParameter] string $password,
+        string $correlationId,
+    ): string
     {
         try {
             $this->tokens->validateVerificationToken($token);
@@ -151,12 +155,13 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
             throw new AuthFailure('verification_invalid', 'Verification token is invalid, expired, or already used.');
         }
 
+        PasswordPolicy::validate($password);
         /** @var array{status: string, user_id?: string} $result */
-        $result = $this->connection->transactional(function (Connection $connection) use ($token, $correlationId): array {
+        $result = $this->connection->transactional(function (Connection $connection) use ($token, $password, $correlationId): array {
             // Match resend's lock order. Read the current link state only after acquiring the user.
             $hash = $this->tokens->hash($token);
             $user = $connection->fetchAssociative(<<<'SQL'
-SELECT u.id, u.status
+SELECT u.id, u.status, u.email_normalized
 FROM commercial.control_users u
 JOIN commercial.control_user_email_verifications v ON v.control_user_id = u.id
 WHERE v.token_hash = decode(?, 'hex') AND u.archived_at IS NULL
@@ -167,7 +172,7 @@ SQL, [$hash]);
             }
             $userId = $user['id'];
             $verification = $connection->fetchAssociative(<<<'SQL'
-SELECT id, expires_at, consumed_at, invalidated_at
+SELECT id, (expires_at <= clock_timestamp())::int AS expired, consumed_at, invalidated_at
 FROM commercial.control_user_email_verifications
 WHERE control_user_id = ? AND token_hash = decode(?, 'hex')
 FOR UPDATE
@@ -181,14 +186,28 @@ SQL, [$userId, $hash]);
             if ($verification['invalidated_at'] !== null) {
                 return ['status' => 'invalid'];
             }
-            if (strtotime((string) $verification['expires_at']) <= time()) {
+            if ((int) $verification['expired'] === 1) {
                 return ['status' => 'expired'];
             }
-            if ($user['status'] !== 'pending_verification') {
+            if ($user['status'] !== 'pending_verification' || !is_string($user['email_normalized'])) {
                 return ['status' => 'invalid'];
             }
-            $connection->executeStatement('UPDATE commercial.control_user_email_verifications SET consumed_at = now() WHERE id = ?', [$verification['id']]);
-            $connection->executeStatement("UPDATE commercial.control_users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = ?", [$userId]);
+            // Only the holder of this link can choose the login password, including for pre-upgrade accounts.
+            $principal = new ControlUserPrincipal($userId, $user['email_normalized'], '');
+            $passwordHash = $this->passwordHasher->hashPassword($principal, $password);
+            $consumed = $connection->executeStatement(<<<'SQL'
+UPDATE commercial.control_user_email_verifications
+SET consumed_at = clock_timestamp()
+WHERE id = ? AND expires_at > clock_timestamp()
+SQL, [$verification['id']]);
+            if ($consumed !== 1) {
+                return ['status' => 'expired'];
+            }
+            $connection->executeStatement(<<<'SQL'
+UPDATE commercial.control_users
+SET status = 'active', email_verified_at = now(), password_hash = ?, password_changed_at = now(), updated_at = now()
+WHERE id = ?
+SQL, [$passwordHash, $userId]);
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_user.email_verified', 'control_user', ?, ?, 'success')", [$userId, $userId, $correlationId]);
             $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('control_user.email_verified', 'control_user', ?, jsonb_build_object('user_id', ?::text))", [$userId, $userId]);
 
