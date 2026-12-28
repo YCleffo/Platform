@@ -123,6 +123,33 @@ final class ControlAuthTest extends DatabaseTestCase
         );
     }
 
+    public function testRejectedLoginsCostOnePasswordOperationForAnyAccountState(): void
+    {
+        $operations = 0;
+        $hasher = $this->createMock(\Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface::class);
+        $hasher->method('hashPassword')->willReturnCallback(static function () use (&$operations): string {
+            ++$operations;
+            return '!synthetic-hash!';
+        });
+        $hasher->method('isPasswordValid')->willReturnCallback(static function ($user, string $password) use (&$operations): bool {
+            ++$operations;
+            return $password === 'valid password';
+        });
+        $tokens = new \ControlPlane\Identity\Security\TokenCodec('test-only-control-token-secret-at-least-32-chars');
+        $security = new \ControlPlane\Identity\Application\AuthSecurityService(
+            $this->connection, $hasher, $tokens,
+            new \ControlPlane\Identity\Security\TotpSecretCipher('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='),
+            new \ControlPlane\Identity\Security\DatabaseRateLimiter($this->connection, $tokens), $this->authService(), 3600, 300, 600, 900,
+        );
+        $this->user('active-login@example.test');
+        $this->authService()->register('pending-login@example.test', 'correct horse battery staple', '192.0.2.12', $this->uuid());
+        foreach (['active-login' => 'wrong password', 'pending-login' => 'valid password', 'unknown-login' => 'wrong password'] as $name => $password) {
+            $operations = 0;
+            $this->expectAuthFailure(fn () => $security->login($name . '@example.test', $password, '192.0.2.12', 'test', $this->uuid()), 'invalid_credentials');
+            self::assertSame(1, $operations, $name);
+        }
+    }
+
     public function testRefreshReportsTheRemainingLifetimeOfTheSameSession(): void
     {
         $auth = $this->authService();
