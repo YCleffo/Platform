@@ -5,6 +5,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppErrorState, { isTerminalPageError } from '@/shared/ui/feedback/AppErrorState.vue';
 import { useToast } from '@/shared/composables/useToast';
+import { zonedDateTimeToIso } from '@/shared/formatting/calendar';
 import { formatDateTime } from '@/shared/formatting/date';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
@@ -162,6 +163,7 @@ const assignTargetType = ref<'group' | 'student'>('group');
 const assignTargetId = ref('');
 const assignOpensAt = ref('');
 const assignDueAt = ref('');
+const assignTimeError = ref('');
 const assignAllowLate = ref(false);
 const assignGroup = ref<Group | null>(null);
 const assignTargetTypeOptions = computed(() => [
@@ -189,6 +191,7 @@ function openAssignModal(item: ActivityItem): void {
   assignGroup.value = null;
   assignOpensAt.value = '';
   assignDueAt.value = '';
+  assignTimeError.value = '';
   assignAllowLate.value = false;
   showAssignModal.value = true;
 }
@@ -252,13 +255,25 @@ async function checkAssignments(): Promise<void> {
 function submitAssign(): void {
   const assessmentId = assignAssessment.value?.id;
   if (!assessmentId || !canAssign.value) return;
+  assignTimeError.value = '';
+  let opensAt: string | undefined;
+  let dueAt: string | undefined;
+  try {
+    if (assignOpensAt.value)
+      opensAt = zonedDateTimeToIso(assignOpensAt.value, workspace.header!.timezone);
+    if (assignDueAt.value)
+      dueAt = zonedDateTimeToIso(assignDueAt.value, workspace.header!.timezone);
+  } catch {
+    assignTimeError.value = t('education.invalidTime');
+    return;
+  }
   void assignment.run(
     () =>
       activityApi.assignActivity(workspace.organizationId, assessmentId, {
         targetType: assignTargetType.value,
         targetId: assignTargetId.value,
-        opensAt: assignOpensAt.value ? new Date(assignOpensAt.value).toISOString() : undefined,
-        dueAt: assignDueAt.value ? new Date(assignDueAt.value).toISOString() : undefined,
+        opensAt,
+        dueAt,
         allowLate: assignAllowLate.value,
       }),
     () => {
@@ -527,7 +542,11 @@ async function quickPublish(item: ActivityItem): Promise<void> {
         <AppErrorState
           v-if="!history.loading.value && !history.error.value"
           inline
-          v-bind="actionFailure(assignmentError, uncertain)"
+          v-bind="
+            assignTimeError
+              ? { message: assignTimeError }
+              : actionFailure(assignmentError, uncertain)
+          "
           @retry="checkAssignments"
         />
       </AppFormDialog>
