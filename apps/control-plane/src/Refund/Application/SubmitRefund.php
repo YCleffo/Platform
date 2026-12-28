@@ -44,6 +44,10 @@ final readonly class SubmitRefund
                     [$row['payment_id'], RefundHistory::MISSING]) !== false) {
                     // A late result for a released reservation must not become a second payout.
                     $history = RefundHistory::read($this->gateway, $account, $request);
+                    $accepted = RefundHistory::accepted($request, $history);
+                    if ($accepted !== null) {
+                        return $this->settle($accepted, $request, $correlationId);
+                    }
                     RefundHistory::assertAbsent($this->connection, (string) $row['payment_id'], $request, $history);
                     if (ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']), new \DateTimeImmutable())) {
                         return false;

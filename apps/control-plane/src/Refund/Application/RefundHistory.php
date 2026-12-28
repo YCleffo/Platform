@@ -26,6 +26,20 @@ final class RefundHistory
     }
 
     /**
+     * The provider already holds this request when only the answer to its POST was lost.
+     *
+     * @param list<ProviderRefund> $history
+     */
+    public static function accepted(RefundProviderRequest $request, array $history): ?ProviderRefund
+    {
+        $own = array_values(array_filter($history, static fn (ProviderRefund $refund): bool => $refund->localRefundId === $request->refundId));
+        if (count($own) > 1) {
+            throw new \DomainException('Several provider refunds match the local request.');
+        }
+        return $own[0] ?? null;
+    }
+
+    /**
      * An absent local marker is insufficient. Every provider refund must be accounted for
      * by a different local refund and every bound local reference must occur exactly once.
      *
