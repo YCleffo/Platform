@@ -477,7 +477,7 @@ final readonly class ActivityGradingService
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson", a.evaluation::text AS "evJson",
                         a.reviewer_person_id IS NOT NULL AS "reviewed",
-                        a.raw_score AS "prevScore", a.percentage AS "prevPct", a.passed AS "prevPassed",
+                        a.raw_score AS "prevScore", a.max_score AS "prevMax", a.percentage AS "prevPct", a.passed AS "prevPassed",
                         CASE WHEN a.results_published_at IS NOT NULL THEN 1 ELSE 0 END AS "resultsPublished",
                         i.title, i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId",
                         v.passing_score_percent AS "passingScorePercent"
@@ -520,6 +520,8 @@ final readonly class ActivityGradingService
                 $submission = ActivityPayload::draftSubmission($plugin->code(), $submission);
             }
             $exercise = $this->rows->measuredExercise($attId, $plugin->code(), $exercise);
+            $historical = false;
+            $recorded = [];
             if ($plugin->code() === 'platform-typing') {
                 // First grading establishes speed eligibility. A later change in
                 // rate limits must not revoke a previously recorded measurement.
@@ -529,17 +531,32 @@ final readonly class ActivityGradingService
                 $historical = !array_key_exists('speedMeasured', $recorded);
                 $measured = ($exercise['_speedMeasured'] ?? false) === true && ($recorded['speedMeasured'] ?? null) === true;
                 $automatic = ($row['reviewed'] ?? null) === false;
-                $wpm = $recorded['wpm'] ?? ($automatic ? $row['prevScore'] : null);
+                $original = ['previousScore' => $row['prevScore'], 'previousPercentage' => $row['prevPct'], 'previousPassed' => $row['prevPassed']];
+                if (!$automatic) {
+                    // A review overwrites the score columns. The first one recorded
+                    // the automatic result, unless a later regrade replaced its speed.
+                    $original = $historical ? ActivityPayload::decodeObject((string) $this->db->createCommand(
+                        "SELECT metadata::text FROM activity.attempt_events
+                         WHERE attempt_id = CAST(:id AS uuid) AND reason = 'manual_review'
+                         ORDER BY created_at, id LIMIT 1",
+                        [':id' => $attId],
+                    )->queryScalar()) : [];
+                    if (isset($recorded['wpm']) && (float) $recorded['wpm'] !== (float) ($original['previousScore'] ?? -1)) {
+                        $original = [];
+                    }
+                }
+                $wpm = $recorded['wpm'] ?? $original['previousScore'] ?? null;
                 if (($historical || $measured) && is_numeric($wpm)) {
                     // Education imports can keep WPM and accuracy only in the score columns.
                     $recorded['wpm'] = (float) $wpm;
-                    $accuracy = $recorded['accuracy'] ?? ($automatic ? $row['prevPct'] : null);
+                    $accuracy = $recorded['accuracy'] ?? $original['previousPercentage'] ?? null;
                     if (is_numeric($accuracy)) {
                         $recorded['accuracy'] = (float) $accuracy;
                     }
                     $exercise['_recordedSpeed'] = $recorded;
-                    if (($automatic || !$resetManual) && $row['prevPassed'] !== null) {
-                        $exercise['_recordedPassed'] = (bool) $row['prevPassed'];
+                    $passed = $resetManual ? ($original['previousPassed'] ?? null) : $row['prevPassed'];
+                    if ($passed !== null) {
+                        $exercise['_recordedPassed'] = (bool) $passed;
                     }
                 }
             }
@@ -590,6 +607,11 @@ final readonly class ActivityGradingService
             $manualTotal = $prevEval['manualTotal'] ?? (!empty($row['reviewed']) && $manualByQid === [] && $prevState === 'EVALUATED');
             $eval['manualTotal'] = !$resetManual && $manualTotal && is_numeric($row['prevScore']);
             if ($eval['manualTotal']) {
+                if ($historical) {
+                    // The grade was given on the stored scale and evidence.
+                    $eval['maxScore'] = (float) ($row['prevMax'] ?? $eval['maxScore']);
+                    $eval['metrics'] = ['incentiveCurrency' => $eval['metrics']['incentiveCurrency']] + $recorded;
+                }
                 $eval['rawScore'] = (float) $row['prevScore'];
                 $eval['percentage'] = $eval['maxScore'] > 0 ? round($eval['rawScore'] * 100 / $eval['maxScore'], 2) : 0.0;
                 $eval['passed'] = $eval['percentage'] >= $cfg['passingScorePercent'];
