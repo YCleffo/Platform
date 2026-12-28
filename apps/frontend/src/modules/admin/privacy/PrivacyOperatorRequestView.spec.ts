@@ -161,7 +161,7 @@ describe('operator request races and issuance', () => {
     await issue();
     expect(globalThis.document.body.textContent).toContain('owned private payload');
     Array.from(globalThis.document.querySelectorAll<HTMLButtonElement>('[role=dialog] button'))
-      .find((b) => b.textContent?.trim() === 'Save JSON file')!
+      .find((b) => b.textContent?.trim() === 'Save JSON')!
       .click();
     await flushPromises();
     expect(create).toHaveBeenCalledTimes(1);

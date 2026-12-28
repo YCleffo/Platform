@@ -280,10 +280,13 @@ describe('student documents', () => {
     await input.trigger('change');
     await flushPromises();
     expect(wrapper.text()).toContain('education.error');
+    expect(wrapper.get('[role="alert"]').text()).toContain('education.error');
+    expect(wrapper.get('bdi').text()).toBe(selectedFile.name);
     const retry = wrapper
       .findAll('button')
-      .find((button) => button.text() === 'education.retryUpload');
+      .find((button) => button.attributes('aria-label') === 'education.retryUpload');
     expect(retry).toBeDefined();
+    expect(retry!.text()).toBe('education.retry');
     await retry!.trigger('click');
     await flushPromises();
     expect(storageApi.uploadFile).toHaveBeenCalledTimes(2);
@@ -295,5 +298,40 @@ describe('student documents', () => {
     );
     expect(wrapper.text()).toContain('education.uploaded');
     expect(wrapper.text()).not.toContain('education.retryUpload');
+    expect(wrapper.find('[aria-label="education.retryUpload"]').exists()).toBe(false);
+  });
+  it('keeps the affected file in the conflict title and requires an explicit upload confirmation', async () => {
+    const name = 'long-submission-'.repeat(10) + '.txt';
+    const selected = new File(['new'], name);
+    vi.mocked(storageApi.uploadFile)
+      .mockRejectedValueOnce(new ApiError(409, 'version_conflict', 'Conflict'))
+      .mockResolvedValueOnce({ path: name, version: 3, sha256: 'b'.repeat(64) });
+    wrapper = mount(StudentDocumentsView, { global: { plugins: [i18n], stubs } });
+    await flushPromises();
+    const input = wrapper.get('input[type=file]');
+    Object.defineProperty(input.element, 'files', { value: [selected] });
+    await input.trigger('change');
+    await flushPromises();
+    expect(wrapper.get('bdi').text()).toBe(name);
+    await wrapper.get('[aria-label="education.retryUpload"]').trigger('click');
+    await flushPromises();
+    expect(storageApi.uploadFile).toHaveBeenCalledTimes(1);
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('education.retryUpload');
+    expect(dialog.textContent).toContain('education.retryOverwriteConfirm');
+    const submit = [...dialog.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'education.uploadFile',
+    );
+    expect(submit).toBeDefined();
+    submit!.click();
+    await flushPromises();
+    expect(storageApi.uploadFile).toHaveBeenCalledTimes(2);
+    expect(storageApi.uploadFile).toHaveBeenLastCalledWith(
+      org,
+      name,
+      selected,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(wrapper.find('[aria-label="education.retryUpload"]').exists()).toBe(false);
   });
 });

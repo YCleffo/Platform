@@ -296,7 +296,7 @@ async function download() {
   const dialog = page.getByRole('dialog', { name: 'Response to your request', exact: true });
   await dialog.waitFor();
   const event = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Save JSON file', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save JSON', exact: true }).click();
   const file = await event;
   const stream = await file.createReadStream();
   const chunks = [];
@@ -400,7 +400,7 @@ try {
     await page.getByRole('button', { name: 'Receive response', exact: true }).count(),
     0,
   );
-  assert.equal(await page.getByRole('button', { name: 'Save JSON file', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Save JSON', exact: true }).count(), 0);
   failResponse = false;
   await inspect('stateful GET is never replayed after lost/502 response');
   await create('export');

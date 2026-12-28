@@ -415,19 +415,19 @@ try {
   assert.equal(patches.filter(({ path }) => path.endsWith('/preferences')).length, 0);
   await selectDropdown(page, 'core-profile-locale', 'ru-RU');
   await selectDropdown(page, 'core-profile-timezone', 'Asia/Yekaterinburg');
-  await page.getByRole('button', { name: 'Save language and time zone', exact: true }).click();
+  await languageForm.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Changes saved.', { exact: true }).waitFor();
   assert.deepEqual(preferences, { locale: 'ru-RU', timezone: 'Asia/Yekaterinburg' });
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
   await selectDropdown(page, 'core-profile-locale', 'default');
-  await languageForm.getByRole('button', { name: 'Save language and time zone' }).click();
+  await languageForm.getByRole('button', { name: 'Save', exact: true }).click();
   await languageForm.getByRole('status').filter({ hasText: 'Changes saved.' }).waitFor();
   assert.deepEqual(patches.filter(({ path }) => path.endsWith('/preferences')).at(-1).body, {
     locale: null,
   });
   states.push('Language form reuses the authenticated read, discards locally, and saves only changed account fields');
   await page.locator('#core-profile-email').check();
-  await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page
     .locator('.core-preferences__settings')
     .getByText('Changes saved.', { exact: true })
@@ -437,16 +437,16 @@ try {
   });
   failSettings = true;
   await page.locator('#core-profile-sound').uncheck();
-  await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page.locator('.core-preferences__settings [role=alert]').waitFor();
   assert.equal(await page.locator('#core-profile-sound').isChecked(), false);
   assert.equal(effective.notifications.sound, true);
   failSettings = false;
-  await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page.locator('.core-preferences__settings [role=alert]').waitFor({ state: 'hidden' });
   await page.locator('#core-profile-animations').uncheck();
   await page.locator('#core-profile-transparency').uncheck();
-  await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page.waitForFunction(
     () =>
       document.documentElement.dataset.motion === 'reduced' &&
@@ -562,7 +562,7 @@ try {
   definitions[0] = { ...definitions[0], representative_allowed: true };
   await reopenConsents();
   const section = page.locator('.app-settings-section').filter({ has: page.getByRole('heading', { name: 'Уведомления о получении данных', exact: true }) });
-  const acknowledge = section.getByRole('button', { name: 'Подтвердить получение', exact: true });
+  const acknowledge = section.getByRole('button', { name: 'Подтверждаю', exact: true });
   await acknowledge.nth(1).waitFor();
   const text = section.locator('.app-multiline').first();
   assert.equal(await text.textContent(), notices[0].text);

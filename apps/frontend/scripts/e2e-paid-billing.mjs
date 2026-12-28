@@ -130,7 +130,7 @@ try {
   const checkout = page.waitForResponse(
     (r) => r.url().endsWith('/checkout') && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Create subscription and continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Start subscription', exact: true }).click();
   const checkoutResponse = await checkout;
   const checkoutValue = await checkoutResponse.json();
   assert.equal(checkoutResponse.status(), 200, checkoutValue?.error?.code);
@@ -163,7 +163,7 @@ try {
   assert.deepEqual(providerReturn.searchParams.getAll('paymentId'), [payment.id]);
   // Replay only the gateway's path against the proven isolated UI origin.
   const returnPath = providerReturn.pathname + providerReturn.search + providerReturn.hash;
-  const checkStatus = { name: 'Check server status', exact: true };
+  const checkStatus = { name: 'Check status', exact: true };
   states.push(
     'paid checkout via UI; exact invoice/payment DTO, amount and no entitlement before settlement; same-key replay creates one provider payment',
   );
@@ -220,7 +220,7 @@ try {
     await secondContext.close();
   }
   await stableScreenshot(page, 'screenshots/billing-paid-pending.png');
-  await page.getByRole('button', { name: 'Open payment page', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Go to payment', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Synthetic provider confirmation' }).waitFor();
   await page.goto(env.APP_URL + returnPath);
   await page.getByRole('button', checkStatus).waitFor();
@@ -273,11 +273,11 @@ try {
   const changeResponse = page.waitForResponse(
     (r) => /\/plan-changes$/.test(r.url()) && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Request plan change', exact: true }).click();
+  await page.getByRole('button', { name: 'Change plan', exact: true }).click();
   const change = await (await changeResponse).json();
   assert.equal(change.status, 'payment_required');
   await page.getByRole('button', { name: 'Pay for the change', exact: true }).click();
-  await page.getByRole('button', { name: 'Open payment page', exact: true }).first().waitFor();
+  await page.getByRole('button', { name: 'Go to payment', exact: true }).first().waitFor();
   const changed = await get(`/api/control/accounts/${account}/plan-changes/${change.id}`);
   assert.ok(changed.amount_due_minor > 0 && changed.amount_due_minor <= 2000);
   const upgradePaymentId = sql(
@@ -315,7 +315,7 @@ try {
   const downgradeResponse = page.waitForResponse(
     (r) => /\/plan-changes$/.test(r.url()) && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Request plan change', exact: true }).click();
+  await page.getByRole('button', { name: 'Change plan', exact: true }).click();
   const downgrade = await (await downgradeResponse).json();
   assert.equal(downgrade.status, 'scheduled');
   assert.equal(
@@ -442,7 +442,7 @@ try {
       (r) => r.url().endsWith('/checkout') && r.request().method() === 'POST',
     );
     await page
-      .getByRole('button', { name: 'Create subscription and continue', exact: true })
+      .getByRole('button', { name: 'Start subscription', exact: true })
       .click();
     const result = await response;
     assert.equal(
@@ -470,7 +470,7 @@ try {
       const [reference] = Object.entries(provider().payments).find(([, item]) => item.metadata.attempt_id === attemptId);
       await tab(review, 'Payment reconciliation');
       const menu = await openRowMenu(review, attemptId);
-      const verify = menu.getByRole('menuitem', { name: 'Verify payment with provider', exact: true });
+      const verify = menu.getByRole('menuitem', { name: 'Verify payment', exact: true });
       await verify.waitFor();
       assert.equal(await menu.getByRole('menuitem', { name: 'Close: provider has no payment', exact: true }).count(), 0);
       await api(`/api/control/finance/payment-reconciliations/${attemptId}/close-missing`, {

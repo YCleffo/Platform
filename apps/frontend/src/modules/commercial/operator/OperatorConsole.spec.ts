@@ -197,9 +197,7 @@ describe('Commercial registers', () => {
           item: Record<string, unknown>,
         ) => { id: string; label: string; danger?: boolean }[];
         const id = late ? 'resolveLateRefund' : 'closeMissingRefund';
-        const title = late
-          ? 'Record verified late refund'
-          : 'Close missing compensation and keep amount due';
+        const title = late ? 'Record late refund' : 'Close with balance due';
         const consequence = late
           ? 'No additional payment will be sent.'
           : 'The amount remains due until the external settlement is confirmed.';

@@ -352,7 +352,7 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
     body: { personId, groupId: first.group.id } });
   const cardPath = `/students/${student.id}`;
   await navigateClientSide(page, cardPath);
-  await page.getByRole('link', { name: 'Добавить в другую группу', exact: true }).click();
+  await page.getByRole('link', { name: 'Добавить в группу', exact: true }).click();
   await groupSelect('education-create-group', second);
   const added = await write('POST', '/students', submit);
   assert.equal(added.id, student.id);

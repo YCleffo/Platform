@@ -448,11 +448,7 @@ onBeforeUnmount(() => {
               ? $t('workspace.trashConflictDesc', { suggested: conflictDetails.suggestedName })
               : $t('workspace.trashConflictWithoutSuggestion')
           "
-          :confirm-label="
-            conflictDetails?.suggestedName
-              ? $t('workspace.trashConflictRename', { suggested: conflictDetails.suggestedName })
-              : $t('workspace.trashRestore')
-          "
+          :confirm-label="$t('workspace.trashRestore')"
           :busy="activeMutation?.action === 'rename'"
           @confirm="confirmConflictRename"
         />

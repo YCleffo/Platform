@@ -130,7 +130,7 @@ async function session(actor, width = 393) {
   });
   const emailInput = page.locator('#education-email');
   await emailInput.waitFor({ state: 'visible', timeout: 30000 });
-  const passkey = page.getByRole('button', { name: 'Войти с ключом доступа', exact: true });
+  const passkey = page.getByRole('button', { name: 'Войти с ключом', exact: true });
   assert.ok(
     (await passkey.isVisible()) && (await passkey.isEnabled()),
     'Education offers Core passkeys directly',
@@ -551,7 +551,7 @@ try {
   assert.equal(created.studentCount, 12);
   assert.equal(created.curriculumLessonId, firstTopic.id);
   await page.getByRole('button', { name: /^Действия для / }).click();
-  const lessonHomework = page.getByRole('menuitem', { name: 'Создать ДЗ к уроку', exact: true });
+  const lessonHomework = page.getByRole('menuitem', { name: 'Создать ДЗ', exact: true });
   const homeworkLink = new URL(await lessonHomework.getAttribute('href'), page.url());
   assert.equal(homeworkLink.searchParams.get('lessonId'), lessonId);
   assert.equal(homeworkLink.searchParams.get('groupId'), created.groupId);

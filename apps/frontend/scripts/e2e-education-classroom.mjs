@@ -101,7 +101,7 @@ export async function verifyClassroomLifecycle({
     assert.ok(!(await deviceDetails()).availableActions.includes('assign'));
     assert.equal(await dialog.getByRole('button', { name: 'Назначить ученика' }).count(), 0);
     await api(`/devices/${device.id}/session`, { resource, method: 'POST', body: { studentId: next.id }, status: 409 });
-    await confirmAction('Повторить восстановление', '/recovery/retry');
+    await confirmAction('Восстановить снова', '/recovery/retry');
     await acknowledge(first, 'end_session');
     await state(first, 'SYNCING_OUT', { sessionEnded: true });
     const confirmedTransfer = await agent(`storage/transfers/${transfer.id}/complete`, {});

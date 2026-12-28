@@ -303,7 +303,7 @@ export async function setupAuthenticator(page) {
   await setup.locator('#totp-code').fill(await nextCode());
   await setup.getByRole('button', { name: 'Confirm code', exact: true }).click();
   const recovery = page.getByRole('dialog', { name: 'Recovery codes', exact: true });
-  await recovery.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await recovery.getByRole('button', { name: 'I saved the codes', exact: true }).click();
   await recovery.waitFor({ state: 'hidden' });
   return nextCode;
 }

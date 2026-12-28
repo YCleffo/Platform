@@ -1270,7 +1270,7 @@ try {
   const resource = page.locator('.admin-resource');
   const headerSearch = page.getByTestId('header-search-trigger');
   const organizationSearch = page.getByRole('searchbox', { name: 'Search by organization name or code' });
-  const searchAll = resource.getByRole('button', { name: 'Search all organizations', exact: true });
+  const searchAll = resource.getByRole('button', { name: 'Search all', exact: true });
   const clearOrganizationSearch = () => organizationSearch.fill('');
   assert.equal(await searchAll.count(), 0);
   assert.equal(await toolbar.getByRole('searchbox').count(), 1);

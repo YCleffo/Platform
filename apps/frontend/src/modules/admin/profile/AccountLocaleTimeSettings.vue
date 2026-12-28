@@ -125,7 +125,7 @@ async function save(): Promise<void> {
       :submitting="auth.preferencesSaving"
       :submit-disabled="!hasChanges"
       :show-cancel="hasChanges"
-      :submit-label="t('coreProfile.savePreferences')"
+      :submit-label="t('common.save')"
       :cancel-label="t('coreProfile.cancelChanges')"
       :action-error="error"
       @submit="save"
@@ -143,6 +143,7 @@ async function save(): Promise<void> {
         />
         <AppSettingsRow
           :label="t('coreProfile.timezone')"
+          :description="t('coreProfile.browserTimezone', { timezone: browserTimezone })"
           :label-for="timezoneId"
           control-width="full"
         >
@@ -162,7 +163,7 @@ async function save(): Promise<void> {
         :disabled="auth.preferencesSaving"
         @click="timezone = browserTimezone"
       >
-        {{ t('coreProfile.useBrowserTimezone', { timezone: browserTimezone }) }}
+        {{ t('coreProfile.useBrowserTimezone') }}
       </AppButton>
       <p
         v-if="saved"

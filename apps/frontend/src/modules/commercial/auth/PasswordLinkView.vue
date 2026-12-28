@@ -129,7 +129,7 @@ async function onSubmit(): Promise<void> {
         class="reset-view__link"
         :to="{ name: newLink }"
       >
-        {{ $t(verification ? 'auth.resend' : 'auth.requestNewLink') }}
+        {{ $t(verification ? 'auth.resendLink' : 'auth.requestNewLink') }}
       </RouterLink>
       <RouterLink
         class="reset-view__link"
@@ -174,12 +174,12 @@ async function onSubmit(): Promise<void> {
         :loading="submitting"
         block
       >
-        {{ $t(verification ? 'auth.verifySubmit' : 'auth.resetSubmit') }}
+        {{ $t(verification ? 'common.confirm' : 'auth.resetSubmit') }}
       </AppButton>
     </template>
     <template #form-footer>
       <RouterLink :to="{ name: newLink }">
-        {{ $t(verification ? 'auth.resend' : 'auth.requestNewLink') }}
+        {{ $t(verification ? 'auth.resendLink' : 'auth.requestNewLink') }}
       </RouterLink>
     </template>
   </AppFormShell>

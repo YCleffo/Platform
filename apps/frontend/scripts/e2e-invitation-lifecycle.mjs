@@ -66,7 +66,7 @@ async function enrollMfa(page) {
   const recovery = page.getByRole('dialog', { name: 'Recovery codes', exact: true });
   await recovery.waitFor({ timeout: 20_000 });
   await scanAccessibility(page, 'mfa-recovery-codes');
-  await recovery.getByRole('button', { name: 'I have saved the codes' }).click();
+  await recovery.getByRole('button', { name: 'I saved the codes' }).click();
   await recovery.waitFor({ state: 'hidden', timeout: 20_000 });
   await page.getByText('Enabled', { exact: true }).first().waitFor({ timeout: 20_000 });
   await page.screenshot({ path: join(outDir, 'e2e-mfa-enabled.png') });

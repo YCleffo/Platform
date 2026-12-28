@@ -8,6 +8,7 @@ import {
   registerAndVerify,
   submitLogin,
   waitForMailToken,
+  waitForStableAppearance,
   waitForVerificationToken,
 } from './e2e-support.mjs';
 
@@ -64,7 +65,7 @@ async function verifyStatus(token, password) {
 async function submitPasswordLink(page, password, purpose) {
   await page.locator(`#${purpose}-password`).fill(password);
   await page.locator(`#${purpose}-password-confirm`).fill(password);
-  const name = purpose === 'verify' ? 'Set password and confirm email' : 'Update password';
+  const name = purpose === 'verify' ? 'Confirm' : 'Update password';
   await page.getByRole('button', { name, exact: true }).click();
 }
 
@@ -72,6 +73,51 @@ async function checkStorage(page, ...secrets) {
   const stored = await page.evaluate(values => [localStorage, sessionStorage].some(storage =>
     Object.keys(storage).some(key => values.some(secret => `${key}=${storage.getItem(key)}`.includes(secret)))), secrets);
   check(!stored, 'passwords and link tokens are not written to browser storage');
+}
+
+async function checkCompactVerification(browser, token, pageErrors) {
+  for (const [locale, name] of [['ru', 'Подтвердить'], ['en', 'Confirm']]) {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 680 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce',
+    });
+    try {
+      let posts = 0;
+      page.on('pageerror', error => pageErrors.push(String(error)));
+      page.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/control/auth/verify') posts++;
+      });
+      await page.addInitScript(language => {
+        localStorage.setItem('platform.locale', language);
+        localStorage.setItem('platform.appearance.v1', JSON.stringify({ fontScale: 1.4, animations: false }));
+      }, locale);
+      await page.goto(`${APP}/verify-email?token=${encodeURIComponent(token)}`, { waitUntil: 'networkidle' });
+      const short = '🔑'.repeat(11);
+      await page.locator('#verify-password').fill(short);
+      const confirmation = page.locator('#verify-password-confirm');
+      await confirmation.fill(short);
+      await confirmation.press('Enter');
+      await page.locator('#verify-password[aria-invalid="true"]').waitFor();
+      await waitForStableAppearance(page);
+      const fits = await page.getByRole('button', { name, exact: true }).evaluate(async button => {
+        await document.fonts.ready;
+        const root = document.documentElement;
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        const rows = new Set();
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) rows.add(Math.round(rect.top));
+        }
+        return Number(getComputedStyle(root).getPropertyValue('--ui-font-scale')) === 1.4 &&
+          root.scrollWidth === root.clientWidth && button.scrollWidth <= button.clientWidth && rows.size === 1;
+      });
+      check(fits, `${locale}: verification action fits one line at 320px and 140% text size`);
+      check(posts === 0, `${locale}: eleven Unicode characters cannot submit the verification form`);
+    } finally {
+      await page.close();
+    }
+  }
 }
 
 async function confirmEmail(page, token, password) {
@@ -115,11 +161,11 @@ async function main() {
     const initialToken = await waitForVerificationToken(MAILPIT, resendEmail);
     await confirmEmail(resendPage, 'invalid-token', PASSWORD);
     await resendPage.getByRole('heading', { name: 'Could not confirm email' }).waitFor({ timeout: 20_000 });
-    await resendPage.getByRole('link', { name: 'Resend confirmation' }).click();
+    await resendPage.getByRole('link', { name: 'Resend email', exact: true }).click();
     await resendPage.waitForURL('**/resend-verification', { timeout: 20_000 });
-    await resendPage.getByRole('heading', { name: 'Resend confirmation email' }).waitFor({ timeout: 20_000 });
+    await resendPage.getByRole('heading', { name: 'New confirmation link', exact: true }).waitFor({ timeout: 20_000 });
     await resendPage.locator('#resend-email').fill(resendEmail);
-    await resendPage.getByRole('button', { name: 'Send confirmation email' }).click();
+    await resendPage.getByRole('button', { name: 'Send link', exact: true }).click();
     await resendPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
     const resendNotice = resendPage.getByRole('main').getByRole('status').filter({
       hasText: /^If your email still needs verification, check your inbox for a new link\.$/,
@@ -135,6 +181,7 @@ async function main() {
     check(await verifyStatus(initialToken, PASSWORD) === 400, 'the superseded verification token is rejected');
     await resendPage.close();
 
+    await checkCompactVerification(browser, resentToken, pageErrors);
     const ownerPage = await ownerContext.newPage();
     ownerPage.on('pageerror', error => pageErrors.push(String(error)));
     await confirmEmail(ownerPage, resentToken, OWNER_PASSWORD);
@@ -153,7 +200,7 @@ async function main() {
     await requestPage.goto(`${APP}/forgot-password`, { waitUntil: 'networkidle' });
     await requestPage.getByRole('heading', { name: 'Reset your password' }).waitFor({ timeout: 20_000 });
     await requestPage.locator('#reset-request-email').fill(resetEmail);
-    await requestPage.getByRole('button', { name: 'Send reset link' }).click();
+    await requestPage.getByRole('button', { name: 'Send link', exact: true }).click();
     await requestPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
     const resetNotice = requestPage.getByRole('main').getByRole('status').filter({
       hasText: /^If an account exists for this email, we sent a password reset link\.$/,
@@ -202,7 +249,7 @@ async function main() {
     missingPage.on('pageerror', error => pageErrors.push(String(error)));
     await missingPage.goto(`${APP}/reset-password`, { waitUntil: 'networkidle' });
     await missingPage.getByRole('heading', { name: 'Could not reset password' }).waitFor({ timeout: 20_000 });
-    check(await missingPage.getByRole('link', { name: 'Request a new link' }).isVisible(), 'a missing token offers a new reset link');
+    check(await missingPage.getByRole('link', { name: 'New link', exact: true }).isVisible(), 'a missing token offers a new reset link');
     await missingPage.close();
 
     const cabinet = await context.newPage();

@@ -132,7 +132,7 @@ describe('privacy response component lifetime', () => {
     expect(globalThis.document.body.textContent).toContain('owned sensitive fixture');
     const save = Array.from(
       globalThis.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-    ).find((item) => item.textContent?.trim() === 'Save JSON file');
+    ).find((item) => item.textContent?.trim() === 'Save JSON');
     expect(save?.disabled).toBe(false);
     save!.click();
     await flushPromises();

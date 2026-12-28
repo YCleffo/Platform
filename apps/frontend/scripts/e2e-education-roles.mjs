@@ -217,7 +217,7 @@ async function inviteParent(page, student, parent) {
   await selectDropdown(page, 'family-person', parent.personId);
   for (const [action, suffix] of [
     ['Добавить представителя', ''],
-    ['Подтвердить представительство', `/${parent.personId}/confirm`],
+    ['Подтвердить полномочия', `/${parent.personId}/confirm`],
   ]) {
     const button = family.getByRole('button', { name: action });
     await button.waitFor();
@@ -748,8 +748,8 @@ async function verifyDevice(teacher, student, next) {
   await openTableControls(page);
   assert.deepEqual(classroomReads, [], 'Closed classroom controls must not fetch classroom pages.');
   if (next) {
-    await page.getByRole('button', { name: 'Управление классами', exact: true }).click();
-    const classrooms = page.getByRole('dialog', { name: 'Управление классами', exact: true });
+    await page.getByRole('button', { name: 'Классы', exact: true }).click();
+    const classrooms = page.getByRole('dialog', { name: 'Классы', exact: true });
     const initialName = 'Класс для сквозной проверки';
     const renamedClass = 'Класс после переименования 0';
     await classrooms.locator('#new-classroom-name').fill(initialName);
@@ -1049,7 +1049,7 @@ try {
 async function verifyQuestionBank(page) {
   const viewport = page.viewportSize();
   await navigateClientSide(page, '/assessments/new');
-  await page.getByRole('button', { name: /Выбрать из банка вопросов/ }).click();
+  await page.getByRole('button', { name: 'Из банка вопросов', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Банк вопросов' });
   await dialog.getByRole('button', { name: 'Импорт JSON' }).click();
   const [download] = await Promise.all([
@@ -1065,7 +1065,7 @@ async function verifyQuestionBank(page) {
     });
     const [response] = await Promise.all([
       page.waitForResponse((r) => new URL(r.url()).pathname === '/api/activity/question-bank/import'),
-      dialog.getByRole('button', { name: `Импортировать (${items.length})` }).click(),
+      dialog.getByRole('button', { name: `Добавить (${items.length})` }).click(),
     ]);
     assert.equal(response.status(), status);
     return response.json();

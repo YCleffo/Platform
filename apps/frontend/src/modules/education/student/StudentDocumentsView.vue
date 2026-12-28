@@ -122,16 +122,22 @@ const errorKind = computed(() => resolvePageErrorKind(error.value));
     >
       {{ uploadError }}
     </p>
-    <AppButton
-      leading-icon="restart"
+    <div
       v-if="failedUpload"
-      type="button"
-      :disabled="uploadBusy || downloadBusy || (failedUpload.review && !data)"
-      @click="retryUpload"
-      variant="soft"
+      class="app-inline-actions"
     >
-      {{ t('education.retryUpload', { file: failedUpload.path }) }}
-    </AppButton>
+      <bdi class="app-multiline">{{ failedUpload.path }}</bdi>
+      <AppButton
+        leading-icon="restart"
+        type="button"
+        :label="t('education.retryUpload', { file: failedUpload.path })"
+        :disabled="uploadBusy || downloadBusy || (failedUpload.review && !data)"
+        @click="retryUpload"
+        variant="soft"
+      >
+        {{ t('education.retry') }}
+      </AppButton>
+    </div>
     <p
       v-if="actionMessage"
       class="edu-success-banner"

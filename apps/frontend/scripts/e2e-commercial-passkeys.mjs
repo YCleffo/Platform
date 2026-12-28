@@ -53,7 +53,7 @@ try {
   async function signIn() {
     const [result] = await Promise.all([
       response('/auth/browser/passkeys/authentication/complete'),
-      button('Sign in with a passkey').click(),
+      button('Use a passkey').click(),
     ]);
     return result;
   }
@@ -66,7 +66,7 @@ try {
   await page.locator('#core-passkey-label').fill('Test device');
   const [created] = await Promise.all([
     response('/auth/passkeys/registration/complete'),
-    button('Continue on this device').click(),
+    button('Use this device').click(),
   ]);
   assert.equal(created.status(), 201);
   await button('Rename Test device').click();

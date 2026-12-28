@@ -2619,7 +2619,7 @@ async function verifyEducationWorkspaces() {
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   await setAppearance('light', 'en');
-  await page.getByRole('button', { name: 'Manage classrooms' }).click();
+  await page.getByRole('button', { name: 'Classrooms', exact: true }).click();
   await dialog.getByText('Fixture classroom', { exact: true }).waitFor();
   await educationMatrix('classroom manager');
   await page.keyboard.press('Escape');
@@ -2668,7 +2668,7 @@ async function verifyEducationInteractions() {
   const back = page.getByRole('button', { name: 'Back to assessments', exact: true });
   const discard = page.getByRole('dialog', { name: 'Unsaved changes' });
   await assessmentTitle.fill('Unsaved assessment draft');
-  await page.getByRole('button', { name: '+ Short text answer', exact: true }).click();
+  await page.getByRole('button', { name: '+ Short answer', exact: true }).click();
   await page.locator('[id^=asm-prompt-]').fill('Enter the word Platform');
   await page.locator('[id^=asm-answer-]').fill('Platform');
   await educationMatrix('assessment question editor');

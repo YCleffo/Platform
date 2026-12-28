@@ -220,9 +220,14 @@ describe('Workspace views and components', () => {
     expect(row.get('.app-badge').text()).toBe(i18n.global.t('workspace.cat_files'));
     await restoreFromMenu(wrapper);
 
-    expect(document.body.textContent).toContain('syllabus (restored).pdf');
-    const confirmBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('syllabus (restored).pdf'),
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    const suggested = 'syllabus (restored).pdf';
+    expect(dialog.textContent).toContain(
+      i18n.global.t('workspace.trashConflictDesc', { suggested }),
+    );
+    expect(dialog.textContent?.split(suggested)).toHaveLength(2);
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === i18n.global.t('workspace.trashRestore'),
     );
     expect(confirmBtn).toBeTruthy();
     confirmBtn?.click();

@@ -176,7 +176,7 @@ async function paid(name) {
       const path = new URL(r.url()).pathname;
       return r.request().method() === 'POST' && path.startsWith(`${accountPath}/payments/`) && path.endsWith('/checkout');
     }),
-    page.getByRole('button', { name: 'Create subscription and continue', exact: true }).click(),
+    page.getByRole('button', { name: 'Start subscription', exact: true }).click(),
   ]);
   assert.ok(created.ok(), 'Subscription must be created by the browser');
   assert.equal(created.request().postDataJSON().plan_price_id, catalog.initial);
@@ -222,7 +222,7 @@ try {
   const changeResponse = page.waitForResponse(
     (r) => r.url().endsWith('/plan-changes') && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Request plan change', exact: true }).click();
+  await page.getByRole('button', { name: 'Change plan', exact: true }).click();
   const change = await (await changeResponse).json();
   assert.equal(change.status, 'scheduled');
   const boundary = sql(

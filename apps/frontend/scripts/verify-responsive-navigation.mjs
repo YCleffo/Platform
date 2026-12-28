@@ -391,7 +391,7 @@ async function verifySignInPresentation() {
       await submit.hover();
       assert.ok(await submit.evaluate((el) => getComputedStyle(el).transitionDuration.split(',').every(time => parseFloat(time) === 0)), path);
       if (id === 'admin-password' || id === 'education-password') {
-        const passkey = form.getByRole('button', { name: 'Войти с ключом доступа', exact: true });
+        const passkey = form.getByRole('button', { name: 'Войти с ключом', exact: true });
         await passkey.waitFor();
         assert.ok(await passkey.isEnabled(), path);
         const alternatives = form.getByRole('button', { name: 'Другие способы входа', exact: true });
@@ -401,7 +401,7 @@ async function verifySignInPresentation() {
         }
         assert.equal(await alternatives.getAttribute('aria-expanded'), 'false');
         await alternatives.press('Enter');
-        await form.getByRole('button', { name: 'Продолжить через Google', exact: true }).waitFor();
+        await form.getByRole('button', { name: 'Войти через Google', exact: true }).waitFor();
         assert.ok(await passkey.isVisible(), path);
       }
     }

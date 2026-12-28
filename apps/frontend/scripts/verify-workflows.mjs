@@ -648,7 +648,7 @@ try {
       const trigger = picker.getByRole('button', { name: /^Actor account/ });
       await trigger.click();
       const menu = page.getByRole('menu', { name: 'Actor account' });
-      await menu.getByRole('menuitem', { name: /Load next records/ }).click();
+      await menu.getByRole('menuitem', { name: /Load more/ }).click();
       await menu.getByRole('menuitemradio', { name: /Remote actor/ }).waitFor();
       await page.getByRole('searchbox', { name: 'Search…', exact: true }).fill('remote');
       await page.waitForFunction(() => document.querySelectorAll('[role=menuitemradio]').length === 1);

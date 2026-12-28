@@ -118,8 +118,8 @@ export const educationCopy = {
     'The timer continues while the field is unfocused.',
   ],
   retrySave: ['Повторить сохранение', 'Retry saving'],
-  restoreAttempt: ['Восстановить попытку', 'Resume attempt'],
-  nextExercise: ['Следующее упражнение', 'Next exercise'],
+  restoreAttempt: ['Продолжить', 'Resume'],
+  nextExercise: ['Следующее', 'Next'],
   finalAccuracy: ['Точность итогового текста', 'Final text accuracy'],
   typedCharacters: ['Символов в итоговом тексте', 'Characters in final text'],
   corrections: ['Исправлено символов', 'Characters corrected'],
@@ -213,7 +213,7 @@ export const educationCopy = {
   contextteacher: ['Преподаватель', 'Teacher'],
   contextstudent: ['Ученик', 'Student'],
   contextparent: ['Родитель', 'Parent'],
-  activateParentInvitation: ['Активировать приглашение родителя', 'Activate parent invitation'],
+  activateParentInvitation: ['Приглашение родителя', 'Parent invitation'],
   noParentChildren: [
     'Нет детей с подтверждённым доступом. Активируйте приглашение или обратитесь к организации.',
     'No children with confirmed access. Activate your invitation or contact the organization.',
@@ -223,10 +223,7 @@ export const educationCopy = {
   learningView: ['Вид учебных данных', 'Learning view'],
   learningList: ['Список', 'List'],
   learningCalendarEmpty: ['За выбранный период записей нет.', 'No records in this period.'],
-  calendarMoreHomework: [
-    'В календаре показана часть заданий. Открыть все задания',
-    'Only some assignments are shown. View all homework',
-  ],
+  calendarMoreHomework: ['В календаре показана часть заданий.', 'Only some assignments are shown.'],
   calendarMoreLessons: [
     'Показаны первые 100 занятий. Выберите меньший период.',
     'Showing the first 100 lessons. Select a shorter period.',
@@ -268,11 +265,8 @@ export const educationCopy = {
     'Код выдаёт уполномоченный сотрудник организации после проверки семейной связи.',
     'An authorized organization employee issues this code after verifying the family relationship.',
   ],
-  parentExistingAccount: [
-    'Войти в существующий аккаунт Core',
-    'Sign in with an existing Core account',
-  ],
-  parentNewAccount: ['Создать аккаунт по приглашению', 'Create an account with an invitation'],
+  parentExistingAccount: ['Войти в Core', 'Sign in to Core'],
+  parentNewAccount: ['Создать аккаунт', 'Create account'],
   parentNewAccountHint: [
     'Пароль не короче 12 символов. Если аккаунт уже существует, войдите в него.',
     'Use at least 12 characters. If you already have an account, sign in.',
@@ -284,7 +278,7 @@ export const educationCopy = {
   familyconfirmed: ['Подтверждена', 'Confirmed'],
   familyrevoked: ['Отозвана', 'Revoked'],
   familyRelationship: ['Тип связи', 'Relationship'],
-  familyConfirm: ['Подтвердить представительство', 'Confirm guardianship'],
+  familyConfirm: ['Подтвердить полномочия', 'Confirm guardianship'],
   familyConfirmHint: [
     'Подтверждайте только после проверки права представительства. Это разрешение отличается от проверки входа в аккаунт.',
     'Confirm only after verifying guardianship authority. This is separate from account sign-in verification.',
@@ -377,7 +371,7 @@ export const educationCopy = {
   homeworkREVIEWED: ['Проверено', 'Reviewed'],
   homeworkPublish: ['Опубликовать', 'Publish'],
   homeworkClose: ['Закрыть приём работ', 'Close submissions'],
-  homeworkArchive: ['Перенести в архив', 'Archive'],
+  homeworkArchive: ['В архив', 'Archive'],
   homeworkPublishHint: [
     'После публикации ученики получат задание. Список получателей и версии ответов сохраняются.',
     'Publishing delivers this homework to students. Recipients and answer versions are preserved.',
@@ -387,7 +381,7 @@ export const educationCopy = {
     'New answers will no longer be accepted. Submitted work and history are preserved.',
   ],
   homeworkRecipients: ['Получатели и работы', 'Recipients and submissions'],
-  homeworkAddRecipients: ['Добавить получателей', 'Add recipients'],
+  homeworkAddRecipients: ['Добавить учеников', 'Add students'],
   homeworkWrongLessonGroup: [
     'Занятие не относится к выбранной группе.',
     'This lesson does not belong to the selected group.',
@@ -401,8 +395,8 @@ export const educationCopy = {
   homeworkHistory: ['История задания', 'Assignment history'],
   homeworkVersion: ['Версия', 'Version'],
   homeworkAnswer: ['Ответ ученика', 'Student answer'],
-  homeworkSaveDraft: ['Сохранить черновик', 'Save draft'],
-  homeworkSubmit: ['Отправить работу', 'Submit work'],
+  homeworkSaveDraft: ['В черновик', 'Save draft'],
+  homeworkSubmit: ['Сдать работу', 'Submit work'],
   homeworkSubmitHint: [
     'После отправки ответ будет доступен только для чтения до возврата преподавателем.',
     'After submission the answer is read only until the teacher returns it.',
@@ -415,7 +409,7 @@ export const educationCopy = {
   homeworkAccepted: ['Работа принята', 'Work accepted'],
   homeworkReturned: ['Работа возвращена на доработку', 'Work returned for revision'],
   homeworkAccept: ['Принять работу', 'Accept work'],
-  homeworkReturn: ['Вернуть на доработку', 'Return for revision'],
+  homeworkReturn: ['На доработку', 'Return for revision'],
   homeworkReview: ['Проверка работы', 'Review submission'],
   homeworkReviewComment: ['Комментарий преподавателя', 'Teacher comment'],
   homeworkReviewHistory: ['История проверок', 'Review history'],
@@ -434,7 +428,7 @@ export const educationCopy = {
     'Настройки и выбор результата определяет задание. После упражнения вернитесь к заданию и отправьте работу.',
     'The assignment controls settings and result selection. Return to the homework after the exercise to submit your work.',
   ],
-  homeworkRunActivity: ['Выполнить упражнение', 'Run exercise'],
+  homeworkRunActivity: ['К упражнению', 'Run exercise'],
   homeworkActivityResult: ['Результат упражнения', 'Exercise result'],
   homeworkActivityMissing: [
     'Сначала завершите упражнение по этому заданию.',
@@ -464,7 +458,7 @@ export const educationCopy = {
     'You have unsaved changes. Save your draft before submitting.',
   ],
   homeworkLocked: ['Ответ доступен только для чтения.', 'This answer is read only.'],
-  homeworkReload: ['Обновить состояние', 'Reload current state'],
+  homeworkReload: ['Обновить', 'Refresh'],
   homeworkUncertain: [
     'Ответ сервера не получен. Обновите состояние перед повторным действием.',
     'The server response was not received. Reload the current state before another action.',
@@ -509,7 +503,7 @@ export const educationCopy = {
     'Revoke the attempt for {name}? Progress and achievements will be recalculated.',
   ],
   activityAttemptRevoked: ['Попытка отозвана.', 'Attempt revoked.'],
-  practiceActivity: ['Самостоятельная тренировка', 'Practice on your own'],
+  practiceActivity: ['К тренировке', 'Practice'],
   individualActivityAssignment: ['Индивидуальное назначение', 'Individual assignment'],
   selectedActivityAssignment: ['Выбранное назначение', 'Selected assignment'],
   learningAssignmentUnavailable: [
@@ -598,7 +592,7 @@ export const educationCopy = {
   createGroup: ['Создать группу', 'Create group'],
   addStudent: ['Добавить ученика', 'Add student'],
   uploadMaterials: ['Загрузить материалы', 'Upload materials'],
-  writeMessage: ['Написать сообщение', 'Write message'],
+  writeMessage: ['Написать', 'Message'],
   studentOne: ['{count} ученик', '{count} student'],
   studentFew: ['{count} ученика', '{count} students'],
   studentMany: ['{count} учеников', '{count} students'],
@@ -749,7 +743,7 @@ export const educationCopy = {
     'Ученик покинет текущую группу. Отметки и результаты прошедших занятий сохранятся.',
     'The student will leave the current group. Past attendance and results will be kept.',
   ],
-  addToAnotherGroup: ['Добавить в другую группу', 'Add to another group'],
+  addToAnotherGroup: ['Добавить в группу', 'Add to group'],
   addToAnotherGroupHint: [
     'Ученик останется во всех текущих группах.',
     'The student will remain in all current groups.',
@@ -865,7 +859,7 @@ export const educationCopy = {
     'Sync is pending. A new session cannot start.',
   ],
   allClassrooms: ['Все классы', 'All classrooms'],
-  manageClassrooms: ['Управление классами', 'Manage classrooms'],
+  manageClassrooms: ['Классы', 'Classrooms'],
   createClassroom: ['Создать класс', 'Create classroom'],
   editClassroom: ['Редактировать класс', 'Edit classroom'],
   archiveClassroom: ['Архивировать класс', 'Archive classroom'],
@@ -925,7 +919,7 @@ export const educationCopy = {
   commandHistory: ['История команд', 'Command history'],
   noCommands: ['Команд пока нет', 'No commands yet'],
   cancelAssignment: ['Отменить назначение', 'Cancel assignment'],
-  retryRecovery: ['Повторить восстановление', 'Retry recovery'],
+  retryRecovery: ['Восстановить снова', 'Retry recovery'],
   revokeDevice: ['Отозвать регистрацию', 'Revoke enrollment'],
   confirmDevice_end_session: [
     'Завершить сессию? Документы будут сохранены перед очисткой профиля.',
@@ -1047,7 +1041,7 @@ export const educationCopy = {
     'Выберите серверную версию и попросите преподавателя повторить восстановление. Уникальная локальная версия сохранится отдельно в папке Conflicts.',
     'Choose the server version and ask your teacher to retry recovery. The unique local version will be saved separately in the Conflicts folder.',
   ],
-  keepServer: ['Оставить серверную версию', 'Keep server version'],
+  keepServer: ['Выбрать версию сервера', 'Keep server version'],
   keepServerConfirm: [
     'Оставить серверную версию текущей? После успешного восстановления преподавателем локальная версия появится отдельным файлом в Conflicts.',
     'Keep the server version as current? After successful teacher-authorized recovery, the local version will appear as a separate file in Conflicts.',
@@ -1091,7 +1085,7 @@ export const educationCopy = {
     'Диалоги с коллегами, учениками и родителями.',
     'Conversations with colleagues, students, and parents.',
   ],
-  homeworkCreateFromLesson: ['Создать ДЗ к уроку', 'Create homework for lesson'],
+  homeworkCreateFromLesson: ['Создать ДЗ', 'New homework'],
   noMessagesInThread: [
     'В этой беседе пока нет сообщений. Напишите первое!',
     'No messages in this conversation yet. Send the first one!',
@@ -1195,7 +1189,7 @@ export const educationCopy = {
   ],
   studentPendingAttempts: ['Незавершённые попытки', 'In-progress attempts'],
   studentPublishedResults: ['Опубликованные результаты активностей', 'Published activity results'],
-  activateStudentAccount: ['Активировать приглашение', 'Activate invitation'],
+  activateStudentAccount: ['Принять приглашение', 'Accept invite'],
   inviteCode: ['Код приглашения', 'Invitation code'],
   activate: ['Активировать', 'Activate'],
   invalidInvite: [

@@ -33,15 +33,15 @@ try {
   await uiLogin(a, first, true); await uiLogin(b, second, true);
   await virtualPasskey(a);
   const button = name => a.getByRole('button', { name, exact: true });
-  await button('Operator session security').click();
+  await button('Session security').click();
   await button('Add a passkey').click();
   await a.locator('#core-passkey-label').fill('Operator authenticator');
-  await button('Continue on this device').click();
+  await button('Use this device').click();
   await button('Rename Operator authenticator').waitFor();
   await shellAction(a, 'logout', 'Sign out operator');
   const [assertion] = await Promise.all([
     a.waitForResponse(r => new URL(r.url()).pathname === '/api/control/auth/passkeys/authentication/complete'),
-    button('Sign in with a passkey').click(),
+    button('Use a passkey').click(),
   ]);
   assert.equal(assertion.status(), 200);
   assert.equal(await assertion.headerValue('set-cookie'), null);
@@ -52,11 +52,11 @@ try {
   await verifyOperatorRecovery(a, first);
   assert.equal((await api('/api/control/operator/me', { token: tokens[0] })).user.id, first.id);
   assert.equal(sql(`SELECT count(*) FROM commercial.control_sessions WHERE control_user_id='${first.id}' AND revoked_at IS NULL AND authentication_method='passkey_recovery'`), '1');
-  await button('Operator session security').click();
+  await button('Session security').click();
   await button('Remove passkey Operator authenticator').click();
   await a.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click();
   await a.getByText('Passkey removed.', { exact: true }).waitFor();
-  await button('Operator session security').click();
+  await button('Session security').click();
   states.push('operator passkey enrollment, bearer-only sign-in, recovery factor, capabilities and revocation');
   await observeAuthenticated(a);
   const operatorCapture = {
@@ -64,12 +64,12 @@ try {
   };
   const requests = a.locator('.operator-console__tabs [aria-selected="true"]');
   await requests.getByText('Subject requests', { exact: true }).waitFor();
-  await a.getByRole('button', { name: 'Register a request', exact: true }).and(a.locator('button:enabled')).waitFor();
+  await a.getByRole('button', { name: 'New request', exact: true }).and(a.locator('button:enabled')).waitFor();
   await captureAuthenticated(a, operatorCapture);
 
   await a.setViewportSize({ width: 393, height: 852 });
   await openTableControls(a);
-  await a.getByRole('button', { name: 'Register a request', exact: true }).waitFor();
+  await a.getByRole('button', { name: 'New request', exact: true }).waitFor();
   await a.getByRole('button', { name: 'Open menu', exact: true }).click();
   const menu = a.getByRole('dialog', { name: 'Menu', exact: true });
   await menu.getByRole('button', { name: 'Light theme', exact: true }).click();
@@ -97,10 +97,10 @@ try {
   const step = await save(a, [403]); assert.ok(['recent_authentication_required', 'recent_mfa_required'].includes((await step.json()).error.code));
   const security = a.getByRole('dialog').locator('.operator-security'); await security.locator('.app-disclosure__trigger').click();
   await security.locator('input[type=password]').fill(env.E2E_PASSWORD);
-  await security.getByRole('button', { name: 'Recover access using a backup code', exact: true }).click();
+  await security.getByRole('button', { name: 'Use backup code', exact: true }).click();
   await security.getByRole('textbox', { name: 'Recovery code', exact: true }).fill(first.recovery.shift());
   const reauth = a.waitForResponse((r) => r.url().endsWith('/auth/reauthenticate'));
-  await security.getByRole('button', { name: 'Confirm operator identity', exact: true }).click(); assert.equal((await reauth).status(), 200);
+  await security.getByRole('button', { name: 'Confirm identity', exact: true }).click(); assert.equal((await reauth).status(), 200);
   assert.equal(sql(`SELECT count(*) FROM commercial.external_compensation_attestations WHERE plan_change_id='${recovery.change_id}'`), '0', 'Step-up must not auto-submit a financial action');
   assert.equal(await a.getByRole('dialog').locator('[data-field=documentSha256] input').inputValue(), hash);
   await save(a); await dismiss(a);
@@ -134,7 +134,7 @@ try {
   await stableScreenshot(b, 'screenshots/operators-real-finance.png');
   states.push('permission revoked during open review evicts the form and finance UI; wrong hash rejected; reject/correct/repropose/independent approve reaches refunded once');
 
-  await tab(a, 'Subject requests'); await a.getByRole('button', { name: 'Register a request', exact: true }).click();
+  await tab(a, 'Subject requests'); await a.getByRole('button', { name: 'New request', exact: true }).click();
   const d = a.getByRole('dialog');
   async function choose(name, value) { await d.locator(`[data-field=${name}] .app-dropdown__trigger`).click(); await a.getByRole('menu').last().locator(`[data-menu-id="${value}"]`).click(); }
   await choose('subjectKind', 'other'); await choose('requestType', 'access'); await choose('sourceChannel', 'paper');
@@ -145,7 +145,7 @@ try {
   assert.equal(sql(`SELECT status FROM commercial.privacy_subject_requests WHERE subject_reference='urn:test:subject:${suffix}'`), 'completed');
   states.push('privacy intake and evidence-bound resolution via actual operator UI/HTTP/PG');
   await stableScreenshot(a, 'screenshots/operators-real-privacy.png');
-  await tab(a, 'Incidents'); await a.getByRole('button', { name: 'Register an incident', exact: true }).click();
+  await tab(a, 'Incidents'); await a.getByRole('button', { name: 'New incident', exact: true }).click();
   await fill(a, { detectedAt: local, estimatedSubjects: '1' });
   await a.getByRole('dialog').locator('[data-field=categories] input').fill('contact.email');
   await a.getByRole('dialog').locator('[data-field=categories]').getByRole('button', { name: 'Add', exact: true }).click();
@@ -161,7 +161,7 @@ try {
     .getByRole('button', { name: 'Discard changes', exact: true }).click();
   await a.getByRole('dialog').waitFor({ state: 'hidden' });
   for (const code of ['containment', 'investigation', 'initial_notification', 'investigation_notification']) {
-    await selectRowAction(a, 'Record incident event', incidentId);
+    await selectRowAction(a, 'Record event', incidentId);
     await choose('eventCode', code); await fill(a, { evidenceReference: 'urn:test:incident:' + code + ':' + suffix });
     await save(a); await dismiss(a);
   }

@@ -146,11 +146,12 @@ const calendar = computed(() =>
       :loading="homework.loading.value"
       @update:offset="homeworkOffset = $event"
     />
+    <p class="app-secondary-text">{{ t('education.calendarMoreHomework') }}</p>
     <RouterLink
       :to="homeworkLink"
       class="app-compact-link"
     >
-      {{ t('education.calendarMoreHomework') }}
+      {{ t('education.homeworkAll') }}
     </RouterLink>
   </template>
   <AppContentState

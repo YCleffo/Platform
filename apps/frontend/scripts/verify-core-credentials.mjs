@@ -136,7 +136,7 @@ try {
   await page.locator('#core-passkey-label').fill('Personal laptop');
   const sent = page.waitForRequest(request => request.url().endsWith('/passkeys/registration/complete'));
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Continue on this device', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Use this device', exact: true }).click();
   await sent;
   assert.ok(await dialog.getByRole('button', { name: 'Cancel', exact: true }).isDisabled());
   await page.keyboard.press('Escape');
@@ -162,7 +162,7 @@ try {
   lastMethod = true; await page.getByRole('button', { name: 'Remove passkey Work laptop', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click(); await page.getByText('This is your last sign-in method. Add another method before removing it.', { exact: true }).waitFor(); assert.equal(keys.length, 1);
   lastMethod = false; await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click(); await page.getByText('Passkey removed.', { exact: true }).waitFor();
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: false });
-  await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByText('Follow your browser or device instructions. You can cancel and try again.', { exact: true }).waitFor(); await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click(); assert.equal(mutations.filter(v => v.endsWith('/registration/complete')).length, 1);
+  await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Use this device', exact: true }).click(); await page.getByText('Follow your browser or device instructions. You can cancel and try again.', { exact: true }).waitFor(); await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click(); assert.equal(mutations.filter(v => v.endsWith('/registration/complete')).length, 1);
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: true }); states.push('native create/rename/revoke, last-method conflict, cancellation aborts native prompt');
   await navigateClientSide(page, '/admin/security/identities'); await page.getByRole('button', { name: 'Connect Google', exact: true }).waitFor(); assert.equal(await page.getByRole('button', { name: 'Connect Telegram', exact: true }).isDisabled(), true);
   cancelProvider = true; await page.getByRole('button', { name: 'Connect Google', exact: true }).click(); await page.getByText('Provider sign-in was cancelled. You can try again.', { exact: true }).waitFor(); assert.equal(identities.length, 0);
@@ -179,9 +179,9 @@ try {
     if (width === 320) await verifyNarrowNavigation('Внешние аккаунты');
   }
   await stableScreenshot(page, 'screenshots/core-credentials-identities-desktop-ru.png');
-  await page.setViewportSize({ width:393, height:1100 }); await navigateClientSide(page, '/admin/security/passkeys'); await page.getByRole('button', { name: 'Добавить ключ доступа', exact: true }).click(); await inspect('passkey create RU mobile 140%'); await stableScreenshot(page, 'screenshots/core-credentials-passkey-mobile.png'); await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
-  await page.setViewportSize({ width:1440, height:1100 }); await shellAction(page, 'locale'); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Continue on this device', exact: true }).click(); await page.getByRole('button', { name: 'Confirm your identity', exact: true }).click(); await page.getByRole('button', { name: 'Sign out and sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;
-  const passkey = page.getByRole('button', { name: 'Sign in with a passkey', exact: true });
+  await page.setViewportSize({ width:393, height:1100 }); await navigateClientSide(page, '/admin/security/passkeys'); await page.getByRole('button', { name: 'Добавить ключ', exact: true }).click(); await inspect('passkey create RU mobile 140%'); await stableScreenshot(page, 'screenshots/core-credentials-passkey-mobile.png'); await page.getByRole('dialog').getByRole('button', { name: 'Отмена', exact: true }).click();
+  await page.setViewportSize({ width:1440, height:1100 }); await shellAction(page, 'locale'); recent = true; await page.getByRole('button', { name: 'Add a passkey', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Use this device', exact: true }).click(); await page.getByRole('button', { name: 'Confirm your identity', exact: true }).click(); await page.getByRole('button', { name: 'Sign in again', exact: true }).click(); await page.waitForURL(url => url.pathname === '/admin/login'); recent = false;
+  const passkey = page.getByRole('button', { name: 'Use a passkey', exact: true });
   await passkey.waitFor();
   await cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled: false });
   await passkey.click();

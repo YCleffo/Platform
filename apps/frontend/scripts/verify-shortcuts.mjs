@@ -393,7 +393,7 @@ try {
   assert.equal(await rowActions('en').count(), 0);
   assert.equal(await toastHost.count(), 1);
 
-  await page.getByRole('button', { name: 'Restore default shortcuts' }).click();
+  await page.getByRole('button', { name: 'Reset shortcuts' }).click();
   await page.keyboard.press('Control+k');
   await spotlight.waitFor();
   await context.close();

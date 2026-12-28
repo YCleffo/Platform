@@ -437,7 +437,7 @@ export function useStudentDocuments() {
       askConfirmation({
         title: t('education.retryUpload', { file: pending.path }),
         description: t('education.retryOverwriteConfirm'),
-        confirmLabel: t('education.retryUpload', { file: pending.path }),
+        confirmLabel: t('education.uploadFile'),
         run: () => uploadFile(pending.file, pending.path),
       });
       return;

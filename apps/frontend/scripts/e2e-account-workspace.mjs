@@ -217,7 +217,7 @@ async function main() {
     const enrollmentResponse = await enrollment;
     assert.equal(enrollmentResponse.status(), 403);
     assert.equal((await enrollmentResponse.json()).error?.code, 'mfa_enrollment_required');
-    const securityLink = page.getByRole('link', { name: 'Open Security Center', exact: true }).first();
+    const securityLink = page.getByRole('link', { name: 'Security center', exact: true }).first();
     const unsaved = page.getByRole('dialog', { name: 'Unsaved changes', exact: true });
     await securityLink.click();
     await unsaved.getByRole('button', { name: 'Keep editing', exact: true }).click();

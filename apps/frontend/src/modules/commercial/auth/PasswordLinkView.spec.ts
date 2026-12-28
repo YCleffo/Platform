@@ -71,7 +71,7 @@ describe('Commercial password links', () => {
     expect(page.findAll('input')).toHaveLength(1);
     expect(form.text()).toContain(t('auth.haveAccount') + ' ' + t('nav.login'));
     expect(page.get('a[href="/login?redirect=/cabinet"]').text()).toBe(t('nav.login'));
-    expect(page.get('a[href="/resend-verification"]').text()).toBe(t('auth.resendLink'));
+    expect(page.get('a[href="/resend-verification"]').text()).toBe(t('auth.resendTitle'));
     await page.get('#register-email').setValue('invalid');
     await form.trigger('submit');
     expect(fetch).not.toHaveBeenCalled();
@@ -90,6 +90,30 @@ describe('Commercial password links', () => {
     expect(page.get('p[role="status"]').text()).toBe(t('auth.registerSuccess'));
     expect(page.get('a[href="/login?redirect=/cabinet"]').text()).toBe(t('nav.login'));
   });
+
+  it.each(['/verify-email', '/reset-password'])(
+    'counts Unicode code points for %s',
+    async (path) => {
+      const { page, fetch, submit } = await open(path + '?token=' + token);
+      await submit('🦔'.repeat(11));
+      expect(fetch).not.toHaveBeenCalled();
+      expect(page.text()).toContain(t('validation.passwordMin'));
+      await submit('🦔'.repeat(12));
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['/verify-email', '/reset-password'])(
+    'keeps an oversized UTF-8 password local on %s',
+    async (path) => {
+      const { page, fetch, submit } = await open(path + '?token=' + token);
+      await submit('я'.repeat(2048) + 'x');
+      expect(fetch).not.toHaveBeenCalled();
+      expect(page.text()).toContain(t('validation.passwordMax'));
+      await submit('я'.repeat(2048));
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('only submits an explicit matching password once, then removes the verification token', async () => {
     const { page, router, fetch, submit } = await open('/verify-email?token=' + token);
@@ -134,7 +158,7 @@ describe('Commercial password links', () => {
       expect(page.get('h1').text()).toBe(t('auth.verifyFailed'));
       expect(page.text()).toContain(t('auth.verifyLinkInvalid'));
       expect(page.text()).not.toContain('Not a display message');
-      expect(page.get('a[href="/resend-verification"]').text()).toBe(t('auth.resend'));
+      expect(page.get('a[href="/resend-verification"]').text()).toBe(t('auth.resendLink'));
       expect(page.find('form').exists()).toBe(false);
     },
   );

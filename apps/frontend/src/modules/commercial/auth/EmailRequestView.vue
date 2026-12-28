@@ -35,14 +35,14 @@ const flows = {
   verification: {
     fieldId: 'resend-email',
     title: 'auth.resendPageTitle',
-    label: 'auth.resendPageSubmit',
+    label: 'auth.sendLink',
     acknowledgement: 'auth.resendPageSuccess',
     send: auth.resendVerification,
   },
   password: {
     fieldId: 'reset-request-email',
     title: 'auth.forgotTitle',
-    label: 'auth.requestReset',
+    label: 'auth.sendLink',
     acknowledgement: 'auth.resetRequestSuccess',
     send: auth.requestPasswordReset,
   },
@@ -130,7 +130,7 @@ async function submit(): Promise<void> {
         <RouterLink :to="loginTo">{{ $t('nav.login') }}</RouterLink>
       </p>
       <p v-if="registration">
-        <RouterLink :to="{ name: 'resend-verification' }">{{ $t('auth.resendLink') }}</RouterLink>
+        <RouterLink :to="{ name: 'resend-verification' }">{{ $t('auth.resendTitle') }}</RouterLink>
       </p>
     </template>
   </AppFormShell>

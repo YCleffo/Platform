@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { clickTableRowLink, navigateClientSide, selectDropdown } from './e2e-support.mjs';
 
-const finishTraining = /^(Завершить и проверить|Submit & Evaluate)$/i;
+const finishTraining = /^(Завершить|Submit)$/i;
 const typingResultTitle = /^(Результаты тренировки|Training Results)$/i;
 const evidenceAttachment = /^(Скачать|Download) homework-example\.txt$/i;
 const materialPreview = /^(Предпросмотр|Preview) homework-material\.txt$/i;
@@ -126,7 +126,7 @@ async function verifyHomework(teacher, student, parent, first) {
     studentPage,
     'PUT',
     `/api/education/student/homework/${assignment}/draft`,
-    () => studentPage.getByRole('button', { name: /^(Сохранить черновик|Save draft)$/ }).click(),
+    () => studentPage.getByRole('button', { name: /^(В черновик|Save draft)$/ }).click(),
   );
   await student.reopen();
   await studentPage.waitForFunction(
@@ -150,7 +150,7 @@ async function verifyHomework(teacher, student, parent, first) {
     studentPage,
     'POST',
     `/api/education/student/homework/${assignment}/submit`,
-    () => confirm(studentPage, /^(Отправить работу|Submit work)$/),
+    () => confirm(studentPage, /^(Сдать работу|Submit work)$/),
   );
   assert.equal(submitted.submission.state, 'SUBMITTED');
   const submittedNotice = await personalNotice(teacher, 'homework_submitted');

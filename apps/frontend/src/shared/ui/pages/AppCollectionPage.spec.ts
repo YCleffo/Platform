@@ -155,7 +155,7 @@ describe('AppCollectionPage', () => {
       expect(wrapper.findAll('input[type="search"]')).toHaveLength(1);
       await wrapper.get('header input[type="search"]').setValue('  missing person  ');
       const action = wrapper.get('.app-empty [data-testid="search-empty-global"]');
-      expect(action.text()).toBe('Go to global search');
+      expect(action.text()).toBe('Global search');
       await action.trigger('click');
       await flushPromises();
       expect(router.currentRoute.value.name).toBe('search');

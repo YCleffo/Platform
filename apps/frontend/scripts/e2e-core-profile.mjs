@@ -169,12 +169,13 @@ try {
   await preferencesPage();
   await selectDropdown(page, 'core-profile-locale', 'ru-RU');
   await selectDropdown(page, 'core-profile-timezone', 'Asia/Yekaterinburg');
-  await page.getByRole('button', { name: 'Save language and time zone', exact: true }).click();
+  const languageForm = page.locator('form').filter({ has: page.locator('#core-profile-locale') });
+  await languageForm.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Changes saved.', { exact: true }).waitFor();
   await page.locator('#core-profile-email').check();
   await page.locator('#core-profile-animations').uncheck();
   await page.locator('#core-profile-transparency').uncheck();
-  await page.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
   await page.waitForFunction(
     () =>
       document.documentElement.dataset.motion === 'reduced' &&

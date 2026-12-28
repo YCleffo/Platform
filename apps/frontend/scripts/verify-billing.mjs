@@ -152,7 +152,7 @@ try {
   assert.equal(await country.inputValue(), 'R');
   // The validation alert is reactive, so an already shown alert translates to the active language immediately.
   assert.match(await page.getByRole('alert').first().innerText(), /Укажите юридическое название и двухбуквенный код страны\./);
-  await page.getByRole('button', { name: 'Сохранить профиль для счетов', exact: true }).click();
+  await page.getByRole('button', { name: 'Сохранить профиль', exact: true }).click();
   await page.getByRole('alert').filter({ hasText: 'Укажите юридическое название и двухбуквенный код страны.' }).waitFor();
   await page.getByText('месяц · ×3', { exact: true }).waitFor();
   await shellAction(page, 'locale', 'RU: Сменить язык');
@@ -169,15 +169,15 @@ try {
   await legalName.fill('Edited company'); await legalName.press('Enter');
   await page.getByText('Billing profile saved.', { exact: true }).waitFor(); assert.equal(profilePayload.legal_name, 'Edited company');
   states.push('profile restored; keyboard submit saves the draft and survives authoritative reload');
-  await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('[aria-busy=true]'));
-  assert.equal(await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Continue', exact: true }).isDisabled(), true);
   checkoutRelease();
   await page.getByText('Payment confirmation is pending. If you have already paid, check again later.', { exact: true }).waitFor();
-  const openPayment = page.getByRole('button', { name: 'Open payment page', exact: true });
+  const openPayment = page.getByRole('button', { name: 'Go to payment', exact: true });
   assert.equal(await openPayment.count(), 0, 'No payment link until the provider returns a URL');
   assert.equal(checkoutCalls, 1); assert.equal(subscriptionCreates, 0);
-  await page.getByRole('button', { name: 'Continue the existing operation', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByText('Payment page is ready.', { exact: true }).waitFor();
   await openPayment.waitFor();
   assert.equal(checkoutCalls, 2);
@@ -205,7 +205,7 @@ try {
   assert.equal(resumeRequests.length, 0, 'Expired permission cannot be reused');
   assert.equal(await resume.count(), 0);
   payment.attempts[0].resume_until = new Date(Date.now() + 3600000).toISOString();
-  await page.getByRole('button', { name: 'Check server status', exact: true }).click();
+  await page.getByRole('button', { name: 'Check status', exact: true }).click();
   await resume.press('Enter');
   await openPayment.waitFor();
   assert.deepEqual(resumeRequests, [{ method: 'POST', key: undefined, body: {} }]);
@@ -214,7 +214,7 @@ try {
   states.push('explicit same-attempt recovery after reload, deadline rechecked, no replacement checkout');
   Object.assign(payment.attempts[0], { status: 'succeeded', completed_at: now });
   payment.status = 'succeeded'; payment.succeeded_at = now; payment.refundable_minor = 3000; invoice.status = 'paid'; invoice.paid_at = now; subscription.status = 'active';
-  await page.getByRole('button', { name: 'Check server status', exact: true }).click();
+  await page.getByRole('button', { name: 'Check status', exact: true }).click();
   await page.getByText('An unfinished billing operation', { exact: true }).waitFor({ state: 'hidden' });
   await page.locator('.billing__history tbody tr').filter({ hasText: 'Payment' }).getByRole('button').click();
   await page.getByRole('heading', { name: `Payment ${payment.id}`, exact: true }).waitFor();
@@ -267,20 +267,20 @@ try {
   renewalFailure = 'operation_rejected';
   await selectBillingAction(renewalAction);
   await page.locator('.billing').getByRole('alert').waitFor();
-  assert.equal(await page.locator('.billing').getByRole('link', { name: 'Open Security Center' }).count(), 0);
+  assert.equal(await page.locator('.billing').getByRole('link', { name: 'Security center' }).count(), 0);
   assert.equal(renewalWrites, 0);
 
   renewalFailure = 'lost';
   await selectBillingAction(renewalAction);
   await page.getByText(/The response was lost/).waitFor();
   assert.equal(await page.locator('.billing').getByRole('button', { name: 'Actions', exact: true }).count(), 0);
-  await page.getByRole('button', { name: 'Check server status', exact: true }).click();
+  await page.getByRole('button', { name: 'Check status', exact: true }).click();
   await page.getByText(/The response was lost/).waitFor({ state: 'hidden' });
   assert.equal(renewalWrites, 0, 'Rechecking the server must not submit the action');
 
   renewalFailure = 'mfa_enrollment_required';
   await selectBillingAction(renewalAction);
-  await page.locator('.billing').getByRole('link', { name: 'Open Security Center' }).click();
+  await page.locator('.billing').getByRole('link', { name: 'Security center' }).click();
   await page.getByRole('link', { name: 'Return to billing', exact: true }).click();
   await page.locator('#billing-legal-name').waitFor();
   assert.equal(renewalWrites, 0, 'Returning from MFA setup cannot submit a financial action');
@@ -304,7 +304,7 @@ try {
   await page.keyboard.press('Escape');
   await shellAction(page, 'locale', 'RU: Сменить язык');
   await page.locator('#billing-quantity').fill('2');
-  await page.getByRole('button', { name: 'Request plan change', exact: true }).click();
+  await page.getByRole('button', { name: 'Change plan', exact: true }).click();
   await page.getByText('Plan change requested.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Cancel change', exact: true }).click();
   await page.getByText('Plan change cancelled.', { exact: true }).waitFor();

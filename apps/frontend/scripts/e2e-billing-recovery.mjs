@@ -58,7 +58,7 @@ try {
   await page.getByRole('button', { name: 'Confirm catalog review', exact: true }).click();
   await page.getByText('Catalog review confirmed. Subscription is available.', { exact: true }).waitFor();
   await selectDropdown(page, 'billing-plan', priceId);
-  await page.getByRole('button', { name: 'Create subscription and continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Start subscription', exact: true }).click();
   await page.locator('.billing__badges').getByText('Active', { exact: true }).waitFor();
   const state = await get(`/api/control/accounts/${accountId}/billing-state`);
   assert.ok(state.subscription_id); assert.equal(state.pending_invoice_id, null); assert.equal(state.pending_payment_id, null);

@@ -81,14 +81,14 @@ try {
   const closeCodes = page.getByRole('dialog', { name: 'Close the window with sensitive information?' });
   await closeCodes.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.ok(await codes.isVisible());
-  await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await page.getByRole('button', { name: 'I saved the codes', exact: true }).click();
   await codes.waitFor({ state: 'detached' });
   assert.equal((await request('/auth/mfa')).totpEnabled, true);
   await page.getByRole('button', { name: 'New recovery codes', exact: true }).click(); await page.locator('#core-mfa-code').fill(first);
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click(); await page.getByRole('dialog').getByRole('alert').waitFor();
   await page.locator('#core-mfa-code').fill(await next()); await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
   await codes.locator('li').first().waitFor(); const savedCodes = await codes.locator('li').allTextContents();
-  await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await page.getByRole('button', { name: 'I saved the codes', exact: true }).click();
   const db = fixture('state', actor.email); assert.equal(Number(db.factors), 1); assert.equal(Number(db.codes), savedCodes.length);
   states.push('real TOTP enrollment, replay rejection, recovery-code rotation and persisted factor/code counts');
   const previousAccess = access;

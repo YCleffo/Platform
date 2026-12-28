@@ -51,13 +51,13 @@ async function passwordLogin(){
 async function add(label){
   await page.getByRole('button',{name:'Add a passkey',exact:true}).click(); await page.locator('#core-passkey-label').fill(label);
   const completed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/auth/passkeys/registration/complete');
-  await page.getByRole('dialog').getByRole('button',{name:'Continue on this device',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Use this device',exact:true}).click();
   const response=await completed; assert.equal(response.status(),201,'real attestation must be accepted'); await page.getByText('Passkey added.',{exact:true}).waitFor();
 }
 async function passkeyLogin(){
   await page.goto(env.APP_URL+'/admin/login?redirect=/admin/security/passkeys');
   const completed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/auth/passkeys/authentication/complete');
-  await page.getByRole('button',{name:'Sign in with a passkey',exact:true}).click();
+  await page.getByRole('button',{name:'Use a passkey',exact:true}).click();
   const response=await completed; assert.equal(response.status(),200,'real assertion must be accepted'); assert.equal((await response.json()).data.status,'authenticated');
   await page.waitForURL(url=>url.pathname==='/admin/security/passkeys');
 }
@@ -76,7 +76,7 @@ try {
   cancelProvider=false; conflict=true; await page.getByRole('button',{name:'Connect Google',exact:true}).click(); await page.getByText('This provider is already connected here or belongs to another account. Refresh the list or use a different provider account.',{exact:true}).waitFor(); assert.equal(state().identities.length,0);
   conflict=false; await page.getByRole('button',{name:'Connect Google',exact:true}).click(); await page.getByText('Account connected.',{exact:true}).waitFor(); assert.deepEqual(state().identities,[{provider:'google'}]); assert.equal(new URL(page.url()).pathname,'/admin/security/identities');
   await stableScreenshot(page,'screenshots/core-credentials-real-identities.png');
-  await shellAction(page, 'logout', 'Sign out'); await page.waitForURL(url=>url.pathname==='/admin/login'); await page.getByRole('button',{name:'Other sign-in methods',exact:true}).click(); await page.getByRole('button',{name:'Continue with Google',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin');
+  await shellAction(page, 'logout', 'Sign out'); await page.waitForURL(url=>url.pathname==='/admin/login'); await page.getByRole('button',{name:'Other sign-in methods',exact:true}).click(); await page.getByRole('button',{name:'Use Google',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin');
   await navigateClientSide(page,'/admin/security/identities'); await page.getByRole('button',{name:'Disconnect Google',exact:true}).waitFor();
   states.push('real link callback/PKCE/state/session, provider cancellation and ownership conflict, then fresh external login; OIDC transport explicitly synthetic');
   await navigateClientSide(page,'/admin/security/passkeys'); await page.getByRole('button',{name:'Remove passkey Work laptop',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByText('Passkey removed.',{exact:true}).waitFor(); assert.ok(state().passkeys[0].revoked_at);
@@ -100,21 +100,21 @@ try {
   }}));
   durations.sort((a,b)=>a-b); const load={requests:100,concurrency:20,errors:0,p95Ms:Math.round(durations[Math.ceil(durations.length*0.95)-1])};
   states.push('100 authenticated read requests at concurrency 20 preserve credential/account isolation without retries');
-  fixture('age-session',actor.email); await page.getByRole('button',{name:'Remove passkey Replacement key',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByRole('button',{name:'Confirm your identity',exact:true}).click(); await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).waitFor(); assert.equal(state().passkeys.filter(key=>key.revoked_at===null).length,1);
-  await page.getByRole('button',{name:'Sign out and sign in again',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); states.push('expired recent authentication rejects mutation; explicit reauthentication restores the same account');
+  fixture('age-session',actor.email); await page.getByRole('button',{name:'Remove passkey Replacement key',exact:true}).click(); await page.getByRole('dialog').getByRole('button',{name:'Remove passkey',exact:true}).click(); await page.getByRole('button',{name:'Confirm your identity',exact:true}).click(); await page.getByRole('button',{name:'Sign in again',exact:true}).waitFor(); assert.equal(state().passkeys.filter(key=>key.revoked_at===null).length,1);
+  await page.getByRole('button',{name:'Sign in again',exact:true}).click(); await page.waitForURL(url=>url.pathname==='/admin/login'); await passkeyLogin(); states.push('expired recent authentication rejects mutation; explicit reauthentication restores the same account');
   await navigateClientSide(page, '/admin/security/mfa');
   await page.getByRole('button', { name: 'Connect authenticator', exact: true }).click();
   const nextCode = totpFactory((await page.getByTestId('authenticator-setup-secret').textContent()).trim());
   await page.locator('#core-mfa-code').fill(await nextCode());
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm code', exact: true }).click();
   await page.getByTestId('recovery-codes').locator('li').first().waitFor();
-  await page.getByRole('button', { name: 'I have saved the codes', exact: true }).click();
+  await page.getByRole('button', { name: 'I saved the codes', exact: true }).click();
   await shellAction(page, 'logout', 'Sign out');
   await page.waitForURL(url => url.pathname === '/admin/login');
   await page.goto(env.APP_URL + '/admin/security/mfa');
   await page.waitForURL(url => url.pathname === '/admin/login' && url.searchParams.get('redirect') === '/admin/security/mfa');
   const assertion = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/passkeys/authentication/complete');
-  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   const challenge = (await (await assertion).json()).data;
   assert.equal(challenge.status, 'mfa_required');
   assert.ok(!challenge.accessToken && !challenge.refreshToken);
