@@ -34,12 +34,13 @@ final readonly class PostgresDeviceStore implements DeviceStore
         OR NOT (" . self::AGENT_READY . ")
     ) THEN 'OFFLINE' ELSE d.status END";
 
+    private const CLASSROOM_MATCH = 'c.id=d.classroom_id AND c.organization_id=d.organization_id AND c.owner_account_id=d.owner_account_id';
+
     private const DEVICE = 'SELECT d.id::text,d.organization_id::text AS "organizationId",d.owner_account_id::text AS "ownerAccountId",
         d.classroom_id::text AS "classroomId",d.workstation_id::text AS "workstationId",d.name,d.number,' . self::DEVICE_STATUS . ' AS status,
         d.enrollment_state AS "enrollmentState",d.last_seen_at::text AS "lastSeenAt",d.created_at::text AS "createdAt",
         d.state_version AS "stateVersion",c.name AS "classroomName" FROM device_management.devices d
-        LEFT JOIN device_management.classrooms c ON c.id=d.classroom_id
-            AND c.organization_id=d.organization_id AND c.owner_account_id=d.owner_account_id';
+        LEFT JOIN device_management.classrooms c ON ' . self::CLASSROOM_MATCH;
 
     public function __construct(
         private ConnectionInterface $db,
@@ -562,9 +563,19 @@ final readonly class PostgresDeviceStore implements DeviceStore
                 || $owner['personId'] !== ($student['personId'] ?? null)) {
                 throw new DeviceError(404, 'not_found');
             }
+            // Erasure and archiving lock the classroom before its computers.
+            // Check placement again once the computer itself is locked.
+            $params = [...self::owner($scope), ':id' => $deviceId];
+            $classroom = $this->one(
+                'SELECT c.id::text, c.archived_at IS NOT NULL AS archived
+                 FROM device_management.classrooms c
+                 JOIN device_management.devices d ON ' . self::CLASSROOM_MATCH . '
+                 WHERE ' . self::where('d') . ' AND d.id = CAST(:id AS uuid) FOR SHARE OF c',
+                $params,
+            );
             $device = $this->one(
                 self::DEVICE . ' WHERE ' . self::where('d') . ' AND d.id=CAST(:id AS uuid) FOR UPDATE OF d',
-                [...self::owner($scope), ':id' => $deviceId],
+                $params,
             ) ?? throw new DeviceError(404, 'not_found');
             self::assertDeviceStateVersion($device, $stateVersion);
             if ($device['enrollmentState'] === 'revoked') {
@@ -573,11 +584,11 @@ final readonly class PostgresDeviceStore implements DeviceStore
             if ($device['enrollmentState'] !== 'confirmed') {
                 throw new DeviceError(409, 'device_not_confirmed');
             }
-            if ($device['classroomId'] !== null) {
-                $classroom = $this->one('SELECT id::text,archived_at::text AS "archivedAt" FROM device_management.classrooms WHERE id=CAST(:id AS uuid) FOR SHARE', [':id' => $device['classroomId']]);
-                if ($classroom === null || $classroom['archivedAt'] !== null) {
-                    throw new DeviceError(409, 'classroom_archived');
-                }
+            if ($device['classroomId'] !== ($classroom['id'] ?? null)) {
+                throw new DeviceError(409, 'state_version_conflict');
+            }
+            if ($classroom['archived'] ?? false) {
+                throw new DeviceError(409, 'classroom_archived');
             }
             $existing = $this->activeSession($deviceId);
             if ($existing !== null) {

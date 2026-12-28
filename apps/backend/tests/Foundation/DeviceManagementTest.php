@@ -354,10 +354,10 @@ final class DeviceManagementTest extends TestCase
     }
 
     /**
-     * Only the two synthetic application references need to be visible to both
-     * connections. All account, case and permissions fixtures stay uncommitted.
+     * Only the synthetic roster and equipment need to be visible to both
+     * connections. Account, case and permissions fixtures stay uncommitted.
      */
-    private function withSessionWriter(callable $scenario): void
+    private function withSessionWriter(callable $scenario, bool $archivedRoom = false): void
     {
         $worker = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
         $db = $worker->get(ConnectionInterface::class);
@@ -367,6 +367,7 @@ final class DeviceManagementTest extends TestCase
         $person = $this->person('Learner');
         $student = $this->id();
         $device = $this->id();
+        $room = $archivedRoom ? $this->id() : null;
         $owner = [':org' => $this->organization, ':account' => $this->scope->accountId];
         $scope = $this->db->beginTransaction();
         try {
@@ -375,12 +376,19 @@ final class DeviceManagementTest extends TestCase
                  VALUES (:id, :person, :org, :account)',
                 [...$owner, ':id' => $student, ':person' => $person],
             )->execute();
+            if ($room !== null) {
+                $db->createCommand(
+                    "INSERT INTO device_management.classrooms(id, owner_person_id, organization_id, owner_account_id, name, archived_at)
+                     VALUES (:room, :person, :org, :account, 'Archived', now())",
+                    [...$owner, ':room' => $room, ':person' => $this->scope->personId],
+                )->execute();
+            }
             $db->createCommand(<<<'SQL'
-                INSERT INTO device_management.devices (id, owner_person_id, organization_id, owner_account_id,
+                INSERT INTO device_management.devices (id, owner_person_id, organization_id, owner_account_id, classroom_id,
                     enrollment_state, status, last_seen_at, agent_state)
-                VALUES (:id, :person, :org, :account, 'confirmed', 'AVAILABLE', now(), '{"machineReady":true}')
-                SQL, [...$owner, ':id' => $device, ':person' => $this->scope->personId])->execute();
-            $scenario($db, $store, $device, $student, $person);
+                VALUES (:id, :person, :org, :account, :room, 'confirmed', 'AVAILABLE', now(), '{"machineReady":true}')
+                SQL, [...$owner, ':id' => $device, ':person' => $this->scope->personId, ':room' => $room])->execute();
+            $scenario($db, $store, $device, $student, $person, $room);
         } finally {
             $scope->rollBack();
             $db->getTransaction()?->rollBack();
@@ -388,6 +396,9 @@ final class DeviceManagementTest extends TestCase
                 $db->createCommand("DELETE FROM device_management.$table WHERE device_id = :id", [':id' => $device])->execute();
             }
             $db->createCommand('DELETE FROM device_management.devices WHERE id = :id', [':id' => $device])->execute();
+            if ($room !== null) {
+                $db->createCommand('DELETE FROM device_management.classrooms WHERE id = :id', [':id' => $room])->execute();
+            }
             $db->createCommand('DELETE FROM education.students WHERE id = :id', [':id' => $student])->execute();
         }
     }
@@ -435,6 +446,77 @@ final class DeviceManagementTest extends TestCase
             self::assertNull($store->activeSession($device));
             self::assertSame([], $store->commands($this->scope, $device));
         });
+    }
+
+    public static function classroomChanges(): iterable
+    {
+        yield 'unchanged archived room' => [false, 'classroom_archived'];
+        yield 'computer moved during wait' => [true, 'state_version_conflict'];
+    }
+
+    #[DataProvider('classroomChanges')]
+    public function testTeacherErasureAndSessionStartLockTheClassroomBeforeTheComputer(bool $move, string $expected): void
+    {
+        $this->withSessionWriter(function (ConnectionInterface $db, DeviceStore $store, string $device, string $student, string $person, string $room) use ($move, $expected): void {
+            $teacher = $this->scope->personId;
+            $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('device.account', 'delete');
+            self::assertNotNull($handler);
+            $item = $this->approvedItem($teacher);
+            $locking = $this->db->beginTransaction();
+            $worker = null;
+            try {
+                // Pause erasure after its first resource lock. The session writer
+                // must not already hold the computer while waiting on this room.
+                $this->db->createCommand(
+                    'SELECT id FROM device_management.classrooms WHERE id=:room FOR UPDATE', [':room' => $room],
+                )->queryScalar();
+                $worker = proc_open([
+                    PHP_BINARY, dirname(__DIR__) . '/Support/device-session-race-worker.php',
+                    $this->organization, $this->scope->accountId, $teacher, $device, $student, $person,
+                ], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+                self::assertIsResource($worker);
+                $read = [$pipes[1]];
+                $write = $except = null;
+                self::assertSame(1, stream_select($read, $write, $except, 10));
+                $pid = (int) fgets($pipes[1]);
+                self::assertGreaterThan(0, $pid);
+                $deadline = microtime(true) + 10;
+                do {
+                    $waiting = $this->db->createCommand(
+                        'SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))', [':pid' => $pid],
+                    )->queryScalar();
+                    if ($waiting) {
+                        break;
+                    }
+                    usleep(10000);
+                } while (microtime(true) < $deadline);
+                self::assertTrue($waiting, 'The session writer never waited for the classroom.');
+                try {
+                    $handler->execute($teacher, $teacher, 'delete', $item);
+                    self::fail('An in-use device must still require review.');
+                } catch (\DomainException $error) {
+                    self::assertSame('An assigned device requires ownership review.', $error->getMessage());
+                }
+                if ($move) {
+                    $store->updateDevice($this->scope, $device, null, 'Moved', '27');
+                }
+                $locking->rollBack();
+                $outcome = stream_get_contents($pipes[1]);
+                $errors = stream_get_contents($pipes[2]);
+                self::assertSame(0, proc_close($worker), (string) $errors);
+                self::assertSame($expected, $outcome);
+                self::assertNull($handler->reconcile($item));
+                self::assertNull($store->activeSession($device));
+            } finally {
+                if ($locking->isActive()) {
+                    $locking->rollBack();
+                }
+                if (is_resource($worker)) {
+                    proc_terminate($worker);
+                    proc_close($worker);
+                }
+            }
+        }, archivedRoom: true);
     }
 
     public static function sessionDependencies(): iterable
