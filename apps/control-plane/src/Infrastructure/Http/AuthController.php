@@ -16,7 +16,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Uid\Uuid;
 
 #[Route('/api/control/auth', name: 'control_auth_')]
 final class AuthController extends AbstractController
@@ -69,11 +68,11 @@ final class AuthController extends AbstractController
             $result = $this->auth->register(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), ApiRequest::correlationId($request), $locale);
             $reference = $result['user_id'];
         } catch (AuthFailure $failure) {
-            if ($failure->errorCode !== 'email_unavailable') {
+            // Keep the public response shape without exposing an existing account identifier.
+            $reference = $failure->errorCode === 'email_unavailable' ? $failure->reference : null;
+            if ($reference === null) {
                 throw $failure;
             }
-            // Keep the public response shape without exposing an existing account identifier.
-            $reference = Uuid::v7()->toRfc4122();
         }
 
         return new JsonResponse(['status' => 'verification_required', 'user_id' => $reference], Response::HTTP_ACCEPTED);

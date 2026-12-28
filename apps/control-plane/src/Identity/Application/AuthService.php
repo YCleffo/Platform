@@ -75,7 +75,8 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
         );
         if ($verificationToken === null) {
             $this->notifyExistingOwner($email['normalized'], $correlationId, $locale);
-            throw new AuthFailure('email_unavailable', 'The email cannot be registered.');
+            // UUIDv7 carries its creation time. An ID created after hashing would reveal an existing account.
+            throw new AuthFailure('email_unavailable', 'The email cannot be registered.', $userId);
         }
 
         return ['user_id' => $userId, 'verification_token' => $verificationToken];
