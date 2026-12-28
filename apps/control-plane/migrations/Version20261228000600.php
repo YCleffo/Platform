@@ -35,6 +35,10 @@ UPDATE commercial.refunds
 SET missing_check_after=GREATEST(last_attempted_at, LEAST(now(), COALESCE(reviewed_at,created_at)+interval '24 hours'))+interval '24 hours'
 WHERE status='pending' AND provider_refund_id IS NULL AND last_attempted_at IS NOT NULL
 SQL);
+        // Doctrine upgrades the entire batch in one transaction. Validate the migrated
+        // snapshots before any subsequent migration takes a schema lock on refunds.
+        $this->addSql('SET CONSTRAINTS commercial.refund_snapshot_check IMMEDIATE');
+        $this->addSql('SET CONSTRAINTS commercial.refund_snapshot_check DEFERRED');
     }
 
     public function down(Schema $schema): void
