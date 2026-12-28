@@ -528,7 +528,7 @@
         "name": "passkey_revoke",
         "action": "AuthController::revokePasskey",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 166
+        "line": 165
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -616,7 +616,7 @@
         "name": "session_revoke",
         "action": "AuthController::revokeSession",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 281
+        "line": 280
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -626,7 +626,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Identity/Application/AuthSecurityService.php",
-            "line": 209,
+            "line": 211,
             "requirement": "Recent MFA"
           }
         ],
@@ -2631,14 +2631,14 @@
         "name": "mfa_status",
         "action": "AuthController::mfaStatus",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 259
+        "line": 258
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          259
+          258
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -2723,7 +2723,7 @@
         "name": "passkeys",
         "action": "AuthController::passkeys",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 113
+        "line": 112
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -2811,7 +2811,7 @@
         "name": "sessions",
         "action": "AuthController::sessions",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 278
+        "line": 277
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -5039,7 +5039,7 @@
         "name": "passkey_rename",
         "action": "AuthController::renamePasskey",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 155
+        "line": 154
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -6779,15 +6779,15 @@
         "name": "browser_login",
         "action": "AuthController::login",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 103
+        "line": 102
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          107,
-          109
+          106,
+          108
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -6912,14 +6912,14 @@
         "name": "browser_logout",
         "action": "AuthController::logout",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 183
+        "line": 182
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          190
+          189
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7044,16 +7044,16 @@
         "name": "browser_mfa_login_verify",
         "action": "AuthController::verifyMfaLogin",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 237
+        "line": 236
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          237,
-          241,
-          242
+          236,
+          240,
+          241
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7178,15 +7178,15 @@
         "name": "browser_passkey_authentication_complete",
         "action": "AuthController::passkeyComplete",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 136
+        "line": 135
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          150,
-          151
+          149,
+          150
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7306,7 +7306,7 @@
         "name": "browser_passkey_authentication_start",
         "action": "AuthController::passkeyStart",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 121
+        "line": 120
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -7431,15 +7431,15 @@
         "name": "login",
         "action": "AuthController::login",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 103
+        "line": 102
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          107,
-          109
+          106,
+          108
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7504,14 +7504,14 @@
         "name": "logout",
         "action": "AuthController::logout",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 183
+        "line": 182
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          190
+          189
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7587,20 +7587,20 @@
         "name": "mfa_disable",
         "action": "AuthController::mfaDisable",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 274
+        "line": 273
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          274,
-          275
+          273,
+          274
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Identity/Application/AuthSecurityService.php",
-            "line": 243,
+            "line": 245,
             "requirement": "Recent MFA"
           }
         ],
@@ -7726,16 +7726,16 @@
         "name": "mfa_login_verify",
         "action": "AuthController::verifyMfaLogin",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 237
+        "line": 236
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          237,
-          241,
-          242
+          236,
+          240,
+          241
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -7805,7 +7805,7 @@
         "name": "mfa_recovery_regenerate",
         "action": "AuthController::recoveryRegenerate",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 270
+        "line": 269
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -7815,7 +7815,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Identity/Application/AuthSecurityService.php",
-            "line": 234,
+            "line": 236,
             "requirement": "Recent MFA"
           }
         ],
@@ -7941,7 +7941,7 @@
         "name": "mfa_totp_confirm",
         "action": "AuthController::totpConfirm",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 266
+        "line": 265
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8020,7 +8020,7 @@
         "name": "mfa_totp_setup",
         "action": "AuthController::totpSetup",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 262
+        "line": 261
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8099,15 +8099,15 @@
         "name": "passkey_authentication_complete",
         "action": "AuthController::passkeyComplete",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 136
+        "line": 135
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          150,
-          151
+          149,
+          150
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8172,7 +8172,7 @@
         "name": "passkey_authentication_start",
         "action": "AuthController::passkeyStart",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 121
+        "line": 120
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -8242,15 +8242,15 @@
         "name": "passkey_registration_complete",
         "action": "AuthController::passkeyComplete",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 136
+        "line": 135
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          150,
-          151
+          149,
+          150
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8333,7 +8333,7 @@
         "name": "passkey_registration_start",
         "action": "AuthController::passkeyStart",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 121
+        "line": 120
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8421,7 +8421,7 @@
         "name": "password_change",
         "action": "AuthController::passwordChange",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 228
+        "line": 227
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8431,7 +8431,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Identity/Application/AuthSecurityService.php",
-            "line": 223,
+            "line": 225,
             "requirement": "Recent MFA"
           }
         ],
@@ -8557,14 +8557,14 @@
         "name": "password_reset_confirm",
         "action": "AuthController::passwordResetConfirm",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 220
+        "line": 219
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          223
+          222
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8680,7 +8680,7 @@
         "name": "password_reset_request",
         "action": "AuthController::passwordResetRequest",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 211
+        "line": 210
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -8801,7 +8801,7 @@
         "name": "reauthenticate",
         "action": "AuthController::reauthenticate",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 232
+        "line": 231
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -8884,14 +8884,14 @@
         "name": "refresh",
         "action": "AuthController::refresh",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 173
+        "line": 172
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          176
+          175
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -8982,7 +8982,7 @@
         "name": "register",
         "action": "AuthController::register",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 64
+        "line": 63
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -9103,7 +9103,7 @@
         "name": "sessions_revoke_others",
         "action": "AuthController::revokeOtherSessions",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 285
+        "line": 284
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -9113,7 +9113,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Identity/Application/AuthSecurityService.php",
-            "line": 216,
+            "line": 218,
             "requirement": "Recent MFA"
           }
         ],
@@ -9239,7 +9239,7 @@
         "name": "verification_resend",
         "action": "AuthController::resend",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 83
+        "line": 82
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -9360,14 +9360,14 @@
         "name": "verify",
         "action": "AuthController::verify",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 93
+        "line": 92
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
         "authorizationLines": [
-          96
+          95
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -9483,7 +9483,7 @@
         "name": "workspace_exchange",
         "action": "AuthController::exchangeWorkspaceLogin",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 29
+        "line": 28
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -9540,7 +9540,7 @@
         "name": "workspace_status",
         "action": "AuthController::workspaceSessionStatus",
         "source": "apps/control-plane/src/Infrastructure/Http/AuthController.php",
-        "line": 50
+        "line": 49
       },
       "permission": {
         "context": "PUBLIC_ACCESS",
@@ -14080,7 +14080,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 210,
+          "line": 213,
           "routes": [
             "education-assessments"
           ]
@@ -14254,7 +14254,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 72,
+          "line": 73,
           "routes": [
             "education-assessments"
           ]
@@ -24416,7 +24416,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 257,
+          "line": 272,
           "routes": [
             "education-assessments"
           ]
@@ -35652,7 +35652,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 294,
+          "line": 309,
           "routes": [
             "education-assessments"
           ]
