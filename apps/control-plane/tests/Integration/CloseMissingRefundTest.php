@@ -30,6 +30,36 @@ final class CloseMissingRefundTest extends RefundTestCase
         return [$id, $operator, $reference, $owner, $account, $payment, $line];
     }
 
+    public function testARecentPostDefersClosureEvenWhenApprovalHasExpiredAndTheLastLookupFailed(): void
+    {
+        [$id, $actor] = $this->request();
+        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=clock_timestamp(),
+            missing_check_after=clock_timestamp()+interval '23 hours' WHERE id=?", [$id]);
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        self::assertFalse($service->submit($id, $this->uuid()));
+        try {
+            $service->closeMissing($actor, $id, $this->uuid());
+            self::fail('An expired approval must not shorten the waiting period after a later POST.');
+        } catch (\DomainException) {
+            self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$id]));
+        }
+        self::assertSame(0, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement('UPDATE commercial.refunds SET missing_check_after=NULL WHERE id=?', [$id]));
+    }
+
+    public function testAReadOnlyLookupDoesNotRestartTheWaitAfterTheLastPost(): void
+    {
+        [$id, $actor] = $this->request();
+        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=clock_timestamp(),
+            missing_check_after=clock_timestamp()-interval '1 second' WHERE id=?", [$id]);
+        $gateway = new FakeRefundProviderGateway();
+        self::assertSame('canceled', $this->refundSubmission($gateway)->closeMissing($actor, $id, $this->uuid())['status']);
+        self::assertSame(1, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testAbsenceMustBeCheckedAgainAndOnlyTheOriginalReservationIsReleasedOnce(): void
     {
         [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
@@ -251,6 +281,7 @@ final class CloseMissingRefundTest extends RefundTestCase
         [$id, $owner, $account, $payment] = $this->replacement($gateway);
         $gateway->createFailure = PaymentProviderException::uncertain('create_timeout');
         $attempt = null;
+        $deadline = null;
         foreach (['create_timeout', 'history_unavailable', 'replay_rejected'] as $code) {
             $gateway->lookupFailure = $code === 'history_unavailable' ? PaymentProviderException::uncertain($code) : null;
             if ($code === 'replay_rejected') {
@@ -259,6 +290,8 @@ final class CloseMissingRefundTest extends RefundTestCase
                 $gateway->duringCreate = function () use ($id): void {
                     self::assertTrue($this->connection->fetchOne('SELECT last_attempted_at >= now() FROM commercial.refunds WHERE id=?', [$id]),
                         'Record the latest POST before crossing the provider boundary, even if its answer is lost.');
+                    self::assertTrue($this->connection->fetchOne("SELECT missing_check_after >= last_attempted_at + interval '24 hours'
+                        FROM commercial.refunds WHERE id=?", [$id]));
                 };
             }
             try {
@@ -270,6 +303,11 @@ final class CloseMissingRefundTest extends RefundTestCase
             $row = $this->refundReader()->one($owner, $account, $id);
             self::assertSame('pending', $row['status']);
             self::assertNotNull($row['last_attempted_at']);
+            $current = $this->connection->fetchOne('SELECT missing_check_after FROM commercial.refunds WHERE id=?', [$id]);
+            self::assertIsString($current);
+            if ($code === 'history_unavailable') self::assertSame($deadline, $current);
+            if ($code === 'replay_rejected') self::assertGreaterThan($deadline, $current);
+            $deadline = $current;
             self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
             if ($code === 'history_unavailable') {
                 self::assertSame($attempt, $row['last_attempted_at']);

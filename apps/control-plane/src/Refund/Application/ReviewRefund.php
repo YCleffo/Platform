@@ -46,6 +46,7 @@ SQL;
     {
         return $row['review_status'] === 'approved' && $row['last_error_code'] === 'refund_manual_review'
             && $row['provider_refund_id'] === null && $row['requested_by'] !== strtolower($actorId)
+            && ($row['missing_check_after'] === null || new \DateTimeImmutable((string) $row['missing_check_after']) <= new \DateTimeImmutable())
             && is_string($row['reviewed_at']) && ProviderRequestWindow::expired($row['reviewed_at']);
     }
 

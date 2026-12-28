@@ -7,6 +7,8 @@ namespace ControlPlane\Tests\Integration;
 use ControlPlane\Migrations\Version20261227000300;
 use ControlPlane\Migrations\Version20261227000400;
 use ControlPlane\Migrations\Version20261228000100;
+use ControlPlane\Migrations\Version20261228000600;
+use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\Migrations\Configuration\Connection\ExistingConnection;
@@ -19,6 +21,24 @@ use Doctrine\Migrations\Version\Version;
 
 final class FinancialMigrationGuardTest extends RefundTestCase
 {
+    public function testDowngradeCannotDiscardTheWindowOfAnUnconfirmedRefund(): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('guard-refund-window');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'guard-refund-window', $this->uuid())['id'];
+        $this->approveRefund($id);
+        $gateway = new FakeRefundProviderGateway();
+        $gateway->createFailure = \ControlPlane\Payment\Provider\PaymentProviderException::uncertain();
+        try {
+            $this->refundSubmission($gateway)->submit($id, $this->uuid());
+            self::fail('The provider did not return a confirmed result.');
+        } catch (\ControlPlane\Payment\Provider\PaymentProviderException $error) {
+            self::assertTrue($error->retryable);
+        }
+        $this->assertDowngradeRefused([Version20261228000600::class], 'Cannot discard unconfirmed refund dispatch deadlines.');
+    }
+
     public function testDowngradePreservesAnExplicitCustomerRejectionReason(): void
     {
         [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('guard-reason');

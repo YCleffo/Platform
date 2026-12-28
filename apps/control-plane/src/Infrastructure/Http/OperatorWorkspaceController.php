@@ -53,7 +53,7 @@ final class OperatorWorkspaceController extends AbstractController
         $queue = ReviewRefund::QUEUE_PREDICATE;
         $items = $this->db->fetchAllAssociative(<<<SQL
 SELECT r.id, r.payment_id, ac.display_name AS account_name, r.review_status, r.reviewed_at,
- r.requested_by, r.provider_refund_id, r.last_error_code,
+ r.requested_by, r.provider_refund_id, r.last_error_code, r.missing_check_after,
  CASE WHEN r.review_status='requested' THEN 'requested' ELSE 'manual_review' END AS status,
  CASE WHEN r.last_error_code='refund_manual_review' AND r.provider_refund_id IS NULL AND EXISTS (
    SELECT FROM commercial.audit_events e

@@ -7,7 +7,7 @@ namespace ControlPlane\Payment\Provider;
 /** Never replay an uncertain CREATE once the provider may have forgotten its key. */
 final class ProviderRequestWindow
 {
-    private const SECONDS = 86400;
+    public const SECONDS = 86400;
 
     public static function deadline(string $createdAt): int
     {

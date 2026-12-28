@@ -243,7 +243,12 @@ SQL, [$refundId]);
                 return false;
             }
             // Commit the latest dispatch before the POST, including a crash before any response.
-            $db->executeStatement('UPDATE commercial.refunds SET last_attempted_at=clock_timestamp() WHERE id=?', [$refundId]);
+            $db->executeStatement(<<<'SQL'
+WITH dispatch AS (SELECT clock_timestamp() AS sent_at)
+UPDATE commercial.refunds SET last_attempted_at=sent_at,
+    missing_check_after=GREATEST(missing_check_after, sent_at + ? * interval '1 second')
+FROM dispatch WHERE id=?
+SQL, [ProviderRequestWindow::SECONDS, $refundId], [ParameterType::INTEGER]);
             return $row;
         });
     }
