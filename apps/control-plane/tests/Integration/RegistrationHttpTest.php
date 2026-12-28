@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Identity\Application\AuthService;
+use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\RateLimitExceeded;
+use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Infrastructure\Http\AuthController;
 use ControlPlane\Infrastructure\Http\CorrelationIdSubscriber;
 use ControlPlane\Kernel;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Uid\UuidV7;
 use Symfony\Component\Yaml\Yaml;
 
 final class RegistrationHttpTest extends DatabaseTestCase
@@ -131,6 +136,32 @@ final class RegistrationHttpTest extends DatabaseTestCase
         self::assertSame(2, $this->notices($user));
         $this->expectException(RateLimitExceeded::class);
         $this->repeat($user, 'ip-limit@example.test', '192.0.2.111');
+    }
+
+    public function testReferenceTimestampDoesNotRevealWhetherTheAddressIsTaken(): void
+    {
+        $this->user('taken-reference@example.test');
+        $hashedAt = 0;
+        $hasher = $this->createMock(UserPasswordHasherInterface::class);
+        $hasher->method('hashPassword')->willReturnCallback(static function () use (&$hashedAt): string {
+            usleep(5_000);
+            $hashedAt = (int) (microtime(true) * 1000);
+            usleep(5_000);
+            return '!synthetic-hash!';
+        });
+        $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
+        $auth = new AuthService($this->connection, $hasher, $tokens, new DatabaseRateLimiter($this->connection, $tokens), 3600, 900, 2592000);
+        $controller = new AuthController($auth, $this->authSecurityService());
+        foreach (['free-reference@example.test', 'taken-reference@example.test'] as $email) {
+            $request = Request::create('/api/control/auth/register', 'POST', server: [
+                'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '192.0.2.112',
+            ], content: json_encode(['email' => $email, 'password' => 'Synthetic-Registration-9!'], JSON_THROW_ON_ERROR));
+            $request->attributes->set(CorrelationIdSubscriber::ATTRIBUTE, $this->uuid());
+            $body = json_decode((string) $controller->register($request)->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            $reference = Uuid::fromString($body['user_id']);
+            self::assertInstanceOf(UuidV7::class, $reference);
+            self::assertLessThan($hashedAt, (int) $reference->getDateTime()->format('Uv'), $email);
+        }
     }
 
     private function repeat(string $user, string $email, string $ip, string $locale = 'en'): string
