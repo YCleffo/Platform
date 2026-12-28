@@ -771,7 +771,10 @@ final readonly class PostgresDeviceStore implements DeviceStore
         }
     }
 
-    public function queueCommand(string $deviceId, string $kind, array $payload, string $expiresAt): array
+    /** Commands are part of a session transition and share its transaction and locks.
+     * @return array<string,mixed>
+     */
+    private function queueCommand(string $deviceId, string $kind, array $payload, string $expiresAt): array
     {
         return $this->one(
             'INSERT INTO device_management.device_commands(device_id,kind,payload,expires_at)

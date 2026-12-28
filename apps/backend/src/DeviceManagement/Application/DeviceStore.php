@@ -81,10 +81,6 @@ interface DeviceStore
      * @return array<string,mixed>
      */
     public function transitionSession(string $deviceId, string $sessionId, string $status, array $evidence = []): array;
-    /**
-     * @return array<string,mixed>
-     */
-    public function queueCommand(string $deviceId, string $kind, array $payload, string $expiresAt): array;
     /** @return list<array<string,mixed>> */
     public function pendingCommands(string $deviceId): array;
     /** @return array<string,mixed>|null */
