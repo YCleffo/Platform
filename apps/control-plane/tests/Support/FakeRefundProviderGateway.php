@@ -23,6 +23,7 @@ final class FakeRefundProviderGateway implements RefundProviderGateway, RefundLo
     public ?PaymentProviderException $lookupFailure = null;
     public int $listCalls = 0;
     public ?\Closure $duringList = null;
+    public ?\Closure $duringCreate = null;
 
     /** @return list<ProviderRefund> */
     public function listRefunds(ProviderAccount $account, string $providerPaymentId): array
@@ -59,6 +60,9 @@ final class FakeRefundProviderGateway implements RefundProviderGateway, RefundLo
     public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
     {
         $this->createCalls[] = [$account, $request];
+        if ($this->duringCreate !== null) {
+            ($this->duringCreate)();
+        }
         if ($this->createFailure !== null) {
             $failure = $this->createFailure;
             $this->createFailure = null;

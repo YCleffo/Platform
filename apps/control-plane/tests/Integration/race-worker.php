@@ -48,6 +48,7 @@ use ControlPlane\Payment\Application\ReconcilePayments;
 use ControlPlane\Payment\Application\SettlePayment;
 use ControlPlane\Payment\Provider\ProviderAccount;
 use ControlPlane\Payment\Provider\ProviderPayment;
+use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderRefund;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Refund\Application\ApplyAuthoritativeRefund;
@@ -279,6 +280,23 @@ SQL, [$value]);
                     ->receive($body, 'application/json', $correlationId);
             } else {
                 (new ReconcileRefunds($connection, $submission))->reconcile(100, $correlationId);
+            }
+            break;
+        case 'submit_refund_lock_order':
+            [$name, $phase] = explode('|', $extra, 2);
+            $connection->executeQuery("SELECT set_config('application_name', ?, false)", [$name]);
+            $gateway = new FakeRefundProviderGateway();
+            if ($phase !== 'dispatch') {
+                $gateway->createFailure = $phase === 'rejected' ? PaymentProviderException::definitive('refund_rejected') : PaymentProviderException::uncertain();
+                $gateway->duringCreate = static fn () => $connection->executeQuery('SELECT pg_advisory_lock_shared(hashtextextended(?, 0))', [$name]);
+            }
+            try {
+                (new SubmitRefund($connection, new RefundSnapshot(), $gateway,
+                    new ApplyAuthoritativeRefund($connection, new CreateRefundReceiptObligation()),
+                    new SubmitReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection))))
+                    ->submit($value, \Symfony\Component\Uid\Uuid::v7()->toRfc4122());
+            } catch (PaymentProviderException) {
+                // Only the database outcome of the recorded failure matters here.
             }
             break;
         case 'approve_external_compensation':
