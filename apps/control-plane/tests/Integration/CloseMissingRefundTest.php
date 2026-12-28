@@ -279,6 +279,40 @@ final class CloseMissingRefundTest extends RefundTestCase
         self::assertSame([], $gateway->createCalls);
     }
 
+    public function testFullHistoryCanRevealALateSuccessWithoutAWebhookAndClearAnAbsentReplacement(): void
+    {
+        [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        $replacement = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 2, 'unit_amount_minor' => 1000],
+        ], 'full-replacement', $this->uuid())['id'];
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+            reviewed_at=now()-interval '25 hours', last_error_code='refund_manual_review' WHERE id=?", [$actor, $replacement]);
+        $gateway->refunds['late'] = new ProviderRefund('late', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        try {
+            $service->closeMissing($actor, $replacement, $this->uuid());
+            self::fail('Discovery of a previously unknown payout must interrupt the first absence check.');
+        } catch (\DomainException) {
+            self::assertSame('pending', $this->refundReader()->one($owner, $account, $replacement)['status']);
+        }
+        self::assertCount(1, $gateway->getCalls);
+        self::assertTrue(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        try {
+            $service->resolveLate($actor, $id, $this->uuid());
+            self::fail('The unresolved full replacement still reserves the balance.');
+        } catch (\DomainException) {
+            self::assertTrue(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        }
+        self::assertSame('canceled', $service->closeMissing($actor, $replacement, $this->uuid())['status']);
+        self::assertTrue(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        self::assertSame('succeeded', $service->resolveLate($actor, $id, $this->uuid())['status']);
+        self::assertFalse(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refunded_minor']);
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testUnresolvedLateEvidenceSurvivesAnEmptyListAndPreventsAnotherDispatch(): void
     {
         [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();

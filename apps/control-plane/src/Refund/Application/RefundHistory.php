@@ -48,11 +48,20 @@ final class RefundHistory
     public static function assertAbsent(Connection $db, string $paymentId, RefundProviderRequest $request, array $history): void
     {
         $known = [];
-        foreach ($db->fetchAllAssociative(<<<'SQL'
+        // A verified, disputed payout remains part of the merchant's history. A different
+        // unbound reservation can only be released when the fresh list confirms it exactly.
+        $open = ReviewRefund::OPEN_LATE_CONFLICT;
+        foreach ($db->fetchAllAssociative(<<<SQL
 SELECT COALESCE(settles_refund_id,id) AS id, provider_refund_id, amount_minor, currency, status
 FROM commercial.refunds
 WHERE payment_id=? AND id<>? AND (provider_refund_id IS NOT NULL OR status='succeeded')
-SQL, [$paymentId, $request->refundId]) as $other) {
+UNION ALL
+SELECT r.id, CASE WHEN count(e.provider_refund_id)=1 THEN max(e.provider_refund_id) END,
+       r.amount_minor, r.currency, 'succeeded'
+FROM commercial.refunds r JOIN commercial.refund_late_conflicts e ON e.refund_id=r.id
+WHERE r.payment_id=? AND r.id<>? AND $open
+GROUP BY r.id
+SQL, [$paymentId, $request->refundId, $paymentId, $request->refundId]) as $other) {
             $reference = $other['provider_refund_id'];
             if (!is_string($reference) || isset($known[$reference])) {
                 throw new \DomainException('Incomplete local refund history.');

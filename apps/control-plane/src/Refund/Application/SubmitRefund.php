@@ -64,6 +64,7 @@ final readonly class SubmitRefund
                     if ($accepted !== null) {
                         return $this->settle($accepted, $request, $correlationId);
                     }
+                    $this->checkClosedRefunds($account, (string) $row['payment_id'], $history, $correlationId);
                     RefundHistory::assertAbsent($this->connection, (string) $row['payment_id'], $request, $history);
                 }
                 // Recheck after the transaction as even its commit can cross the deadline.
@@ -150,6 +151,7 @@ final readonly class SubmitRefund
         // Never hold the payment, refund or grant locks across the provider request.
         [$row, $account, $request] = $snapshot;
         $history = RefundHistory::read($this->gateway, $account, $request);
+        $this->checkClosedRefunds($account, (string) $row['payment_id'], $history, $correlationId);
         $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $account, $request, $history): void {
             $payment = RefundAvailability::providerPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id'], forUpdate: true);
             if ($payment === null || $payment['provider_payment_id'] !== $request->providerPaymentId) {
@@ -167,6 +169,33 @@ final readonly class SubmitRefund
             $this->cancelDefinitive($refundId, RefundHistory::MISSING, $correlationId, $actorId);
         });
         return $result;
+    }
+
+    /** @param list<ProviderRefund> $history */
+    private function checkClosedRefunds(ProviderAccount $merchant, string $paymentId, array $history, string $correlationId): void
+    {
+        if ($history === []) return;
+        $closed = [];
+        foreach ($this->connection->fetchAllAssociative(<<<'SQL'
+SELECT r.id, e.provider_refund_id AS observed, s.provider_refund_id AS settled
+FROM commercial.refunds r LEFT JOIN commercial.refund_late_conflicts e ON e.refund_id=r.id
+LEFT JOIN commercial.refunds s ON s.settles_refund_id=r.id
+WHERE r.payment_id=? AND r.status='canceled' AND r.last_error_code=?
+SQL, [$paymentId, RefundHistory::MISSING]) as $row) {
+            $closed[$row['id']][(string) $row['observed']] = true;
+            $closed[$row['id']][(string) $row['settled']] = true;
+        }
+        foreach ($history as $item) {
+            if ($item->status !== 'succeeded' || !isset($closed[$item->localRefundId]) || isset($closed[$item->localRefundId][$item->id])) {
+                continue;
+            }
+            // A missing webhook must not leave the operator with only an unexplained list mismatch.
+            $confirmed = $this->gateway->getRefund($merchant, $item->id);
+            if ($confirmed != $item) {
+                throw new \DomainException('The provider refund list and the individual refund do not match.');
+            }
+            $this->processAuthoritative($merchant, $confirmed, $correlationId);
+        }
     }
 
     /** @return array{id:string,status:string} */
