@@ -73,7 +73,7 @@
   "totals": {
     "Commercial": {
       "FULL": 0,
-      "PARTIAL": 120,
+      "PARTIAL": 121,
       "MISSING": 0,
       "NOT_UI_REQUIRED": 1,
       "ALTERNATIVE_VERIFIED": 0,
@@ -124,10 +124,10 @@
   },
   "contractOnly": [],
   "static": {
-    "registered": 625,
-    "hasContract": 625,
-    "hasClient": 557,
-    "hasRoutedConsumer": 552,
+    "registered": 626,
+    "hasContract": 626,
+    "hasClient": 558,
+    "hasRoutedConsumer": 553,
     "hasApplicationConsumer": 5,
     "clientWithoutConsumer": 0,
     "alternateHttp": 21,
@@ -560,7 +560,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 192,
+          "line": 193,
           "action": "revokePasskey"
         }
       ],
@@ -654,14 +654,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 158,
+          "line": 159,
           "action": "revokeSession"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 137,
+          "line": 146,
           "routes": [
             "/",
             "/admin",
@@ -1032,7 +1032,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Analytics/Application/GetAccountAnalytics.php",
-            "line": 29,
+            "line": 30,
             "permissions": [
               "account.read"
             ]
@@ -1076,7 +1076,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/analytics/AccountAnalyticsView.vue",
-          "line": 103,
+          "line": 106,
           "routes": [
             "account-analytics"
           ]
@@ -1175,7 +1175,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/audit/AccountAuditView.vue",
-          "line": 101,
+          "line": 124,
           "routes": [
             "account-audit"
           ]
@@ -2179,7 +2179,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Subscription/Application/GetSubscriptionPlanChange.php",
-            "line": 22,
+            "line": 23,
             "permissions": [
               "account.read"
             ]
@@ -2665,7 +2665,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 243,
+          "line": 244,
           "action": "mfaStatus"
         }
       ],
@@ -2755,7 +2755,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 175,
+          "line": 176,
           "action": "passkeys"
         }
       ],
@@ -2843,7 +2843,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 259,
+          "line": 260,
           "action": "sessions"
         }
       ],
@@ -3001,14 +3001,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 135,
+          "line": 144,
           "action": "commercial.current"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 135,
+          "line": 144,
           "routes": [
             "operator-console"
           ]
@@ -3228,7 +3228,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 59,
+          "line": 60,
           "routes": [
             "/",
             "/admin",
@@ -3573,14 +3573,14 @@
         "name": "compensations",
         "action": "OperatorWorkspaceController::compensations",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 99
+        "line": 109
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          101
+          111
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -3649,15 +3649,15 @@
         "name": "me",
         "action": "OperatorWorkspaceController::me",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 24
+        "line": 25
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          27,
-          28
+          28,
+          29
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -3690,7 +3690,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 303,
+          "line": 336,
           "routes": [
             "operator-console"
           ]
@@ -3827,14 +3827,14 @@
         "name": "payment_reconciliations",
         "action": "OperatorWorkspaceController::paymentReconciliations",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 80
+        "line": 90
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          82
+          92
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -3903,19 +3903,19 @@
         "name": "incidents",
         "action": "OperatorWorkspaceController::incidents",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 41
+        "line": 42
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          43
+          44
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-            "line": 43,
+            "line": 44,
             "requirement": "Operator authorization"
           }
         ],
@@ -3990,19 +3990,19 @@
         "name": "requests",
         "action": "OperatorWorkspaceController::requests",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 33
+        "line": 34
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          35
+          36
         ],
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-            "line": 35,
+            "line": 36,
             "requirement": "Operator authorization"
           }
         ],
@@ -4077,14 +4077,14 @@
         "name": "refund_requests",
         "action": "OperatorWorkspaceController::refundRequests",
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
-        "line": 49
+        "line": 50
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
         "permissions": [],
         "source": "apps/control-plane/src/Infrastructure/Http/OperatorWorkspaceController.php",
         "authorizationLines": [
-          51
+          52
         ],
         "authorization": [],
         "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
@@ -5071,7 +5071,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 191,
+          "line": 192,
           "action": "renamePasskey"
         }
       ],
@@ -6809,14 +6809,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 161,
+          "line": 162,
           "action": "login"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 145,
+          "line": 154,
           "routes": [
             "/",
             "/admin",
@@ -6941,14 +6941,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 234,
+          "line": 235,
           "action": "logout"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 252,
+          "line": 261,
           "routes": [
             "/",
             "/admin",
@@ -7075,14 +7075,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 196,
+          "line": 197,
           "action": "verifyMfaLogin"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 204,
+          "line": 213,
           "routes": [
             "/",
             "/admin",
@@ -7208,14 +7208,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 173,
+          "line": 174,
           "action": "authenticate"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 156,
+          "line": 165,
           "routes": [
             "/",
             "/admin",
@@ -7333,14 +7333,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 163,
+          "line": 164,
           "action": "authenticationOptions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 150,
+          "line": 159,
           "routes": [
             "/",
             "/admin",
@@ -7464,7 +7464,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 303,
+          "line": 336,
           "routes": [
             "operator-console"
           ]
@@ -7540,7 +7540,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 303,
+          "line": 336,
           "routes": [
             "operator-console"
           ]
@@ -7628,14 +7628,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 156,
+          "line": 157,
           "action": "disableMfa"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 133,
+          "line": 142,
           "routes": [
             "/",
             "/admin",
@@ -7760,7 +7760,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 297,
+          "line": 330,
           "routes": [
             "operator-console"
           ]
@@ -7843,14 +7843,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 151,
+          "line": 152,
           "action": "regenerateRecoveryCodes"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 129,
+          "line": 138,
           "routes": [
             "/",
             "/admin",
@@ -7973,7 +7973,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 247,
+          "line": 248,
           "action": "confirmTotpSetup"
         }
       ],
@@ -8052,7 +8052,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 245,
+          "line": 246,
           "action": "beginTotpSetup"
         }
       ],
@@ -8132,7 +8132,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 300,
+          "line": 333,
           "routes": [
             "operator-console"
           ]
@@ -8202,7 +8202,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 300,
+          "line": 333,
           "routes": [
             "operator-console"
           ]
@@ -8277,7 +8277,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 184,
+          "line": 185,
           "action": "registerPasskey"
         }
       ],
@@ -8365,7 +8365,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 182,
+          "line": 183,
           "action": "registrationOptions"
         }
       ],
@@ -8459,14 +8459,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 145,
+          "line": 146,
           "action": "changePassword"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 125,
+          "line": 134,
           "routes": [
             "/",
             "/admin",
@@ -8582,14 +8582,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 139,
+          "line": 140,
           "action": "confirmPasswordReset"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 121,
+          "line": 130,
           "routes": [
             "/",
             "/admin",
@@ -8703,14 +8703,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 133,
+          "line": 134,
           "action": "requestPasswordReset"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 117,
+          "line": 122,
           "routes": [
             "/",
             "/admin",
@@ -8833,7 +8833,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 253,
+          "line": 254,
           "action": "reauthenticate"
         }
       ],
@@ -8924,7 +8924,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorConsole.vue",
-          "line": 341,
+          "line": 374,
           "routes": [
             "operator-console"
           ]
@@ -9005,14 +9005,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 115,
+          "line": 116,
           "action": "register"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 105,
+          "line": 106,
           "routes": [
             "/",
             "/admin",
@@ -9141,14 +9141,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 159,
+          "line": 160,
           "action": "revokeOtherSessions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 141,
+          "line": 150,
           "routes": [
             "/",
             "/admin",
@@ -9262,14 +9262,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 121,
+          "line": 122,
           "action": "resendVerification"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 109,
+          "line": 110,
           "routes": [
             "/",
             "/admin",
@@ -9385,14 +9385,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 127,
+          "line": 128,
           "action": "verifyEmail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/core/auth/authStore.ts",
-          "line": 113,
+          "line": 118,
           "routes": [
             "/",
             "/admin",
@@ -9597,7 +9597,7 @@
         "name": "payment_close_missing",
         "action": "FinancialReviewController::closeMissing",
         "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-        "line": 76
+        "line": 87
       },
       "permission": {
         "context": "ROLE_CONTROL_USER",
@@ -9607,7 +9607,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 107,
+            "line": 118,
             "requirement": "Recent MFA"
           }
         ],
@@ -9635,14 +9635,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 58,
+          "line": 67,
           "action": "commercial.closeMissingPayment"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 58,
+          "line": 67,
           "routes": [
             "operator-console"
           ]
@@ -9692,7 +9692,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 107,
+            "line": 118,
             "requirement": "Recent MFA"
           }
         ],
@@ -9720,14 +9720,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 49,
+          "line": 58,
           "action": "commercial.reconcilePayment"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 49,
+          "line": 58,
           "routes": [
             "operator-console"
           ]
@@ -9802,14 +9802,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 143,
+          "line": 152,
           "action": "commercial.propose"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 143,
+          "line": 152,
           "routes": [
             "operator-console"
           ]
@@ -9882,14 +9882,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 152,
+          "line": 161,
           "action": "commercial.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 152,
+          "line": 161,
           "routes": [
             "operator-console"
           ]
@@ -9967,14 +9967,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 161,
+          "line": 170,
           "action": "commercial.reject"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 161,
+          "line": 170,
           "routes": [
             "operator-console"
           ]
@@ -10029,7 +10029,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 107,
+            "line": 118,
             "requirement": "Recent MFA"
           }
         ],
@@ -10114,7 +10114,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 107,
+            "line": 118,
             "requirement": "Recent MFA"
           }
         ],
@@ -10194,7 +10194,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 107,
+            "line": 118,
             "requirement": "Recent MFA"
           }
         ],
@@ -10274,7 +10274,7 @@
         "authorization": [
           {
             "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
-            "line": 107,
+            "line": 118,
             "requirement": "Recent MFA"
           }
         ],
@@ -10329,6 +10329,86 @@
         "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
       },
       "previousCoverage": "PARTIAL",
+      "evidenceStages": {
+        "backendRouteExists": true,
+        "contractDocumented": true,
+        "clientCallExists": true,
+        "routedUiConsumerExists": true,
+        "userActionReachable": "NOT_VERIFIED",
+        "realBrowserE2ePassed": "NOT_VERIFIED",
+        "persistentBackendResultVerified": "NOT_VERIFIED",
+        "securityBoundaryVerified": "NOT_VERIFIED"
+      },
+      "expectedScenarios": [],
+      "evidence": []
+    },
+    {
+      "plane": "Commercial",
+      "endpoint": "POST /api/control/finance/refund-requests/{refundId}/resolve-late",
+      "backend": {
+        "name": "refund_resolve_late",
+        "action": "FinancialReviewController::resolveLateRefund",
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "line": 76
+      },
+      "permission": {
+        "context": "ROLE_CONTROL_USER",
+        "permissions": [],
+        "source": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+        "authorizationLines": [],
+        "authorization": [
+          {
+            "file": "apps/control-plane/src/Infrastructure/Http/FinancialReviewController.php",
+            "line": 118,
+            "requirement": "Recent MFA"
+          }
+        ],
+        "note": "Symfony firewall plus controller and delegated service policy. Conditional permissions depend on the operation and resource."
+      },
+      "audience": "Operator",
+      "contracts": [
+        {
+          "file": "control-plane.yaml",
+          "path": "/api/control/finance/refund-requests/{refundId}/resolve-late",
+          "operationId": null,
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "deprecated": false
+        }
+      ],
+      "frontendApi": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 49,
+          "action": "commercial.resolveLateRefund"
+        }
+      ],
+      "ui": [
+        {
+          "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
+          "line": 49,
+          "routes": [
+            "operator-console"
+          ]
+        }
+      ],
+      "coverage": "PARTIAL",
+      "reason": "Static client inventory. A fresh run with the required assertions has not confirmed this operation.",
+      "test": [
+        {
+          "type": "Contract",
+          "file": "apps/control-plane/tests/Unit/OpenApiRouteParityTest.php",
+          "scope": "Route parity"
+        }
+      ],
+      "priority": {
+        "level": "P1",
+        "reason": "Existing supporting workflow. Prefer role-level verification before expanding UI."
+      },
+      "previousCoverage": null,
       "evidenceStages": {
         "backendRouteExists": true,
         "contractDocumented": true,
@@ -10614,7 +10694,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 207,
+          "line": 208,
           "action": "operatorAccess"
         }
       ],
@@ -10697,7 +10777,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/shared/api/commercial/auth.ts",
-          "line": 221,
+          "line": 222,
           "action": "issueWorkspaceLogin"
         }
       ],
@@ -11139,14 +11219,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 98,
+          "line": 107,
           "action": "commercial.detect"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 98,
+          "line": 107,
           "routes": [
             "operator-console"
           ]
@@ -11224,14 +11304,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 126,
+          "line": 135,
           "action": "commercial.close"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 126,
+          "line": 135,
           "routes": [
             "operator-console"
           ]
@@ -11309,14 +11389,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 110,
+          "line": 119,
           "action": "commercial.event"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 110,
+          "line": 119,
           "routes": [
             "operator-console"
           ]
@@ -11394,14 +11474,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 85,
+          "line": 94,
           "action": "commercial.resolve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 85,
+          "line": 94,
           "routes": [
             "operator-console"
           ]
@@ -11479,14 +11559,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 67,
+          "line": 76,
           "action": "commercial.intake"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/operations.ts",
-          "line": 67,
+          "line": 76,
           "routes": [
             "operator-console"
           ]
