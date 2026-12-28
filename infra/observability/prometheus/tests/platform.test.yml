@@ -1,0 +1,32 @@
+rule_files:
+  - ../rules/platform.yml
+
+evaluation_interval: 15s
+tests:
+  - name: A dead Commercial event needs attention until requeued
+    interval: 15s
+    input_series:
+      - series: 'platform_outbox_dead{plane="commercial",queue="all"}'
+        values: '0 1 0'
+      - series: 'platform_outbox_pending{plane="commercial",queue="all"}'
+        values: '1 0 1'
+      - series: 'platform_outbox_dead{plane="core",queue="all"}'
+        values: '1 1 1'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: PlatformCommercialOutboxDead
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: PlatformCommercialOutboxDead
+        exp_alerts:
+          - exp_labels:
+              plane: commercial
+              queue: all
+              severity: warning
+            exp_annotations:
+              summary: Commercial outbox delivery stopped for one or more events
+              description: "Events requiring manual review: 1."
+              runbook_url: docs/operations/SLO.md
+      - eval_time: 30s
+        alertname: PlatformCommercialOutboxDead
+        exp_alerts: []
