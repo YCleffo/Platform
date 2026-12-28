@@ -279,6 +279,31 @@ final class CloseMissingRefundTest extends RefundTestCase
         self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id=? AND event_type='refund.canceled'", [$id]));
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith(['pending'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['succeeded'])]
+    public function testReplacementAcceptedByTheProviderIsRecoveredAfterALostResponse(string $status): void
+    {
+        $gateway = new FakeRefundProviderGateway();
+        [$id, $owner, $account, $payment] = $this->replacement($gateway);
+        $gateway->createFailure = PaymentProviderException::uncertain('create_timeout');
+        $gateway->duringCreate = static function () use ($gateway, $status): void {
+            $request = $gateway->createCalls[0][1];
+            $gateway->refunds['accepted'] = new ProviderRefund('accepted', $request->providerPaymentId, $status, $request->amountMinor,
+                $request->currency, $status === 'pending' ? null : new \DateTimeImmutable(), $request->refundId);
+        };
+        try {
+            $this->refundSubmission($gateway)->submit($id, $this->uuid());
+            self::fail('The lost response must reach the scheduler.');
+        } catch (PaymentProviderException $error) {
+            self::assertSame('create_timeout', $error->errorCode);
+        }
+        self::assertSame($status === 'succeeded', $this->refundSubmission($gateway)->submit($id, $this->uuid()));
+        self::assertCount(1, $gateway->createCalls);
+        self::assertSame(['status' => $status, 'provider_refund_id' => 'accepted', 'last_error_code' => null],
+            $this->connection->fetchAssociative('SELECT status, provider_refund_id, last_error_code FROM commercial.refunds WHERE id=?', [$id]));
+        self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
+    }
+
     /** @return array{string,string,string,string} */
     private function replacement(FakeRefundProviderGateway $gateway): array
     {
