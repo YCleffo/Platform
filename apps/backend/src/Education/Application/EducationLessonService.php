@@ -288,7 +288,7 @@ final readonly class EducationLessonService
     /** @return array<string,mixed> */
     public function attention(Scope $scope, DateTimeImmutable $now): array
     {
-        $date = $now->modify('-1 day')->format('Y-m-d');
+        $date = $now->modify('yesterday')->format('Y-m-d');
         [$from, $to] = Input::range($date, $date, $scope->timezone);
         $items = $this->store->attention($scope, $from, $to);
         if (count($items) > 500) {

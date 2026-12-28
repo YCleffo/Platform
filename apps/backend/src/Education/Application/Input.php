@@ -69,7 +69,7 @@ final class Input
         if ($last < $start || $start->diff($last)->days > $maximumDays) {
             throw new EducationError(422, 'invalid_range');
         }
-        return [$start->format(DATE_ATOM), $last->modify('+1 day')->format(DATE_ATOM)];
+        return [$start->format(DATE_ATOM), $last->modify('tomorrow')->format(DATE_ATOM)];
     }
 
     public static function page(mixed $value): int
