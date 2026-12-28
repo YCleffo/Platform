@@ -267,6 +267,54 @@ final class TypingClockTest extends ActivityEngineFixture
         self::assertEquals(60, $summary['typingAverageWpm']);
     }
 
+    public function testRegradeKeepsSpeedRecordedByAnEarlierReleaseAfterObservationWasDeployed(): void
+    {
+        $attempt = $this->speedGoal();
+        $id = $attempt['id'];
+        // A rolled back image or a writer that outlived migration 013 leaves the
+        // column default and an evaluation without the observation flag.
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET state='EVALUATED', raw_score=60, max_score=60, percentage=100, passed=true,
+                typing_started_at=now()-interval '10 seconds', submitted_at=now(), evaluated_at=now(),
+                answers=jsonb_build_object('typedText',left(draft_state->>'promptText', 50)),
+                evaluation='{"metrics":{"wpm":60,"accuracy":100,"elapsedSeconds":10,"incentiveCurrency":1},"passed":true}'
+            WHERE id=CAST(:id AS uuid)
+            SQL,
+            [':id' => $id],
+        )->execute();
+        $this->upgradeObservation($id, false);
+        $result = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+        self::assertEquals(60, $result['rawScore']);
+        self::assertTrue($result['passed']);
+        self::assertEquals(60, $result['evaluation']['metrics']['wpm']);
+        self::assertSame(1, $result['evaluation']['metrics']['incentiveCurrency']);
+    }
+
+    public function testResettingManualGradesKeepsAnImportedPassWithoutAReview(): void
+    {
+        $id = $this->speedGoal()['id'];
+        // The first Education contract passed every non-empty result and its
+        // configuration has no accuracy threshold to calculate the pass again.
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET state='EVALUATED', raw_score=60, max_score=60, percentage=80, passed=true,
+                created_at=m.applied_at-interval '2 minutes', started_at=m.applied_at-interval '50 seconds',
+                submitted_at=m.applied_at-interval '40 seconds', evaluated_at=m.applied_at-interval '40 seconds',
+                answers='{}', runtime_config='{"language":"en","durationSeconds":30}',
+                source_legacy_type='education_activity_attempt', source_legacy_id=id,
+                evaluation='{"metrics":{"wpm":60,"accuracy":80,"durationSeconds":30,"correctChars":120},"passed":true}'
+            FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)
+            SQL,
+            [':id' => $id],
+        )->execute();
+        $this->upgradeObservation($id, null);
+        $result = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id, ['resetManual' => true]);
+        self::assertEquals(60, $result['rawScore']);
+        self::assertEquals(80, $result['percentage']);
+        self::assertTrue($result['passed']);
+    }
+
     public function testHistoricalRegradeDiagnosticCountsAttemptsWithoutChangingResults(): void
     {
         // A fresh install records both migrations in the same transaction. Model
