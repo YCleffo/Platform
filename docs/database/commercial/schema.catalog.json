@@ -193,6 +193,20 @@
           "predicate": null,
           "definition": "CREATE UNIQUE INDEX audit_events_pkey ON commercial.audit_events USING btree (id)",
           "attribute_count": 1
+        },
+        {
+          "keys": [
+            "commercial_account_id",
+            "resource_id"
+          ],
+          "name": "audit_late_refund_conflict_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(((action)::text = 'refund.late_provider_conflict'::text) AND ((resource_type)::text = 'refund'::text) AND ((outcome)::text = 'failure'::text))",
+          "definition": "CREATE INDEX audit_late_refund_conflict_idx ON commercial.audit_events USING btree (commercial_account_id, resource_id) WHERE (((action)::text = 'refund.late_provider_conflict'::text) AND ((resource_type)::text = 'refund'::text) AND ((outcome)::text = 'failure'::text))",
+          "attribute_count": 2
         }
       ],
       "policies": [],
@@ -13487,6 +13501,19 @@
           "predicate": "((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[]))",
           "definition": "CREATE INDEX outbox_available_idx ON commercial.outbox_events USING btree (available_at, id) WHERE ((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[]))",
           "attribute_count": 2
+        },
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "outbox_dead_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "((status)::text = 'dead'::text)",
+          "definition": "CREATE INDEX outbox_dead_idx ON commercial.outbox_events USING btree (id) WHERE ((status)::text = 'dead'::text)",
+          "attribute_count": 1
         },
         {
           "keys": [
@@ -28887,7 +28914,9 @@
     "ControlPlane\\Migrations\\Version20261227000200",
     "ControlPlane\\Migrations\\Version20261227000300",
     "ControlPlane\\Migrations\\Version20261227000400",
-    "ControlPlane\\Migrations\\Version20261228000100"
+    "ControlPlane\\Migrations\\Version20261228000100",
+    "ControlPlane\\Migrations\\Version20261228000300",
+    "ControlPlane\\Migrations\\Version20261228000500"
   ],
   "migration_sources": [
     {
@@ -29117,6 +29146,14 @@
     {
       "path": "apps/control-plane/migrations/Version20261228000100.php",
       "sha256": "5cd27a2dd7c31935bfa3592dad005ab39f75ad80582a21fda366e420377693ff"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261228000300.php",
+      "sha256": "5ccc13202ede7922fd45f98bc23c443175759f80983c7511da108ab77ba90dbc"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261228000500.php",
+      "sha256": "2f4f0c3b8efac197b42c15b3b89d54a67a90b149e0949a167e8a6e6ff69fc7d5"
     }
   ]
 }

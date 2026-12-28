@@ -12,7 +12,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 698 | 115 | 306 | 207 | 62 |
+| `commercial` | 70 | 698 | 115 | 306 | 209 | 62 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
@@ -1447,7 +1447,7 @@
 
 - `audit_events_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 2.
+Проверки CHECK: 5, индексы: 4, пользовательские триггеры: 2.
 
 ## commercial.background_job_status
 
@@ -2223,7 +2223,7 @@
 
 У этой таблицы нет внешних ключей.
 
-Проверки CHECK: 8, индексы: 4, пользовательские триггеры: 1.
+Проверки CHECK: 8, индексы: 5, пользовательские триггеры: 1.
 
 ## commercial.payment_attempts
 

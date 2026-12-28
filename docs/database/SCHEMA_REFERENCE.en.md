@@ -12,7 +12,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 698 | 115 | 306 | 207 | 62 |
+| `commercial` | 70 | 698 | 115 | 306 | 209 | 62 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
@@ -1447,7 +1447,7 @@ CHECK constraints: 5, indexes: 2, user-defined triggers: 1.
 
 - `audit_events_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
+CHECK constraints: 5, indexes: 4, user-defined triggers: 2.
 
 ## commercial.background_job_status
 
@@ -2223,7 +2223,7 @@ CHECK constraints: 2, indexes: 3, user-defined triggers: 1.
 
 This table has no outgoing foreign keys.
 
-CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
+CHECK constraints: 8, indexes: 5, user-defined triggers: 1.
 
 ## commercial.payment_attempts
 
