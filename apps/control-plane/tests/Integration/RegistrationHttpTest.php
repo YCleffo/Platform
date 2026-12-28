@@ -100,7 +100,19 @@ final class RegistrationHttpTest extends DatabaseTestCase
             self::assertSame('#/components/requestBodies/TokenPassword', $verify['requestBody']['$ref']);
             $schema = $contract['components']['requestBodies']['TokenPassword']['content']['application/json']['schema'];
             self::assertEqualsCanonicalizing(['token', 'password'], $schema['required']);
-            self::assertSame('password', $schema['properties']['password']['format']);
+            self::assertSame('#/components/schemas/NewPassword', $schema['properties']['password']['$ref'] ?? null);
+            $newPassword = $contract['components']['schemas']['NewPassword'];
+            self::assertSame('password', $newPassword['format']);
+            self::assertSame(12, $newPassword['minLength']);
+            self::assertSame(4096, $newPassword['x-max-utf8-bytes']);
+            $change = $contract['components']['requestBodies']['PasswordChange']['content']['application/json']['schema']['properties'];
+            self::assertSame($schema['properties']['password'], $change['password']);
+            self::assertSame(['type' => 'string', 'format' => 'password'], $change['current_password']);
+            self::assertSame('#/components/requestBodies/TokenPassword', $contract['paths']['/api/control/auth/password/reset/confirm']['post']['requestBody']['$ref']);
+            foreach (['EmailPassword', 'Reauthenticate'] as $login) {
+                $input = $contract['components']['requestBodies'][$login]['content']['application/json']['schema']['properties']['password'];
+                self::assertSame(['type' => 'string', 'format' => 'password'], $input);
+            }
             foreach ([200, 400, 422] as $status) {
                 self::assertArrayHasKey($status, $verify['responses']);
             }

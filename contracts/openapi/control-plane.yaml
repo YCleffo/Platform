@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Commercial Control Plane платформы Platform
-  version: 4.0.0
+  version: 5.0.0
   description: >-
     Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
     не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
@@ -1430,7 +1430,11 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Object"
+        "400":
+          $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/control/auth/reauthenticate:
     post:
@@ -2352,7 +2356,9 @@ paths:
         Журнал владельца или администратора аккаунта с пагинацией и фильтрами действия и исхода.
         Для возвратов доступны только публичные статусы, дата, сумма, валюта и опубликованная
         причина отказа. Идентификаторы события и возврата служат ключами записей. Служебные события
-        исключаются до применения фильтров и пагинации.
+        исключаются до применения фильтров и пагинации. Запросы оператора на сверку платежа
+        и проверку его отсутствия не публикуются. У финансовых событий correlation_id равен null,
+        у публичных событий попытки платежа metadata пусто.
       parameters:
         - name: limit
           in: query
@@ -3166,8 +3172,7 @@ components:
               token:
                 type: string
               password:
-                type: string
-                format: password
+                $ref: "#/components/schemas/NewPassword"
     PasswordChange:
       required: true
       content:
@@ -3182,8 +3187,7 @@ components:
                 type: string
                 format: password
               password:
-                type: string
-                format: password
+                $ref: "#/components/schemas/NewPassword"
     Reauthenticate:
       required: true
       content:
@@ -3653,6 +3657,18 @@ components:
           schema:
             $ref: "#/components/schemas/CommercialMembershipList"
   schemas:
+    NewPassword:
+      type: string
+      format: password
+      writeOnly: true
+      minLength: 12
+      maxLength: 4096
+      x-max-utf8-bytes: 4096
+      pattern: '^[^\u0000-\u001F\u007F]*$'
+      description: >-
+        При установке, восстановлении и смене пароля требуется не менее 12 кодовых точек
+        Unicode и не более 4096 байт в UTF-8. Для проверки действующего пароля эти
+        ограничения не применяются.
     Seller:
       type: object
       additionalProperties: false
@@ -5346,7 +5362,8 @@ components:
           description: >-
             Остаток в минорных единицах для успешно проведённого платежа с подтверждённой
             попыткой провайдера. Учитывает ожидающие и выполненные возвраты. Равен нулю до оплаты,
-            при неполной настройке фискализации или действующей внешней компенсации.
+            при неполной настройке фискализации, непогашенном долге за неприменённую смену
+            тарифа (paid_unapplied) или действующей внешней компенсации.
         created_at: { type: string, format: date-time }
         succeeded_at: { type: [string, "null"], format: date-time }
         cancelled_at: { type: [string, "null"], format: date-time }

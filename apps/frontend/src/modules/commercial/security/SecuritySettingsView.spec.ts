@@ -143,6 +143,14 @@ describe('SecuritySettingsView', () => {
       );
       await passwordDialog.get('#password-step-current').setValue('Fixture-old-password');
       await passwordDialog.get('form').trigger('submit');
+      await passwordDialog.get('#password-step-new').setValue('я'.repeat(2049));
+      await passwordDialog.get('form').trigger('submit');
+      expect(passwordDialog.find('#password-step-confirm').exists()).toBe(false);
+      expect(passwordDialog.text()).toContain('The password is too long.');
+      await passwordDialog.get('#password-step-new').setValue('🦔'.repeat(11));
+      await passwordDialog.get('form').trigger('submit');
+      expect(passwordDialog.find('#password-step-confirm').exists()).toBe(false);
+      expect(passwordDialog.text()).toContain('The password must be at least 12 characters.');
       await passwordDialog.get('#password-step-new').setValue('Fixture-new-password');
       await passwordDialog.get('form').trigger('submit');
       await passwordDialog.get('#password-step-confirm').setValue('mismatch');

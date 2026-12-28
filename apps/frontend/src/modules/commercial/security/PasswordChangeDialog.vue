@@ -9,6 +9,7 @@ import AppPasswordChangeForm, {
 import ReauthenticateDialog from './ReauthenticateDialog.vue';
 import { useSensitiveAction } from '@/shared/composables/useSensitiveAction';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
+import { password as passwordRule } from '@/shared/validation/rules';
 
 const open = defineModel<boolean>({ default: false });
 const emit = defineEmits<{
@@ -72,6 +73,7 @@ async function submit({ current, password }: PasswordChangeCredentials): Promise
           confirmation: 'password-step-confirm',
         }"
         require-current
+        :password-rule="passwordRule"
         can-cancel
         :submitting="submitting"
         :action-error="serverError"

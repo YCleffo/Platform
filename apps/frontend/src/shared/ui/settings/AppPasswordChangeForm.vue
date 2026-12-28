@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import AppFormPage from '@/shared/ui/pages/AppFormPage.vue';
+import { passwordMinimum, type Rule } from '@/shared/validation/rules';
 
 type Field = 'current' | 'password' | 'confirmation';
 export interface PasswordChangeCredentials {
@@ -13,6 +14,7 @@ export interface PasswordChangeCredentials {
 const props = defineProps<{
   ids: Record<Field, string>;
   requireCurrent?: boolean;
+  passwordRule?: Rule;
   canCancel?: boolean;
   submitting?: boolean;
   actionError?: string | null;
@@ -72,8 +74,8 @@ function next(): void {
       if (!form.current) error.value = 'validation.required';
       break;
     case 'password':
-      if (form.password.length < 12) error.value = 'validation.passwordMin';
-      else if (props.requireCurrent && form.password === form.current)
+      error.value = (props.passwordRule ?? passwordMinimum)(form.password) ?? '';
+      if (!error.value && props.requireCurrent && form.password === form.current)
         error.value = 'validation.passwordReuse';
       break;
     case 'confirmation':

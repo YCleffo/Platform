@@ -7,6 +7,33 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
 {
     use GeneratesTotp;
 
+    public function testShortExistingPasswordStillAllowsLoginAndAuthenticatedReplacement(): void
+    {
+        $email = $this->uuid() . '@example.test';
+        $id = $this->user($email);
+        $old = 'ёжикёж';
+        $this->connection->executeStatement('UPDATE commercial.control_users SET password_hash=? WHERE id=?',
+            [password_hash($old, PASSWORD_DEFAULT), $id]);
+        $security = $this->authSecurityService();
+        $auth = $this->authService();
+        $session = $security->login($email, $old, '192.0.2.39', 'legacy password', $this->uuid());
+        $principal = $auth->authenticateAccessToken($session['access_token']);
+        self::assertSame($id, $principal->id());
+        $setup = $security->beginTotpSetup($principal, $this->uuid());
+        $codes = $security->confirmTotpSetup($principal, $setup['factor_id'], $this->totp($setup['secret'], time()), $this->uuid());
+        $security->reauthenticate($principal, $old, null, $codes[0], $this->uuid());
+        $principal = $auth->authenticateAccessToken($session['access_token']);
+        try {
+            $security->changePassword($principal, $old, str_repeat('я', 11), $this->uuid());
+            self::fail('An eleven-character replacement was accepted.');
+        } catch (\InvalidArgumentException $error) {
+            self::assertStringContainsString('Password length', $error->getMessage());
+        }
+        $new = str_repeat('🦔', 12);
+        $security->changePassword($principal, $old, $new, $this->uuid());
+        self::assertSame('mfa_required', $security->login($email, $new, '192.0.2.39', 'new password', $this->uuid())['status']);
+    }
+
     public function testPasswordSessionCanAcquireRecentMfaWithoutViolatingItsDatabaseContract(): void
     {
         $auth = $this->authService();
@@ -72,6 +99,13 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
         $reset=$this->connection->fetchAssociative('SELECT id, encode(token_hash,\'hex\') hash FROM commercial.control_user_password_resets WHERE control_user_id=?',[$registered['user_id']]); self::assertIsArray($reset);
         self::assertNotSame('',(string)$reset['hash']); self::assertSame(0,(int)$this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE payload::text LIKE '%password_reset%' AND payload::text LIKE '%r1.%'"));
         $token=(new \ControlPlane\Identity\Security\TokenCodec('test-only-control-token-secret-at-least-32-chars'))->passwordResetToken((string)$reset['id']);
+        try {
+            $security->confirmPasswordReset($token, str_repeat('🦔', 11), $id);
+            self::fail('A password with fewer than twelve Unicode characters was accepted on reset.');
+        } catch (AuthFailure $failure) {
+            self::assertSame('password_reset_invalid', $failure->errorCode);
+        }
+        self::assertNull($this->connection->fetchOne('SELECT consumed_at FROM commercial.control_user_password_resets WHERE id=?', [$reset['id']]));
         $security->confirmPasswordReset($token,'another correct horse battery staple',$id);
         self::assertSame(1,(int)$this->connection->fetchOne('SELECT count(*) FROM commercial.control_sessions WHERE control_user_id=? AND revoked_at IS NOT NULL',[$registered['user_id']]));
         try{$auth->authenticateAccessToken($session['access_token']);self::fail('Revoked session authenticated.');}catch(AuthFailure $e){self::assertSame('invalid_access_token',$e->errorCode);}

@@ -37,6 +37,9 @@ final class IdentityPolicyTest extends TestCase
     public function testPasswordUsesLengthInsteadOfCompositionRules(): void
     {
         PasswordPolicy::validate('correct horse battery staple');
+        PasswordPolicy::validate(str_repeat('я', 12));
+        PasswordPolicy::validate(str_repeat('🦔', 12));
+        PasswordPolicy::validate(str_repeat('я', 2048));
         self::addToAssertionCount(1);
     }
 
@@ -51,6 +54,9 @@ final class IdentityPolicyTest extends TestCase
     public static function invalidPasswords(): iterable
     {
         yield 'short' => ['too-short'];
+        yield 'twelve bytes, six code points' => [str_repeat('я', 6)];
+        yield 'eleven supplementary code points' => [str_repeat('🦔', 11)];
+        yield 'oversized UTF-8' => [str_repeat('я', 2048) . 'x'];
         yield 'control' => ["long-enough\npassword"];
         yield 'oversized' => [str_repeat('x', PasswordPolicy::MAX_BYTES + 1)];
     }

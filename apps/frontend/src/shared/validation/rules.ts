@@ -17,6 +17,10 @@ export const email: Rule = (value) => {
   return null;
 };
 
+// Match mb_strlen(..., 'UTF-8') on the server, including supplementary characters.
+export const passwordMinimum: Rule = (value) =>
+  Array.from(value).length < 12 ? 'validation.passwordMin' : null;
+
 export const password: Rule = (value) => {
   if (value === '') {
     return 'validation.required';
@@ -24,13 +28,10 @@ export const password: Rule = (value) => {
   if (CONTROL_CHARS.test(value)) {
     return 'validation.passwordChars';
   }
-  if (value.length < 12) {
-    return 'validation.passwordMin';
-  }
-  if (value.length > 4096) {
+  if (new TextEncoder().encode(value).byteLength > 4096) {
     return 'validation.passwordMax';
   }
-  return null;
+  return passwordMinimum(value);
 };
 
 export function runRules(value: string, rules: Rule[]): string | null {

@@ -106,7 +106,7 @@ final class PendingRegistrationTest extends DatabaseTestCase
             $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
             $pending = $auth->register($email, $ip, $this->uuid());
             $token = $pending['verification_token'];
-            foreach (['short', "fixture with a newline\n", str_repeat('a', 4097)] as $password) {
+            foreach (['short', "fixture with a newline\n", str_repeat('a', 4097), str_repeat('я', 2048) . 'x', str_repeat('я', 6), str_repeat('🦔', 11)] as $password) {
                 $invalid = $this->post($kernel, 'verify', ['token' => $token, 'password' => $password], $ip);
                 self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $invalid->getStatusCode());
             }
