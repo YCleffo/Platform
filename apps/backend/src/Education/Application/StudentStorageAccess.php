@@ -6,7 +6,7 @@ namespace App\Education\Application;
 
 interface StudentStorageAccess
 {
-    /** Lock the student during space creation. @return array{personId:string,ownerAccountId:string}|null */
+    /** Hold the roster link during space or classroom session creation. @return array{personId:string,ownerAccountId:string}|null */
     public function lockOwner(string $organizationId, string $studentId): ?array;
 
     /** A device has its own assignment check. A personal transfer also requires an active account binding. */

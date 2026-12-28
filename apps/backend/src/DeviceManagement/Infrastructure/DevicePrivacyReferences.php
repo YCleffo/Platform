@@ -23,7 +23,7 @@ final readonly class DevicePrivacyReferences
     }
 
     /** @return array{':subject':string,':accounts':string,':students':string} */
-    public function bindings(string $subject): array
+    public function bindings(string $subject, bool $forErasure = false): array
     {
         $hasLearnerData = (bool) $this->db->createCommand(
             "SELECT 1 FROM device_management.device_sessions UNION ALL
@@ -32,10 +32,15 @@ final readonly class DevicePrivacyReferences
         if ($this->students === null && $hasLearnerData) {
             throw new DomainException('Device session inventory requires the student directory.');
         }
+        // The first assignment can still be uncommitted. Take its roster lock
+        // before reading session and command history in the next statement.
+        $ids = ($hasLearnerData || $forErasure) && $this->students !== null
+            ? $this->students->ids($subject, $forErasure)
+            : [];
         return [
             ':subject' => $subject,
             ':accounts' => '{' . implode(',', $this->accounts->ids($subject)) . '}',
-            ':students' => '{' . implode(',', $hasLearnerData ? $this->students->ids($subject) : []) . '}',
+            ':students' => '{' . implode(',', $ids) . '}',
         ];
     }
 

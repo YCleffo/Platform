@@ -12,6 +12,7 @@ use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Application\Scope;
 use App\DeviceManagement\Application\SessionTransitions;
 use App\DeviceManagement\Application\SessionEvidence;
+use App\Education\Application\StudentStorageAccess;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -48,6 +49,7 @@ final readonly class PostgresDeviceStore implements DeviceStore
         private ?StorageStore $storage = null,
         private ?AccountRepository $accounts = null,
         private ?\App\PlatformRuntime\InstallationAccess $installation = null,
+        private ?StudentStorageAccess $students = null,
     ) {
         if (($realtime !== null || $notifications !== null) && $accounts === null) {
             throw new \LogicException('Device session delivery requires the account repository.');
@@ -553,6 +555,13 @@ final readonly class PostgresDeviceStore implements DeviceStore
     public function startSession(Scope $scope, string $deviceId, string $studentId, array $student, ?int $stateVersion = null): array
     {
         return $this->db->transaction(function () use ($scope, $deviceId, $studentId, $student, $stateVersion): array {
+            // Hold the roster link through both inserts. An erasure which won
+            // the lock may have removed it since the access check.
+            $owner = $this->students?->lockOwner($scope->organizationId, $studentId);
+            if ($owner === null || $owner['ownerAccountId'] !== $scope->accountId
+                || $owner['personId'] !== ($student['personId'] ?? null)) {
+                throw new DeviceError(404, 'not_found');
+            }
             $device = $this->one(
                 self::DEVICE . ' WHERE ' . self::where('d') . ' AND d.id=CAST(:id AS uuid) FOR UPDATE OF d',
                 [...self::owner($scope), ':id' => $deviceId],

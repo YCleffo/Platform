@@ -12,11 +12,15 @@ final readonly class StudentPrivacyDirectory
     public function __construct(private ConnectionInterface $db) {}
 
     /** @return list<string> */
-    public function ids(string $person): array
+    public function ids(string $person, bool $forErasure = false): array
     {
+        if ($forErasure && $this->db->getTransaction() === null) {
+            throw new \LogicException('Student erasure locks require a transaction.');
+        }
         /** @var list<string> */
         return $this->db->createCommand(
-            'SELECT id::text FROM education.students WHERE person_id = :person ORDER BY id',
+            'SELECT s.id::text FROM education.students s WHERE s.person_id = :person ORDER BY s.id'
+                . ($forErasure ? ' FOR UPDATE' : ''),
             [':person' => $person],
         )->queryColumn();
     }

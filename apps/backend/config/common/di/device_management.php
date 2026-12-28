@@ -9,6 +9,7 @@ use App\DeviceManagement\Application\Mutation;
 use App\DeviceManagement\Infrastructure\DeviceMutation;
 use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
 use App\DeviceManagement\Infrastructure\PostgresDeviceSyncAccess;
+use App\Education\Application\StudentStorageAccess;
 use App\Storage\Application\StorageStore;
 use Yiisoft\Definitions\Reference;
 
@@ -31,6 +32,7 @@ return [
             'realtime' => \Yiisoft\Definitions\Reference::to(\App\Realtime\Application\RealtimeService::class),
             'notifications' => \Yiisoft\Definitions\Reference::to(\App\Notifications\Application\NotificationsService::class),
             'storage' => interface_exists(StorageStore::class) ? Reference::to(StorageStore::class) : null,
+            'students' => interface_exists(StudentStorageAccess::class) ? Reference::to(StudentStorageAccess::class) : null,
         ],
     ],
     Mutation::class => ['class' => DeviceMutation::class],

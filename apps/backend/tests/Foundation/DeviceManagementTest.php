@@ -29,6 +29,7 @@ use App\Education\Application\FileStore;
 use App\Environment;
 use App\Storage\Application\StorageService;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Yiisoft\Db\Connection\ConnectionInterface;
@@ -350,6 +351,140 @@ final class DeviceManagementTest extends TestCase
             'SELECT count(*) FROM device_management.device_sessions WHERE device_id = :id',
             [':id' => $device['id']],
         )->queryScalar());
+    }
+
+    /**
+     * Only the two synthetic application references need to be visible to both
+     * connections. All account, case and permissions fixtures stay uncommitted.
+     */
+    private function withSessionWriter(callable $scenario): void
+    {
+        $worker = (new HttpApplicationRunner(rootPath: dirname(__DIR__, 2), environment: Environment::appEnv()))->getContainer();
+        $db = $worker->get(ConnectionInterface::class);
+        TestRuntimeGuard::assertDestructiveOperationsAllowed($db);
+        self::assertNotSame($this->db->createCommand('SELECT pg_backend_pid()')->queryScalar(), $db->createCommand('SELECT pg_backend_pid()')->queryScalar());
+        $store = $worker->get(DeviceStore::class);
+        $person = $this->person('Learner');
+        $student = $this->id();
+        $device = $this->id();
+        $owner = [':org' => $this->organization, ':account' => $this->scope->accountId];
+        $scope = $this->db->beginTransaction();
+        try {
+            $db->createCommand(
+                'INSERT INTO education.students (id, person_id, organization_id, owner_account_id)
+                 VALUES (:id, :person, :org, :account)',
+                [...$owner, ':id' => $student, ':person' => $person],
+            )->execute();
+            $db->createCommand(<<<'SQL'
+                INSERT INTO device_management.devices (id, owner_person_id, organization_id, owner_account_id,
+                    enrollment_state, status, last_seen_at, agent_state)
+                VALUES (:id, :person, :org, :account, 'confirmed', 'AVAILABLE', now(), '{"machineReady":true}')
+                SQL, [...$owner, ':id' => $device, ':person' => $this->scope->personId])->execute();
+            $scenario($db, $store, $device, $student, $person);
+        } finally {
+            $scope->rollBack();
+            $db->getTransaction()?->rollBack();
+            foreach (['device_commands', 'device_sessions'] as $table) {
+                $db->createCommand("DELETE FROM device_management.$table WHERE device_id = :id", [':id' => $device])->execute();
+            }
+            $db->createCommand('DELETE FROM device_management.devices WHERE id = :id', [':id' => $device])->execute();
+            $db->createCommand('DELETE FROM education.students WHERE id = :id', [':id' => $student])->execute();
+        }
+    }
+
+    private function assertWaitingOnOtherTransaction(ConnectionInterface $db, callable $operation): void
+    {
+        $attempt = $db->beginTransaction();
+        try {
+            $db->createCommand("SET LOCAL lock_timeout = '250ms'")->execute();
+            $operation();
+            self::fail('Concurrent write crossed the uncommitted erasure/session boundary.');
+        } catch (\Yiisoft\Db\Exception\Exception $error) {
+            self::assertStringContainsString('55P03', $error->getMessage());
+        } finally {
+            $attempt->rollBack();
+        }
+    }
+
+    public function testErasingAStudentPreventsAStaleSessionAndItsCommand(): void
+    {
+        $this->withSessionWriter(function (ConnectionInterface $db, DeviceStore $store, string $device, string $student, string $person): void {
+            $details = ['personId' => $person, 'name' => 'Learner'];
+            $erase = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('education.workspace', 'delete');
+            self::assertNotNull($erase);
+            $item = $this->id();
+            self::assertSame('deleted', $erase->execute($person, $person, 'delete', $item));
+            $this->assertWaitingOnOtherTransaction($db, fn() => $store->startSession($this->scope, $device, $student, $details));
+            self::assertSame('deleted', $erase->execute($person, $person, 'delete', $item));
+            $this->assertError(404, fn() => $this->store->startSession($this->scope, $device, $student, $details), 'not_found');
+            self::assertNull($this->store->activeSession($device));
+            self::assertSame([], $this->store->commands($this->scope, $device));
+        });
+    }
+
+    public function testSessionRevalidatesTheStudentOwnerAndSubjectInsideTheWrite(): void
+    {
+        $this->withSessionWriter(function (ConnectionInterface $db, DeviceStore $store, string $device, string $student, string $person): void {
+            $start = fn(string $id) => $store->startSession($this->scope, $device, $student, ['personId' => $id, 'name' => 'Learner']);
+            $this->assertError(404, fn() => $start($this->id()), 'not_found');
+            $db->createCommand('UPDATE education.students SET owner_account_id=uuidv7() WHERE id=:id', [':id' => $student])->execute();
+            $this->assertError(404, fn() => $start($person), 'not_found');
+            $db->createCommand('UPDATE education.students SET owner_account_id=:owner, organization_id=uuidv7() WHERE id=:id',
+                [':id' => $student, ':owner' => $this->scope->accountId])->execute();
+            $this->assertError(404, fn() => $start($person), 'not_found');
+            self::assertNull($store->activeSession($device));
+            self::assertSame([], $store->commands($this->scope, $device));
+        });
+    }
+
+    public static function sessionDependencies(): iterable
+    {
+        yield 'student roster link' => ['education.workspace', false];
+        yield 'teacher roster' => ['education.workspace', true];
+        yield 'student with prior command' => ['device.account', false];
+        yield 'teacher device' => ['device.account', true];
+    }
+
+    #[DataProvider('sessionDependencies')]
+    public function testErasureWaitsForSessionAndCommandAndRechecksOnRetry(string $resource, bool $teacher): void
+    {
+        $this->withSessionWriter(function (ConnectionInterface $db, DeviceStore $store, string $device, string $student, string $person) use ($resource, $teacher): void {
+            $subject = $teacher ? $this->scope->personId : $person;
+            if ($resource === 'device.account' && !$teacher) {
+                $account = $this->account($person, 'Prior operator', 'core.admin');
+                $other = $this->service->write('create_device', $this->scope, ['number' => '23']);
+                $this->db->createCommand(
+                    "INSERT INTO device_management.device_commands (device_id,kind,expires_at,state,authorized_by_account_id)
+                     VALUES (:device,'maintenance',now(),'expired',:actor)",
+                    [':device' => $other['id'], ':actor' => $account],
+                )->execute();
+            }
+            $registry = $this->container->get(PersonalDataErasureHandlerRegistry::class);
+            $handler = $registry->forAction($resource, 'delete');
+            self::assertNotNull($handler);
+            $item = $resource === 'device.account' ? $this->approvedItem($subject) : $this->id();
+            $erase = fn() => $handler->execute($subject, $subject, 'delete', $item);
+            $writing = $db->beginTransaction();
+            $session = $store->startSession($this->scope, $device, $student, ['personId' => $person, 'name' => 'Learner']);
+            self::assertSame([], $registry->blockers($subject));
+            $this->assertWaitingOnOtherTransaction($this->db, $erase);
+            $writing->commit();
+            $role = $teacher ? 'teacher' : 'student';
+            $expected = ["device.$role.command", "device.$role.session_open"];
+            if ($teacher) {
+                array_unshift($expected, 'device.command.pending_review');
+            }
+            self::assertSame($expected, $registry->blockers($subject));
+            try {
+                $erase();
+                self::fail('Shared session history must remain blocked.');
+            } catch (\DomainException) {
+                self::assertNull($handler->reconcile($item));
+            }
+            self::assertSame($session['id'], $this->store->activeSession($device)['id']);
+            self::assertCount(1, $this->store->commands($this->scope, $device));
+            self::assertSame($person, $this->educationStore->student($this->educationScope(), $student)['personId']);
+        });
     }
 
     public function testUnlicensedInstallationRejectsGrowth(): void

@@ -6,6 +6,7 @@ use App\Core\Account\Application\AccountRepository;
 use App\Core\Shared\Infrastructure\TestRuntimeGuard;
 use App\DeviceManagement\Application\DeviceStore;
 use App\DeviceManagement\Infrastructure\PostgresDeviceStore;
+use App\Education\Application\StudentStorageAccess;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
 use App\Storage\Application\StorageStore;
@@ -23,6 +24,7 @@ return [DeviceStore::class => static function (
     StorageStore $storage,
     AccountRepository $accounts,
     \App\PlatformRuntime\InstallationAccess $installation,
+    ?StudentStorageAccess $students = null,
 ): DeviceStore {
     TestRuntimeGuard::assertDestructiveOperationsAllowed($db);
     return new PostgresDeviceStore(
@@ -33,5 +35,6 @@ return [DeviceStore::class => static function (
         storage: $storage,
         accounts: $accounts,
         installation: $installation,
+        students: $students,
     );
 }];

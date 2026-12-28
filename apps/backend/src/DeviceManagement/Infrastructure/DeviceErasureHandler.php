@@ -81,7 +81,7 @@ final readonly class DeviceErasureHandler extends SubjectErasureHandler implemen
 
     protected function erase(string $subject): void
     {
-        $bindings = $this->references->bindings($subject);
+        $bindings = $this->references->bindings($subject, forErasure: true);
         $params = [':subject' => $subject, ':accounts' => $bindings[':accounts']];
         $this->guard->assertReleased('device', $subject, 'device.account', [$subject]);
         /** @var list<array{id:string,released:bool}> $rooms */
