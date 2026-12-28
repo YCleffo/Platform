@@ -85,6 +85,14 @@ final class OpenApiRouteParityTest extends TestCase
         foreach ([401, 403, 404, 409, 422, 503] as $status) {
             self::assertSame('#/components/responses/Error', $late['responses'][$status]['$ref']);
         }
+        $base = '/api/control/finance/refund-requests/{refundId}/';
+        $reconcile = $contract['paths'][$base . 'reconcile']['post'];
+        $close = $contract['paths'][$base . 'close-missing']['post'];
+        foreach ([$external, $approve, $reconcile, $close, $late] as $operation) {
+            foreach ([502, 503] as $status) {
+                self::assertSame('#/components/responses/Error', $operation['responses'][$status]['$ref'] ?? null);
+            }
+        }
         $review = $contract['components']['schemas']['FinanceReviewPage']['properties']['items']['items']['properties'];
         self::assertSame('uuid', $review['plan_change_id']['format']);
         foreach (['can_close_missing', 'late_provider_conflict', 'can_resolve_late'] as $flag) {

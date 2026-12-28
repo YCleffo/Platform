@@ -487,6 +487,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/close-missing:
@@ -529,6 +531,8 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/resolve-late:
@@ -569,6 +573,8 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+        "502":
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
@@ -1995,8 +2001,9 @@ paths:
         - bearerAuth: []
       operationId: proposeExternalPlanChangeCompensation
       description: >-
-        Требует финансового оператора и недавней MFA. Записывает подтверждение уже выполненного полного внешнего
-        возврата; деньги не отправляет.
+        Финансовый оператор с недавней MFA регистрирует подтверждение уже выполненного полного внешнего
+        возврата. Если попытку у провайдера закрыли как отсутствующую, сервер заново сверяет историю
+        возвратов. При ошибке сверки долг сохраняется. Запрос не переводит деньги.
       requestBody:
         $ref: "#/components/requestBodies/ExternalCompensationEvidence"
       responses:
@@ -2008,6 +2015,10 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
   /api/control/finance/plan-change-compensations/attestations/{attestationId}/approve:
     parameters:
       - $ref: "#/components/parameters/AttestationId"
@@ -2016,8 +2027,9 @@ paths:
         - bearerAuth: []
       operationId: approveExternalPlanChangeCompensation
       description: >-
-        Другой активный финансовый оператор с недавней MFA подтверждает тот же перевод и документ. Только после этого
-        снимается блокировка paid_unapplied.
+        Другой активный финансовый оператор с недавней MFA подтверждает тот же перевод и документ.
+        Если попытку у провайдера закрыли как отсутствующую, сервер повторяет сверку перед одобрением.
+        При расхождении или недоступности провайдера подтверждение не завершается и долг сохраняется.
       requestBody:
         $ref: "#/components/requestBodies/ExternalCompensationEvidence"
       responses:
@@ -2028,6 +2040,10 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+        "503":
           $ref: "#/components/responses/Error"
   /api/control/finance/plan-change-compensations/attestations/{attestationId}/reject:
     parameters:
