@@ -28,6 +28,8 @@ final readonly class MetricsController
         $ready = $status->ready();
         $lines[] = 'platform_ready{plane="commercial"} ' . ($ready ? '1' : '0');
         $dbUp = $this->probe(static fn(): bool => $db->fetchOne('SELECT 1') !== false);
+        $lines[] = '# HELP platform_dependency_up Whether the dependency responded to the readiness probe.';
+        $lines[] = '# TYPE platform_dependency_up gauge';
         $lines[] = 'platform_dependency_up{plane="commercial",dependency="postgres"} ' . ($dbUp ? '1' : '0');
 
         try {

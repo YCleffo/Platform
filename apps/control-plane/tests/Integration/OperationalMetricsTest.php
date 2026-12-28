@@ -129,6 +129,8 @@ SQL, [$subject, json_encode(['private' => $recipient], JSON_THROW_ON_ERROR), $st
             self::assertSame(200, $response->getStatusCode());
             $text = $response->getContent();
             self::assertIsString($text);
+            self::assertStringContainsString('# HELP platform_dependency_up ', $text);
+            self::assertStringContainsString('# TYPE platform_dependency_up gauge', $text);
             self::assertStringNotContainsString($token, $text);
             self::assertStringNotContainsString('platform_metrics_error', $text);
 
