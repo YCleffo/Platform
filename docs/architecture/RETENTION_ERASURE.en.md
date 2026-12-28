@@ -47,6 +47,8 @@ Choose “Check erasure obstacles” in the case menu or the operations panel be
 
 The check changes nothing and does not authorize erasure. An empty list covers only these obstacles. A failed check provides no such assurance. Even closed shared sessions and completed commands with student references continue to block erasure pending an approved processing rule.
 
+The preview cannot see the session or its start command before the assignment transaction commits. During execution the handler waits for the student record lock and checks references again. If erasure has already removed the record, a stale assignment fails without creating a session or command.
+
 ## Execution and processors
 
 Recommendation blocking serializes performers. Processing is limited to batches of up to 100 elements. For each element, the transaction blocks the subject and task, re-collects goals, checks policy, basis, destruction prohibitions, dependencies, ownership, and compliance with the processor.
