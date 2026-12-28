@@ -50,15 +50,7 @@ final readonly class SubmitRefund
                     }
                 }
                 // Record the first dispatch before the provider call, including crash-before-response.
-                $dispatch = $this->connection->fetchAssociative(<<<'SQL'
-WITH eligible AS (
-    SELECT id, last_attempted_at IS NULL AS first_dispatch
-    FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
-        AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
-)
-UPDATE commercial.refunds r SET last_attempted_at=COALESCE(r.last_attempted_at,clock_timestamp())
-FROM eligible e WHERE r.id=e.id RETURNING e.first_dispatch
-SQL, [$refundId]);
+                $dispatch = $this->recordDispatch($refundId);
                 if ($dispatch === false) {
                     return false;
                 }
@@ -213,13 +205,32 @@ SQL, [$refundId]);
         return $changed;
     }
 
+    /** @return array<string,mixed>|false */
+    private function recordDispatch(string $refundId): array|false
+    {
+        return $this->connection->transactional(static function (Connection $db) use ($refundId): array|false {
+            RefundAvailability::lockPayment($db, $refundId);
+            return $db->fetchAssociative(<<<'SQL'
+WITH eligible AS (
+    SELECT id, last_attempted_at IS NULL AS first_dispatch
+    FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
+        AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
+)
+UPDATE commercial.refunds r SET last_attempted_at=COALESCE(r.last_attempted_at,clock_timestamp())
+FROM eligible e WHERE r.id=e.id RETURNING e.first_dispatch
+SQL, [$refundId]);
+        });
+    }
+
     private function recordError(string $refundId, string $code, ?string $originalReference, ?string $completedLookup = null, bool $dispatchPending = false): void
     {
         // The provider may have answered a webhook or a review while the list was being read.
         // Attach evidence only to the exact transition that still owns the original reference.
         // A failed check before the POST must not be mistaken for a dispatched refund.
         // Queue progress uses wall time even when multiple batches share a transaction.
-        $this->connection->executeStatement(<<<'SQL'
+        $this->connection->transactional(static function (Connection $db) use ($refundId, $code, $originalReference, $completedLookup, $dispatchPending): void {
+            RefundAvailability::lockPayment($db, $refundId);
+            $db->executeStatement(<<<'SQL'
 WITH held AS (
     UPDATE commercial.refunds SET last_attempted_at = CASE WHEN ? THEN last_attempted_at ELSE clock_timestamp() END,
         last_error_code = ?, updated_at = clock_timestamp()
@@ -232,11 +243,13 @@ INSERT INTO commercial.audit_events
 SELECT last_attempted_at, 'system', commercial_account_id, 'refund.lookup.marker_not_found', 'refund', id, lookup_id, 'success'
 FROM held WHERE lookup_id IS NOT NULL
 SQL, [$dispatchPending, $code, $refundId, $originalReference, $completedLookup], [ParameterType::BOOLEAN]);
+        });
     }
 
     private function cancelDefinitive(string $refundId, string $code, string $correlationId, ?string $actorId = null): void
     {
         $this->connection->transactional(function (Connection $connection) use ($refundId, $code, $correlationId, $actorId): void {
+            RefundAvailability::lockPayment($connection, $refundId);
             $row = $connection->fetchAssociative('SELECT id, payment_id, commercial_account_id, status, provider_refund_id FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
             if ($row === false || $row['status'] !== 'pending' || $row['provider_refund_id'] !== null) {
                 return;

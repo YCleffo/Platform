@@ -67,8 +67,7 @@ SQL;
             if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
                 throw new AccessDeniedException('Active financial operator authorization required.');
             }
-            // Use the same lock order as customer reservations, including idempotent replays.
-            $db->executeQuery('SELECT id FROM commercial.payments WHERE id=(SELECT payment_id FROM commercial.refunds WHERE id=?) FOR UPDATE', [$refundId]);
+            RefundAvailability::lockPayment($db, $refundId);
             $row = $db->fetchAssociative('SELECT * FROM commercial.refunds WHERE id=? AND review_status IS NOT NULL FOR UPDATE', [$refundId]);
             if ($row === false || $row['requested_by'] === strtolower($actorId)) {
                 throw new AccessDeniedException('Independent financial review required.');

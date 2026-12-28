@@ -10,6 +10,12 @@ use Doctrine\DBAL\Connection;
 /** Shared by the authorized payment read model and the locked refund command. */
 final class RefundAvailability
 {
+    /** Every refund write takes the payment first. Its balance trigger locks the same row after the refund. */
+    public static function lockPayment(Connection $connection, string $refundId): void
+    {
+        $connection->executeQuery('SELECT id FROM commercial.payments WHERE id=(SELECT payment_id FROM commercial.refunds WHERE id=?) FOR UPDATE', [$refundId]);
+    }
+
     /** @return array<string,mixed>|null */
     public static function providerPayment(Connection $connection, string $accountId, string $paymentId, bool $forUpdate = false): ?array
     {

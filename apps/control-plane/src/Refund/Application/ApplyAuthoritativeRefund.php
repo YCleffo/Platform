@@ -28,8 +28,7 @@ final readonly class ApplyAuthoritativeRefund
             if ($reviewer !== null && !FinancialOperator::isAuthorized($connection, $reviewer, lock: true)) {
                 throw new AccessDeniedException('Active financial operator authorization required.');
             }
-            // Match the lock order used for reservations, review and absence checks.
-            $connection->executeQuery('SELECT id FROM commercial.payments WHERE id=(SELECT payment_id FROM commercial.refunds WHERE id=?) FOR UPDATE', [$refundId]);
+            RefundAvailability::lockPayment($connection, $refundId);
             $row = $connection->fetchAssociative('SELECT * FROM commercial.refunds WHERE id = ? FOR UPDATE', [$refundId]);
             if ($row === false || !in_array($row['review_status'], [null, 'approved'], true)) {
                 throw new \DomainException('Refund was not found.');
