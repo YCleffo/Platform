@@ -14,6 +14,18 @@ final readonly class SecurityEmailProcessor extends OutboxEmailProcessor
 {
     protected const string TRANSPORT_FAILURE = 'security_email_failure';
 
+    /** Delivery and preview share this list. */
+    public const array PURPOSES = [
+        'control_user.password_reset_requested' => ControlEmailPurpose::PasswordReset,
+        'control_user.password_changed' => ControlEmailPurpose::SecurityNotification,
+        'control_user.mfa_enabled' => ControlEmailPurpose::SecurityNotification,
+        'control_user.mfa_disabled' => ControlEmailPurpose::SecurityNotification,
+        'control_user.recovery_codes_regenerated' => ControlEmailPurpose::SecurityNotification,
+        'control_user.passkey_registered' => ControlEmailPurpose::SecurityNotification,
+        'control_user.passkey_revoked' => ControlEmailPurpose::SecurityNotification,
+        'control_user.registration_attempted' => ControlEmailPurpose::SecurityNotification,
+    ];
+
     public function __construct(
         Connection $connection,
         private TokenCodec $tokens,
@@ -21,16 +33,7 @@ final readonly class SecurityEmailProcessor extends OutboxEmailProcessor
         private string $passwordResetUrl,
         string $messageIdDomain,
     ) {
-        parent::__construct($connection, $transport, $messageIdDomain, [
-            'control_user.password_reset_requested' => ControlEmailPurpose::PasswordReset,
-            'control_user.password_changed' => ControlEmailPurpose::SecurityNotification,
-            'control_user.mfa_enabled' => ControlEmailPurpose::SecurityNotification,
-            'control_user.mfa_disabled' => ControlEmailPurpose::SecurityNotification,
-            'control_user.recovery_codes_regenerated' => ControlEmailPurpose::SecurityNotification,
-            'control_user.passkey_registered' => ControlEmailPurpose::SecurityNotification,
-            'control_user.passkey_revoked' => ControlEmailPurpose::SecurityNotification,
-            'control_user.registration_attempted' => ControlEmailPurpose::SecurityNotification,
-        ]);
+        parent::__construct($connection, $transport, $messageIdDomain, self::PURPOSES);
     }
 
     protected function retryDelay(int $attempt): int

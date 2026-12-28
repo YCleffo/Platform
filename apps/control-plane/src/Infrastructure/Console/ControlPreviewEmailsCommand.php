@@ -90,34 +90,14 @@ final class ControlPreviewEmailsCommand extends Command
                 . '<p>This invitation expires in 7 days. If you were not expecting it, you can ignore this email.</p>',
                 ...ControlEmailPurpose::Invitation->transfer(),
             ],
-            [
-                ...SecurityEmailProcessor::content('control_user.password_reset_requested', 'en', $resetUrl),
-                ...ControlEmailPurpose::PasswordReset->transfer(),
-            ],
-            [
-                ...SecurityEmailProcessor::content('control_user.password_changed', 'en'),
-                ...ControlEmailPurpose::SecurityNotification->transfer(),
-            ],
-            [
-                ...SecurityEmailProcessor::content('control_user.mfa_enabled', 'en'),
-                ...ControlEmailPurpose::SecurityNotification->transfer(),
-            ],
-            [
-                ...SecurityEmailProcessor::content('control_user.mfa_disabled', 'en'),
-                ...ControlEmailPurpose::SecurityNotification->transfer(),
-            ],
-            [
-                'Recovery codes regenerated',
-                'Your Platform recovery codes were regenerated. Previous codes no longer work.',
-                '<p>Your Platform recovery codes were regenerated. Previous codes no longer work.</p>',
-                ...ControlEmailPurpose::SecurityNotification->transfer(),
-            ],
-            [
-                'Platform security notice',
-                'A security setting for your Platform account changed.',
-                '<p>A security setting for your Platform account changed. If this was not you, contact support immediately.</p>',
-                ...ControlEmailPurpose::SecurityNotification->transfer(),
-            ],
+            ...array_map(
+                static fn (string $event, ControlEmailPurpose $purpose): array => [
+                    ...SecurityEmailProcessor::content($event, 'en', $resetUrl),
+                    ...$purpose->transfer(),
+                ],
+                array_keys(SecurityEmailProcessor::PURPOSES),
+                SecurityEmailProcessor::PURPOSES,
+            ),
             [...RefundReviewEmailProcessor::content(), ...ControlEmailPurpose::RefundReview->transfer()],
         ];
     }

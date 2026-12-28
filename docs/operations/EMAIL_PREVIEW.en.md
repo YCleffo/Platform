@@ -15,7 +15,7 @@ bash scripts/dev/send-email-previews.sh
 `backend-test`, `postgres-test`, `redis-test`, `mailpit-core-test`, `control-plane-test`, `control-postgres-test`, and `mailpit-test` are required. For `backend-test`, set `SMTP_HOST=mailpit-core-test`. The script checks both environments before sending. It does not clear emails and sends new emails to two separate test boxes:
 
 - 15 templates of Core on `ru-RU` and `en-US`, a total of 30 emails, using the same formatting and SMTP sending as the outbound queue processor;
-- 8 templates for Commercial: email confirmation, welcome message, reset and password change, enabling/disablening MFA, update of backup codes, and security notification.
+- 11 templates for Commercial: email confirmation, invitation, password reset and change, enabling/disabling MFA, regenerated recovery codes, passkey added and revoked, repeated registration attempt, and refund review request.
 
 All HTML emails use a common corporate template: header "Platform", blue accent, card, readable main text, and localized footer. The textual versions remain plain text.
 
