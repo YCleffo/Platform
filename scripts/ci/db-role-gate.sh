@@ -97,6 +97,14 @@ if [[ "${plane}" == "core" ]]; then
   check_privilege "Workspace preferences write" "has_table_privilege(current_user, 'workspace.preferences', 'INSERT')" "true"
   check_privilege "Activity attempt read" "has_table_privilege(current_user, 'activity.attempts', 'SELECT')" "true"
   check_privilege "Chat room read" "has_table_privilege(current_user, 'chat.rooms', 'SELECT')" "true"
+  # A non-chat write exercises the Realtime 004 expression index under the application role.
+  echo "Verifying non-chat Realtime event insertion..."
+  runtime_psql <<'SQL'
+BEGIN;
+INSERT INTO realtime.outbox_events (organization_id, channel, event_type, actor_person_id)
+VALUES (uuidv7(), 'role-check', 'presence.changed', uuidv7());
+ROLLBACK;
+SQL
   for module in storage activity realtime notifications chat workspace; do
     check_privilege "${module} migration insert" "has_table_privilege(current_user, '${module}.module_migrations', 'INSERT')" "false"
   done
