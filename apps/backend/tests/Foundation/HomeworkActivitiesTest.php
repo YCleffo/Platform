@@ -171,16 +171,40 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         $hidden($submit());
         $engine->publishAttemptResults($teacher, $scope->organizationId, $attempt);
         self::assertSame($attempt, $this->detail($assignment['id'])['submission']['activityResult']['attemptId'] ?? null);
-        $this->db->createCommand(
-            "INSERT INTO core.privacy_processing_blocks
-            (subject_person_id,scope_type,resource_type,resource_id,reason_code,created_by_account_id,started_at)
-            VALUES(CAST(:person AS uuid),'resource','education.attempt',CAST(:attempt AS uuid),'subject_request',CAST(:actor AS uuid),now()-interval '1 minute')",
-            [':person' => $scope->personId, ':attempt' => $attempt, ':actor' => $this->teacher->accountId],
-        )->execute();
+        $this->restrict($scope, 'education.attempt', $attempt);
         $hidden($this->detail($assignment['id']));
         $hidden($this->homework->read('teacher_submission_detail', $this->teacher, [], $draft['id']));
         $hidden($submit());
+        $this->restrict($scope, 'education.homework', $assignment['id']);
+        $this->rejection(403, fn() => $this->detail($assignment['id']), 'processing_restricted');
+        $this->rejection(403, $submit, 'processing_restricted');
         self::assertSame(1, $this->rowCount('homework_submission_versions', 'submission_id', $submitted['submission']['id']));
+    }
+
+    public function testReviewReplayHonoursTheCurrentAccessToTheStudent(): void
+    {
+        $assignment = $this->typing(['dueAt' => null]);
+        $attempt = $this->finish($assignment['id'], $this->learner['scope']);
+        $work = $this->submit($assignment['id'])['submission'];
+        $input = ['version' => $work['version'], 'idempotencyKey' => $this->id(), 'decision' => 'accepted'];
+        $review = fn() => $this->homework->write('review', $this->teacher, $input, $work['id']);
+        $reviewed = $review();
+        self::assertSame($attempt, $reviewed['submission']['activityResult']['attemptId']);
+        $this->sameResponse($reviewed, $review());
+        $this->restrict($this->teacher, 'education.student', $work['studentId']);
+        $this->rejection(403, fn() => $this->homework->read('teacher_submission_detail', $this->teacher, [], $work['id']), 'processing_restricted');
+        $this->rejection(403, $review, 'processing_restricted');
+        self::assertSame(1, $this->rowCount('homework_reviews', 'submission_id', $work['id']));
+    }
+
+    private function restrict(Scope $scope, string $type, string $id): void
+    {
+        $this->db->createCommand(
+            "INSERT INTO core.privacy_processing_blocks
+            (subject_person_id,scope_type,resource_type,resource_id,reason_code,created_by_account_id,started_at)
+            VALUES(CAST(:person AS uuid),'resource',:type,CAST(:id AS uuid),'subject_request',CAST(:actor AS uuid),now()-interval '1 minute')",
+            [':person' => $scope->personId, ':type' => $type, ':id' => $id, ':actor' => $this->teacher->accountId],
+        )->execute();
     }
 
     public function testRussianTypingCountsCharactersAndRejectsChangingAFinishedAnswer(): void

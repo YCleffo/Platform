@@ -99,10 +99,12 @@ final readonly class HomeworkService
                 if ($operation === 'submit') {
                     $this->store->assignment($scope, $resource, true);
                     $this->store->studentRecipient($scope, $resource, true);
+                    $this->access->assertResource($scope, 'homework', $resource);
                 } else {
                     $recipient = $this->store->submissionRecipient($scope, $resource);
                     $this->store->teacherAssignment($scope, $recipient['assignmentId'], true);
                     $this->store->recipient($scope, $recipient['id'], true);
+                    $this->assertSubmissionAccess($scope, $recipient);
                 }
                 $replay = $this->store->replay($scope, $operation, $key, $resource, $input);
                 if ($replay !== null) {
@@ -195,12 +197,18 @@ final readonly class HomeworkService
     {
         $recipient = $this->store->submissionRecipient($scope, $id);
         $assignment = $this->store->teacherAssignment($scope, $recipient['assignmentId']);
+        $this->assertSubmissionAccess($scope, $recipient);
+        return $this->detail($scope, $assignment, $recipient, $now);
+    }
+
+    /** @param array{assignmentId:string,studentId:string,personId:string,...} $recipient */
+    private function assertSubmissionAccess(Scope $scope, array $recipient): void
+    {
         $this->access->assertResource($scope, 'homework', $recipient['assignmentId']);
         $this->access->assertResource($scope, 'student', $recipient['studentId']);
         if (!$this->access->member($recipient['personId'], $scope->organizationId)) {
             throw new EducationError(404, 'not_found');
         }
-        return $this->detail($scope, $assignment, $recipient, $now);
     }
 
     /** @return SubmissionDetail */
@@ -399,10 +407,6 @@ final readonly class HomeworkService
         self::only($input, ['version', 'idempotencyKey', 'decision', 'resultStatus', 'comment']);
         $recipient = $this->store->submissionRecipient($scope, $id);
         $assignment = $this->store->teacherAssignment($scope, $recipient['assignmentId'], true);
-        $this->access->assertResource($scope, 'student', $recipient['studentId']);
-        if (!$this->access->member($recipient['personId'], $scope->organizationId)) {
-            throw new EducationError(404, 'not_found');
-        }
         $this->store->recipient($scope, $recipient['id'], true);
         $submission = $this->store->submission($scope, $recipient, true);
         self::version($submission, $input);
