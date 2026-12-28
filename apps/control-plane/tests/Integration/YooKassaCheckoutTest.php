@@ -283,10 +283,17 @@ final class YooKassaCheckoutTest extends PaymentTestCase
                 self::assertCount(0, $gateway->createCalls);
             }
         }
-        foreach ([[$payment['id'], $this->uuid()], [$this->uuid(), $attempt]] as [$paymentId, $attemptId]) {
+        $foreignAccount = $this->account('yk-foreign');
+        $foreignOwner = $this->connection->fetchOne('SELECT control_user_id FROM commercial.commercial_account_memberships WHERE commercial_account_id=?', [$foreignAccount]);
+        self::assertIsString($foreignOwner);
+        foreach ([
+            [$owner, $account, $payment['id'], $this->uuid()],
+            [$owner, $account, $this->uuid(), $attempt],
+            [$foreignOwner, $foreignAccount, $payment['id'], $attempt],
+        ] as [$userId, $accountId, $paymentId, $attemptId]) {
             try {
-                $checkout->resume($owner, $account, $paymentId, $attemptId, $this->uuid());
-                self::fail('An unrelated payment or attempt cannot be used.');
+                $checkout->resume($userId, $accountId, $paymentId, $attemptId, $this->uuid());
+                self::fail('An unrelated account, payment or attempt cannot be used.');
             } catch (\DomainException) {
                 self::assertCount(0, $gateway->createCalls);
             }

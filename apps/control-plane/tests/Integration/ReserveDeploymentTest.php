@@ -33,7 +33,13 @@ final class ReserveDeploymentTest extends DatabaseTestCase
         $account = $this->account('cloud-rollback');
         $service = new ReserveDeployment($this->connection, 'platform.example');
         $this->rejectWrites('outbox_events', 'aggregate_type', 'deployment');
-        $this->expectDatabaseRejection(fn () => $service->reserveCloud($account, 'dedicated', 'cloud-rollback', 'cloud-operation'));
+        // The service must undo its own writes. A savepoint around the call would hide a missing one.
+        try {
+            $service->reserveCloud($account, 'dedicated', 'cloud-rollback', 'cloud-operation');
+            self::fail('Expected PostgreSQL to reject the outbox event.');
+        } catch (\Doctrine\DBAL\Exception $exception) {
+            self::assertStringContainsString('fixture rejects this row', $exception->getMessage());
+        }
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM commercial.deployments WHERE commercial_account_id=?', [$account]));
         self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.deployment_domains WHERE hostname='cloud-rollback.platform.example'"));
         self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.deployment_operations WHERE idempotency_key='cloud-operation'"));
