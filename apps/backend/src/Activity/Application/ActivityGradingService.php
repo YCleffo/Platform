@@ -477,7 +477,6 @@ final readonly class ActivityGradingService
                         a.runtime_config::text AS "cfgJson", a.draft_state::text AS "exJson",
                         a.answers::text AS "ansJson", a.telemetry::text AS "telJson", a.evaluation::text AS "evJson",
                         a.reviewer_person_id IS NOT NULL AS "reviewed",
-                        a.typing_first_key_observed IS NULL AS "beforeObservation",
                         a.raw_score AS "prevScore", a.percentage AS "prevPct", a.passed AS "prevPassed",
                         CASE WHEN a.results_published_at IS NOT NULL THEN 1 ELSE 0 END AS "resultsPublished",
                         i.title, i.plugin_code AS "pluginCode", i.author_person_id::text AS "authorPersonId",
@@ -525,7 +524,9 @@ final readonly class ActivityGradingService
                 // First grading establishes speed eligibility. A later change in
                 // rate limits must not revoke a previously recorded measurement.
                 $recorded = ActivityPayload::assoc($prevEval['metrics'] ?? null);
-                $historical = $row['beforeObservation'] === true && !array_key_exists('speedMeasured', $recorded);
+                // The flag is stored by every release that observes the first key. Without
+                // it the result is older, even if it was graded after migration 013.
+                $historical = !array_key_exists('speedMeasured', $recorded);
                 $measured = ($exercise['_speedMeasured'] ?? false) === true && ($recorded['speedMeasured'] ?? null) === true;
                 $automatic = ($row['reviewed'] ?? null) === false;
                 $wpm = $recorded['wpm'] ?? ($automatic ? $row['prevScore'] : null);
@@ -537,7 +538,7 @@ final readonly class ActivityGradingService
                         $recorded['accuracy'] = (float) $accuracy;
                     }
                     $exercise['_recordedSpeed'] = $recorded;
-                    if (!$resetManual && $row['prevPassed'] !== null) {
+                    if (($automatic || !$resetManual) && $row['prevPassed'] !== null) {
                         $exercise['_recordedPassed'] = (bool) $row['prevPassed'];
                     }
                 }
