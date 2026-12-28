@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
-import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAsyncAction } from '@/shared/composables/useAsyncAction';
 import { useForm } from '@/shared/composables/useForm';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { email as emailRule, password as passwordRule } from '@/shared/validation/rules';
+import { email as emailRule } from '@/shared/validation/rules';
+import { i18n } from '@/shared/i18n';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppFormShell from '@/shared/ui/surfaces/AppFormShell.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
-import AppPasswordInput from '@/shared/ui/fields/AppPasswordInput.vue';
 import EmailSentPanel from '../auth/EmailSentPanel.vue';
 
 const auth = useAuthStore();
@@ -20,21 +19,20 @@ const redirectTarget = computed(() =>
   typeof route.query.redirect === 'string' ? route.query.redirect : null,
 );
 const toast = useToast();
-const { t } = useI18n();
+const { t, locale } = i18n.global;
 
 const registered = ref(false);
 const resending = ref(false);
 
 const form = useForm({
-  initial: { email: '', password: '' },
+  initial: { email: '' },
   fields: {
     email: { id: 'register-email', rules: [emailRule] },
-    password: { id: 'register-password', rules: [passwordRule] },
   },
 });
 
 const { submitting, message, run } = useAsyncAction(async () => {
-  await auth.register(form.values.email, form.values.password);
+  await auth.register(form.values.email.trim(), locale.value);
   registered.value = true;
 });
 
@@ -51,7 +49,7 @@ async function resend(): Promise<void> {
   }
   resending.value = true;
   try {
-    await auth.resendVerification(form.values.email);
+    await auth.resendVerification(form.values.email.trim());
     toast.show(t('auth.resendPageSuccess'), 'success');
   } catch (err) {
     const text = resolveErrorMessage(err);
@@ -95,6 +93,7 @@ async function resend(): Promise<void> {
     <template #form>
       <AppInput
         id="register-email"
+        :disabled="submitting"
         autofocus
         v-model="form.values.email"
         :label="$t('auth.email')"
@@ -102,14 +101,6 @@ async function resend(): Promise<void> {
         type="email"
         autocomplete="email"
         inputmode="email"
-        required
-      />
-      <AppPasswordInput
-        id="register-password"
-        v-model="form.values.password"
-        :label="$t('auth.password')"
-        :error="form.errors.password ? $t(form.errors.password) : undefined"
-        autocomplete="new-password"
         required
       />
       <AppButton

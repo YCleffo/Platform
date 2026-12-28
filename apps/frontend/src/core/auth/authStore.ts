@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { commercialAccount, commercialAuth } from '@/core/api';
+import type { SupportedLocale } from '@/shared/i18n';
 import { SupersededOperationError } from '@/shared/api/errors';
 import {
   isCommercialUnauthorized,
@@ -101,8 +102,8 @@ export const useAuthStore = defineStore('auth', () => {
     return request;
   }
 
-  async function register(email: string, password: string): Promise<RegisterResult> {
-    return commercialAuth.register(email, password);
+  async function register(email: string, locale: SupportedLocale): Promise<RegisterResult> {
+    return commercialAuth.register(email, locale);
   }
 
   async function resendVerification(email: string): Promise<StatusResult> {

@@ -825,7 +825,7 @@ export default {
     haveAccount: 'Already have an account?',
     noAccount: 'No account yet?',
     registerSuccess:
-      'If you’re registering for the first time, follow the link in the email. If you already have an account, sign in.',
+      'If you’re registering for the first time, follow the link in the email to set your password. If you already have an account, sign in.',
     resendTitle: 'Did not receive the email?',
     resend: 'Resend confirmation',
     resendLink: 'Didn’t get the confirmation email?',

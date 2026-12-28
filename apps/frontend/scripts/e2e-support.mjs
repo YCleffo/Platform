@@ -337,7 +337,7 @@ export async function registerAndVerify({ api, mailpit, email, password }) {
   const registered = await fetch(`${api}/api/control/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email }),
   });
   if (registered.status !== 202)
     throw new Error(`Register ${email} failed: HTTP ${registered.status}`);
@@ -345,7 +345,7 @@ export async function registerAndVerify({ api, mailpit, email, password }) {
   const verified = await fetch(`${api}/api/control/auth/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, password }),
   });
   if (verified.status !== 200) throw new Error(`Verify ${email} failed: HTTP ${verified.status}`);
 }

@@ -1,4 +1,5 @@
 import type { HttpClient } from '../http';
+import type { SupportedLocale } from '@/shared/i18n';
 import { ApiError } from '../errors';
 import {
   isCreationOptions,
@@ -75,7 +76,7 @@ export interface CommercialAuthApi extends PasskeyApi {
     credential: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<CommercialBrowserLogin>;
-  register(email: string, password: string): Promise<RegisterResult>;
+  register(email: string, locale: SupportedLocale): Promise<RegisterResult>;
   resendVerification(email: string): Promise<StatusResult>;
   verifyEmail(token: string, password: string, signal?: AbortSignal): Promise<StatusResult>;
   requestPasswordReset(email: string): Promise<StatusResult>;
@@ -111,10 +112,10 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
     );
 
   return {
-    register: (email, password) =>
+    register: (email, locale) =>
       http.post<RegisterResult>(
         '/auth/register',
-        { email, password },
+        { email, locale },
         { auth: false, validate: isRegisterResult },
       ),
     resendVerification: (email) =>
