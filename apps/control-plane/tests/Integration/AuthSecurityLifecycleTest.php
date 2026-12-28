@@ -14,7 +14,7 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
         $correlation = $this->uuid();
         $password = 'correct horse battery staple';
         $email = 'reauth-' . bin2hex(random_bytes(5)) . '@example.test';
-        $registered = $auth->register($email, $password, '192.0.2.90', $correlation);
+        $registered = $auth->register($email, '192.0.2.90', $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.90', 'reauth test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
@@ -42,7 +42,7 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
     public function testMfaChallengeIsSingleUseAndRefreshPreservesEvidence(): void
     {
         $auth=$this->authService(); $security=$this->authSecurityService(); $correlation=$this->uuid();
-        $registered=$auth->register('mfa@example.test','correct horse battery staple','192.0.2.2',$correlation); $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
+        $registered=$auth->register('mfa@example.test','192.0.2.2',$correlation); $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
         $secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; $factor=$this->uuid(); $cipher=new \ControlPlane\Identity\Security\TotpSecretCipher('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
         $this->connection->executeStatement("INSERT INTO commercial.control_user_totp_factors (id,control_user_id,secret_ciphertext,key_version,status,confirmed_at) VALUES (?, ?, decode(?, 'hex'),'v1','active',now())",[$factor,$registered['user_id'],bin2hex($cipher->encrypt($secret))]);
         $pending=$security->login('mfa@example.test','correct horse battery staple','192.0.2.2','test',$correlation);
@@ -57,7 +57,7 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
 
     public function testInvalidMfaAttemptsPersistAndTerminallyInvalidateChallenge(): void
     {
-        $auth=$this->authService();$security=$this->authSecurityService();$correlation=$this->uuid();$email='attempts-'.bin2hex(random_bytes(5)).'@example.test';$registered=$auth->register($email,'correct horse battery staple','192.0.2.5',$correlation);$auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
+        $auth=$this->authService();$security=$this->authSecurityService();$correlation=$this->uuid();$email='attempts-'.bin2hex(random_bytes(5)).'@example.test';$registered=$auth->register($email,'192.0.2.5',$correlation);$auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
         $factor=$this->uuid();$cipher=new \ControlPlane\Identity\Security\TotpSecretCipher('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');$this->connection->executeStatement("INSERT INTO commercial.control_user_totp_factors (id,control_user_id,secret_ciphertext,key_version,status,confirmed_at) VALUES (?, ?, decode(?,'hex'),'v1','active',now())",[$factor,$registered['user_id'],bin2hex($cipher->encrypt('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'))]);
         $pending=$security->login($email,'correct horse battery staple','192.0.2.5','test',$correlation);
         for($i=1;$i<=8;++$i){try{$security->verifyMfaLogin((string)$pending['challenge_token'],'000000',null,'192.0.2.5','test',$correlation);self::fail('Invalid code accepted.');}catch(AuthFailure $e){self::assertSame('mfa_code_invalid',$e->errorCode);}}
@@ -66,7 +66,7 @@ final class AuthSecurityLifecycleTest extends DatabaseTestCase
     public function testPasswordResetUsesHashOnlyArtifactsAndRevokesSessions(): void
     {
         $auth=$this->authService(); $security=$this->authSecurityService(); $id=$this->uuid();
-        $registered=$auth->register('reset@example.test','correct horse battery staple','192.0.2.1',$id); $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $id);
+        $registered=$auth->register('reset@example.test','192.0.2.1',$id); $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $id);
         $session=$security->login('reset@example.test','correct horse battery staple','192.0.2.1','test',$id);
         $security->requestPasswordReset('reset@example.test','192.0.2.1',$id);
         $reset=$this->connection->fetchAssociative('SELECT id, encode(token_hash,\'hex\') hash FROM commercial.control_user_password_resets WHERE control_user_id=?',[$registered['user_id']]); self::assertIsArray($reset);

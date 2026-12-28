@@ -58,7 +58,7 @@ final class CommercialMeHttpTest extends TestCase
             }
             $correlation = Uuid::v7()->toRfc4122();
             $email = 'me-' . bin2hex(random_bytes(8)) . '@example.test';
-            $registered = $auth->register($email, 'correct horse battery staple', '192.0.2.9', $correlation);
+            $registered = $auth->register($email, '192.0.2.9', $correlation);
             $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
             $login = $kernel->handle(Request::create(
                 '/api/control/auth/login', 'POST', [], [], [],

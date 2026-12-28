@@ -336,7 +336,7 @@ final class OutboxEmailTest extends RefundTestCase
 
     public function testVerificationEmailPublishesWithStableMessageId(): void
     {
-        $registered = $this->authService()->register('mail@example.test', 'correct horse battery staple', '192.0.2.1', $this->uuid());
+        $registered = $this->authService()->register('mail@example.test', '192.0.2.1', $this->uuid());
         $queuedPayload = (string) $this->connection->fetchOne('SELECT payload::text FROM commercial.outbox_events WHERE aggregate_id = ?', [$registered['user_id']]);
         self::assertStringNotContainsString('mail@example.test', $queuedPayload);
         self::assertStringNotContainsString('recipient', $queuedPayload);
@@ -360,7 +360,7 @@ final class OutboxEmailTest extends RefundTestCase
 
     public function testTransportFailureRetriesThenDeadAndCanBeRequeued(): void
     {
-        $registered = $this->authService()->register('retry@example.test', 'correct horse battery staple', '192.0.2.1', $this->uuid());
+        $registered = $this->authService()->register('retry@example.test', '192.0.2.1', $this->uuid());
         $transport = new RecordingEmailTransport();
         $transport->fail = true;
         $processor = $this->processor($transport);
@@ -384,7 +384,7 @@ final class OutboxEmailTest extends RefundTestCase
 
     public function testInvalidOrExpiredVerificationIsDeadLettered(): void
     {
-        $registered = $this->authService()->register('invalid@example.test', 'correct horse battery staple', '192.0.2.1', $this->uuid());
+        $registered = $this->authService()->register('invalid@example.test', '192.0.2.1', $this->uuid());
         $this->connection->executeStatement("UPDATE commercial.control_user_email_verifications SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE control_user_id = ?", [$registered['user_id']]);
         $transport = new RecordingEmailTransport();
         self::assertTrue($this->processor($transport)->processOne());
@@ -394,7 +394,7 @@ final class OutboxEmailTest extends RefundTestCase
 
     public function testExpiredLeaseIsReclaimed(): void
     {
-        $registered = $this->authService()->register('lease@example.test', 'correct horse battery staple', '192.0.2.1', $this->uuid());
+        $registered = $this->authService()->register('lease@example.test', '192.0.2.1', $this->uuid());
         $this->connection->executeStatement("UPDATE commercial.outbox_events SET status = 'processing', attempts = 1, locked_at = now() - interval '2 minutes', lock_token = ? WHERE aggregate_id = ?", [$this->uuid(), $registered['user_id']]);
         $transport = new RecordingEmailTransport();
         self::assertTrue($this->processor($transport)->processOne());

@@ -19,6 +19,51 @@ use Symfony\Component\Yaml\Yaml;
 
 final class RegistrationHttpTest extends DatabaseTestCase
 {
+    public function testRegistrationNeedsOnlyTheAddressAndDoesNotSaveSubmittedCredentials(): void
+    {
+        $kernel = new Kernel('test', false);
+        $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
+        $password = 'This value is never a credential';
+        try {
+            $hashes = [];
+            foreach ([[], ['password' => $password]] as $extra) {
+                $email = 'address-only-' . bin2hex(random_bytes(8)) . '@example.test';
+                $request = Request::create('/api/control/auth/register', 'POST', server: [
+                    'CONTENT_TYPE' => 'application/json',
+                    'REMOTE_ADDR' => $ip,
+                ], content: json_encode(['email' => $email, 'locale' => 'en'] + $extra, JSON_THROW_ON_ERROR));
+                $response = $kernel->handle($request);
+                self::assertSame(202, $response->getStatusCode());
+                self::assertFalse($response->headers->has('Set-Cookie'));
+                $body = json_decode((string) $response->getContent(), true, 8, JSON_THROW_ON_ERROR);
+                self::assertSame('verification_required', $body['status']);
+                $row = $this->connection->fetchAssociative(
+                    'SELECT status, password_changed_at, password_hash FROM commercial.control_users WHERE id = ?', [$body['user_id']],
+                );
+                self::assertIsArray($row);
+                self::assertSame('pending_verification', $row['status']);
+                self::assertNull($row['password_changed_at']);
+                self::assertIsString($row['password_hash']);
+                self::assertFalse(password_verify($password, $row['password_hash']));
+                $hashes[] = $row['password_hash'];
+                $duplicate = $kernel->handle(clone $request);
+                self::assertSame(202, $duplicate->getStatusCode());
+                $again = json_decode((string) $duplicate->getContent(), true, 8, JSON_THROW_ON_ERROR);
+                self::assertSame(array_keys($body), array_keys($again));
+                self::assertSame($body['status'], $again['status']);
+                self::assertNotSame($body['user_id'], $again['user_id']);
+                self::assertSame(1, (int) $this->connection->fetchOne(
+                    "SELECT count(*) FROM commercial.outbox_events WHERE aggregate_id = ?
+                     AND event_type = 'control_user.email_verification_requested' AND payload->>'locale' = 'en'",
+                    [$body['user_id']],
+                ));
+            }
+            self::assertCount(2, array_unique($hashes));
+        } finally {
+            $kernel->shutdown();
+        }
+    }
+
     public function testHttpRegistrationQueuesVerificationAndMatchesOpenApi(): void
     {
         $kernel = new Kernel('test', false);
@@ -49,6 +94,8 @@ final class RegistrationHttpTest extends DatabaseTestCase
             $contract = Yaml::parseFile($path);
             self::assertIsArray($contract);
             self::assertArrayHasKey($response->getStatusCode(), $contract['paths']['/api/control/auth/register']['post']['responses']);
+            self::assertSame('#/components/requestBodies/Email', $contract['paths']['/api/control/auth/register']['post']['requestBody']['$ref']);
+            self::assertSame(['email'], $contract['components']['requestBodies']['Email']['content']['application/json']['schema']['required']);
             $verify = $contract['paths']['/api/control/auth/verify']['post'];
             self::assertSame('#/components/requestBodies/TokenPassword', $verify['requestBody']['$ref']);
             $schema = $contract['components']['requestBodies']['TokenPassword']['content']['application/json']['schema'];

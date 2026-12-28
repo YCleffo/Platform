@@ -24,7 +24,7 @@ async function seed() {
     let response = await post('/auth/login', credentials);
     if (response.status === 401) {
       let boundary = await beforeMailAction(mailpit, email);
-      const registration = await post('/auth/register', { ...credentials, locale: 'en' });
+      const registration = await post('/auth/register', { email, locale: 'en' });
       if (registration.status !== 202) {
         const { error } = await registration.json().catch(() => ({}));
         if (![400, 409].includes(registration.status) || error?.code !== 'email_unavailable') {

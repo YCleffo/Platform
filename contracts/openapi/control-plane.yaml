@@ -1055,10 +1055,12 @@ paths:
       security: []
       operationId: register
       description: |
+        Submit the email address and optionally the message locale. Any password sent by an older client
+        is ignored. Only the holder of a valid verification link can set the password.
         A valid registration request returns the same acceptance status for new and existing addresses.
         The user_id is an opaque request reference until verification and never identifies an existing user.
       requestBody:
-        $ref: "#/components/requestBodies/EmailPassword"
+        $ref: "#/components/requestBodies/Email"
       responses:
         "202":
           $ref: "#/components/responses/Object"
@@ -3058,6 +3060,9 @@ components:
               email:
                 type: string
                 format: email
+              locale:
+                type: string
+                description: Preferred message language.
     EmailPassword:
       required: true
       content:

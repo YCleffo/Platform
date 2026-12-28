@@ -12,7 +12,7 @@ final class ControlAuthTest extends DatabaseTestCase
     {
         $auth = $this->authService();
         $correlation = $this->uuid();
-        $registered = $auth->register('activity@example.test', 'correct horse battery staple', '192.0.2.40', $correlation);
+        $registered = $auth->register('activity@example.test', '192.0.2.40', $correlation);
         $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
         $session = $this->authSecurityService()->login('activity@example.test', 'correct horse battery staple', '192.0.2.40', 'PHPUnit', $correlation);
         $version = fn () => $this->connection->fetchOne('SELECT ctid::text FROM commercial.control_sessions WHERE control_user_id = ?', [$registered['user_id']]);
@@ -35,7 +35,7 @@ final class ControlAuthTest extends DatabaseTestCase
     {
         $auth = $this->authService();
         $correlation = $this->uuid();
-        $registered = $auth->register('activity-revoked@example.test', 'correct horse battery staple', '192.0.2.41', $correlation);
+        $registered = $auth->register('activity-revoked@example.test', '192.0.2.41', $correlation);
         $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
         $session = $this->authSecurityService()->login('activity-revoked@example.test', 'correct horse battery staple', '192.0.2.41', 'PHPUnit', $correlation);
         $auth->authenticateAccessToken($session['access_token']);
@@ -48,7 +48,7 @@ final class ControlAuthTest extends DatabaseTestCase
     {
         $auth = $this->authService();
         $correlation = $this->uuid();
-        $registered = $auth->register(' User@Example.com ', 'correct horse battery staple', '192.0.2.1', $correlation);
+        $registered = $auth->register(' User@Example.com ', '192.0.2.1', $correlation);
         $row = $this->connection->fetchAssociative('SELECT email, email_normalized, password_hash, status FROM commercial.control_users WHERE id = ?', [$registered['user_id']]);
         self::assertIsArray($row);
         self::assertSame('User@Example.com', $row['email']);
@@ -85,7 +85,7 @@ final class ControlAuthTest extends DatabaseTestCase
         $ip = '192.0.2.46';
         $email = 'logout-rotation@example.test';
         $password = 'correct horse battery staple';
-        $registered = $auth->register($email, $password, $ip, $correlation);
+        $registered = $auth->register($email, $ip, $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $this->authSecurityService()->login($email, $password, $ip, 'PHPUnit', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
@@ -114,8 +114,8 @@ final class ControlAuthTest extends DatabaseTestCase
     {
         $auth = $this->authService();
         $correlation = $this->uuid();
-        $registered = $auth->register('Mixed@Example.com', 'correct horse battery staple', '192.0.2.10', $correlation);
-        $this->expectAuthFailure(fn () => $auth->register('mixed@example.com', 'another correct horse battery', '192.0.2.11', $correlation), 'email_unavailable');
+        $registered = $auth->register('Mixed@Example.com', '192.0.2.10', $correlation);
+        $this->expectAuthFailure(fn () => $auth->register('mixed@example.com', '192.0.2.11', $correlation), 'email_unavailable');
         $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation);
         $this->expectAuthFailure(
             fn () => $this->authSecurityService()->login('mixed@example.com', 'incorrect login phrase', '192.0.2.11', 'PHPUnit', $correlation),
@@ -142,7 +142,7 @@ final class ControlAuthTest extends DatabaseTestCase
             new \ControlPlane\Identity\Security\DatabaseRateLimiter($this->connection, $tokens), $this->authService(), 3600, 300, 600, 900,
         );
         $this->user('active-login@example.test');
-        $this->authService()->register('pending-login@example.test', 'correct horse battery staple', '192.0.2.12', $this->uuid());
+        $this->authService()->register('pending-login@example.test', '192.0.2.12', $this->uuid());
         foreach (['active-login' => 'wrong password', 'pending-login' => 'valid password', 'unknown-login' => 'wrong password'] as $name => $password) {
             $operations = 0;
             $this->expectAuthFailure(fn () => $security->login($name . '@example.test', $password, '192.0.2.12', 'test', $this->uuid()), 'invalid_credentials');
@@ -157,7 +157,7 @@ final class ControlAuthTest extends DatabaseTestCase
         $ip = '192.0.2.42';
         $email = 'remaining@example.test';
         $password = 'correct horse battery staple';
-        $registered = $auth->register($email, $password, $ip, $correlation);
+        $registered = $auth->register($email, $ip, $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $this->authSecurityService()->login($email, $password, $ip, 'PHPUnit', $correlation);
         $this->connection->executeStatement(
@@ -178,7 +178,7 @@ final class ControlAuthTest extends DatabaseTestCase
         $ip = '192.0.2.43';
         $email = 'archived@example.test';
         $password = 'correct horse battery staple';
-        $registered = $auth->register($email, $password, $ip, $correlation);
+        $registered = $auth->register($email, $ip, $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $browser = $security->login($email, $password, $ip, 'PHPUnit', $correlation, true);
         $native = $security->login($email, $password, $ip, 'PHPUnit', $correlation);
@@ -199,7 +199,7 @@ final class ControlAuthTest extends DatabaseTestCase
         $email = 'browser-session@example.test';
         $password = 'correct horse battery staple';
         $ip = '192.0.2.45';
-        $registered = $auth->register($email, $password, $ip, $correlation);
+        $registered = $auth->register($email, $ip, $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $browser = $security->login($email, $password, $ip, 'PHPUnit', $correlation, true);
         $native = $security->login($email, $password, $ip, 'PHPUnit', $correlation);
@@ -233,11 +233,11 @@ final class ControlAuthTest extends DatabaseTestCase
     {
         $auth = $this->authService();
         $correlation = $this->uuid();
-        $registered = $auth->register('expired@example.com', 'correct horse battery staple', '192.0.2.20', $correlation);
+        $registered = $auth->register('expired@example.com', '192.0.2.20', $correlation);
         $this->connection->executeStatement("UPDATE commercial.control_user_email_verifications SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE control_user_id = ?", [$registered['user_id']]);
         $this->expectAuthFailure(fn () => $auth->verifyEmail($registered['verification_token'], 'correct horse battery staple', $correlation), 'verification_expired');
 
-        $fresh = $auth->register('session@example.com', 'correct horse battery staple', '192.0.2.21', $correlation);
+        $fresh = $auth->register('session@example.com', '192.0.2.21', $correlation);
         $auth->verifyEmail($fresh['verification_token'], 'correct horse battery staple', $correlation);
         $session = $this->authSecurityService()->login('session@example.com', 'correct horse battery staple', '192.0.2.21', 'PHPUnit', $correlation);
         $this->connection->executeStatement("UPDATE commercial.control_sessions SET issued_at = now() - interval '2 hours', expires_at = now() - interval '1 hour', access_expires_at = now() - interval '1 hour 1 second' WHERE control_user_id = ?", [$fresh['user_id']]);

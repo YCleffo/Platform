@@ -31,21 +31,21 @@ final readonly class AuthService
     }
 
     /** @return array{user_id: string, verification_token: string} */
-    public function register(string $emailInput, string $password, string $ip, string $correlationId, ?string $locale = null): array
+    public function register(string $emailInput, string $ip, string $correlationId, ?string $locale = null): array
     {
         $this->rateLimiter->consume('auth.register.ip', $ip, 5, 3600);
         $email = EmailPolicy::normalize($emailInput);
-        PasswordPolicy::validate($password);
         $userId = Uuid::v7()->toRfc4122();
         $principal = new ControlUserPrincipal($userId, $email['normalized'], '');
-        $passwordHash = $this->passwordHasher->hashPassword($principal, $password);
+        // A per-request random credential keeps hashing costs uniform without accepting a password before verification.
+        $passwordHash = $this->passwordHasher->hashPassword($principal, $this->tokens->randomToken());
 
         $verificationToken = $this->connection->transactional(
             function (Connection $connection) use ($userId, $email, $passwordHash, $correlationId, $locale): ?string {
                 $created = $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.control_users
- (id, email, email_normalized, password_hash, status, password_changed_at)
-VALUES (?, ?, ?, ?, 'pending_verification', now())
+ (id, email, email_normalized, password_hash, status)
+VALUES (?, ?, ?, ?, 'pending_verification')
 ON CONFLICT (email_normalized) DO NOTHING
 SQL, [$userId, $email['email'], $email['normalized'], $passwordHash]);
                 if ($created === 0) {

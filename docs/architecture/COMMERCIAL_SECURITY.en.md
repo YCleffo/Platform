@@ -55,6 +55,8 @@ Sensitive calculations, refunds, signatures, and saved methods require recent pr
 
 Registration, login, re-submission, token update, and account creation are restricted by expiring counters with HMAC keys. The API body is up to 64 KiB. Errors do not reveal SQL, tracing, paths, or secrets.
 
+Commercial registration only requires an email address. Send `email` and optionally the message language `locale` to `POST /api/control/auth/register`. The server ignores any password supplied by older clients. Until verification, the server stores a hash of a random value it never issues and leaves `password_changed_at` unset. Both new and existing addresses incur the same hashing operation.
+
 For valid registration requests within the general limit of five attempts per IP per hour, both new and existing addresses receive HTTP 202 with `verification_required`. For an existing address, `user_id` is a random request reference. Registration leaves the existing password unchanged, issues no token or session and does not resend verification mail.
 
 An active, verified account holder receives a notice of the repeated attempt through `control_user.registration_attempted` in the security email outbox. A separate counter allows three notices per hourly window per normalized address across all IPs. Reaching this limit or encountering a queue error leaves the public response unchanged. The event carries only the user ID and message language. The worker rechecks that the account is active and unarchived, applies the `control_security_notification` transfer policy and sends a message without links or access codes. Resending verification for an unverified address remains a separate action.

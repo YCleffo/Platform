@@ -132,7 +132,7 @@ final class ConcurrencyTest extends TestCase
         $correlation = Uuid::v7()->toRfc4122();
         $ipPart = bin2hex(random_bytes(4));
         $clientIp = '2001:db8::' . substr($ipPart, 0, 4) . ':' . substr($ipPart, 4, 4);
-        $registered = $services->sessions->register('tokens-' . bin2hex(random_bytes(5)) . '@example.test', 'correct horse battery staple', $clientIp, $correlation);
+        $registered = $services->sessions->register('tokens-' . bin2hex(random_bytes(5)) . '@example.test', $clientIp, $correlation);
         self::assertSame([0, 2], $this->race('verify', $registered['verification_token'], $correlation, $registered['verification_token'], $correlation));
         $session = $services->security->login('tokens-' . $this->emailSuffix($registered['user_id']), 'correct horse battery staple', $clientIp, 'PHPUnit', $correlation);
         self::assertSame([0, 2], $this->race('refresh', $session['refresh_token'], $correlation, $session['refresh_token'], $correlation));
@@ -145,7 +145,7 @@ final class ConcurrencyTest extends TestCase
         $email = 'resend-' . bin2hex(random_bytes(6)) . '@example.test';
         $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
         $correlation = Uuid::v7()->toRfc4122();
-        $registered = $auth->register($email, 'correct horse battery staple', $ip, $correlation);
+        $registered = $auth->register($email, $ip, $correlation);
         $this->connection->beginTransaction();
         $worker = null;
         $status = null;
@@ -189,7 +189,7 @@ final class ConcurrencyTest extends TestCase
         $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
         $email = 'logout-' . bin2hex(random_bytes(6)) . '@example.test';
         $password = 'correct horse battery staple';
-        $registered = $services->sessions->register($email, $password, $ip, $correlation);
+        $registered = $services->sessions->register($email, $ip, $correlation);
         $services->sessions->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $services->security->login($email, $password, $ip, 'PHPUnit', $correlation);
         $principal = $services->sessions->authenticateAccessToken($session['access_token']);

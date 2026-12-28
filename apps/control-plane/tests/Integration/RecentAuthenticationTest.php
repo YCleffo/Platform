@@ -17,7 +17,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $correlation = $this->uuid();
         $email = 'recent-' . bin2hex(random_bytes(5)) . '@example.test';
         $password = 'correct horse battery staple';
-        $registered = $auth->register($email, $password, '192.0.2.77', $correlation);
+        $registered = $auth->register($email, '192.0.2.77', $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.77', 'recent test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
@@ -57,7 +57,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $correlation = $this->uuid();
         $email = 'replay-' . bin2hex(random_bytes(5)) . '@example.test';
         $password = 'correct horse battery staple';
-        $registered = $auth->register($email, $password, '192.0.2.78', $correlation);
+        $registered = $auth->register($email, '192.0.2.78', $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.78', 'replay test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);
@@ -81,7 +81,7 @@ final class RecentAuthenticationTest extends DatabaseTestCase
         $correlation = $this->uuid();
         $email = 'wrong-' . bin2hex(random_bytes(5)) . '@example.test';
         $password = 'correct horse battery staple';
-        $registered = $auth->register($email, $password, '192.0.2.79', $correlation);
+        $registered = $auth->register($email, '192.0.2.79', $correlation);
         $auth->verifyEmail($registered['verification_token'], $password, $correlation);
         $session = $security->login($email, $password, '192.0.2.79', 'wrong test', $correlation);
         $principal = $auth->authenticateAccessToken($session['access_token']);

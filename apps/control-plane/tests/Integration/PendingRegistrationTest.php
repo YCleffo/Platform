@@ -6,6 +6,7 @@ namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Identity\Application\AuthService;
 use ControlPlane\Kernel;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,13 +32,27 @@ final class PendingRegistrationTest extends DatabaseTestCase
             $email = 'pending-' . bin2hex(random_bytes(8)) . '@example.test';
             $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
             $initialPassword = 'Synthetic registration phrase ' . bin2hex(random_bytes(8));
-            $pending = $auth->register($email, $initialPassword, $ip, $this->uuid());
+            $pending = $auth->register($email, $ip, $this->uuid());
+            // Reproduce a committed account from before v4, when registration set the password.
+            $legacy = DriverManager::getConnection($this->connection->getParams());
+            try {
+                self::assertSame(1, $legacy->executeStatement(
+                    "UPDATE commercial.control_users SET password_hash = ?, password_changed_at = now()
+                     WHERE id = ? AND status = 'pending_verification'",
+                    [password_hash($initialPassword, PASSWORD_BCRYPT), $pending['user_id']],
+                ));
+            } finally {
+                $legacy->close();
+            }
             $otherPassword = 'The repeated registration is not proof of ownership';
             $duplicate = $this->post($kernel, 'register', [
                 'email' => strtoupper($email),
                 'password' => $otherPassword,
             ], $ip);
             self::assertSame(Response::HTTP_ACCEPTED, $duplicate->getStatusCode());
+            $existing = $this->verificationState($pending['user_id']);
+            self::assertIsString($existing['password_hash']);
+            self::assertTrue(password_verify($initialPassword, $existing['password_hash']));
 
             $link = $resend ? $auth->resendVerification($email, $ip, $this->uuid()) : $pending['verification_token'];
             self::assertIsString($link);
@@ -89,7 +104,7 @@ final class PendingRegistrationTest extends DatabaseTestCase
             self::assertInstanceOf(AuthService::class, $auth);
             $email = 'invalid-' . bin2hex(random_bytes(8)) . '@example.test';
             $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
-            $pending = $auth->register($email, 'An unverified password', $ip, $this->uuid());
+            $pending = $auth->register($email, $ip, $this->uuid());
             $token = $pending['verification_token'];
             foreach (['short', "fixture with a newline\n", str_repeat('a', 4097)] as $password) {
                 $invalid = $this->post($kernel, 'verify', ['token' => $token, 'password' => $password], $ip);
@@ -110,7 +125,7 @@ final class PendingRegistrationTest extends DatabaseTestCase
         $auth = $this->authService();
         $email = 'rollback@example.test';
         $ip = '192.0.2.134';
-        $pending = $auth->register($email, 'An unverified password', $ip, $this->uuid());
+        $pending = $auth->register($email, $ip, $this->uuid());
         $before = $this->verificationState($pending['user_id']);
         $this->connection->executeStatement(
             "ALTER TABLE commercial.outbox_events ADD CONSTRAINT synthetic_verification_failure

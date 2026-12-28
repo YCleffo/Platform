@@ -32,6 +32,8 @@ Wait for `PASS` before reopening traffic. For `processing_roles.control_refund_r
 
 If the plan includes [Realtime 004](../architecture/REALTIME_ARCHITECTURE.en.md), use a restored copy to estimate the time and disk space needed to build the index. Writes to `realtime.outbox_events` wait during the build. After migration and before starting applications, run the `python scripts/database/provision-runtime-roles.py all` step below again to grant permissions on new objects (use `core` for standalone Core). The index calls `realtime.retention_keys` for non-chat events. If the application role lacks `EXECUTE`, PostgreSQL rejects those writes with `42501` even when chat writes succeed.
 
+Upgrade the Commercial client and server together. In [API version 4](../architecture/COMMERCIAL_SECURITY.en.md), registration starts with an email address. The mailbox owner sets a password using the link in the email, including links issued before the upgrade. An old client that sends a token alone to `POST /api/control/auth/verify` receives 422. Open the still-valid link in the updated client. Check the transition on a test account in the `pending_verification` state.
+
 For Commercial, time the index builds on a copy with a comparable volume of history. Migration `Version20261228000300` indexes `dead` events in `commercial.outbox_events`, and `Version20261228000500` indexes late refund conflicts in `commercial.audit_events`. The builds scan both tables in full and block writes to them until the transaction commits. Include this time in the maintenance window.
 
 After [Activity 014](../architecture/TYPING_3_ARCHITECTURE.en.md), regrade a typing attempt scored before migration 013 on the restored copy. Compare its saved speed and pass status with the original values.

@@ -142,7 +142,7 @@ try {
             break;
         case 'register':
             [$correlationId, $ip] = explode('|', $extra);
-            (new IdentityServices($connection))->sessions->register($value, 'correct horse battery staple', $ip, $correlationId);
+            (new IdentityServices($connection))->sessions->register($value, $ip, $correlationId);
             break;
         case 'verify_after_resend':
         case 'verify':

@@ -65,7 +65,7 @@ final class AuthController extends AbstractController
         $data = ApiRequest::json($request);
         $locale = ApiRequest::nullableString($data, 'locale') ?? $request->getPreferredLanguage(['en', 'ru']) ?? 'en';
         try {
-            $result = $this->auth->register(ApiRequest::string($data, 'email'), ApiRequest::string($data, 'password'), $this->ip($request), ApiRequest::correlationId($request), $locale);
+            $result = $this->auth->register(ApiRequest::string($data, 'email'), $this->ip($request), ApiRequest::correlationId($request), $locale);
             $reference = $result['user_id'];
         } catch (AuthFailure $failure) {
             // Keep the public response shape without exposing an existing account identifier.
