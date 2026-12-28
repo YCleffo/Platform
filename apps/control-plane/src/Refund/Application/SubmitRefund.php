@@ -235,12 +235,15 @@ final readonly class SubmitRefund
         return $this->connection->transactional(static function (Connection $db) use ($refundId): array|false {
             RefundAvailability::lockPayment($db, $refundId);
             $row = $db->fetchAssociative(<<<'SQL'
-SELECT COALESCE(reviewed_at, created_at) AS window_start, last_attempted_at IS NULL AS first_dispatch
+SELECT payment_id, COALESCE(reviewed_at, created_at) AS window_start, last_attempted_at IS NULL AS first_dispatch
 FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
     AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
 SQL, [$refundId]);
             if ($row === false || ProviderRequestWindow::expired((string) $row['window_start'])) {
                 return false;
+            }
+            if (ReviewRefund::hasOpenConflict($db, (string) $row['payment_id'])) {
+                throw new \DomainException('The payment has an unresolved late refund.');
             }
             // Commit the latest dispatch before the POST, including a crash before any response.
             $db->executeStatement(<<<'SQL'

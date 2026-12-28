@@ -9,6 +9,7 @@ use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Payment\Provider\ProviderRefund;
 use ControlPlane\Refund\Application\ReconcileRefunds;
+use ControlPlane\Refund\Application\ReviewRefund;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -166,6 +167,38 @@ final class CloseMissingRefundTest extends RefundTestCase
         self::assertSame('pending', $this->refundReader()->one($owner, $account, $id)['status']);
         self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
         self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testUnresolvedLateEvidenceSurvivesAnEmptyListAndPreventsAnotherDispatch(): void
+    {
+        [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        $replacement = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'replacement', $this->uuid())['id'];
+        $this->approveRefund($replacement);
+        $gateway->duringList = function () use ($id, $reference, $service): void {
+            $success = new ProviderRefund('late', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+            try {
+                $service->processAuthoritative($this->refundMerchant($id), $success, $this->uuid());
+                self::fail('An original cancellation cannot be overwritten by a late settlement.');
+            } catch (\DomainException) {
+                self::addToAssertionCount(1);
+            }
+        };
+        try {
+            $service->submit($replacement, $this->uuid());
+            self::fail('A conflict appeared after the provider prepared its list.');
+        } catch (\DomainException) {
+            self::assertSame([], $gateway->createCalls);
+        }
+        $open = ReviewRefund::OPEN_LATE_CONFLICT;
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE r.id=? AND $open", [$id]));
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement('DELETE FROM commercial.refund_late_conflicts WHERE refund_id=?', [$id]));
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement("UPDATE commercial.refund_late_conflicts SET provider_refund_id='fake' WHERE refund_id=?", [$id]));
+        $this->expectDatabaseRejection(fn () => $this->connection->executeStatement('UPDATE commercial.refunds SET settles_refund_id=? WHERE id=?', [$id, $replacement]));
     }
 
     public function testLateVerifiedSuccessSurfacesAConflictAndBlocksASecondPayoutOnTheSamePayment(): void

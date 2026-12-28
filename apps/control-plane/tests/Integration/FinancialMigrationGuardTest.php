@@ -8,6 +8,7 @@ use ControlPlane\Migrations\Version20261227000300;
 use ControlPlane\Migrations\Version20261227000400;
 use ControlPlane\Migrations\Version20261228000100;
 use ControlPlane\Migrations\Version20261228000600;
+use ControlPlane\Migrations\Version20261228000700;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Exception\DriverException;
@@ -21,6 +22,27 @@ use Doctrine\Migrations\Version\Version;
 
 final class FinancialMigrationGuardTest extends RefundTestCase
 {
+    public function testDowngradePreservesUnresolvedProviderEvidence(): void
+    {
+        [$owner, $account, $payment, , $line, , $reference] = $this->succeededRefundablePayment('guard-late-conflict');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'guard-late-conflict', $this->uuid())['id'];
+        $actor = $this->integrationOperator('payment')->id();
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+            reviewed_at=now()-interval '25 hours', last_error_code='refund_manual_review' WHERE id=?", [$actor, $id]);
+        $submission = $this->refundSubmission(new FakeRefundProviderGateway());
+        $submission->closeMissing($actor, $id, $this->uuid());
+        $success = new \ControlPlane\Payment\Provider\ProviderRefund('late', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        try {
+            $submission->processAuthoritative($this->refundMerchant($id), $success, $this->uuid());
+            self::fail('The provider conflict needs manual review.');
+        } catch (\DomainException) {
+            self::addToAssertionCount(1);
+        }
+        $this->assertDowngradeRefused([Version20261228000700::class], 'Cannot discard late refund evidence.');
+    }
+
     public function testDowngradeCannotDiscardTheWindowOfAnUnconfirmedRefund(): void
     {
         [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('guard-refund-window');

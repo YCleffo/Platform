@@ -39,6 +39,12 @@ final readonly class ApplyAuthoritativeRefund
             if (in_array($row['status'], ['succeeded', 'canceled'], true)) {
                 if ($row['status'] === 'canceled' && $row['last_error_code'] === RefundHistory::MISSING
                     && $provider->status === 'succeeded' && $provider->localRefundId === $row['id']) {
+                    if ($connection->fetchOne("SELECT 1 FROM commercial.refunds WHERE settles_refund_id=? AND provider_refund_id=? AND status='succeeded'",
+                        [$row['id'], $provider->id]) !== false) {
+                        return false;
+                    }
+                    $connection->executeStatement('INSERT INTO commercial.refund_late_conflicts(refund_id,provider_refund_id)
+                        VALUES (?,?) ON CONFLICT DO NOTHING', [$row['id'], $provider->id]);
                     $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.audit_events (actor_type,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
 SELECT 'system', ?, 'refund.late_provider_conflict', 'refund', ?, ?, 'failure'

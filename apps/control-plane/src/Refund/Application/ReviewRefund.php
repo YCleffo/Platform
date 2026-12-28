@@ -15,6 +15,21 @@ final readonly class ReviewRefund
 {
     /** Shared read model for the operator queue and backlog metrics. Alias r is commercial.refunds. */
     public const QUEUE_PREDICATE = "r.status='pending' AND (r.review_status='requested' OR r.last_error_code='refund_manual_review')";
+    public const OPEN_LATE_CONFLICT = "r.status='canceled' AND r.last_error_code='" . RefundHistory::MISSING . "' AND " . <<<'SQL'
+EXISTS (
+ SELECT FROM commercial.refund_late_conflicts evidence
+ WHERE evidence.refund_id=r.id AND NOT EXISTS (
+    SELECT FROM commercial.refunds settled WHERE settled.settles_refund_id=r.id AND settled.status='succeeded'
+     AND (evidence.provider_refund_id IS NULL OR settled.provider_refund_id=evidence.provider_refund_id)
+ )
+)
+SQL;
+
+    public static function hasOpenConflict(Connection $db, string $paymentId): bool
+    {
+        return $db->fetchOne('SELECT 1 FROM commercial.refunds r WHERE r.payment_id=? AND ' . self::OPEN_LATE_CONFLICT . ' LIMIT 1', [$paymentId]) !== false;
+    }
+
     public const NOTIFICATION = 'refund.review_notification_requested';
     private const RECIPIENTS = FinancialOperator::ACTIVE . <<<'SQL'
 
