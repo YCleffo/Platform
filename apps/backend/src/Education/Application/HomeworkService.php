@@ -106,6 +106,11 @@ final readonly class HomeworkService
                 }
                 $replay = $this->store->replay($scope, $operation, $key, $resource, $input);
                 if ($replay !== null) {
+                    $saved = $replay['submission'] ?? null;
+                    if (!is_array($saved)) {
+                        throw new \UnexpectedValueException('Missing saved homework submission.');
+                    }
+                    $replay['submission'] = $this->extensions->replaySubmission($scope, $saved);
                     return $replay;
                 }
             }
@@ -377,7 +382,7 @@ final readonly class HomeworkService
         if ($late && !$assignment['allowLate']) {
             throw new EducationError(409, 'deadline_passed');
         }
-        $attempt = $this->extensions->validateSubmission($scope, $assignment, $this->extensions->submissionView($scope, $assignment, $submission));
+        $attempt = $this->extensions->validateSubmission($scope, $assignment, $submission);
         if ($submission['id'] === null) {
             $this->store->saveDraft($scope, $recipient, $submission, '', $now);
             $submission = $this->store->submission($scope, $recipient, true);

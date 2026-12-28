@@ -384,9 +384,10 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
                 ':snapshot' => json_encode($assignment, JSON_THROW_ON_ERROR), ':text' => $submission['text'], ':attempt' => $attemptId, ':now' => $now, ':late' => $late ? 'true' : 'false', ':key' => $key],
         );
         $this->execute(
-            'UPDATE education.homework_submissions SET state=:state,version=version+1,updated_at=CAST(:now AS timestamptz)
+            'UPDATE education.homework_submissions SET state=:state,selected_activity_attempt_id=CAST(:attempt AS uuid),
+            version=version+1,updated_at=CAST(:now AS timestamptz)
             WHERE id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid)',
-            [':state' => $sequence === 1 ? 'SUBMITTED' : 'RESUBMITTED', ':now' => $now, ':id' => $submission['id'], ':org' => $scope->organizationId],
+            [':state' => $sequence === 1 ? 'SUBMITTED' : 'RESUBMITTED', ':attempt' => $attemptId, ':now' => $now, ':id' => $submission['id'], ':org' => $scope->organizationId],
         );
     }
 

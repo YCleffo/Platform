@@ -40,60 +40,15 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         $recipient = (string) $submission['recipientId'];
         if (in_array($assignment['type'], ['typing', 'activity'], true)) {
             $this->availability->lockEnabled($scope->organizationId, (string) $assignment['activityCode']);
-            $published = ActivityReadProjection::publishedWork($scope->organizationId);
-            $order = match ($assignment['attemptPolicy'] ?? 'latest') {
-                'first' => 'a.finished_at, a.id',
-                'best' => 'a.raw_score DESC NULLS LAST, a.percentage DESC NULLS LAST, a.finished_at DESC, a.id',
-                default => 'a.finished_at DESC, a.id DESC',
-            };
-            $row = $this->db->createCommand(
-                "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.runtime_config, a.plugin_code AS code
-                 FROM education.homework_attempt_links l
-                 JOIN education.homework_recipients r ON r.id = l.recipient_id
-                 JOIN ({$published->sql}) a ON a.id = l.attempt_id AND a.organization_id = r.organization_id
-                 WHERE r.id = CAST(:recipient AS uuid)
-                   AND r.organization_id = CAST(:org AS uuid)
-                   AND r.person_id = a.participant_person_id
-                   AND r.student_id = CAST(:student AS uuid)
-                   AND a.assignment_id = r.activity_assignment_id
-                   AND COALESCE(a.passed, false) = true
-                   AND l.answer_sequence = (
-                       SELECT count(*) + 1
-                       FROM education.homework_submission_versions vv
-                       JOIN education.homework_submissions ss ON ss.id = vv.submission_id
-                       WHERE ss.recipient_id = r.id
-                   )
-                   AND NOT EXISTS (
-                       SELECT 1 FROM education.homework_submission_versions v WHERE v.activity_attempt_id = a.id
-                   )
-                 ORDER BY {$order}
-                 LIMIT 1",
-                [...$published->params, ':recipient' => $recipient, ':org' => $scope->organizationId, ':student' => $scope->studentId],
-            )->queryOne();
-
-            if (!is_array($row)) {
-                throw new EducationError(422, 'activity_result_required');
-            }
-            $this->access->assertResource($scope, 'attempt', (string) $row['id']);
-            $attemptConfig = Input::json($row['runtime_config']);
-            $proof = $this->activityResults->forAttempt($scope->organizationId, (string) $row['id'], publishedOnly: true);
-            if (
-                $proof === null
-                || !ActivityCode::matchesHomeworkConfig(
-                    $this->activityPlugins,
-                    (string) $row['code'],
-                    (string) $row['activityId'],
-                    $attemptConfig,
-                    ActivityPayload::assoc($assignment['activityConfig'] ?? null),
-                )
-            ) {
+            $proof = $this->draftResult($scope, $assignment, $submission, forSubmit: true);
+            if ($proof === null) {
                 throw new EducationError(422, 'activity_result_required');
             }
             if (($proof['passed'] ?? true) === false) {
                 throw new EducationError(422, 'activity_target_not_reached');
             }
 
-            return (string) $row['id'];
+            return (string) $proof['attemptId'];
         }
 
         $count = (int) $this->db->createCommand(
@@ -108,6 +63,69 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         }
 
         return null;
+    }
+
+    /** The editable answer previews exactly the policy winner. Only a preview can fall back to a failed selection. */
+    private function draftResult(Scope $scope, array $assignment, array $submission, bool $forSubmit): ?array
+    {
+        $published = ActivityReadProjection::publishedWork($scope->organizationId);
+        $order = match ($assignment['attemptPolicy'] ?? 'latest') {
+            'first' => 'a.finished_at, a.id',
+            'best' => 'a.raw_score DESC NULLS LAST, a.percentage DESC NULLS LAST, a.finished_at DESC, a.id',
+            default => 'a.finished_at DESC, a.id DESC',
+        };
+        $row = $this->db->createCommand(
+            "SELECT a.id::text, a.activity_id::text AS \"activityId\", a.runtime_config, a.plugin_code AS code
+             FROM education.homework_attempt_links l
+             JOIN education.homework_recipients r ON r.id = l.recipient_id
+             JOIN ({$published->sql}) a ON a.id = l.attempt_id AND a.organization_id = r.organization_id
+             WHERE r.id = CAST(:recipient AS uuid)
+               AND r.organization_id = CAST(:org AS uuid)
+               AND r.person_id = a.participant_person_id
+               AND r.student_id = CAST(:student AS uuid)
+               AND a.assignment_id = r.activity_assignment_id
+               AND (COALESCE(a.passed, false) OR a.id = CAST(:preview AS uuid))
+               AND l.answer_sequence = (
+                   SELECT count(*) + 1
+                   FROM education.homework_submission_versions vv
+                   JOIN education.homework_submissions ss ON ss.id = vv.submission_id
+                   WHERE ss.recipient_id = r.id
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM education.homework_submission_versions v WHERE v.activity_attempt_id = a.id
+               )
+             ORDER BY COALESCE(a.passed, false) DESC, {$order}
+             LIMIT 1",
+            [
+                ...$published->params,
+                ':recipient' => $submission['recipientId'],
+                ':org' => $scope->organizationId,
+                ':student' => $forSubmit ? $scope->studentId : $submission['studentId'],
+                ':preview' => $forSubmit ? null : $submission['selectedActivityAttemptId'],
+            ],
+        )->queryOne();
+        if (!is_array($row)) {
+            return null;
+        }
+        $attempt = (string) $row['id'];
+        if ($forSubmit) {
+            $this->access->assertResource($scope, 'attempt', $attempt);
+        } elseif (!$this->access->resourceAllowed($scope->personId, 'attempt', $attempt)
+            || ($scope->personId !== $submission['personId']
+                && !$this->access->resourceAllowed((string) $submission['personId'], 'attempt', $attempt))) {
+            return null;
+        }
+        if (!ActivityCode::matchesHomeworkConfig(
+            $this->activityPlugins,
+            (string) $row['code'],
+            (string) $row['activityId'],
+            Input::json($row['runtime_config']),
+            ActivityPayload::assoc($assignment['activityConfig'] ?? null),
+        )) {
+            return null;
+        }
+        $result = $this->activityResults->forAttempt($scope->organizationId, $attempt, publishedOnly: true);
+        return $result === null ? null : ['attemptId' => $attempt] + $result;
     }
 
     public function assignmentView(Scope $scope, array $assignment): array
@@ -151,13 +169,56 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
                 'f.id IN (SELECT file_id FROM education.homework_version_files WHERE version_id=CAST(:id AS uuid))',
                 [':id' => $version['id'], ':org' => $scope->organizationId],
             );
-            $version['activityResult'] = $this->result($version['activityAttemptId'] ?? null, $scope);
             $versions[] = $version;
         }
         $submission['versions'] = $versions;
-        $submission['currentVersion'] = $versions === [] ? null : $versions[array_key_last($versions)];
-        $submission['selectedActivityResult'] = $this->result($submission['selectedActivityAttemptId'] ?? null, $scope);
+        return $this->activityView($scope, $submission, $assignment);
+    }
 
+    public function replaySubmission(Scope $scope, array $submission): array
+    {
+        // Historical snapshots carried the last attachment under an undocumented key.
+        // Only the recorded answer version proves what was submitted.
+        unset($submission['selectedActivityResult']);
+        return $this->activityView($scope, $submission, null);
+    }
+
+    /** A replay has no live assignment. Keep the saved marks but recheck their visibility. */
+    private function activityView(Scope $scope, array $submission, ?array $assignment): array
+    {
+        $allowed = null;
+        $versions = PostgresValue::rows($submission['versions']);
+        foreach ($versions as &$version) {
+            $attempt = $version['activityAttemptId'] ?? null;
+            if (!is_string($attempt)) {
+                $version['activityResult'] = null;
+                continue;
+            }
+            $allowed ??= $this->access->progressFilter([$scope->personId, PostgresValue::text($submission['personId'])]);
+            $result = $allowed('attempt', $attempt)
+                ? $this->activityResults->forAttempt($scope->organizationId, $attempt, publishedOnly: $scope->studentId !== null)
+                : null;
+            if ($result === null || $assignment !== null) {
+                $version['activityResult'] = $result;
+            }
+        }
+        unset($version);
+        $submission['versions'] = $versions;
+        $current = $versions === [] ? null : $versions[array_key_last($versions)];
+        $submission['currentVersion'] = $current;
+        $submission['activityResult'] = null;
+        if ($assignment !== null && in_array($assignment['type'], ['typing', 'activity'], true)
+            && in_array($submission['state'], ['IN_PROGRESS', 'RETURNED'], true)) {
+            $proof = $this->draftResult($scope, $assignment, $submission, forSubmit: false);
+            $submission['activityResult'] = $proof;
+            $submission['selectedActivityAttemptId'] = $proof['attemptId'] ?? null;
+        } elseif ($current !== null && isset($current['activityResult'])
+            && in_array($submission['state'], ['SUBMITTED', 'RESUBMITTED', 'REVIEWED'], true)) {
+            $submission['activityResult'] = $current['activityResult'];
+            $submission['selectedActivityAttemptId'] = $current['activityAttemptId'];
+        } else {
+            $submission['selectedActivityAttemptId'] = null;
+        }
         return $submission;
     }
 
@@ -348,13 +409,6 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
              FROM education.homework_files f WHERE f.organization_id=CAST(:org AS uuid) AND ' . $where . ' ORDER BY f.created_at,f.id',
             $params,
         )->queryAll();
-    }
-
-    private function result(mixed $attempt, Scope $scope): ?array
-    {
-        return is_string($attempt)
-            ? $this->activityResults->forAttempt($scope->organizationId, $attempt, publishedOnly: $scope->studentId !== null)
-            : null;
     }
 
     private function notify(Scope $scope, string $person, string $event, array $assignment, string $path, string $key): void
