@@ -66,19 +66,22 @@ FROM commercial.background_job_status ORDER BY job_code
 SQL);
     }
 
-    /** @return array{pendingOutboxCount:int,oldestPendingAgeSeconds:?int} */
+    /** @return array{pendingOutboxCount:int,oldestPendingAgeSeconds:?int,deadOutboxCount:int} */
     public function outboxBacklog(): array
     {
+        // Separate predicates keep both counts on partial indexes and dead events out of the waiting age.
         $row = $this->db->fetchAssociative(<<<'SQL'
 SELECT count(*)::integer AS pending_count,
+       (SELECT count(*) FROM commercial.outbox_events WHERE status='dead') AS dead_count,
        EXTRACT(EPOCH FROM (clock_timestamp() - min(created_at)))::integer AS oldest_age
 FROM commercial.outbox_events WHERE status IN ('pending','failed')
 SQL);
-        if ($row === false || !array_key_exists('pending_count', $row) || !array_key_exists('oldest_age', $row)) {
+        if ($row === false || !isset($row['pending_count'], $row['dead_count']) || !array_key_exists('oldest_age', $row)) {
             throw new \RuntimeException('Outbox backlog status is unavailable.');
         }
         return ['pendingOutboxCount' => (int) $row['pending_count'],
-            'oldestPendingAgeSeconds' => $row['oldest_age'] === null ? null : (int) $row['oldest_age']];
+            'oldestPendingAgeSeconds' => $row['oldest_age'] === null ? null : (int) $row['oldest_age'],
+            'deadOutboxCount' => (int) $row['dead_count']];
     }
 
     /** @return array{paidUnappliedCount:int,recoveryRequiredCount:int,pendingCompensationRefundCount:int,oldestPendingCompensationAgeSeconds:?int,refundReviewCount:int,paymentReviewCount:int,oldestReviewAgeSeconds:?int} */

@@ -67,9 +67,12 @@ final readonly class MetricsController
             $outbox = $status->outboxBacklog();
             $lines[] = '# HELP platform_outbox_pending Events waiting for delivery.';
             $lines[] = '# TYPE platform_outbox_pending gauge';
+            $lines[] = '# HELP platform_outbox_dead Events no longer eligible for automatic delivery.';
+            $lines[] = '# TYPE platform_outbox_dead gauge';
             $lines[] = '# HELP platform_outbox_oldest_age_seconds Age of the oldest waiting event.';
             $lines[] = '# TYPE platform_outbox_oldest_age_seconds gauge';
             $lines[] = 'platform_outbox_pending{plane="commercial",queue="all"} ' . $outbox['pendingOutboxCount'];
+            $lines[] = 'platform_outbox_dead{plane="commercial",queue="all"} ' . $outbox['deadOutboxCount'];
             if ($outbox['oldestPendingAgeSeconds'] !== null) {
                 $lines[] = 'platform_outbox_oldest_age_seconds{plane="commercial",queue="all"} '
                     . $outbox['oldestPendingAgeSeconds'];
