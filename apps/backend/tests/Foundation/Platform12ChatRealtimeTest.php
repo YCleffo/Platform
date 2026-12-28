@@ -2904,6 +2904,137 @@ final class Platform12ChatRealtimeTest extends TestCase
         )->queryScalar());
     }
 
+    /** Start a transfer in another process and return once it finishes or waits for a lock held by this connection. */
+    private function startTransfer(string $org, array $actor, string $target, string $room, ?string $version): array
+    {
+        $pipes = [];
+        $process = proc_open(
+            [PHP_BINARY, dirname(__DIR__) . '/Support/chat-direct-room-race-worker.php', $org, '0',
+                $actor['personId'], $actor['accountId'], $target, $room, ...($version === null ? [] : [$version])],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        fclose($pipes[0]);
+        for ($attempt = 0; $attempt < 300; ++$attempt) {
+            if ($this->db->createCommand(
+                'SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))',
+            )->queryScalar() === true || !proc_get_status($process)['running']) {
+                return [$process, $pipes];
+            }
+            usleep(20_000);
+        }
+        proc_terminate($process);
+        throw new RuntimeException('The transfer neither finished nor waited.');
+    }
+
+    /** @return array{id?:string,error?:string} */
+    private function transferResult(array $worker): array
+    {
+        [$process, $pipes] = $worker;
+        $output = (string) stream_get_contents($pipes[1]);
+        $errors = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        proc_close($process);
+        self::assertSame('', $errors);
+        return json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function testRecoveryAndErasureOfTheOwnerNeverDeadlock(): void
+    {
+        $org = $this->createOrg('recovery-erasure');
+        $owner = $this->createMember($org, 'Disabled owner', 'core.admin');
+        $moderator = $this->createMember($org, 'Moderator', 'core.member');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$moderator['personId'], $target['personId']],
+        ])['id'];
+        $this->chat->updateMember($owner['identity'], $org, $room, $moderator['personId'], 'moderator');
+        $this->db->createCommand("UPDATE core.accounts SET status = 'disabled' WHERE id = :id", [':id' => $owner['accountId']])->execute();
+        $version = $this->chat->getRoom($moderator['identity'], $org, $room)['ownershipRecoveryVersion'] ?? null;
+        self::assertIsString($version);
+        $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('chat.account', 'delete');
+        self::assertNotNull($handler);
+
+        $erasure = $this->db->beginTransaction();
+        try {
+            // ErasureExecutor locks the subject before running the handler that locks their rooms.
+            $this->db->createCommand('SELECT id FROM core.persons WHERE id = :id FOR UPDATE', [':id' => $owner['personId']])->queryScalar();
+            $item = $this->erasureItem($owner, 'chat.account');
+            $worker = $this->startTransfer($org, $moderator, $target['personId'], $room, $version);
+            try {
+                $handler->execute($owner['personId'], $owner['personId'], 'delete', $item);
+                self::fail('Erasure must wait for a new owner.');
+            } catch (\DomainException $e) {
+                self::assertSame('Chat room ownership must be resolved before erasure.', $e->getMessage());
+            }
+        } finally {
+            $erasure->rollBack();
+        }
+        self::assertSame(['id' => $target['personId']], $this->transferResult($worker));
+        self::assertSame([$target['personId']], $this->db->createCommand(
+            "SELECT person_id::text FROM chat.members WHERE room_id = :room AND role = 'owner'",
+            [':room' => $room],
+        )->queryColumn());
+    }
+
+    public function testRecoveryWaitingForARoomDoesNotBlockReferencesToItsPeople(): void
+    {
+        $org = $this->createOrg('recovery-reference');
+        $owner = $this->createMember($org, 'Disabled owner', 'core.admin');
+        $moderator = $this->createMember($org, 'Moderator', 'core.member');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$moderator['personId'], $target['personId']],
+        ])['id'];
+        $this->chat->updateMember($owner['identity'], $org, $room, $moderator['personId'], 'moderator');
+        $this->db->createCommand("UPDATE core.accounts SET status = 'disabled' WHERE id = :id", [':id' => $owner['accountId']])->execute();
+        $version = $this->chat->getRoom($moderator['identity'], $org, $room)['ownershipRecoveryVersion'] ?? null;
+        self::assertIsString($version);
+        $revocation = $this->db->beginTransaction();
+        try {
+            // Revoking a family relationship locks the room, then records history that references the person.
+            $this->db->createCommand('SELECT id FROM chat.rooms WHERE id = :id FOR UPDATE', [':id' => $room])->queryScalar();
+            $worker = $this->startTransfer($org, $moderator, $target['personId'], $room, $version);
+            $this->db->createCommand('SELECT id FROM core.persons WHERE id = :id FOR KEY SHARE', [':id' => $target['personId']])->queryScalar();
+        } finally {
+            $revocation->rollBack();
+        }
+        self::assertSame(['id' => $target['personId']], $this->transferResult($worker));
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    public function testOwnerDecisionAndAccountErasureNeverDeadlock(bool $delete): void
+    {
+        $org = $this->createOrg('decision-erasure');
+        $owner = $this->createMember($org, 'Active owner', 'core.admin');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => $delete ? [] : [$target['personId']],
+        ])['id'];
+        $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('core.human_account', 'anonymize');
+        self::assertNotNull($handler);
+
+        $erasure = $this->db->beginTransaction();
+        try {
+            // ErasureExecutor locks the subject, and the ownership check locks the account before the handler runs.
+            $this->db->createCommand('SELECT id FROM core.persons WHERE id = :id FOR UPDATE', [':id' => $owner['personId']])->queryScalar();
+            self::assertTrue($handler->owns($owner['personId'], $owner['accountId']));
+            $worker = $this->startTransfer($org, $owner, $delete ? '' : $target['personId'], $room, null);
+            try {
+                $handler->execute($owner['personId'], $owner['accountId'], 'anonymize', $owner['accountId']);
+                self::fail('Erasure must wait for the owner’s decision.');
+            } catch (\DomainException $e) {
+                self::assertSame('Chat room ownership must be resolved before erasure.', $e->getMessage());
+            }
+        } finally {
+            $erasure->rollBack();
+        }
+        self::assertSame(['id' => $delete ? $room : $target['personId']], $this->transferResult($worker));
+    }
+
     public function testConcurrentDirectRoomCreationReturnsOneRoom(): void
     {
         $org = $this->createOrg('direct-race');

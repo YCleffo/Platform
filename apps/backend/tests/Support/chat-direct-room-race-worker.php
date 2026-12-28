@@ -37,10 +37,12 @@ $identity = new AuthenticatedIdentity(
 );
 
 try {
-    if (isset($argv[6], $argv[7])) {
+    if (isset($argv[6])) {
         try {
-            $result = $chat->transferOwnership($identity, $orgId, $argv[6], $peerPersonId, $argv[7]);
-            echo json_encode(['id' => $result['ownerPersonId']], JSON_THROW_ON_ERROR);
+            $result = $peerPersonId === ''
+                ? $chat->deleteRoom($identity, $orgId, $argv[6], true)
+                : $chat->transferOwnership($identity, $orgId, $argv[6], $peerPersonId, $argv[7] ?? null);
+            echo json_encode(['id' => $result['ownerPersonId'] ?? $result['roomId']], JSON_THROW_ON_ERROR);
         } catch (HttpError $e) {
             if ($e->status !== 409) {
                 throw $e;
