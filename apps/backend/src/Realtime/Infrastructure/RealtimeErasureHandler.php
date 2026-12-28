@@ -37,9 +37,13 @@ final readonly class RealtimeErasureHandler extends SubjectErasureHandler
         $this->guard->assertReleased('realtime', $subject, 'realtime.connection', $ids);
         $after = 0;
         do {
+            // Keep the batch limit out of the lookup. Otherwise PostgreSQL walks a large outbox by seq
+            // and computes the keys of every event instead of using the retention index. The materialized
+            // rows are read in their own order, so a batch still locks no more than it handles.
             /** @var list<array{seq:int,event_id:string}> $rows */
             $rows = $this->db->createCommand(
-                'SELECT seq, event_id::text' . RealtimeRetention::events() . ' AND seq > :after ORDER BY seq LIMIT 500 FOR UPDATE',
+                'WITH matched AS MATERIALIZED (SELECT seq, event_id::text' . RealtimeRetention::events()
+                . ' AND seq > :after ORDER BY seq FOR UPDATE) SELECT seq, event_id FROM matched LIMIT 500',
                 [...$params, ':after' => $after],
             )->queryAll();
             if ($rows === []) {
