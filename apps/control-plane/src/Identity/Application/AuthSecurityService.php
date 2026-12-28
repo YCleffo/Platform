@@ -32,10 +32,12 @@ final readonly class AuthSecurityService
         $this->rateLimiter->consume('auth.login.identity', $email, 10, 300);
         $result = $this->connection->transactional(function (Connection $db) use ($email, $password, $ip, $agent, $correlation, $browser): array {
             $user = $db->fetchAssociative('SELECT id, email_normalized, password_hash, status FROM commercial.control_users WHERE email_normalized = ? AND archived_at IS NULL FOR UPDATE', [$email]);
-            $valid = $user !== false && is_string($user['id']) && is_string($user['password_hash'])
-                && $this->passwordHasher->isPasswordValid(new ControlUserPrincipal($user['id'], $email, $user['password_hash']), $password);
-            if (!$valid) {
+            if ($user === false || !is_string($user['id']) || !is_string($user['password_hash'])) {
+                // An unknown address costs the same single password operation as a known one.
                 $this->passwordHasher->hashPassword(new ControlUserPrincipal(Uuid::v7()->toRfc4122(), $email, ''), $password);
+                return ['failure' => 'invalid_credentials'];
+            }
+            if (!$this->passwordHasher->isPasswordValid(new ControlUserPrincipal($user['id'], $email, $user['password_hash']), $password)) {
                 return ['failure' => 'invalid_credentials'];
             }
             if ($user['status'] !== 'active' || !is_string($user['email_normalized'])) return ['failure' => 'invalid_credentials'];
