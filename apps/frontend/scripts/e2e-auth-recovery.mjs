@@ -18,19 +18,29 @@ const APP = process.env.APP_URL ?? '';
 const API = process.env.CONTROL_API_URL ?? '';
 const MAILPIT = process.env.MAILPIT_URL ?? '';
 const PASSWORD = process.env.E2E_PASSWORD ?? '';
+const OWNER_PASSWORD = `${PASSWORD}-confirmed`;
 const NEW_PASSWORD = `${PASSWORD}-reset`;
 const failures = [];
 const check = (condition, message) => {
   if (!condition) failures.push(message);
 };
 
-async function registerPending(email) {
-  const response = await fetch(`${API}/api/control/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: PASSWORD }),
+async function registerPending(page, email) {
+  await page.goto(`${APP}/register`, { waitUntil: 'networkidle' });
+  check(await page.locator('main form input').count() === 1, 'registration only requests an email address');
+  await page.locator('#register-email').fill(email);
+  const pending = page.waitForResponse('**/api/control/auth/register');
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  const response = await pending;
+  const body = response.request().postDataJSON();
+  check(Object.keys(body).length === 2 && body.email === email && body.locale === 'en',
+    'registration only sends the address and locale');
+  if (response.status() !== 202) throw new Error(`Register failed: HTTP ${response.status()}`);
+  await page.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
+  const notice = page.getByRole('main').getByRole('status').filter({
+    hasText: /^If you’re registering for the first time, follow the link in the email to set your password\./,
   });
-  if (response.status !== 202) throw new Error(`Register ${email} failed: HTTP ${response.status}`);
+  check(!(await notice.innerText()).includes(email), 'registration acknowledgement does not disclose the address');
 }
 
 async function loginStatus(email, password) {
@@ -42,19 +52,44 @@ async function loginStatus(email, password) {
   return response.status;
 }
 
-async function verifyStatus(token) {
+async function verifyStatus(token, password) {
   const response = await fetch(`${API}/api/control/auth/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, password }),
   });
   return response.status;
 }
 
-async function fillResetForm(page, password) {
-  await page.locator('#reset-password').fill(password);
-  await page.locator('#reset-password-confirm').fill(password);
-  await page.getByRole('button', { name: 'Update password' }).click();
+async function submitPasswordLink(page, password, purpose) {
+  await page.locator(`#${purpose}-password`).fill(password);
+  await page.locator(`#${purpose}-password-confirm`).fill(password);
+  const name = purpose === 'verify' ? 'Set password and confirm email' : 'Update password';
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
+async function checkStorage(page, ...secrets) {
+  const stored = await page.evaluate(values => [localStorage, sessionStorage].some(storage =>
+    Object.keys(storage).some(key => values.some(secret => `${key}=${storage.getItem(key)}`.includes(secret)))), secrets);
+  check(!stored, 'passwords and link tokens are not written to browser storage');
+}
+
+async function confirmEmail(page, token, password) {
+  let posts = 0;
+  const observe = request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/control/auth/verify') posts++;
+  };
+  page.on('request', observe);
+  await page.goto(`${APP}/verify-email?token=${encodeURIComponent(token)}`, { waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: 'Confirm your email', exact: true }).waitFor({ timeout: 20_000 });
+  check(posts === 0, 'opening a verification link never confirms the email');
+  await checkStorage(page, token);
+  const response = page.waitForResponse('**/api/control/auth/verify');
+  await submitPasswordLink(page, password, 'verify');
+  const body = (await response).request().postDataJSON();
+  check(posts === 1 && body.token === token && body.password === password && Object.keys(body).length === 2,
+    'the owner confirms with a single explicit password submission');
+  page.off('request', observe);
 }
 
 async function main() {
@@ -67,16 +102,18 @@ async function main() {
   const oldPassword = `${PASSWORD}-old`;
   const browser = await launchBrowser();
   const pageErrors = [];
-  const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true });
-  await context.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
+  const options = { viewport: { width: 393, height: 852 }, ignoreHTTPSErrors: true };
+  const context = await browser.newContext(options);
+  const ownerContext = await browser.newContext(options);
+  for (const profile of [context, ownerContext])
+    await profile.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
 
   try {
-    await registerPending(resendEmail);
-    const initialToken = await waitForVerificationToken(MAILPIT, resendEmail);
-
     const resendPage = await context.newPage();
     resendPage.on('pageerror', error => pageErrors.push(String(error)));
-    await resendPage.goto(`${APP}/verify-email?token=invalid-token`, { waitUntil: 'networkidle' });
+    await registerPending(resendPage, resendEmail);
+    const initialToken = await waitForVerificationToken(MAILPIT, resendEmail);
+    await confirmEmail(resendPage, 'invalid-token', PASSWORD);
     await resendPage.getByRole('heading', { name: 'Could not confirm email' }).waitFor({ timeout: 20_000 });
     await resendPage.getByRole('link', { name: 'Resend confirmation' }).click();
     await resendPage.waitForURL('**/resend-verification', { timeout: 20_000 });
@@ -95,11 +132,19 @@ async function main() {
       timeout: 60_000,
     });
     check(resentToken !== initialToken, 'resend rotates the verification token');
-    check(await verifyStatus(initialToken) === 400, 'the superseded verification token is rejected');
-    await resendPage.goto(`${APP}/verify-email?token=${encodeURIComponent(resentToken)}`, { waitUntil: 'networkidle' });
-    await resendPage.getByRole('heading', { name: 'Your email has been confirmed. You can now sign in.' }).waitFor();
-    check(await loginStatus(resendEmail, PASSWORD) === 200, 'the resent link confirms the account through the browser');
+    check(await verifyStatus(initialToken, PASSWORD) === 400, 'the superseded verification token is rejected');
     await resendPage.close();
+
+    const ownerPage = await ownerContext.newPage();
+    ownerPage.on('pageerror', error => pageErrors.push(String(error)));
+    await confirmEmail(ownerPage, resentToken, OWNER_PASSWORD);
+    await ownerPage.getByRole('heading', { name: 'Your email has been confirmed. You can now sign in.' }).waitFor();
+    await ownerPage.waitForURL(url => url.pathname === '/verify-email' && !url.searchParams.has('token'));
+    await checkStorage(ownerPage, resentToken, OWNER_PASSWORD);
+    check(await verifyStatus(resentToken, PASSWORD) === 400, 'a reused token cannot set another password');
+    check(await loginStatus(resendEmail, PASSWORD) === 401, 'no password from a rejected link works');
+    check(await loginStatus(resendEmail, OWNER_PASSWORD) === 200, 'only the password set in the owner browser works');
+    await ownerPage.close();
 
     await registerAndVerify({ api: API, mailpit: MAILPIT, email: resetEmail, password: oldPassword });
 
@@ -125,13 +170,12 @@ async function main() {
     confirmPage.on('pageerror', error => pageErrors.push(String(error)));
     await confirmPage.goto(`${APP}/reset-password?token=${encodeURIComponent(resetToken)}`, { waitUntil: 'networkidle' });
     await confirmPage.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 20_000 });
-    const tokenStored = await confirmPage.evaluate(token => [localStorage, sessionStorage].some(storage =>
-      Object.keys(storage).some(key => `${key}=${storage.getItem(key)}`.includes(token))), resetToken);
-    check(!tokenStored, 'the reset token is not written to browser storage');
-    await fillResetForm(confirmPage, NEW_PASSWORD);
+    await checkStorage(confirmPage, resetToken);
+    await submitPasswordLink(confirmPage, NEW_PASSWORD, 'reset');
     await confirmPage.waitForURL(url => url.pathname === '/login' && url.searchParams.get('reset') === 'success', { timeout: 20_000 });
     await confirmPage.getByText('Your password has been updated. Sign in with your new password.').waitFor({ timeout: 20_000 });
     check(!confirmPage.url().includes(resetToken), 'the reset token is removed from the URL after success');
+    await checkStorage(confirmPage, resetToken, NEW_PASSWORD);
     check(await loginStatus(resetEmail, oldPassword) === 401, 'the old password is rejected after reset');
     check(await loginStatus(resetEmail, NEW_PASSWORD) === 200, 'the new password works after reset');
     await confirmPage.close();
@@ -140,7 +184,7 @@ async function main() {
     reusePage.on('pageerror', error => pageErrors.push(String(error)));
     await reusePage.goto(`${APP}/reset-password?token=${encodeURIComponent(resetToken)}`, { waitUntil: 'networkidle' });
     await reusePage.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 20_000 });
-    await fillResetForm(reusePage, `${NEW_PASSWORD}-again`);
+    await submitPasswordLink(reusePage, `${NEW_PASSWORD}-again`, 'reset');
     await reusePage.getByText('This reset link is invalid, expired, or already used. Request a new link.').waitFor({ timeout: 20_000 });
     check((await reusePage.locator('main').count()) > 0, 'a used reset token shows a recoverable page');
     await reusePage.close();
@@ -149,7 +193,7 @@ async function main() {
     invalidPage.on('pageerror', error => pageErrors.push(String(error)));
     await invalidPage.goto(`${APP}/reset-password?token=invalid-token`, { waitUntil: 'networkidle' });
     await invalidPage.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 20_000 });
-    await fillResetForm(invalidPage, `${NEW_PASSWORD}-invalid`);
+    await submitPasswordLink(invalidPage, `${NEW_PASSWORD}-invalid`, 'reset');
     await invalidPage.getByText('This reset link is invalid, expired, or already used. Request a new link.').waitFor({ timeout: 20_000 });
     check((await invalidPage.locator('main').count()) > 0, 'an invalid reset token shows a recoverable page');
     await invalidPage.close();
@@ -207,7 +251,7 @@ async function main() {
     const anotherLogin = await otherTab.evaluate(async ({ email, password }) => (await fetch('/api/control/auth/browser/login', {
       method: 'POST', headers: { 'X-Platform-Commercial-Session': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
-    })).status, { email: resendEmail, password: PASSWORD });
+    })).status, { email: resendEmail, password: OWNER_PASSWORD });
     check(anotherLogin === 200, 'a new account can start its own server session');
     const switched = await otherTab.evaluate(async (previous) => {
       const headers = { 'X-Platform-Commercial-Session': '1' };
@@ -251,15 +295,20 @@ async function main() {
     await latePage.close();
   } catch (error) {
     failures.push(`account recovery flow: ${String(error)}`);
-    for (const [index, page] of context.pages().entries()) {
+    for (const [index, page] of [...context.pages(), ...ownerContext.pages()].entries()) {
       const path = new URL(page.url()).pathname;
       const text = await page.locator('main').innerText().catch(() => 'Main content unavailable');
       failures.push(`page ${path}: ${text.slice(0, 1400)}`);
-      await page.screenshot({ path: join(outDir, `recovery-failure-${index}.png`), animations: 'disabled' }).catch(() => undefined);
+      await page.screenshot({
+        path: join(outDir, `recovery-failure-${index}.png`),
+        animations: 'disabled',
+        mask: [page.locator('input')],
+      }).catch(() => undefined);
     }
   }
 
   if (pageErrors.length > 0) failures.push(`browser errors: ${pageErrors.join(' | ')}`);
+  await ownerContext.close();
   await context.close();
   await browser.close();
 }
@@ -268,7 +317,10 @@ await main();
 
 if (failures.length > 0) {
   console.error('ACCOUNT RECOVERY E2E FAILED:');
-  for (const failure of failures) console.error(`  ${failure}`);
+  for (const failure of failures) {
+    const message = failure.replaceAll(PASSWORD, '[redacted]').replace(/([?#&]token=)[^\s&"']+/gi, '$1[redacted]');
+    console.error(`  ${message}`);
+  }
   process.exit(1);
 }
 
