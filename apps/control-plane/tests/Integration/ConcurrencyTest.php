@@ -139,6 +139,49 @@ final class ConcurrencyTest extends TestCase
         self::assertNotNull($this->connection->fetchOne('SELECT revoked_at FROM commercial.control_sessions WHERE control_user_id = ?', [$registered['user_id']]));
     }
 
+    public function testResendCanInvalidateTheLinkWhileVerificationWaitsForTheUser(): void
+    {
+        $auth = (new IdentityServices($this->connection))->sessions;
+        $email = 'resend-' . bin2hex(random_bytes(6)) . '@example.test';
+        $ip = '2001:db8::' . bin2hex(random_bytes(2)) . ':' . bin2hex(random_bytes(2));
+        $correlation = Uuid::v7()->toRfc4122();
+        $registered = $auth->register($email, 'correct horse battery staple', $ip, $correlation);
+        $this->connection->beginTransaction();
+        $worker = null;
+        $status = null;
+        try {
+            $this->connection->executeQuery('SELECT id FROM commercial.control_users WHERE id = ? FOR UPDATE', [$registered['user_id']]);
+            $worker = $this->launch(__DIR__ . '/race-worker.php', 'verify_after_resend', $registered['verification_token'], $correlation, '0');
+            $deadline = microtime(true) + 10;
+            do {
+                $waiting = $this->connection->fetchOne("SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'transactionid' AND pg_backend_pid() = ANY(pg_blocking_pids(pid))");
+                if ($waiting !== false) {
+                    break;
+                }
+                usleep(10_000);
+            } while (microtime(true) < $deadline);
+            self::assertNotFalse($waiting, 'Verification must reach the pending user lock.');
+            // Resend owns the user first. Verification must not already hold its link.
+            self::assertNotFalse($this->connection->fetchOne(
+                'SELECT id FROM commercial.control_user_email_verifications WHERE control_user_id = ? FOR UPDATE SKIP LOCKED',
+                [$registered['user_id']],
+            ));
+            $newToken = $auth->resendVerification($email, $ip, $correlation);
+            self::assertIsString($newToken);
+            $this->connection->commit();
+        } finally {
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            if ($worker !== null) {
+                $status = $this->finish($worker);
+            }
+        }
+        self::assertSame(2, $status);
+        self::assertSame('pending_verification', $this->connection->fetchOne('SELECT status FROM commercial.control_users WHERE id = ?', [$registered['user_id']]));
+        self::assertSame($registered['user_id'], $auth->verifyEmail($newToken, $correlation));
+    }
+
     public function testLogoutAndRefreshOfTheSameCredentialPairCannotBothSucceed(): void
     {
         $services = new IdentityServices($this->connection);

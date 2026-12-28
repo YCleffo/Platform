@@ -153,13 +153,25 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
 
         /** @var array{status: string, user_id?: string} $result */
         $result = $this->connection->transactional(function (Connection $connection) use ($token, $correlationId): array {
-            $verification = $connection->fetchAssociative(<<<'SQL'
-SELECT v.id, v.control_user_id, v.expires_at, v.consumed_at, v.invalidated_at, u.status
-FROM commercial.control_user_email_verifications v
-JOIN commercial.control_users u ON u.id = v.control_user_id
+            // Match resend's lock order. Read the current link state only after acquiring the user.
+            $hash = $this->tokens->hash($token);
+            $user = $connection->fetchAssociative(<<<'SQL'
+SELECT u.id, u.status
+FROM commercial.control_users u
+JOIN commercial.control_user_email_verifications v ON v.control_user_id = u.id
 WHERE v.token_hash = decode(?, 'hex') AND u.archived_at IS NULL
-FOR UPDATE OF v, u
-SQL, [$this->tokens->hash($token)]);
+FOR UPDATE OF u
+SQL, [$hash]);
+            if ($user === false || !is_string($user['id'])) {
+                return ['status' => 'invalid'];
+            }
+            $userId = $user['id'];
+            $verification = $connection->fetchAssociative(<<<'SQL'
+SELECT id, expires_at, consumed_at, invalidated_at
+FROM commercial.control_user_email_verifications
+WHERE control_user_id = ? AND token_hash = decode(?, 'hex')
+FOR UPDATE
+SQL, [$userId, $hash]);
             if ($verification === false) {
                 return ['status' => 'invalid'];
             }
@@ -172,10 +184,9 @@ SQL, [$this->tokens->hash($token)]);
             if (strtotime((string) $verification['expires_at']) <= time()) {
                 return ['status' => 'expired'];
             }
-            if ($verification['status'] !== 'pending_verification' || !is_string($verification['control_user_id'])) {
+            if ($user['status'] !== 'pending_verification') {
                 return ['status' => 'invalid'];
             }
-            $userId = $verification['control_user_id'];
             $connection->executeStatement('UPDATE commercial.control_user_email_verifications SET consumed_at = now() WHERE id = ?', [$verification['id']]);
             $connection->executeStatement("UPDATE commercial.control_users SET status = 'active', email_verified_at = now(), updated_at = now() WHERE id = ?", [$userId]);
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_user.email_verified', 'control_user', ?, ?, 'success')", [$userId, $userId, $correlationId]);

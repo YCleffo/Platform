@@ -144,8 +144,16 @@ try {
             [$correlationId, $ip] = explode('|', $extra);
             (new IdentityServices($connection))->sessions->register($value, 'correct horse battery staple', $ip, $correlationId);
             break;
+        case 'verify_after_resend':
         case 'verify':
-            (new IdentityServices($connection))->sessions->verifyEmail($value, $extra);
+            try {
+                (new IdentityServices($connection))->sessions->verifyEmail($value, $extra);
+            } catch (AuthFailure $failure) {
+                $expected = $mode === 'verify_after_resend' ? 'verification_invalid' : 'verification_used';
+                exit($failure->errorCode === $expected ? 2 : 3);
+            } catch (DbalException) {
+                exit(3);
+            }
             break;
         case 'logout':
             if (!(new IdentityServices($connection))->sessions->logout($value, $extra)) {
