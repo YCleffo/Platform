@@ -366,7 +366,7 @@ final class TypingClockTest extends ActivityEngineFixture
         };
         self::assertSame([
             'regraded' => 0, 'positive_to_zero' => 0, 'still_zero' => 0, 'pass_lost' => 0, 'reset_to_zero' => 0,
-            'submitted_without_speed' => 0,
+            'submitted_without_speed' => 0, 'imported_reset_still_zero' => 0,
         ], $diagnose());
         $event($zero, $loss, 60);
         $event($zero, ['previousScore' => 0] + $loss);
@@ -394,7 +394,7 @@ final class TypingClockTest extends ActivityEngineFixture
         $summary = $diagnose();
         self::assertSame([
             'regraded' => 4, 'positive_to_zero' => 2, 'still_zero' => 1, 'pass_lost' => 1, 'reset_to_zero' => 1,
-            'submitted_without_speed' => 2,
+            'submitted_without_speed' => 2, 'imported_reset_still_zero' => 0,
         ], $summary);
         self::assertSame($summary, $diagnose());
         self::assertSame($before, $this->savedAttempt($zero));
@@ -404,6 +404,31 @@ final class TypingClockTest extends ActivityEngineFixture
              WHERE name='014_typing_observation_history.sql'",
         )->execute();
         self::assertSame(0, $diagnose()['regraded']);
+
+        // An imported score can be lost when resetting a review even outside the 013–014 window.
+        $import = function (int $current, mixed $original) use ($event): string {
+            $id = $this->importedResult('{}', $current, null, 80, false, 0);
+            $event($id, ['previousScore' => $original, 'newScore' => 40], 130, 'manual_review');
+            $event($id, ['previousScore' => 40, 'newScore' => 0, 'resetManual' => true], 131);
+
+            return $id;
+        };
+        $affected = $import(0, 60);
+        $event($affected, ['previousScore' => 0, 'newScore' => 0, 'resetManual' => false], 132);
+        $import(60, 60); // Already restored.
+        $originallyZero = $import(0, 0);
+        $event($originallyZero, ['previousScore' => 40, 'newScore' => 30], 132, 'manual_review');
+        $event($originallyZero, ['previousScore' => 30, 'newScore' => 0, 'resetManual' => true], 133);
+        $import(0, 'unknown');
+        $override = $import(0, 60);
+        $event($override, ['previousScore' => 0, 'newScore' => 60, 'resetManual' => false], 132);
+        $event($override, ['previousScore' => 60, 'newScore' => 0, 'resetManual' => false], 133);
+        $event($import(0, 60), ['previousScore' => 0, 'newScore' => 0], 132, 'manual_review');
+        $event($outside, ['previousScore' => 40, 'newScore' => 0, 'resetManual' => true], 131);
+        $original = $this->savedAttempt($affected);
+        self::assertSame(1, $diagnose()['imported_reset_still_zero']);
+        self::assertSame(0, $diagnose()['regraded']);
+        self::assertSame($original, $this->savedAttempt($affected));
         $this->db->createCommand(
             "UPDATE activity.module_migrations SET applied_at=now() WHERE name='014_typing_observation_history.sql'",
         )->execute();

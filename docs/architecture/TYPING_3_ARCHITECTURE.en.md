@@ -45,12 +45,14 @@ BEGIN READ ONLY;
 COMMIT;
 ```
 
-The query returns only counts of distinct attempts in each group. It covers historical typing attempts with `typing_first_key_observed IS NULL` and events from the application timestamp of 013 inclusive to that of 014 exclusive. The first five counters below use `regrade` events and the last one uses the first grading.
+The query returns only counts of distinct attempts in each group. The first six counters cover historical typing attempts with `typing_first_key_observed IS NULL` and events from the application timestamp of 013 inclusive to that of 014 exclusive.
 
 - `regraded` counts all such attempts with a `regrade` event.
 - `positive_to_zero` counts positive scores that dropped to zero with `resetManual=false`. Of these, `still_zero` counts current scores of zero and `pass_lost` counts cases where the same regrade changed `passed` from `true` to `false`.
 - `reset_to_zero` counts similar drops with an explicit manual grade reset. Review them separately.
 - `submitted_without_speed` counts attempts started before 013 and first graded before 014 on submission or expiry. They have correct characters, but their speed is still not credited and the score is zero. They may have no `regrade` event.
+
+A separate `imported_reset_still_zero` counter checks Education typing imports across all available history, even if 013 and 014 were applied together. The first manual review must record a positive original score, the reset must have produced zero and the current score must still be zero. A later manual decision or a restored positive score excludes the attempt until another reset. The counters can overlap. Do not add them together.
 
 Missing or reversed timestamps produce no row. Equal timestamps mean an empty interval. Timestamps reflect transaction start times. Deleted events, incomplete grade metadata and transactions overlapping deployment can leave gaps. Zero counts cannot rule out losses.
 
