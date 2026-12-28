@@ -117,7 +117,7 @@ final class SecurityEmailContextTest extends TestCase
         $previews = [];
         $calls = [];
         $transport = $this->createMock(EmailTransport::class);
-        $transport->expects(self::exactly(9))->method('send')->willReturnCallback(
+        $transport->expects(self::exactly(11))->method('send')->willReturnCallback(
             static function (...$arguments) use (&$calls, &$previews): void {
                 $previews[] = array_slice($arguments, 1, 3);
                 $calls[] = array_slice($arguments, 5);
@@ -129,7 +129,7 @@ final class SecurityEmailContextTest extends TestCase
             ['control_email_verification', ['contact_email', 'verification_link']],
             ['control_account_invitation', ['contact_email', 'invitation_link', 'organization_name']],
             ['control_password_reset', ['contact_email', 'reset_link']],
-            ...array_fill(0, 5, ['control_security_notification', ['contact_email', 'security_notification']]),
+            ...array_fill(0, 7, ['control_security_notification', ['contact_email', 'security_notification']]),
             ['control_refund_review_notification', ['contact_email', 'refund_review_notification']],
         ], $calls);
         foreach ([2 => 'password_reset_requested', 'password_changed', 'mfa_enabled', 'mfa_disabled'] as $offset => $event) {
@@ -148,6 +148,24 @@ final class SecurityEmailContextTest extends TestCase
             }
             self::assertSame($previews[$offset], $content);
         }
+    }
+
+    #[DataProvider('notices')]
+    public function testPreviewShowsEveryNoticeExactlyAsDelivered(string $event, string $en, string $ru): void
+    {
+        $previews = [];
+        $transport = $this->createMock(EmailTransport::class);
+        $transport->method('send')->willReturnCallback(static function (...$arguments) use (&$previews): void {
+            $previews[] = array_slice($arguments, 1, 3);
+        });
+        self::assertSame(0, (new CommandTester(new ControlPreviewEmailsCommand($transport, 'platform.test')))->execute([]));
+        $delivered = $this->deliver([
+            'event_id' => '01900000-0000-7000-8000-000000000003',
+            'event_type' => 'control_user.' . $event,
+            'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001'], JSON_THROW_ON_ERROR),
+        ]);
+        self::assertIsArray($delivered);
+        self::assertContains(array_slice($delivered, 1, 3), $previews);
     }
 
     public function testResetAndChangedMessagesIdentifyTheCustomerAccount(): void
