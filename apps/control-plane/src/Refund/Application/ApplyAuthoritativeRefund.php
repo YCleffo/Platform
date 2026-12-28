@@ -120,7 +120,7 @@ SQL, [$row['commercial_account_id'], $row['id'], $correlationId, $row['commercia
         });
         if ($result === null) {
             // Commit the discrepancy before the webhook is rejected. A terminal refund stays immutable.
-            throw new \DomainException('Late provider success conflicts with a released refund.');
+            throw new LateRefundConflict('Late provider success conflicts with a released refund.');
         }
         return $result;
     }
