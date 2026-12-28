@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Analytics\Application;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
+use ControlPlane\Audit\Application\CustomerAuditProjection;
 use ControlPlane\Usage\Application\CurrentUsage;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -108,8 +109,9 @@ SQL, [$accountId, $days], [ParameterType::STRING, ParameterType::INTEGER]);
         $currency = $subscription === false || $subscription['currency'] === null ? null : (string) $subscription['currency'];
         $defaultCurrency = $currency === null ? [] : ($byCurrency[$currency] ?? []);
 
-        $outcomes = $this->connection->fetchAllKeyValue(<<<'SQL'
-SELECT outcome, count(*) FROM commercial.audit_events
+        $events = CustomerAuditProjection::SQL;
+        $outcomes = $this->connection->fetchAllKeyValue(<<<SQL
+SELECT outcome, count(*) FROM ($events) AS events
 WHERE commercial_account_id = ? AND occurred_at >= now() - make_interval(days => ?)
 GROUP BY outcome
 SQL, [$accountId, $days], [ParameterType::STRING, ParameterType::INTEGER]);
@@ -118,10 +120,10 @@ SQL, [$accountId, $days], [ParameterType::STRING, ParameterType::INTEGER]);
             $byOutcome[$outcome] = (int) $count;
         }
 
-        $byDay = $this->connection->fetchAllAssociative(<<<'SQL'
+        $byDay = $this->connection->fetchAllAssociative(<<<SQL
 SELECT to_char(d.day, 'YYYY-MM-DD') AS date, count(a.id)::int AS count
 FROM generate_series(current_date - make_interval(days => ?), current_date, interval '1 day') AS d(day)
-LEFT JOIN commercial.audit_events a
+LEFT JOIN ($events) a
   ON a.commercial_account_id = ?
  AND a.occurred_at >= d.day
  AND a.occurred_at < d.day + interval '1 day'
@@ -133,9 +135,9 @@ SQL, [$days - 1, $accountId], [ParameterType::INTEGER, ParameterType::STRING]);
             'count' => (int) $row['count'],
         ], $byDay);
 
-        $byAction = $this->connection->fetchAllAssociative(<<<'SQL'
+        $byAction = $this->connection->fetchAllAssociative(<<<SQL
 SELECT action, count(*)::int AS count
-FROM commercial.audit_events
+FROM ($events) AS events
 WHERE commercial_account_id = ? AND occurred_at >= now() - make_interval(days => ?)
 GROUP BY action
 ORDER BY count DESC, action

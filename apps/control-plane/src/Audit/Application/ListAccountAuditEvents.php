@@ -66,7 +66,7 @@ final readonly class ListAccountAuditEvents
         $rows = $this->connection->fetchAllAssociative(
             'SELECT id, event_id, occurred_at, actor_type, actor_id, action, resource_type, resource_id,
                     correlation_id, outcome, metadata
-             FROM commercial.audit_events
+             FROM (' . CustomerAuditProjection::SQL . ') AS events
              WHERE ' . implode(' AND ', $where) . '
              ORDER BY id DESC
              LIMIT ?',
