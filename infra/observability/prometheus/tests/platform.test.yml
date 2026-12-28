@@ -3,6 +3,34 @@ rule_files:
 
 evaluation_interval: 15s
 tests:
+  - name: A verified late success needs immediate attention even with an empty review queue
+    interval: 15s
+    input_series:
+      - series: 'platform_financial_backlog_items{plane="commercial",kind="late_refund_conflict"}'
+        values: '0 1 0'
+      - series: 'platform_financial_backlog_items{plane="commercial",kind="refund_review"}'
+        values: '1 0 1'
+      - series: 'platform_financial_backlog_items{plane="core",kind="late_refund_conflict"}'
+        values: '1 1 1'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: PlatformCommercialLateRefundConflict
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: PlatformCommercialLateRefundConflict
+        exp_alerts:
+          - exp_labels:
+              plane: commercial
+              kind: late_refund_conflict
+              severity: critical
+            exp_annotations:
+              summary: Provider confirmed a refund previously closed as missing
+              description: "Refunds requiring reconciliation with the original merchant: 1."
+              runbook_url: docs/operations/SLO.md
+      - eval_time: 30s
+        alertname: PlatformCommercialLateRefundConflict
+        exp_alerts: []
+
   - name: A dead Commercial event needs attention until requeued
     interval: 15s
     input_series:
