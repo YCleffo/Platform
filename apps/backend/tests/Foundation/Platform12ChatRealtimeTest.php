@@ -1120,6 +1120,40 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testRealtimeErasureFindsSubjectEventsThroughTheRetentionIndexInALargeOutbox(): void
+    {
+        $org = $this->createOrg('realtime-erasure-plan');
+        $user = $this->createMember($org, 'Sender', 'core.admin');
+        $subject = $user['personId'];
+        $tx = $this->db->beginTransaction();
+        try {
+            foreach ([1, 2, 3] as $revision) {
+                $this->realtime->publish($org, 'user:' . $subject, 'notifications.updated', ['revision' => $revision]);
+            }
+            // A batch limit makes walking the primary key look cheap once the planner expects many matches.
+            // Column statistics left by an earlier ANALYZE would hide that and add planner probes of the key.
+            $this->db->createCommand(<<<'SQL'
+                SELECT pg_clear_attribute_stats(schemaname, tablename, attname, inherited) FROM pg_stats
+                WHERE schemaname = 'realtime' AND tablename IN ('outbox_events', 'realtime_outbox_retention_idx')
+                SQL)->queryAll();
+            $this->db->createCommand(<<<'SQL'
+                SELECT pg_restore_relation_stats('schemaname', 'realtime', 'relname', 'outbox_events',
+                    'relpages', 1::integer, 'reltuples', 5000000::real)
+                SQL)->queryScalar();
+            $walked = fn(): int => (int) $this->db->createCommand(
+                "SELECT pg_stat_get_xact_numscans('realtime.outbox_events_pkey'::regclass)",
+            )->queryScalar();
+            $handler = $this->container->get(PersonalDataErasureHandlerRegistry::class)->forAction('realtime.account', 'delete');
+            self::assertNotNull($handler);
+            $before = $walked();
+            self::assertSame('deleted', $handler->execute($subject, $subject, 'delete', $this->erasureItem($user, 'realtime.account')));
+            self::assertSame($before, $walked(), 'Erasure must not walk the whole outbox in sequence order.');
+            self::assertFalse($handler->owns($subject, $subject));
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
     public function testAuthorizedMediaErasureQueuesPersonalAttachmentsWithoutRemovingPeerFilesOrCaptions(): void
     {
         $org = $this->createOrg('attachment-erasure');
