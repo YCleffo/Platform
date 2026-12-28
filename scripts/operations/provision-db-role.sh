@@ -173,6 +173,7 @@ SQL
     continue
   fi
   psql_admin -v runtime_role="${RUNTIME_ROLE}" -v migration_role="${MIGRATION_ROLE}" -v schema="${schema}" <<'SQL'
+BEGIN;
 SELECT format('REVOKE ALL ON SCHEMA %I FROM %I', :'schema', :'runtime_role')
 \gexec
 SELECT format('GRANT USAGE ON SCHEMA %I TO %I', :'schema', :'runtime_role')
@@ -183,6 +184,26 @@ SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', :'schema', :'runt
 \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I', :'schema', :'runtime_role')
 \gexec
+-- Apply exceptions before the general grants become visible. The owner
+-- manages independent operator grants. Runtime can read them and lock
+-- financial and privacy decisions, but cannot issue or transfer a grant.
+SELECT :'schema'='commercial' AS commercial_schema \gset
+\if :commercial_schema
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON commercial.catalog_operators,
+  commercial.financial_operators, commercial.privacy_operators FROM :"runtime_role", PUBLIC;
+REVOKE UPDATE, DELETE, TRUNCATE ON commercial.refund_late_conflicts FROM :"runtime_role", PUBLIC;
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM pg_trigger
+      WHERE tgrelid IN ('commercial.financial_operators'::regclass, 'commercial.privacy_operators'::regclass)
+        AND tgname='operator_identity_immutable' AND tgenabled IN ('O','A')
+        AND tgfoid='commercial.reject_mutation()'::regprocedure) <> 2 THEN
+    RAISE EXCEPTION 'Apply the Commercial operator identity guards before provisioning runtime roles';
+  END IF;
+END $$;
+-- FOR SHARE needs UPDATE on one column. The triggers reject actual writes.
+GRANT UPDATE (control_user_id) ON commercial.financial_operators, commercial.privacy_operators TO :"runtime_role";
+\endif
 SELECT format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM %I', :'schema', :'runtime_role')
 \gexec
 SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', :'schema', :'runtime_role')
@@ -208,6 +229,7 @@ SELECT format(
    :'migration_role', :'schema', :'runtime_role'
 )
 \gexec
+COMMIT;
 SQL
 done
 
@@ -239,16 +261,6 @@ WHERE a.attrelid = to_regclass(format('%I.audit_events', :'schema')) AND a.attnu
 \gexec
 SQL
 done
-
-# Catalog grants are reviewed by the migration/admin role; runtime may only read them.
-psql_admin -v runtime_role="${RUNTIME_ROLE}" <<'SQL'
-SELECT format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON commercial.catalog_operators FROM %I, PUBLIC', :'runtime_role')
-WHERE to_regclass('commercial.catalog_operators') IS NOT NULL
-\gexec
-SELECT format('GRANT SELECT ON commercial.catalog_operators TO %I', :'runtime_role')
-WHERE to_regclass('commercial.catalog_operators') IS NOT NULL
-\gexec
-SQL
 
 if [[ -n "${MAINTENANCE_ROLE}" ]]; then
   psql_admin -v maintenance_role="${MAINTENANCE_ROLE}" -v runtime_role="${RUNTIME_ROLE}" <<'SQL'

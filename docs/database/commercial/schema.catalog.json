@@ -9493,7 +9493,12 @@
         }
       ],
       "policies": [],
-      "triggers": [],
+      "triggers": [
+        {
+          "name": "operator_identity_immutable",
+          "definition": "CREATE TRIGGER operator_identity_immutable BEFORE UPDATE OF control_user_id ON commercial.financial_operators FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
+        }
+      ],
       "force_rls": false,
       "constraints": [
         {
@@ -18514,7 +18519,12 @@
         }
       ],
       "policies": [],
-      "triggers": [],
+      "triggers": [
+        {
+          "name": "operator_identity_immutable",
+          "definition": "CREATE TRIGGER operator_identity_immutable BEFORE UPDATE OF control_user_id ON commercial.privacy_operators FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
+        }
+      ],
       "force_rls": false,
       "constraints": [
         {
@@ -29017,7 +29027,7 @@
     {
       "name": "enforce_plan_child",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_plan_child()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nDECLARE plan_state text; feature_type text; feature_usage_mode text;\r\nBEGIN\r\n SELECT status INTO plan_state FROM commercial.plans WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.plan_id ELSE NEW.plan_id END FOR UPDATE;\r\n IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\r\n IF TG_OP = 'UPDATE' AND NEW.plan_id <> OLD.plan_id THEN\r\n   SELECT status INTO plan_state FROM commercial.plans WHERE id = OLD.plan_id FOR UPDATE;\r\n   IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\r\n END IF;\r\n IF TG_TABLE_NAME = 'plan_features' AND TG_OP <> 'DELETE' THEN\r\n   SELECT value_type, usage_mode INTO feature_type, feature_usage_mode FROM commercial.features WHERE id = NEW.feature_id;\r\n   IF feature_type = 'boolean' AND jsonb_typeof(NEW.value) <> 'boolean'\r\n      OR feature_type = 'integer' AND (jsonb_typeof(NEW.value) <> 'number' OR NEW.value::text !~ '^-?[0-9]+$')\r\n      OR feature_type = 'string' AND jsonb_typeof(NEW.value) <> 'string'\r\n      OR feature_type = 'json' AND jsonb_typeof(NEW.value) = 'null'\r\n   THEN RAISE EXCEPTION 'feature value type mismatch' USING ERRCODE = 'check_violation'; END IF;\r\n   IF feature_usage_mode <> 'none' AND (NEW.value::text)::numeric NOT BETWEEN 0 AND 9223372036854775807 THEN\r\n     RAISE EXCEPTION 'metered feature limit must fit a nonnegative bigint' USING ERRCODE = 'check_violation';\r\n   END IF;\r\n END IF;\r\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\r\n RETURN NEW;\r\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_plan_child()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE plan_state text; feature_type text; feature_usage_mode text;\nBEGIN\n SELECT status INTO plan_state FROM commercial.plans WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.plan_id ELSE NEW.plan_id END FOR UPDATE;\n IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'UPDATE' AND NEW.plan_id <> OLD.plan_id THEN\n   SELECT status INTO plan_state FROM commercial.plans WHERE id = OLD.plan_id FOR UPDATE;\n   IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n IF TG_TABLE_NAME = 'plan_features' AND TG_OP <> 'DELETE' THEN\n   SELECT value_type, usage_mode INTO feature_type, feature_usage_mode FROM commercial.features WHERE id = NEW.feature_id;\n   IF feature_type = 'boolean' AND jsonb_typeof(NEW.value) <> 'boolean'\n      OR feature_type = 'integer' AND (jsonb_typeof(NEW.value) <> 'number' OR NEW.value::text !~ '^-?[0-9]+$')\n      OR feature_type = 'string' AND jsonb_typeof(NEW.value) <> 'string'\n      OR feature_type = 'json' AND jsonb_typeof(NEW.value) = 'null'\n   THEN RAISE EXCEPTION 'feature value type mismatch' USING ERRCODE = 'check_violation'; END IF;\n   IF feature_usage_mode <> 'none' AND (NEW.value::text)::numeric NOT BETWEEN 0 AND 9223372036854775807 THEN\n     RAISE EXCEPTION 'metered feature limit must fit a nonnegative bigint' USING ERRCODE = 'check_violation';\n   END IF;\n END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "enforce_receipt_contract",
@@ -29072,7 +29082,7 @@
     {
       "name": "guard_plan_change_idempotency_key",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.guard_plan_change_idempotency_key()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nBEGIN\r\n -- Every writer, including older application versions, must agree on one owner.\r\n -- The transaction advisory lock makes the existence check safe under concurrent inserts.\r\n PERFORM pg_advisory_xact_lock(hashtextextended(NEW.idempotency_key, 0));\r\n IF EXISTS (\r\n  SELECT 1 FROM commercial.idempotency_keys k\r\n  WHERE k.idempotency_key = NEW.idempotency_key AND k.scope <> NEW.scope\r\n ) THEN\r\n  RAISE EXCEPTION 'idempotency key belongs to another operation' USING ERRCODE = 'check_violation';\r\n END IF;\r\n IF EXISTS (\r\n  SELECT 1 FROM commercial.subscription_plan_changes c\r\n  WHERE c.idempotency_key = NEW.idempotency_key\r\n   AND NEW.scope <> ('subscription.plan_change.request.' || replace(c.commercial_account_id::text, '-', ''))\r\n ) THEN\r\n  RAISE EXCEPTION 'idempotency key belongs to an existing plan change' USING ERRCODE = 'check_violation';\r\n END IF;\r\n RETURN NEW;\r\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.guard_plan_change_idempotency_key()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n -- Every writer, including older application versions, must agree on one owner.\n -- The transaction advisory lock makes the existence check safe under concurrent inserts.\n PERFORM pg_advisory_xact_lock(hashtextextended(NEW.idempotency_key, 0));\n IF EXISTS (\n  SELECT 1 FROM commercial.idempotency_keys k\n  WHERE k.idempotency_key = NEW.idempotency_key AND k.scope <> NEW.scope\n ) THEN\n  RAISE EXCEPTION 'idempotency key belongs to another operation' USING ERRCODE = 'check_violation';\n END IF;\n IF EXISTS (\n  SELECT 1 FROM commercial.subscription_plan_changes c\n  WHERE c.idempotency_key = NEW.idempotency_key\n   AND NEW.scope <> ('subscription.plan_change.request.' || replace(c.commercial_account_id::text, '-', ''))\n ) THEN\n  RAISE EXCEPTION 'idempotency key belongs to an existing plan change' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "guard_privacy_audit_mutation",
@@ -29192,7 +29202,7 @@
     {
       "name": "validate_privacy_audit_metadata",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.validate_privacy_audit_metadata()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nBEGIN\r\n IF jsonb_typeof(NEW.metadata) <> 'object' THEN RAISE EXCEPTION 'audit metadata must be an object' USING ERRCODE='check_violation'; END IF;\n\r\n IF length(NEW.metadata::text)>512 OR EXISTS(SELECT 1 FROM jsonb_object_keys(NEW.metadata) key WHERE key NOT IN ('role','reason','failure_code','deploymentId','installationId','operationId','sourceReleaseId','targetReleaseId'))\r\n OR EXISTS(SELECT 1 FROM jsonb_each(NEW.metadata) entry WHERE jsonb_typeof(entry.value)<>'string' OR length(entry.value #>> '{}')>80)\r\n THEN RAISE EXCEPTION 'audit metadata is outside privacy allowlist' USING ERRCODE='check_violation'; END IF;\r\n IF EXISTS(SELECT 1 FROM jsonb_each_text(NEW.metadata) entry WHERE entry.key IN ('deploymentId','installationId','operationId')\r\n   AND (NEW.action NOT IN ('deployment.decommission_requested','deployment.decommissioned','deployment.updated')\r\n     OR entry.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'))\r\n THEN RAISE EXCEPTION 'deployment audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF NEW.action = 'deployment.updated' AND (\r\n   (SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(NEW.metadata) key)\r\n     <> ARRAY['deploymentId','operationId','sourceReleaseId','targetReleaseId']::text[]\r\n   OR EXISTS (SELECT 1 FROM jsonb_each_text(NEW.metadata) e WHERE e.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')\r\n ) THEN RAISE EXCEPTION 'update audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF jsonb_exists(NEW.metadata,'role') AND (NEW.action NOT IN ('commercial_membership.saved','commercial_membership.role_changed','commercial_membership.reactivated','commercial_invitation.created','commercial_invitation.accepted') OR NEW.metadata->>'role' NOT IN ('owner','admin','billing','technical')) THEN RAISE EXCEPTION 'audit role metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF jsonb_exists(NEW.metadata,'reason') AND (NEW.action<>'control_session.login' OR NEW.metadata->>'reason'<>'invalid_credentials') THEN RAISE EXCEPTION 'audit reason metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF jsonb_exists(NEW.metadata,'failure_code') AND (NEW.action NOT IN ('payment.attempt.failed','refund.canceled') OR NEW.metadata->>'failure_code' !~ '^[a-z0-9]+([._-][a-z0-9]+)*$') THEN RAISE EXCEPTION 'audit failure metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n RETURN NEW;\r\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.validate_privacy_audit_metadata()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF jsonb_typeof(NEW.metadata) <> 'object' THEN RAISE EXCEPTION 'audit metadata must be an object' USING ERRCODE='check_violation'; END IF;\n\n IF length(NEW.metadata::text)>512 OR EXISTS(SELECT 1 FROM jsonb_object_keys(NEW.metadata) key WHERE key NOT IN ('role','reason','failure_code','deploymentId','installationId','operationId','sourceReleaseId','targetReleaseId'))\n OR EXISTS(SELECT 1 FROM jsonb_each(NEW.metadata) entry WHERE jsonb_typeof(entry.value)<>'string' OR length(entry.value #>> '{}')>80)\n THEN RAISE EXCEPTION 'audit metadata is outside privacy allowlist' USING ERRCODE='check_violation'; END IF;\n IF EXISTS(SELECT 1 FROM jsonb_each_text(NEW.metadata) entry WHERE entry.key IN ('deploymentId','installationId','operationId')\n   AND (NEW.action NOT IN ('deployment.decommission_requested','deployment.decommissioned','deployment.updated')\n     OR entry.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'))\n THEN RAISE EXCEPTION 'deployment audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF NEW.action = 'deployment.updated' AND (\n   (SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(NEW.metadata) key)\n     <> ARRAY['deploymentId','operationId','sourceReleaseId','targetReleaseId']::text[]\n   OR EXISTS (SELECT 1 FROM jsonb_each_text(NEW.metadata) e WHERE e.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')\n ) THEN RAISE EXCEPTION 'update audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF jsonb_exists(NEW.metadata,'role') AND (NEW.action NOT IN ('commercial_membership.saved','commercial_membership.role_changed','commercial_membership.reactivated','commercial_invitation.created','commercial_invitation.accepted') OR NEW.metadata->>'role' NOT IN ('owner','admin','billing','technical')) THEN RAISE EXCEPTION 'audit role metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF jsonb_exists(NEW.metadata,'reason') AND (NEW.action<>'control_session.login' OR NEW.metadata->>'reason'<>'invalid_credentials') THEN RAISE EXCEPTION 'audit reason metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF jsonb_exists(NEW.metadata,'failure_code') AND (NEW.action NOT IN ('payment.attempt.failed','refund.canceled') OR NEW.metadata->>'failure_code' !~ '^[a-z0-9]+([._-][a-z0-9]+)*$') THEN RAISE EXCEPTION 'audit failure metadata is invalid' USING ERRCODE='check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "validate_receipt_snapshot",
@@ -29272,7 +29282,8 @@
     "ControlPlane\\Migrations\\Version20261228000300",
     "ControlPlane\\Migrations\\Version20261228000500",
     "ControlPlane\\Migrations\\Version20261228000600",
-    "ControlPlane\\Migrations\\Version20261228000700"
+    "ControlPlane\\Migrations\\Version20261228000700",
+    "ControlPlane\\Migrations\\Version20261228000800"
   ],
   "migration_sources": [
     {
@@ -29518,6 +29529,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261228000700.php",
       "sha256": "cc7ec851bc6f37c1abda0ebce6347f50fccacfc59234b510f66292b6531ebf0c"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261228000800.php",
+      "sha256": "14bbd3a571c89bd473786aa473532a7556dd8ab934f49a8c93b363505b5fe9ea"
     }
   ]
 }

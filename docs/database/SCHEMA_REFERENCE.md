@@ -12,7 +12,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 71 | 705 | 118 | 308 | 213 | 66 |
+| `commercial` | 71 | 705 | 118 | 308 | 213 | 68 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
@@ -1993,7 +1993,7 @@
 
 - `financial_operators_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 2, индексы: 1, пользовательские триггеры: 0.
+Проверки CHECK: 2, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.idempotency_keys
 
@@ -2526,7 +2526,7 @@
 
 - `privacy_operators_control_user_id_fkey`: `FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
 
 ## commercial.privacy_subject_holds
 

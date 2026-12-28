@@ -434,7 +434,7 @@ Table commercial.financial_operators {
     authorization_reference "character varying(500)" [not null]
     authorized_at "timestamp with time zone" [not null, default: `now()`]
     revoked_at "timestamp with time zone" [null]
-    Note: 'financial_operator_revocation_check: CHECK (revoked_at IS NULL OR revoked_at >= authorized_at)\nfinancial_operators_authorization_reference_check: CHECK (authorization_reference::text ~ \'^urn:.+\'::text)\nfinancial_operators_authorization_reference_not_null: NOT NULL authorization_reference\nfinancial_operators_authorized_at_not_null: NOT NULL authorized_at\nfinancial_operators_control_user_id_fkey: FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT\nfinancial_operators_control_user_id_not_null: NOT NULL control_user_id'
+    Note: 'financial_operator_revocation_check: CHECK (revoked_at IS NULL OR revoked_at >= authorized_at)\nfinancial_operators_authorization_reference_check: CHECK (authorization_reference::text ~ \'^urn:.+\'::text)\nfinancial_operators_authorization_reference_not_null: NOT NULL authorization_reference\nfinancial_operators_authorized_at_not_null: NOT NULL authorized_at\nfinancial_operators_control_user_id_fkey: FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT\nfinancial_operators_control_user_id_not_null: NOT NULL control_user_id\nCREATE TRIGGER operator_identity_immutable BEFORE UPDATE OF control_user_id ON commercial.financial_operators FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()'
 }
 
 Table commercial.idempotency_keys {
@@ -827,7 +827,7 @@ Table commercial.privacy_operators {
     control_user_id uuid [pk, not null]
     authorization_reference "character varying(500)" [not null]
     authorized_at "timestamp with time zone" [not null, default: `now()`]
-    Note: 'privacy_operators_authorization_reference_not_null: NOT NULL authorization_reference\nprivacy_operators_authorized_at_not_null: NOT NULL authorized_at\nprivacy_operators_control_user_id_fkey: FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT\nprivacy_operators_control_user_id_not_null: NOT NULL control_user_id'
+    Note: 'privacy_operators_authorization_reference_not_null: NOT NULL authorization_reference\nprivacy_operators_authorized_at_not_null: NOT NULL authorized_at\nprivacy_operators_control_user_id_fkey: FOREIGN KEY (control_user_id) REFERENCES commercial.control_users(id) ON DELETE RESTRICT\nprivacy_operators_control_user_id_not_null: NOT NULL control_user_id\nCREATE TRIGGER operator_identity_immutable BEFORE UPDATE OF control_user_id ON commercial.privacy_operators FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()'
 }
 
 Table commercial.privacy_subject_holds {

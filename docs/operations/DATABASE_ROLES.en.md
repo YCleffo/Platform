@@ -16,7 +16,9 @@ In local Compose, `scripts/database/migrate.py` connects as the database owner t
 
 Application role does not receive `CREATE`, `TRUNCATE`, `REFERENCES`, `REPLICATION`, `BYPASSRLS`, owner/migrator role membership, access to `pg_read_file`, `doctrine_migration_versions` modification, and migration history table. The script explicitly revokes all application role memberships and requires `RUNTIME_ROLE != MIGRATION_ROLE`.
 
-`MAINTENANCE_ROLE` and `MAINTENANCE_PASSWORD` are set together and separately from the application role and owner. A regular application role does not receive UPDATE/DELETE/TRUNCATE for immutable audit; administrative access is used only with lifecycle policy checks and CLI authority. `commercial.catalog_operators` is available to the application role only for reading; issuance and revocation are performed by the migrator/administerer role, not the HTTP process.
+`MAINTENANCE_ROLE` and `MAINTENANCE_PASSWORD` are set together and separately from the application role and owner. A regular application role does not receive UPDATE/DELETE/TRUNCATE for immutable audit. Administrative access is used only with lifecycle policy checks and CLI authority.
+
+A database administrator grants or revokes access in `commercial.catalog_operators`, `commercial.financial_operators` and `commercial.privacy_operators`. The application reads these grants. For `SELECT FOR SHARE` in finance and privacy operations it also receives `UPDATE(control_user_id)` on the corresponding two tables. The `operator_identity_immutable` triggers reject writes to that column, including no-op updates. On `commercial.refund_late_conflicts` the application can only read and append evidence.
 
 ## New Commercial database
 

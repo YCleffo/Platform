@@ -154,6 +154,12 @@ expect_denied "CREATE ROLE runtime_role_should_fail;"
 check_privilege "audit insert" "has_table_privilege(current_user, '${schema}.audit_events', 'INSERT')" "true"
 check_privilege "audit delete" "has_table_privilege(current_user, '${schema}.audit_events', 'DELETE')" "false"
 check_privilege "audit any column update" "has_any_column_privilege(current_user, '${schema}.audit_events', 'UPDATE')" "false"
+if [[ "${plane}" == "commercial" ]]; then
+  echo "Verifying independent operator grants and append-only refund evidence..."
+  docker compose --profile "${profile}" exec -T -e PGPASSWORD="${admin_password}" "${service}" \
+    psql -X -v ON_ERROR_STOP=1 -v runtime_role="${runtime_role}" -h 127.0.0.1 -U "${admin_user}" -d "${database}" \
+    < scripts/ci/db-commercial-grants-probe.sql
+fi
 docker compose --profile "${profile}" exec -T -e PGPASSWORD="${maintenance_password}" "${service}" \
   psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "${maintenance_role}" -d "${database}" \
   -c "BEGIN; SELECT id FROM ${schema}.audit_events WHERE false FOR UPDATE SKIP LOCKED; SET LOCAL app.privacy_lifecycle='on'; DELETE FROM ${schema}.audit_events WHERE false; ROLLBACK;"
