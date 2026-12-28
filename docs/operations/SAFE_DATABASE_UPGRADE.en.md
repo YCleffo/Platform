@@ -30,7 +30,9 @@ docker compose --profile control run --rm --no-deps -T control-plane php bin/con
 
 Wait for `PASS` before reopening traffic. For `processing_roles.control_refund_review_notification`, check the role and its categories. For `provider_decision.smtp`, check the transfer decision, including its purposes and categories. After five failed delivery attempts, the event moves to `dead`. Correcting the configuration does not requeue those messages. Check their status with `control:outbox:status`.
 
-If the plan includes [Realtime 004](../architecture/REALTIME_ARCHITECTURE.en.md), use a restored copy to estimate the time and disk space needed to build the index. Writes to `realtime.outbox_events` wait during the build. After [Activity 014](../architecture/TYPING_3_ARCHITECTURE.en.md), regrade a typing attempt scored before migration 013 on the restored copy. Compare its saved speed and pass status with the original values.
+If the plan includes [Realtime 004](../architecture/REALTIME_ARCHITECTURE.en.md), use a restored copy to estimate the time and disk space needed to build the index. Writes to `realtime.outbox_events` wait during the build. After migration and before starting applications, run the `python scripts/database/provision-runtime-roles.py all` step below again to grant permissions on new objects (use `core` for standalone Core). The index calls `realtime.retention_keys` for non-chat events. If the application role lacks `EXECUTE`, PostgreSQL rejects those writes with `42501` even when chat writes succeed.
+
+After [Activity 014](../architecture/TYPING_3_ARCHITECTURE.en.md), regrade a typing attempt scored before migration 013 on the restored copy. Compare its saved speed and pass status with the original values.
 
 Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
 
