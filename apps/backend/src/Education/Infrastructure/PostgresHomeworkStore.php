@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Education\Infrastructure;
 
 use App\Activity\Application\ActivityReadProjection;
+use App\Education\Application\EducationAccess;
 use App\Education\Application\EducationError;
 use App\Education\Application\HomeworkStore;
 use App\Education\Application\Scope;
@@ -14,7 +15,7 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class PostgresHomeworkStore implements HomeworkStore
 {
-    public function __construct(private ConnectionInterface $db) {}
+    public function __construct(private ConnectionInterface $db, private EducationAccess $access) {}
 
     public function transaction(callable $action): array
     {
@@ -65,7 +66,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     {
         $row = $this->required(
             'SELECT ' . self::ASSIGNMENT . ' FROM education.homework_assignments h
-            WHERE h.organization_id=CAST(:org AS uuid) AND h.id=CAST(:id AS uuid)' . ($lock ? ' FOR UPDATE OF h' : ''),
+            WHERE h.organization_id=CAST(:org AS uuid) AND h.id=CAST(:id AS uuid) AND h.deleted_at IS NULL' . ($lock ? ' FOR UPDATE OF h' : ''),
             [':org' => $scope->organizationId, ':id' => $id],
         );
         $row['dueAt'] = $row['dueAt'] === null ? null : PostgresValue::text($row['dueAt']);
@@ -76,7 +77,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     {
         return $this->required(
             'SELECT ' . self::ASSIGNMENT . ' FROM education.homework_assignments h
-            WHERE h.organization_id=CAST(:org AS uuid) AND h.id=CAST(:id AS uuid) AND ' . self::TEACHER . ($lock ? ' FOR UPDATE OF h' : ''),
+            WHERE h.organization_id=CAST(:org AS uuid) AND h.id=CAST(:id AS uuid) AND h.deleted_at IS NULL AND ' . self::TEACHER . ($lock ? ' FOR UPDATE OF h' : ''),
             [...self::teacher($scope), ':id' => $id],
         );
     }
@@ -89,7 +90,7 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
             JOIN education.homework_assignments h ON h.id=r.assignment_id AND h.organization_id=r.organization_id
             LEFT JOIN (' . $targets->sql . ') a ON a.id=r.activity_assignment_id AND a.organization_id=r.organization_id
             WHERE r.organization_id=CAST(:org AS uuid) AND r.assignment_id=CAST(:id AS uuid)
-            AND r.student_id=CAST(:student AS uuid) AND r.person_id=CAST(:person AS uuid) AND h.status<>\'DRAFT\'' . ($lock ? ' FOR UPDATE OF r' : ''),
+            AND r.student_id=CAST(:student AS uuid) AND r.person_id=CAST(:person AS uuid) AND h.deleted_at IS NULL AND h.status<>\'DRAFT\'' . ($lock ? ' FOR UPDATE OF r' : ''),
             [...$targets->params, ':org' => $scope->organizationId, ':id' => $assignmentId, ':student' => $scope->studentId, ':person' => $scope->personId],
         );
     }
@@ -145,15 +146,46 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
     public function assignments(Scope $scope, array $filters, int $offset, string $now): array
     {
         [$where, $params] = $this->where($scope, $filters, $now, false);
+        if (isset($filters['studentId'])) {
+            $rows = $this->db->createCommand(
+                'SELECT ' . self::RECIPIENT . '
+                FROM education.homework_assignments h
+                JOIN education.homework_recipients r ON r.assignment_id=h.id AND r.organization_id=h.organization_id
+                WHERE ' . $where . ' AND r.student_id=CAST(:student AS uuid)',
+                [...$params, ':student' => $filters['studentId']],
+            )->query();
+            $ids = [];
+            foreach ($this->access->visibleHomeworkRecipients($scope, $rows) as $row) {
+                $ids[] = (string) $row['assignmentId'];
+            }
+            if ($ids === []) {
+                return [];
+            }
+            $where .= ' AND h.id=ANY(CAST(:matching AS uuid[]))';
+            $params[':matching'] = '{' . implode(',', $ids) . '}';
+        }
         $order = self::order($filters);
-        return $this->all('SELECT ' . self::ASSIGNMENT . ',
-            (SELECT count(*)::int FROM education.homework_recipients rc WHERE rc.assignment_id=h.id) AS assigned,
-            (SELECT count(*)::int FROM education.homework_recipients rc JOIN education.homework_submissions ss ON ss.recipient_id=rc.id WHERE rc.assignment_id=h.id AND ss.state IN (\'SUBMITTED\',\'RESUBMITTED\',\'REVIEWED\',\'RETURNED\')) AS submitted,
-            (SELECT count(*)::int FROM education.homework_recipients rc JOIN education.homework_submissions ss ON ss.recipient_id=rc.id WHERE rc.assignment_id=h.id AND ss.state IN (\'SUBMITTED\',\'RESUBMITTED\')) AS "pendingReview",
-            (SELECT count(*)::int FROM education.homework_recipients rc JOIN education.homework_submissions ss ON ss.recipient_id=rc.id WHERE rc.assignment_id=h.id AND ss.state=\'RETURNED\') AS returned,
-            (SELECT count(*)::int FROM education.homework_recipients rc JOIN education.homework_submissions ss ON ss.recipient_id=rc.id WHERE rc.assignment_id=h.id AND ss.state=\'REVIEWED\') AS completed,
+        $items = $this->all('SELECT ' . self::ASSIGNMENT . ',
             (h.status=\'PUBLISHED\' AND h.due_at<CAST(:now AS timestamptz)) AS overdue
             FROM education.homework_assignments h WHERE ' . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET :offset', [...$params, ':offset' => $offset]);
+        if ($items === []) {
+            return [];
+        }
+        $ids = array_map(PostgresValue::text(...), array_column($items, 'id'));
+        $counts = $this->counts(
+            $scope,
+            'h.organization_id=CAST(:org AS uuid) AND h.id=ANY(CAST(:ids AS uuid[]))',
+            [':org' => $scope->organizationId, ':now' => $now, ':ids' => '{' . implode(',', $ids) . '}'],
+            true,
+        );
+        foreach ($items as &$item) {
+            $totals = $counts[(string) $item['id']] ?? self::EMPTY_COUNTS;
+            $totals['submitted'] = $totals['assigned'] - $totals['notStarted'] - $totals['inProgress'];
+            unset($totals['notStarted'], $totals['inProgress'], $totals['overdue']);
+            $item += $totals;
+        }
+        unset($item);
+        return $items;
     }
 
     public function studentAssignments(Scope $scope, array $filters, int $offset, string $now): array
@@ -171,16 +203,30 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function recipients(Scope $scope, string $assignmentId, int $offset): array
     {
-        $rows = $this->all(
-            'SELECT r.id::text AS "recipientId",r.student_id::text AS "studentId",r.person_id::text AS "personId",s.id::text AS "submissionId",
+        $rows = $this->db->createCommand(
+            'SELECT r.id::text AS "recipientId",r.assignment_id::text AS "assignmentId",r.student_id::text AS "studentId",r.person_id::text AS "personId",s.id::text AS "submissionId",
             COALESCE(s.state,\'NOT_STARTED\') AS state,COALESCE(s.version,0) AS version,sv.submitted_at::text AS "submittedAt",COALESCE(sv.late,false) AS late,rv.result_status AS "resultStatus"
             FROM education.homework_recipients r LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id
             LEFT JOIN LATERAL(SELECT id,submitted_at,late FROM education.homework_submission_versions WHERE submission_id=s.id ORDER BY sequence DESC LIMIT 1) sv ON true
             LEFT JOIN education.homework_reviews rv ON rv.submission_version_id=sv.id
-            WHERE r.organization_id=CAST(:org AS uuid) AND r.assignment_id=CAST(:id AS uuid) ORDER BY r.assigned_at,r.id LIMIT 51 OFFSET :offset',
-            [':org' => $scope->organizationId, ':id' => $assignmentId, ':offset' => $offset],
-        );
-        return array_map(static fn(array $r): array => [...$r, 'personId' => PostgresValue::text($r['personId'])], $rows);
+            WHERE r.organization_id=CAST(:org AS uuid) AND r.assignment_id=CAST(:id AS uuid) ORDER BY r.assigned_at,r.id',
+            [':org' => $scope->organizationId, ':id' => $assignmentId],
+        )->query();
+        $items = [];
+        foreach ($this->access->visibleHomeworkRecipients($scope, $rows) as $row) {
+            if ($offset > 0) {
+                --$offset;
+                continue;
+            }
+            unset($row['assignmentId']);
+            $item = self::normalize($row);
+            $item['personId'] = PostgresValue::text($item['personId']);
+            $items[] = $item;
+            if (count($items) === 51) {
+                break;
+            }
+        }
+        return $items;
     }
 
     public function summary(Scope $scope, array $filters, string $now, ?string $assignmentId = null): array
@@ -197,21 +243,56 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
             $where .= ' AND r.student_id=CAST(:filterStudent AS uuid)';
             $params[':filterStudent'] = $filters['studentId'];
         }
-        return $this->required('SELECT count(*)::int AS assigned,
-            count(*) FILTER(WHERE s.state=\'REVIEWED\')::int AS completed,
-            count(*) FILTER(WHERE s.state IN (\'SUBMITTED\',\'RESUBMITTED\'))::int AS "pendingReview",
-            count(*) FILTER(WHERE s.state=\'RETURNED\')::int AS returned,
-            count(*) FILTER(WHERE s.id IS NULL)::int AS "notStarted",count(*) FILTER(WHERE s.state=\'IN_PROGRESS\')::int AS "inProgress",
-            count(*) FILTER(WHERE h.status=\'PUBLISHED\' AND h.due_at<CAST(:now AS timestamptz) AND COALESCE(s.state,\'NOT_STARTED\') IN (\'NOT_STARTED\',\'IN_PROGRESS\',\'RETURNED\'))::int AS overdue
-            FROM education.homework_assignments h JOIN education.homework_recipients r ON r.assignment_id=h.id AND r.organization_id=h.organization_id
-            LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id WHERE ' . $where, $params);
+        return $this->counts($scope, $where, $params, false)['total'] ?? self::EMPTY_COUNTS;
     }
 
-    /** @return array{string,array<string,mixed>} */
+    private const EMPTY_COUNTS = [
+        'assigned' => 0, 'completed' => 0, 'pendingReview' => 0, 'returned' => 0,
+        'notStarted' => 0, 'inProgress' => 0, 'overdue' => 0,
+    ];
+
+    /** @return array<string,array<string,int>> */
+    private function counts(Scope $scope, string $where, array $params, bool $byAssignment): array
+    {
+        $rows = $this->db->createCommand('SELECT h.id::text AS "assignmentId", r.student_id::text AS "studentId",
+            r.person_id::text AS "personId", s.state,
+            (h.status=\'PUBLISHED\' AND h.due_at<CAST(:now AS timestamptz)
+                 AND COALESCE(s.state,\'NOT_STARTED\') IN (\'NOT_STARTED\',\'IN_PROGRESS\',\'RETURNED\'))::int AS overdue
+            FROM education.homework_assignments h JOIN education.homework_recipients r ON r.assignment_id=h.id AND r.organization_id=h.organization_id
+            LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id WHERE ' . $where, $params)->query();
+        $visible = $scope->studentId === null ? $this->access->visibleHomeworkRecipients($scope, $rows) : $rows;
+        $counts = [];
+        /** @var array<string,mixed> $row */
+        foreach ($visible as $row) {
+            $id = $byAssignment ? (string) $row['assignmentId'] : 'total';
+            $counts[$id] ??= self::EMPTY_COUNTS;
+            $state = match ($row['state']) {
+                null => 'notStarted',
+                'IN_PROGRESS' => 'inProgress',
+                'SUBMITTED', 'RESUBMITTED' => 'pendingReview',
+                'RETURNED' => 'returned',
+                'REVIEWED' => 'completed',
+                default => throw new \UnexpectedValueException('Unknown homework submission state.'),
+            };
+            ++$counts[$id]['assigned'];
+            ++$counts[$id][$state];
+            $counts[$id]['overdue'] += (int) $row['overdue'];
+        }
+        return $counts;
+    }
+
+    /** @return array{string,array<non-empty-string,mixed>} */
     private function where(Scope $scope, array $filters, string $now, bool $student): array
     {
         $params = [':org' => $scope->organizationId, ':now' => $now];
         $where = 'h.organization_id=CAST(:org AS uuid) AND h.deleted_at IS NULL';
+        $excluded = $this->access->resourceExclusions($scope, 'homework');
+        if ($excluded === null) {
+            $where .= ' AND FALSE';
+        } elseif ($excluded !== []) {
+            $where .= ' AND h.id<>ALL(CAST(:excluded AS uuid[]))';
+            $params[':excluded'] = '{' . implode(',', $excluded) . '}';
+        }
         if ($student) {
             $where .= ' AND h.status<>\'DRAFT\' AND r.student_id=CAST(:student AS uuid) AND r.person_id=CAST(:person AS uuid)';
             $params += [':student' => $scope->studentId, ':person' => $scope->personId];
@@ -228,10 +309,6 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
         if (isset($filters['search'])) {
             $where .= ' AND (h.title ILIKE :search OR h.description ILIKE :search)';
             $params[':search'] = '%' . str_replace(['\\','%','_'], ['\\\\','\\%','\\_'], PostgresValue::text($filters['search'])) . '%';
-        }
-        if (isset($filters['studentId']) && !$student) {
-            $where .= ' AND EXISTS(SELECT 1 FROM education.homework_recipients fr WHERE fr.assignment_id=h.id AND fr.student_id=CAST(:studentFilter AS uuid))';
-            $params[':studentFilter'] = $filters['studentId'];
         }
         if ($student && isset($filters['state'])) {
             $where .= ' AND COALESCE(s.state,\'NOT_STARTED\')=:state';
@@ -350,11 +427,39 @@ final readonly class PostgresHomeworkStore implements HomeworkStore
 
     public function history(Scope $scope, string $id, int $offset): array
     {
-        return $this->all(
+        $items = $this->all(
             'SELECT version,action,payload::text,actor_account_id::text AS "actorAccountId",created_at::text AS "createdAt"
             FROM education.homework_revisions WHERE organization_id=CAST(:org AS uuid) AND assignment_id=CAST(:id AS uuid) ORDER BY version DESC LIMIT 51 OFFSET :offset',
             [':org' => $scope->organizationId, ':id' => $id, ':offset' => $offset],
         );
+        // A draft revision can refer to students who are no longer recipients.
+        // Filter the recorded IDs without replacing the roster with today's assignment.
+        $ids = [];
+        foreach ($items as $item) {
+            $payload = PostgresValue::row($item['payload']);
+            foreach ($payload['studentIds'] ?? [] as $student) {
+                $ids[PostgresValue::text($student)] = true;
+            }
+        }
+        if ($ids === []) {
+            return $items;
+        }
+        $students = $this->db->createCommand(
+            'SELECT CAST(:assignment AS text) AS "assignmentId", id::text AS "studentId", person_id::text AS "personId"
+             FROM education.students WHERE organization_id=CAST(:org AS uuid) AND id=ANY(CAST(:ids AS uuid[]))',
+            [':assignment' => $id, ':org' => $scope->organizationId, ':ids' => '{' . implode(',', array_keys($ids)) . '}'],
+        )->query();
+        $visible = [];
+        foreach ($this->access->visibleHomeworkRecipients($scope, $students) as $row) {
+            $visible[] = (string) $row['studentId'];
+        }
+        foreach ($items as &$item) {
+            $payload = PostgresValue::row($item['payload']);
+            $payload['studentIds'] = array_values(array_intersect((array) ($payload['studentIds'] ?? []), $visible));
+            $item['payload'] = $payload;
+        }
+        unset($item);
+        return $items;
     }
 
     public function saveDraft(Scope $scope, array $recipient, array $submission, string $text, string $now): void

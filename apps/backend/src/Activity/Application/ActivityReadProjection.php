@@ -201,14 +201,14 @@ final readonly class ActivityReadProjection
         );
     }
 
-    /** Published grading evidence for a caller-authorized assignment. */
+    /** Order published work by submission. Regrading changes evaluated_at, not the order of attempts. */
     public static function publishedWork(string $organizationId): self
     {
         return new self(
             $organizationId,
             "SELECT a.id, a.organization_id, a.activity_id, a.assignment_id, a.participant_person_id,
                     a.state, a.runtime_config, i.plugin_code, a.raw_score, a.percentage, a.passed,
-                    coalesce(a.evaluated_at, a.submitted_at, a.created_at) AS finished_at
+                    coalesce(a.submitted_at, a.evaluated_at, a.created_at) AS finished_at
              FROM activity.attempts a
              JOIN activity.items i ON i.id=a.activity_id AND i.organization_id=a.organization_id
              WHERE a.organization_id=CAST(:activityOrg AS uuid) AND a.results_published_at IS NOT NULL

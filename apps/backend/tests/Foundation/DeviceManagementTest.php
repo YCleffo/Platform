@@ -490,6 +490,58 @@ final class DeviceManagementTest extends TestCase
         self::assertSame([], $this->store->commands($scope, $device));
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith(['group_teachers'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['group_students'])]
+    public function testSessionCannotCrossRevocationOfAnAssignedTeachersRosterLink(string $link): void
+    {
+        $this->withSessionWriter(function (ConnectionInterface $db, DeviceStore $store, string $device, string $student, string $person) use ($link): void {
+            $colleague = $this->person('Assigned teacher');
+            $this->member($colleague);
+            $actor = $this->account($colleague, 'Assigned teacher', 'education.teacher');
+            $scope = new Scope($this->organization, $actor, $colleague, 'en-US', 'UTC');
+            $group = $this->id();
+            $this->db->createCommand(
+                'UPDATE device_management.devices SET owner_account_id=:actor, owner_person_id=:person WHERE id=:device',
+                [':actor' => $actor, ':person' => $colleague, ':device' => $device],
+            )->execute();
+            $start = fn() => $this->store->startSession($scope, $device, $student, ['personId' => $person, 'name' => 'Learner']);
+            try {
+                $db->createCommand(
+                    'INSERT INTO education.teachers(organization_id,account_id,person_id) VALUES (:org,:actor,:person)',
+                    [':org' => $this->organization, ':actor' => $actor, ':person' => $colleague],
+                )->execute();
+                $db->createCommand(
+                    "INSERT INTO education.groups(id,organization_id,owner_account_id,owner_person_id,name)
+                     VALUES (:id,:org,:owner,:person,'Shared roster')",
+                    [':id' => $group, ':org' => $this->organization, ':owner' => $this->scope->accountId, ':person' => $this->scope->personId],
+                )->execute();
+                $db->createCommand(
+                    'INSERT INTO education.group_students(group_id,student_id,organization_id,owner_account_id)
+                     SELECT :group,id,organization_id,owner_account_id FROM education.students WHERE id=:student',
+                    [':group' => $group, ':student' => $student],
+                )->execute();
+                $db->createCommand(
+                    'INSERT INTO education.group_teachers(group_id,organization_id,account_id,assigned_by_account_id)
+                     SELECT id,organization_id,:actor,owner_account_id FROM education.groups WHERE id=:group',
+                    [':group' => $group, ':actor' => $actor],
+                )->execute();
+                $revocation = $db->beginTransaction();
+                self::assertSame(1, $db->createCommand("DELETE FROM education.$link WHERE group_id=:id", [':id' => $group])->execute());
+                $this->assertWaitingOnOtherTransaction($this->db, $start);
+                $revocation->commit();
+                $this->assertError(404, $start, 'not_found');
+                self::assertNull($this->store->activeSession($device));
+                self::assertSame([], $this->store->commands($scope, $device));
+            } finally {
+                $db->getTransaction()?->rollBack();
+                $db->createCommand('DELETE FROM education.group_teachers WHERE group_id=:id', [':id' => $group])->execute();
+                $db->createCommand('DELETE FROM education.group_students WHERE group_id=:id', [':id' => $group])->execute();
+                $db->createCommand('DELETE FROM education.groups WHERE id=:id', [':id' => $group])->execute();
+                $db->createCommand('DELETE FROM education.teachers WHERE account_id=:actor', [':actor' => $actor])->execute();
+            }
+        });
+    }
+
     public static function classroomChanges(): iterable
     {
         yield 'unchanged archived room' => [false, 'classroom_archived'];

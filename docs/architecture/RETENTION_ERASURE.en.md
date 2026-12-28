@@ -47,7 +47,7 @@ Choose “Check erasure obstacles” in the case menu or the operations panel be
 
 The check changes nothing and does not authorize erasure. An empty list covers only these obstacles. A failed check provides no such assurance. Even closed shared sessions and completed commands with student references continue to block erasure pending an approved processing rule.
 
-The preview cannot see the session or its start command before the assignment transaction commits. During execution the handler waits for the student record lock and checks references again. If erasure has already removed the record, a stale assignment fails without creating a session or command.
+The preview cannot see the session or its start command before the assignment transaction commits. During execution the handler waits for the student record lock and checks references again. If erasure has already removed the record, a stale assignment fails without creating a session or command. For a teacher with access through a group, assignment locks both the student and teacher links to that group until commit. If either link is revoked before locking, access must be rechecked.
 
 ## Execution and processors
 

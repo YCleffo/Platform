@@ -223,7 +223,7 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
         $teacher = PostgresHomeworkStore::TEACHER;
         $rows = $this->db->createCommand(
             "SELECT s.id::text AS \"submissionId\", h.id::text AS \"assignmentId\", h.title AS \"assignmentTitle\",
-                    s.state, s.updated_at::text AS \"updatedAt\", r.student_id::text, r.person_id::text
+                    s.state, s.updated_at::text AS \"updatedAt\", r.student_id::text AS \"studentId\", r.person_id::text AS \"personId\"
              FROM education.homework_submissions s
              JOIN education.homework_recipients r ON r.id=s.recipient_id AND r.organization_id=s.organization_id
              JOIN education.homework_assignments h ON h.id=r.assignment_id AND h.organization_id=r.organization_id
@@ -234,14 +234,8 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
         )->query();
         $items = [];
         /** @var array<string, mixed> $row */
-        foreach ($rows as $row) {
-            $studentId = (string) $row['student_id'];
-            if (!$this->rows->allowed($scope, 'homework', (string) $row['assignmentId'])
-                || !$this->rows->allowed($scope, 'student', $studentId)
-                || $this->access->visibleStudents([$studentId => (string) $row['person_id']], $scope->organizationId) === []) {
-                continue;
-            }
-            unset($row['student_id'], $row['person_id']);
+        foreach ($this->access->visibleHomeworkRecipients($scope, $rows) as $row) {
+            unset($row['studentId'], $row['personId'], $row['name']);
             $items[] = $row;
             if (count($items) === 10) {
                 break;

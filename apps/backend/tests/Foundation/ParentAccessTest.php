@@ -33,6 +33,7 @@ use App\Realtime\Application\RealtimeChannelAuthorizerInterface;
 use App\Realtime\Application\RealtimeService;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceSearchService;
+use App\Workspace\Application\WorkspaceTrashService;
 use DateInterval;
 use HttpSoft\Message\ServerRequest;
 
@@ -891,6 +892,37 @@ final class ParentAccessTest extends HomeworkFixture
         $this->block($parent['personId'], 'education.homework', $assignment['id']);
         self::assertSame([], $this->parents->read('homework', $scope)['items']);
         self::assertSame([$this->learner['id']], array_column($this->parents->context($parent['identity'])['children'], 'id'));
+    }
+
+    public function testTrashedHomeworkIsHiddenFromFamilyViewsAndMaterialDownloadsUntilRestore(): void
+    {
+        $parent = $this->parent();
+        $this->activate($parent);
+        $scope = $this->scopeFor($parent);
+        $draft = $this->draft();
+        $id = $draft['id'];
+        $file = $this->db->createCommand(
+            "INSERT INTO education.homework_files
+                (organization_id, assignment_id, owner_person_id, purpose, name, mime, size_bytes, sha256, storage_key)
+             VALUES (:org::uuid, :assignment::uuid, :teacher::uuid, 'material', 'question.png', 'image/png', 1, :hash, uuidv7())
+             RETURNING id::text",
+            [':org' => $scope->organizationId, ':assignment' => $id, ':teacher' => $this->teacher->personId, ':hash' => hash('sha256', 'x')],
+        )->queryScalar();
+        $assignment = $draft;
+        foreach (['publish', 'close', 'archive'] as $operation) {
+            $assignment = $this->homework->write($operation, $this->teacher, ['version' => $assignment['version']], $id)['assignment'];
+        }
+        self::assertSame($file, $this->parents->homeworkMaterialForDownload($scope, $file)['id']);
+        $teacher = $this->teacher->identity();
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $removed = $trash->moveToTrash($teacher, $scope->organizationId, 'education.homework', $id);
+        self::assertSame([], $this->parents->read('homework', $scope)['items']);
+        $period = ['from' => gmdate('Y-m-d', time() - 86400), 'to' => gmdate('Y-m-d', time() + 86400)];
+        self::assertSame(0, $this->parents->read('progress', $scope, $period)['homework']['total']);
+        $this->rejection(404, fn() => $this->parents->homeworkMaterialForDownload($scope, $file));
+        $trash->restore($teacher, $scope->organizationId, $removed['id']);
+        self::assertSame([$id], array_column($this->parents->read('homework', $scope)['items'], 'id'));
+        self::assertSame($file, $this->parents->homeworkMaterialForDownload($scope, $file)['id']);
     }
 
     public function testDisabledAccountAndRevokedTeacherRoleCannotReuseOldScopes(): void

@@ -6,7 +6,7 @@ Messenger uses a public application boundary `App\Chat\Application\ChatService`,
 
 ## Contexts and access
 
-The last owner cannot leave or remove themselves. In non-direct rooms the owner chooses an active participant and confirms the transfer via `POST /api/chat/rooms/{id}/transfer-ownership` with `personId`. The former owner becomes a regular member. A sole remaining owner may close the room via `POST /api/chat/rooms/{id}/delete` with `confirmed: true`. This archives the room and revokes access while retaining history for the usual erasure process. Mandatory revocation on relationship changes still applies. Transfers and closures are audited.
+The last owner cannot leave or remove themselves. In non-direct rooms the owner chooses an active participant and confirms the transfer via `POST /api/chat/rooms/{id}/transfer-ownership` with `personId`. The former owner becomes a regular member. A sole remaining owner may close the room via `POST /api/chat/rooms/{id}/delete` with `confirmed: true`. This archives the room and revokes access while retaining history for the usual erasure process. Mandatory revocation on relationship changes still applies. Transfers and closures are audited. Rejoining the organization cannot reopen a closed room through the personal archive, search or Realtime.
 
 A transfer on behalf of an unavailable owner requires an open, non-direct room with exactly one owner. Core must confirm that the owner left the organization or that all their human accounts are disabled or archived. A temporary login lock, offline status or hidden profile does not qualify. The recipient must be another active participant who can access the room.
 

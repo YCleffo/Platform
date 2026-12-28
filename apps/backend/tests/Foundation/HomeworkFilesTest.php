@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Core\Module\Application\ModuleRepository;
 use App\Education\Application\FileStore;
 use App\Education\Application\HomeworkFileService;
 use App\Education\Application\HomeworkService;
@@ -12,6 +13,7 @@ use App\Education\Infrastructure\S3FileStore;
 use App\Tests\Storage02\EducationS3Fixture;
 use HttpSoft\Message\StreamFactory;
 use HttpSoft\Message\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/HomeworkFixture.php';
 require_once dirname(__DIR__) . '/Storage02/EducationS3Fixture.php';
@@ -59,14 +61,65 @@ final class HomeworkFilesTest extends HomeworkFixture
             ['version' => $submitted['version'], 'idempotencyKey' => $this->id(), 'decision' => 'returned', 'comment' => 'Attach an improved file.'],
             $submitted['id'],
         );
-        $this->files->unlink($this->learner['scope'], $assignment['id'], $first['id']);
+        $unlinked = $this->files->unlink($this->learner['scope'], $assignment['id'], $first['id']);
+        self::assertSame([], $unlinked['submission']['files']);
+        self::assertSame([$first['id']], array_column($unlinked['submission']['currentVersion']['files'], 'id'));
+        $this->rejection(422, fn() => $this->submit($assignment['id']), 'attachment_required');
         $second = $this->upload($this->learner['scope'], $assignment['id'], 'Improved answer file');
+        self::assertSame([$second['id']], array_column($this->detail($assignment['id'])['submission']['files'], 'id'));
         $this->submit($assignment['id']);
         $versions = array_column($this->detail($assignment['id'])['submission']['versions'], null, 'sequence');
         self::assertSame([$first['id']], array_column($versions[1]['files'], 'id'));
         self::assertSame([$second['id']], array_column($versions[2]['files'], 'id'));
         self::assertSame('First answer file', EducationS3Fixture::bytes($this->files->download($this->learner['scope'], $first['id'])));
         self::assertSame('Improved answer file', EducationS3Fixture::bytes($this->files->download($this->teacher, $second['id'])));
+    }
+
+    public function testUnsubmittedAttachmentsAreAbsentFromTeacherDetailsAndReplay(): void
+    {
+        $id = $this->publish(['type' => 'files'])['id'];
+        $private = $this->upload($this->learner['scope'], $id, 'Discarded before submission', 'private.txt');
+        $this->files->unlink($this->learner['scope'], $id, $private['id']);
+        $submitted = $this->upload($this->learner['scope'], $id, 'Submitted answer');
+        $work = $this->submit($id)['submission'];
+        $this->rejection(404, fn() => $this->files->download($this->teacher, $private['id']));
+        $input = ['version' => $work['version'], 'idempotencyKey' => $this->id(), 'decision' => 'accepted'];
+        $review = fn() => $this->homework->write('review', $this->teacher, $input, $work['id']);
+        $accepted = $review();
+        self::assertSame(1, $this->db->createCommand(<<<'SQL'
+            UPDATE education.homework_idempotency SET response = jsonb_set(response, '{submission,files}',
+                response #> '{submission,files}' || CAST(:file AS jsonb))
+            WHERE idempotency_key=CAST(:key AS uuid)
+            SQL, [':file' => json_encode([$private], JSON_THROW_ON_ERROR), ':key' => $input['idempotencyKey']])->execute());
+        foreach ([$accepted, $review(), $this->homework->read('teacher_submission_detail', $this->teacher, [], $work['id'])] as $detail) {
+            self::assertSame([$submitted['id']], array_column($detail['submission']['files'], 'id'));
+            self::assertStringNotContainsString('private.txt', json_encode($detail, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public static function withdrawnUploadAccess(): iterable
+    {
+        yield 'role removed' => [false, 403, 'access_denied'];
+        yield 'module disabled' => [true, 404, 'module_unavailable'];
+    }
+
+    #[DataProvider('withdrawnUploadAccess')]
+    public function testStoredFilePublicationStillChecksLiveAccess(bool $disable, int $status, string $reason): void
+    {
+        $id = $this->draft()['id'];
+        $this->files->assertUploadAllowed($this->teacher, $id);
+        $file = $this->privateFiles->store($this->uploadValue('Teacher instructions', 'guide.txt'), false);
+        $this->storedKeys[] = $file->key;
+        if ($disable) {
+            $this->container->get(ModuleRepository::class)->setEnabled('education', false);
+        } else {
+            $this->db->createCommand('DELETE FROM core.account_roles WHERE account_id=CAST(:id AS uuid)', [
+                ':id' => $this->teacher->accountId,
+            ])->execute();
+        }
+        $this->rejection($status, fn() => $this->files->uploadStored($this->teacher, $id, $file), $reason);
+        $this->rejection($status, fn() => $this->files->assertUploadAllowed($this->teacher, $id), $reason);
+        self::assertSame(0, $this->rowCount('homework_files', 'assignment_id', $id));
     }
 
     public function testMaterialsRequirePublicationAndAnAssignmentRecipient(): void

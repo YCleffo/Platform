@@ -304,6 +304,60 @@ final readonly class EducationAccess
     }
 
     /**
+     * A teacher's access to an assignment does not override a recipient's restrictions.
+     * Apply the same checks before exposing submissions, pages, review queues or totals.
+     * @param iterable $rows Assignment, student and person IDs scoped to the teacher and organization.
+     * @return \Generator<int,array<string,mixed>>
+     */
+    public function visibleHomeworkRecipients(Scope $scope, iterable $rows): \Generator
+    {
+        $batch = [];
+        /** @var array<string,mixed> $row */
+        foreach ($rows as $row) {
+            $batch[] = $row;
+            if (count($batch) === 128) {
+                yield from $this->homeworkBatch($scope, $batch);
+                $batch = [];
+            }
+        }
+        if ($batch !== []) {
+            yield from $this->homeworkBatch($scope, $batch);
+        }
+    }
+
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return \Generator<int,array<string,mixed>>
+     */
+    private function homeworkBatch(Scope $scope, array $rows): \Generator
+    {
+        $students = $teacherChecks = $homeworkChecks = [];
+        foreach ($rows as $row) {
+            $student = (string) $row['studentId'];
+            $person = (string) $row['personId'];
+            $assignment = (string) $row['assignmentId'];
+            $students[$student] = $person;
+            $teacherChecks[$student] = ['subject' => $scope->personId, 'resource' => $student];
+            $homeworkChecks[$scope->personId . ':' . $assignment] = ['subject' => $scope->personId, 'resource' => $assignment];
+            $homeworkChecks[$person . ':' . $assignment] = ['subject' => $person, 'resource' => $assignment];
+        }
+        $visible = $this->visibleStudents($students, $scope->organizationId);
+        $blockedStudents = $this->blockedPairs('student', array_values($teacherChecks));
+        $blockedHomework = $this->blockedPairs('homework', array_values($homeworkChecks));
+        foreach ($rows as $row) {
+            $student = (string) $row['studentId'];
+            $person = (string) $row['personId'];
+            $assignment = (string) $row['assignmentId'];
+            if (isset($visible[$student]) && $visible[$student]['personId'] === $person
+                && !isset($blockedStudents[$student][$scope->personId])
+                && !isset($blockedHomework[$assignment][$scope->personId])
+                && !isset($blockedHomework[$assignment][$person])) {
+                yield [...$row, 'name' => $visible[$student]['name']];
+            }
+        }
+    }
+
+    /**
      * Check processing restrictions on scoped rows only. Names and history still require active membership.
      * @param array<string,string> $students Student ID => person ID from EducationStore
      * @return array<string,string>

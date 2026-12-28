@@ -15,7 +15,7 @@ interface HomeworkExtensions
     public function submissionView(Scope $scope, array $assignment, array $submission): array;
 
     /** Preserve the recorded submission, subject to current visibility of its evidence. */
-    public function replaySubmission(Scope $scope, array $submission): array;
+    public function replay(Scope $scope, array $response): array;
 
     /** Called within the same transaction as the state transition. */
     public function changed(Scope $scope, string $event, array $assignment, ?array $submission = null, ?array $addedStudentIds = null): void;

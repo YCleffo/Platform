@@ -130,11 +130,7 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
 
     public function assignmentView(Scope $scope, array $assignment): array
     {
-        $assignment['studentIds'] = $this->db->createCommand(
-            'SELECT student_id::text FROM education.homework_recipients
-             WHERE assignment_id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid) ORDER BY assigned_at,id',
-            [':id' => $assignment['id'], ':org' => $scope->organizationId],
-        )->queryColumn();
+        $assignment['studentIds'] = $this->assignmentStudents($scope, (string) $assignment['id']);
         $assignment['files'] = $this->files(
             "f.assignment_id=CAST(:id AS uuid) AND f.purpose='material'",
             [':id' => $assignment['id'], ':org' => $scope->organizationId],
@@ -143,25 +139,55 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         return $assignment;
     }
 
-    public function submissionView(Scope $scope, array $assignment, array $submission): array
+    /** @return list<string> */
+    private function assignmentStudents(Scope $scope, string $assignmentId): array
+    {
+        if ($scope->studentId !== null) {
+            return [$scope->studentId];
+        }
+        $recipients = $this->db->createCommand(
+            'SELECT assignment_id::text AS "assignmentId", student_id::text AS "studentId", person_id::text AS "personId"
+             FROM education.homework_recipients
+             WHERE assignment_id=CAST(:id AS uuid) AND organization_id=CAST(:org AS uuid) ORDER BY assigned_at,id',
+            [':id' => $assignmentId, ':org' => $scope->organizationId],
+        )->query();
+        $ids = [];
+        foreach ($this->access->visibleHomeworkRecipients($scope, $recipients) as $recipient) {
+            $ids[] = (string) $recipient['studentId'];
+        }
+        return $ids;
+    }
+
+    /** Keep a saved display name only while this reviewer is still visible. */
+    private function reviews(mixed $entries, bool $replay): array
     {
         $reviews = [];
         $teacherNames = [];
-        foreach ($submission['reviews'] ?? [] as $entry) {
-            $review = ActivityPayload::assoc($entry);
+        foreach (PostgresValue::rows($entries) as $review) {
             $teacher = PostgresValue::text($review['teacherAccountId']);
             if (!array_key_exists($teacher, $teacherNames)) {
                 $person = $this->accounts->findById($teacher)?->personId;
                 $teacherNames[$teacher] = $person === null ? null : $this->access->personName($person);
             }
-            $review['teacherName'] = $teacherNames[$teacher];
+            if (!$replay || $teacherNames[$teacher] === null) {
+                $review['teacherName'] = $teacherNames[$teacher];
+            }
             $reviews[] = $review;
         }
-        $submission['reviews'] = $reviews;
-        $submission['files'] = $this->files(
-            'f.recipient_id=CAST(:id AS uuid)',
-            [':id' => $submission['recipientId'], ':org' => $scope->organizationId],
-        );
+        return $reviews;
+    }
+
+    public function submissionView(Scope $scope, array $assignment, array $submission): array
+    {
+        $submission['reviews'] = $this->reviews($submission['reviews'] ?? [], replay: false);
+        if ($scope->studentId !== null) {
+            $submission['files'] = $this->files(
+                'f.recipient_id=CAST(:id AS uuid) AND EXISTS (
+                     SELECT 1 FROM education.homework_draft_files d WHERE d.recipient_id=f.recipient_id AND d.file_id=f.id
+                 )',
+                [':id' => $submission['recipientId'], ':org' => $scope->organizationId],
+            );
+        }
         $versions = [];
         foreach ($submission['versions'] ?? [] as $entry) {
             $version = ActivityPayload::assoc($entry);
@@ -175,12 +201,21 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         return $this->activityView($scope, $submission, $assignment);
     }
 
-    public function replaySubmission(Scope $scope, array $submission): array
+    public function replay(Scope $scope, array $response): array
     {
+        $assignment = PostgresValue::row($response['assignment']);
+        $assignment['studentIds'] = array_values(array_intersect(
+            (array) $assignment['studentIds'],
+            $this->assignmentStudents($scope, (string) $assignment['id']),
+        ));
+        $response['assignment'] = $assignment;
+        $submission = PostgresValue::row($response['submission']);
+        $submission['reviews'] = $this->reviews($submission['reviews'] ?? [], replay: true);
         // Historical snapshots carried the last attachment under an undocumented key.
         // Only the recorded answer version proves what was submitted.
         unset($submission['selectedActivityResult']);
-        return $this->activityView($scope, $submission, null);
+        $response['submission'] = $this->activityView($scope, $submission, null);
+        return $response;
     }
 
     /** A replay has no live assignment. Keep the saved marks but recheck their visibility. */
@@ -206,6 +241,11 @@ final readonly class PostgresHomeworkExtensions implements HomeworkExtensions
         $submission['versions'] = $versions;
         $current = $versions === [] ? null : $versions[array_key_last($versions)];
         $submission['currentVersion'] = $current;
+        if ($scope->studentId === null || $assignment === null) {
+            // Only the student editing a live draft sees its attachments. Older
+            // snapshots also included files unlinked before the answer was sent.
+            $submission['files'] = $current['files'] ?? [];
+        }
         $submission['activityResult'] = null;
         if ($assignment !== null && in_array($assignment['type'], ['typing', 'activity'], true)
             && in_array($submission['state'], ['IN_PROGRESS', 'RETURNED'], true)) {

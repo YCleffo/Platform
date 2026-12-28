@@ -99,7 +99,7 @@ final readonly class ParentReadService
                AND f.purpose = 'material'
                AND r.student_id = CAST(:student AS uuid)
                AND r.person_id = CAST(:child AS uuid)
-               AND h.status IN ('PUBLISHED', 'CLOSED', 'ARCHIVED')
+               AND h.deleted_at IS NULL AND h.status IN ('PUBLISHED', 'CLOSED', 'ARCHIVED')
              LIMIT 1",
             [':id' => $fileId, ':org' => $scope->organizationId, ':student' => $scope->studentId, ':child' => $scope->studentPersonId],
         )->queryOne();
@@ -213,7 +213,7 @@ final readonly class ParentReadService
                 WHERE sv.submission_id=s.id AND sv.organization_id=s.organization_id ORDER BY sv.sequence DESC LIMIT 1) v ON true
             LEFT JOIN education.homework_reviews review ON review.submission_version_id=v.id AND review.organization_id=h.organization_id
             WHERE recipient.organization_id=CAST(:org AS uuid) AND recipient.student_id=CAST(:student AS uuid)
-            AND recipient.person_id=CAST(:child AS uuid) AND h.status IN ('PUBLISHED','CLOSED','ARCHIVED')
+            AND recipient.person_id=CAST(:child AS uuid) AND h.deleted_at IS NULL AND h.status IN ('PUBLISHED','CLOSED','ARCHIVED')
             ORDER BY CASE WHEN h.status='ARCHIVED' THEN 2 WHEN s.state='REVIEWED' THEN 1 ELSE 0 END,
                 h.due_at ASC NULLS LAST,h.created_at DESC,h.id LIMIT 51 OFFSET :offset",
             [...self::params($scope),':child' => $scope->studentPersonId,':offset' => $offset],
@@ -278,7 +278,7 @@ final readonly class ParentReadService
             JOIN education.homework_assignments h ON h.id=r.assignment_id AND h.organization_id=r.organization_id
             LEFT JOIN education.homework_submissions s ON s.recipient_id=r.id
             WHERE r.organization_id=CAST(:org AS uuid) AND r.student_id=CAST(:student AS uuid)
-            AND h.status IN ('PUBLISHED','CLOSED','ARCHIVED')", self::params($scope));
+            AND h.deleted_at IS NULL AND h.status IN ('PUBLISHED','CLOSED','ARCHIVED')", self::params($scope));
         foreach ($facts as $fact) {
             if (!$this->allowed($scope, 'homework', $fact['id'])) {
                 continue;

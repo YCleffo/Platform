@@ -92,11 +92,56 @@ final class WorkspaceProviderTest extends HomeworkFixture
         $this->denied(fn() => $trash->moveToTrash($teacher, $this->org, 'education.homework', $published['id']), 409);
         $removed = $trash->moveToTrash($teacher, $this->org, 'education.homework', $draft['id']);
         $this->denied(fn() => $trash->moveToTrash($teacher, $this->org, 'education.homework', $draft['id']), 409);
+        $this->rejection(404, fn() => $this->homework->write('publish', $this->teacher, ['version' => $draft['version']], $draft['id']));
         $trash->restore($teacher, $this->org, $removed['id']);
         self::assertSame(1, (int) $this->db->createCommand(
             'SELECT count(*) FROM education.homework_assignments WHERE id = CAST(:id AS uuid) AND deleted_at IS NULL',
             [':id' => $draft['id']],
         )->queryScalar());
+    }
+
+    public function testTrashedHomeworkKeepsHistoryButRevokesDirectReadAndReplayUntilRestored(): void
+    {
+        $teacher = $this->teacherIdentity();
+        $assignment = $this->publish();
+        $id = $assignment['id'];
+        $work = $this->answer($id)['submission'];
+        $input = ['version' => $work['version'], 'idempotencyKey' => $this->id()];
+        $submit = fn() => $this->homework->write('submit', $this->learner['scope'], $input, $id);
+        $saved = $submit();
+        $closed = $this->homework->write('close', $this->teacher, ['version' => $assignment['version']], $id)['assignment'];
+        $this->homework->write('archive', $this->teacher, ['version' => $closed['version']], $id);
+        $this->sameResponse($saved, $submit());
+        $trash = $this->container->get(WorkspaceTrashService::class);
+        $removed = $trash->moveToTrash($teacher, $this->org, 'education.homework', $id);
+        $this->rejection(404, $submit);
+        $this->rejection(404, fn() => $this->detail($id));
+        $this->rejection(404, fn() => $this->homework->read('teacher_submission_detail', $this->teacher, [], $work['id']));
+        $trash->restore($teacher, $this->org, $removed['id']);
+        $this->sameResponse($saved, $submit());
+        self::assertCount(1, $this->detail($id)['submission']['versions']);
+    }
+
+    public function testTeacherDashboardExcludesOnlyTheRestrictedRecipientsPendingAnswer(): void
+    {
+        $id = $this->publish()['id'];
+        $this->answer($id);
+        $this->submit($id);
+        $this->answer($id, 'Another answer', $this->peer['scope']);
+        $visible = $this->submit($id, $this->peer['scope'])['submission']['id'];
+        $pending = function (): array {
+            $dashboard = $this->dashboard->getDashboard($this->teacherIdentity(), $this->org);
+            $widgets = array_column($dashboard['widgets'], 'data', 'id');
+            return array_column($widgets['education.overview']['pendingReviews'], 'submissionId');
+        };
+        self::assertCount(2, $pending());
+        $this->db->createCommand(
+            "INSERT INTO core.privacy_processing_blocks
+            (subject_person_id,scope_type,resource_type,resource_id,reason_code,created_by_account_id,started_at)
+            VALUES(:person::uuid,'resource','education.homework',:id::uuid,'subject_request',:actor::uuid,now()-interval '1 minute')",
+            [':person' => $this->learner['personId'], ':id' => $id, ':actor' => $this->teacher->accountId],
+        )->execute();
+        self::assertSame([$visible], $pending());
     }
 
     public static function restoredNames(): iterable

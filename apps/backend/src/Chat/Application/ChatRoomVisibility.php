@@ -117,6 +117,10 @@ final readonly class ChatRoomVisibility
         return $participants;
     }
 
+    // An organization membership may become active again after the room was closed.
+    // Personal archiving (m.archived_at) does not revoke access.
+    private const OPEN_ROOM = 'JOIN chat.rooms r ON r.organization_id=m.organization_id AND r.id=m.room_id AND r.archived_at IS NULL';
+
     private const MESSAGE_VISIBLE = 'msg.deleted_at IS NULL AND NOT EXISTS (
         SELECT 1 FROM chat.message_deletions d WHERE d.message_id=msg.id AND d.person_id=m.person_id
     )';
@@ -128,7 +132,7 @@ final readonly class ChatRoomVisibility
     public const MESSAGE_RECIPIENTS = 'SELECT m.organization_id, m.room_id, m.person_id, msg.id AS message_id, msg.created_at
         FROM chat.visible_messages msg
         JOIN chat.active_members m ON m.room_id=msg.room_id AND m.organization_id=msg.organization_id
-        WHERE ' . self::MESSAGE_VISIBLE;
+        ' . self::OPEN_ROOM . ' WHERE ' . self::MESSAGE_VISIBLE;
 
     public function recipientDataAvailable(): bool
     {
@@ -209,13 +213,11 @@ final readonly class ChatRoomVisibility
         if ($organizations === [] || $person === '' || $available === null) {
             return ['accounts' => [], 'names' => []];
         }
-        $sql = <<<'SQL'
-            SELECT r.organization_id::text AS org, r.id::text AS room, m.person_id::text AS person,
+        $sql = 'SELECT r.organization_id::text AS org, r.id::text AS room, m.person_id::text AS person,
                    r.context_type AS kind, r.context_id::text AS resource
             FROM chat.active_members m
-            JOIN chat.rooms r ON r.organization_id=m.organization_id AND r.id=m.room_id
-            WHERE m.organization_id IN (SELECT jsonb_array_elements_text(CAST(:organizations AS jsonb))::uuid)
-            SQL;
+            ' . self::OPEN_ROOM . '
+            WHERE m.organization_id IN (SELECT jsonb_array_elements_text(CAST(:organizations AS jsonb))::uuid)';
         $params = [':organizations' => json_encode($organizations, JSON_THROW_ON_ERROR)];
         if ($requireWrite) {
             $sql .= ' AND m.can_write';

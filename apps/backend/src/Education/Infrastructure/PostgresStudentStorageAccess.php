@@ -32,6 +32,21 @@ final readonly class PostgresStudentStorageAccess implements StudentStorageAcces
         if (!is_array($row) || !is_string($row['personId']) || !is_string($row['ownerAccountId'])) {
             return null;
         }
+        // A colleague's access depends on both links, which can be revoked
+        // without updating the student. Hold one common group through commit.
+        if ($teacherAccountId !== null && $teacherAccountId !== $row['ownerAccountId']) {
+            $assignment = $this->db->createCommand(
+                'SELECT gs.group_id FROM education.group_students gs
+                 JOIN education.group_teachers gt ON gt.organization_id=gs.organization_id AND gt.group_id=gs.group_id
+                 WHERE gs.organization_id=CAST(:org AS uuid) AND gs.student_id=CAST(:student AS uuid)
+                   AND gt.account_id=CAST(:actor AS uuid)
+                 ORDER BY gs.group_id LIMIT 1 FOR SHARE OF gs, gt',
+                $params,
+            )->queryScalar();
+            if (!is_string($assignment)) {
+                return null;
+            }
+        }
         return ['personId' => $row['personId'], 'ownerAccountId' => $row['ownerAccountId']];
     }
 

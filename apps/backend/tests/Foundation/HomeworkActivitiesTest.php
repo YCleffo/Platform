@@ -197,6 +197,194 @@ final class HomeworkActivitiesTest extends HomeworkFixture
         self::assertSame(1, $this->rowCount('homework_reviews', 'submission_id', $work['id']));
     }
 
+    public function testResubmissionReplayHidesTheNameOfARestrictedReviewer(): void
+    {
+        $id = $this->publish()['id'];
+        $scope = $this->learner['scope'];
+        $this->answer($id);
+        $first = $this->submit($id)['submission'];
+        $this->homework->write('review', $this->teacher, [
+            'version' => $first['version'], 'idempotencyKey' => $this->id(), 'decision' => 'returned', 'comment' => 'Add an example.',
+        ], $first['id']);
+        $answer = $this->answer($id, 'A loop can print each number from 1 to 10.');
+        $input = ['version' => $answer['submission']['version'], 'idempotencyKey' => $this->id()];
+        $resubmit = fn() => $this->homework->write('submit', $scope, $input, $id);
+        $saved = $resubmit();
+        self::assertNotNull($saved['submission']['reviews'][0]['teacherName']);
+        $this->sameResponse($saved, $resubmit());
+        $this->restrict($this->teacher, 'education.person', $this->teacher->personId);
+        self::assertNull($this->detail($id)['submission']['reviews'][0]['teacherName']);
+        self::assertNull($resubmit()['submission']['reviews'][0]['teacherName']);
+    }
+
+    public static function restrictedAnswers(): iterable
+    {
+        foreach (['homework', 'student'] as $resource) {
+            foreach (['answer', 'review', 'recipients', 'progress'] as $operation) {
+                yield $resource . ' / ' . $operation => [$resource, $operation];
+            }
+        }
+    }
+
+    #[DataProvider('restrictedAnswers')]
+    public function testTheRecipientsOwnRestrictionAppliesToTeacherReadsAndReviewReplay(string $resource, string $operation): void
+    {
+        $id = $this->typing(['dueAt' => null])['id'];
+        $scope = $this->learner['scope'];
+        $this->finish($id, $scope);
+        $work = $this->submit($id)['submission'];
+        $input = ['version' => $work['version'], 'idempotencyKey' => $this->id(), 'decision' => 'accepted', 'resultStatus' => 'mastered'];
+        $review = fn() => $this->homework->write('review', $this->teacher, $input, $work['id']);
+        self::assertSame('REVIEWED', $review()['submission']['state']);
+        $this->restrict($scope, 'education.' . $resource, $resource === 'student' ? $work['studentId'] : $id);
+        if ($operation === 'answer') {
+            $this->rejection([403, 404], fn() => $this->homework->read('teacher_submission_detail', $this->teacher, [], $work['id']));
+        } elseif ($operation === 'review') {
+            $this->rejection([403, 404], $review);
+        } elseif ($operation === 'recipients') {
+            $page = $this->homework->read('teacher_submissions', $this->teacher, [], $id);
+            self::assertSame([$this->peer['id']], array_column($page['items'], 'studentId'));
+            self::assertSame(1, $page['counts']['assigned']);
+            self::assertSame(0, $page['counts']['completed']);
+            self::assertSame([$this->peer['id']], $this->homework->read('teacher_detail', $this->teacher, [], $id)['assignment']['studentIds']);
+        } else {
+            $filter = ['studentId' => $work['studentId']];
+            self::assertSame(0, $this->homework->read('teacher_summary', $this->teacher, $filter)['completed']);
+            self::assertSame([], $this->homework->read('teacher_list', $this->teacher, $filter)['items']);
+            $visible = $this->homework->read('teacher_list', $this->teacher)['items'];
+            self::assertSame([1], array_column($visible, 'assigned'));
+            self::assertSame([0], array_column($visible, 'completed'));
+        }
+        self::assertSame(1, $this->rowCount('homework_reviews', 'submission_id', $work['id']));
+        self::assertSame(1, $this->rowCount('homework_submission_versions', 'submission_id', $work['id']));
+    }
+
+    public function testRecipientPagesAndCountsApplyRestrictionsBeforeOffsetsAcrossBatches(): void
+    {
+        self::assertSame(129, $this->db->createCommand(<<<'SQL'
+            WITH people AS (
+                INSERT INTO core.persons(given_name, family_name, display_name)
+                SELECT 'Student', n::text, 'Student ' || n FROM generate_series(1,129) n RETURNING id
+            ), members AS (
+                INSERT INTO core.organization_memberships(organization_id, person_id)
+                SELECT CAST(:org AS uuid), id FROM people RETURNING organization_id, person_id
+            ), students AS (
+                INSERT INTO education.students(organization_id, owner_account_id, person_id)
+                SELECT organization_id, CAST(:actor AS uuid), person_id FROM members
+                RETURNING id, organization_id, owner_account_id
+            )
+            INSERT INTO education.group_students(group_id, student_id, organization_id, owner_account_id)
+            SELECT CAST(:group AS uuid), id, organization_id, owner_account_id FROM students
+            SQL, [':org' => $this->teacher->organizationId, ':actor' => $this->teacher->accountId, ':group' => $this->group['id']])->execute());
+        $assignment = $this->publish();
+        $id = $assignment['id'];
+        $expected = $assignment['studentIds'];
+        self::assertCount(131, $expected);
+        foreach ([129, 49, 0] as $index) {
+            $this->restrict($this->teacher, 'education.student', $expected[$index]);
+            unset($expected[$index]);
+        }
+        $actual = [];
+        foreach ([0 => 50, 50 => 100, 100 => null] as $offset => $next) {
+            $page = $this->homework->read('teacher_submissions', $this->teacher, ['offset' => $offset], $id);
+            self::assertSame($next, $page['nextOffset']);
+            self::assertSame(128, $page['counts']['assigned']);
+            self::assertSame(128, $page['counts']['notStarted']);
+            $actual = [...$actual, ...array_column($page['items'], 'studentId')];
+        }
+        self::assertSame(array_values($expected), $actual);
+    }
+
+    public function testAssignmentHistoryKeepsEarlierRecipientsOnlyWhileTheyAreVisible(): void
+    {
+        $draft = $this->draft(['groupId' => null, 'studentIds' => [$this->learner['id'], $this->peer['id']]]);
+        $id = $draft['id'];
+        $this->homework->write('update', $this->teacher, [
+            'version' => $draft['version'], 'studentIds' => [$this->peer['id']],
+        ], $id);
+        $history = fn() => $this->homework->read('teacher_history', $this->teacher, [], $id)['items'];
+        self::assertSame([$this->peer['id']], $history()[0]['payload']['studentIds']);
+        self::assertEqualsCanonicalizing([$this->peer['id'], $this->learner['id']], $history()[1]['payload']['studentIds']);
+        $this->restrict($this->learner['scope'], 'education.homework', $id);
+        self::assertSame([$this->peer['id']], $history()[1]['payload']['studentIds']);
+        $this->restrict($this->teacher, 'education.student', $this->peer['id']);
+        foreach ($history() as $entry) {
+            self::assertSame([], $entry['payload']['studentIds']);
+        }
+        self::assertSame(2, $this->rowCount('homework_revisions', 'assignment_id', $id));
+    }
+
+    public function testAStudentDoesNotReceiveTheOtherRecipientsInNewOrStoredAnswers(): void
+    {
+        $id = $this->publish()['id'];
+        $scope = $this->learner['scope'];
+        $answer = $this->answer($id);
+        $input = ['version' => $answer['submission']['version'], 'idempotencyKey' => $this->id()];
+        $submit = fn() => $this->homework->write('submit', $scope, $input, $id);
+        $saved = $submit();
+        self::assertSame(1, $this->db->createCommand(<<<'SQL'
+            UPDATE education.homework_idempotency SET response = jsonb_set(response, '{assignment,studentIds}',
+              jsonb_build_array(CAST(:mine AS text), CAST(:peer AS text)))
+            WHERE idempotency_key=CAST(:key AS uuid)
+            SQL, [':mine' => $scope->studentId, ':peer' => $this->peer['id'], ':key' => $input['idempotencyKey']])->execute());
+        foreach ([$answer, $saved, $this->detail($id), $submit()] as $detail) {
+            self::assertSame([$this->learner['id']], $detail['assignment']['studentIds']);
+        }
+        self::assertCount(2, $this->homework->read('teacher_detail', $this->teacher, [], $id)['assignment']['studentIds']);
+    }
+
+    public function testHomeworkRestrictionHidesTheStudentListProgressAndDashboardButNotPeers(): void
+    {
+        $first = $this->publish()['id'];
+        $second = $this->publish()['id'];
+        $scope = $this->learner['scope'];
+        $this->answer($first);
+        $work = $this->submit($first)['submission'];
+        $this->homework->write('review', $this->teacher, [
+            'version' => $work['version'], 'idempotencyKey' => $this->id(), 'decision' => 'accepted', 'resultStatus' => 'mastered',
+        ], $work['id']);
+        $this->restrict($scope, 'education.homework', $first);
+        $list = $this->homework->read('student_list', $scope);
+        self::assertSame([$second], array_column($list['items'], 'id'));
+        self::assertSame(1, $list['counts']['assigned']);
+        self::assertSame(0, $this->homework->read('student_summary', $scope)['completed']);
+        $dashboard = $this->homework->studentDashboard($scope);
+        self::assertSame([], $dashboard['recent']['items']);
+        self::assertSame([$second], array_column($dashboard['tasks']['items'], 'id'));
+        self::assertSame(2, $this->homework->read('student_summary', $this->peer['scope'])['assigned']);
+        $this->restrict($this->teacher, 'education.homework', $second);
+        self::assertSame([$first], array_column($this->homework->read('teacher_list', $this->teacher)['items'], 'id'));
+        self::assertSame(1, $this->homework->read('teacher_summary', $this->teacher)['assigned']);
+    }
+
+    public static function retainedScopes(): iterable
+    {
+        yield 'disabled student' => ['student'];
+        yield 'disabled teacher' => ['teacher'];
+        yield 'restricted student' => ['restriction'];
+    }
+
+    #[DataProvider('retainedScopes')]
+    public function testStoredAnswersRequireTheSameLiveIdentityAndStudentScopeAsNewRequests(string $restriction): void
+    {
+        $id = $this->publish()['id'];
+        $scope = $this->learner['scope'];
+        $draft = $this->answer($id)['submission'];
+        $input = ['version' => $draft['version'], 'idempotencyKey' => $this->id()];
+        $submit = fn() => $this->homework->write('submit', $scope, $input, $id);
+        $work = $submit()['submission'];
+        $decision = ['version' => $work['version'], 'idempotencyKey' => $this->id(), 'decision' => 'accepted'];
+        $review = fn() => $this->homework->write('review', $this->teacher, $decision, $work['id']);
+        $review();
+        if ($restriction === 'restriction') {
+            $this->restrict($scope, 'education.student', $work['studentId']);
+        } else {
+            $account = $restriction === 'teacher' ? $this->teacher->accountId : $scope->accountId;
+            $this->db->createCommand('UPDATE core.accounts SET disabled_at=now() WHERE id=CAST(:id AS uuid)', [':id' => $account])->execute();
+        }
+        $this->rejection(403, $restriction === 'teacher' ? $review : $submit);
+    }
+
     private function restrict(Scope $scope, string $type, string $id): void
     {
         $this->db->createCommand(
@@ -559,6 +747,38 @@ SQL)->execute();
         yield 'first result' => ['first', 0];
         yield 'latest result' => ['latest', 2];
         yield 'best verified result' => ['best', 1];
+    }
+
+    public static function submissionTimes(): iterable
+    {
+        foreach (self::policies() as $case => [$policy, $expected]) {
+            yield $case => [$policy, $expected, false];
+            yield $case . ' with tied submission times' => [$policy, $expected, true];
+        }
+    }
+
+    #[DataProvider('submissionTimes')]
+    public function testRegradingAnEarlierPassDoesNotChangeTheAttemptOrder(string $policy, int $expected, bool $tied): void
+    {
+        $id = $this->typing(['dueAt' => null, 'attemptPolicy' => $policy])['id'];
+        $attempts = [];
+        foreach ([20, 40, 25] as $index => $size) {
+            $attempt = $this->finish($id, $this->learner['scope'], $size);
+            $attempts[] = $attempt;
+            // The fixture runs inside one transaction. Model both distinct times and UUID tiebreaks.
+            $this->db->createCommand(<<<'SQL'
+                UPDATE activity.attempts
+                SET submitted_at=now()-make_interval(mins => :minutes), evaluated_at=now()-make_interval(mins => :minutes),
+                    typing_started_at=now()-make_interval(mins => :minutes)-interval '15 seconds'
+                WHERE id=CAST(:attempt AS uuid)
+                SQL, [':attempt' => $attempt, ':minutes' => $tied ? 1 : 3 - $index])->execute();
+        }
+        self::assertSame($attempts[$expected], $this->detail($id)['submission']['selectedActivityAttemptId']);
+        $regraded = $this->container->get(ActivityEngineService::class)
+            ->regradeAttempt($this->teacher->identity(), $this->teacher->organizationId, $attempts[0]);
+        self::assertTrue($regraded['passed']);
+        self::assertSame($attempts[$expected], $this->detail($id)['submission']['selectedActivityAttemptId']);
+        self::assertSame($attempts[$expected], $this->submit($id)['submission']['currentVersion']['activityAttemptId']);
     }
 
     #[DataProvider('policies')]

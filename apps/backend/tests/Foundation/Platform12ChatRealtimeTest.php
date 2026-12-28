@@ -1844,6 +1844,34 @@ final class Platform12ChatRealtimeTest extends TestCase
         $this->assertOwnershipAudit($org, $room, $admin['identity'], $owner['personId'], $target['personId'], true);
     }
 
+    public function testRejoiningTheOrganizationDoesNotReopenAClosedRoomAfterOwnerRecovery(): void
+    {
+        $org = $this->createOrg('closed-after-recovery');
+        $owner = $this->createMember($org, 'Former owner', 'core.admin');
+        $admin = $this->createMember($org, 'Administrator', 'core.admin');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$target['personId']],
+        ])['id'];
+        self::assertNotNull($this->organizations->leave($org, $owner['personId']));
+        $version = $this->chat->recoveryVersion($admin['identity'], $org, $room)['ownershipRecoveryVersion'];
+        $this->chat->transferOwnership($admin['identity'], $org, $room, $target['personId'], $version, true);
+        $message = $this->chat->sendMessage($target['identity'], $org, $room, ['body' => 'After departure']);
+        self::assertTrue($this->chat->deleteRoom($target['identity'], $org, $room, true)['deleted']);
+        self::assertNotNull($this->organizations->addMember($org, $owner['personId']));
+
+        self::assertSame([], $this->authorizer->visibleMessageIds($org, $owner['personId'], $room, [$message['id']]));
+        self::assertSame([], $this->chat->searchMessages($owner['identity'], $org, 'departure', $room)['items']);
+        $this->expectCallFailure(404, 'room_not_found', fn() => $this->chat->listMessages($owner['identity'], $org, $room));
+        $this->expectCallFailure(404, 'room_not_found', fn() => $this->chat->getRoom($owner['identity'], $org, $room));
+        self::assertSame([], $this->chat->listRooms($owner['identity'], $org, ['tab' => 'archived'])['items']);
+        self::assertFalse($this->authorizer->canSubscribe($owner['accountId'], $owner['personId'], $org, 'room:' . $room));
+        self::assertSame(1, (int) $this->db->createCommand(
+            'SELECT count(*) FROM chat.messages WHERE room_id = :room',
+            [':room' => $room],
+        )->queryScalar());
+    }
+
     public function testLastOwnerMustTransferBeforeLeavingAndCannotBypassViaSelfRemoval(): void
     {
         $org = $this->createOrg('ownership');

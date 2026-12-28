@@ -20,12 +20,12 @@ final readonly class HomeworkFileService
 
     public function upload(Scope $scope, string $id, UploadedFileInterface $upload): array
     {
-        return $this->persistUpload($scope, $id, fn(): StoredFile => $this->files->store($upload, false));
+        return $this->persistUpload($scope, $id, $upload);
     }
 
     public function uploadStored(Scope $scope, string $id, StoredFile $file): array
     {
-        return $this->persistUpload($scope, $id, static fn(): StoredFile => $file);
+        return $this->persistUpload($scope, $id, $file);
     }
 
     public function assertUploadAllowed(Scope $scope, string $id): void
@@ -33,16 +33,17 @@ final readonly class HomeworkFileService
         $this->db->transaction(fn(): ?string => $this->editable($scope, Input::uuid($id)));
     }
 
-    /** @param callable():StoredFile $provide */
-    private function persistUpload(Scope $scope, string $id, callable $provide): array
+    private function persistUpload(Scope $scope, string $id, UploadedFileInterface|StoredFile $source): array
     {
-        $stored = null;
+        $cleanupKey = null;
         try {
             return $this->mutations->run(
                 $scope,
                 $scope->studentId === null ? 'homework_upload_material' : 'homework_upload_submission',
-                function () use ($scope, $id, $provide, &$stored): array {
-                    $recipient = $this->editable($scope, Input::uuid($id));
+                function () use ($scope, $id, $source, &$cleanupKey): array {
+                    $prepared = $source instanceof StoredFile ? $source : null;
+                    $cleanupKey = $prepared?->key;
+                    $recipient = $this->editable($scope, Input::uuid($id), $prepared);
                     $count = (int) $this->db->createCommand(
                         'SELECT count(*) FROM education.homework_files f
                         WHERE assignment_id=CAST(:id AS uuid) AND ((:recipient::uuid IS NULL AND purpose=\'material\')
@@ -52,8 +53,13 @@ final readonly class HomeworkFileService
                     if ($count >= 20) {
                         throw new EducationError(422, 'attachment_limit');
                     }
-                    $stored = $provide();
-                    $this->capacity->assertPublication($stored->key, $stored->size);
+                    if ($source instanceof StoredFile) {
+                        $stored = $source;
+                    } else {
+                        $stored = $this->files->store($source, false);
+                        $cleanupKey = $stored->key;
+                        $this->capacity->assertPublication($stored->key, $stored->size);
+                    }
                     $file = $this->db->createCommand(
                         'INSERT INTO education.homework_files(organization_id,assignment_id,recipient_id,
                         owner_person_id,purpose,name,mime,size_bytes,sha256,storage_key)
@@ -74,8 +80,8 @@ final readonly class HomeworkFileService
                 },
             );
         } catch (\Throwable $error) {
-            if ($stored instanceof StoredFile) {
-                $this->files->remove($stored->key);
+            if ($cleanupKey !== null) {
+                $this->files->remove($cleanupKey);
             }
             throw $error;
         }
@@ -139,13 +145,18 @@ final readonly class HomeworkFileService
             'name' => (string) $file['name'], 'mime' => (string) $file['mime'], 'size' => (int) $file['size_bytes'], 'sha256' => (string) $file['sha256']];
     }
 
-    private function editable(Scope $scope, string $id): ?string
+    private function editable(Scope $scope, string $id, ?StoredFile $publication = null): ?string
     {
         // All file mutations lock the assignment first, matching publish/submit lock order.
         $this->db->createCommand(
             'SELECT id FROM education.homework_assignments WHERE id=:id::uuid AND organization_id=:org::uuid FOR UPDATE',
             [':id' => $id, ':org' => $scope->organizationId],
         )->queryOne();
+        // Already stored objects have an exact quota delta. Preserve the storage
+        // growth error if the plan expired, then recheck live access before linking.
+        if ($publication !== null) {
+            $this->capacity->assertPublication($publication->key, $publication->size);
+        }
         $detail = $this->homework->readDetail($scope, $id, $scope->studentId !== null);
         if ($scope->studentId === null) {
             if ($detail['assignment']['status'] !== 'DRAFT') {

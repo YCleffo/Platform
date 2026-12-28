@@ -6,7 +6,6 @@ namespace App\Education\Application;
 
 use App\Activity\Application\ActivityPluginRegistry;
 use App\Activity\Application\ActivityPluginAvailability;
-use App\Core\Rbac\Application\PermissionService;
 use App\Core\Time\Application\ClockInterface;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -24,7 +23,6 @@ final readonly class HomeworkService
         private EducationStore $education,
         private EducationAccess $access,
         private Mutation $mutations,
-        private PermissionService $permissions,
         private ClockInterface $clock,
         private HomeworkExtensions $extensions,
         private ActivityPluginRegistry $activityPlugins,
@@ -98,7 +96,7 @@ final readonly class HomeworkService
                 $resource = Input::uuid($id);
                 if ($operation === 'submit') {
                     $this->store->assignment($scope, $resource, true);
-                    $this->store->studentRecipient($scope, $resource, true);
+                    $recipient = $this->store->studentRecipient($scope, $resource, true);
                     $this->access->assertResource($scope, 'homework', $resource);
                 } else {
                     $recipient = $this->store->submissionRecipient($scope, $resource);
@@ -109,11 +107,12 @@ final readonly class HomeworkService
                 $replay = $this->store->replay($scope, $operation, $key, $resource, $input);
                 if ($replay !== null) {
                     $saved = $replay['submission'] ?? null;
-                    if (!is_array($saved)) {
-                        throw new \UnexpectedValueException('Missing saved homework submission.');
+                    if (!is_array($saved) || ($saved['recipientId'] ?? null) !== $recipient['id']
+                        || ($saved['studentId'] ?? null) !== $recipient['studentId']
+                        || ($saved['personId'] ?? null) !== $recipient['personId']) {
+                        throw new EducationError(409, 'idempotency_conflict');
                     }
-                    $replay['submission'] = $this->extensions->replaySubmission($scope, $saved);
-                    return $replay;
+                    return $this->extensions->replay($scope, $replay);
                 }
             }
             return $this->mutations->run($scope, 'homework_' . $operation, function () use ($operation, $scope, $input, $id, $key): array {
@@ -158,18 +157,10 @@ final readonly class HomeworkService
 
     private function authorize(Scope $scope, bool $student, bool $review): void
     {
-        $permission = $student ? 'education.student.use' : ($review ? 'education.homework.review' : 'education.homework.manage');
-        if (!$this->permissions->hasPermission($scope->actor(), 'education.access')
-            || !$this->permissions->hasPermission($scope->actor(), $permission)
-            || !$this->access->member($scope->personId, $scope->organizationId)) {
-            throw new EducationError(403, 'access_denied');
-        }
-        if ($student) {
-            $actual = $this->education->studentByAccount($scope->actor(), $scope->organizationId, $scope->personId);
-            if ($scope->studentId === null || $actual === null || $actual['id'] !== $scope->studentId) {
-                throw new EducationError(403, 'access_denied');
-            }
-        } elseif (!$this->education->teacherExists($scope)) {
+        $current = $student
+            ? $this->access->studentScope($scope->identity(), $scope->organizationId, 'education.student.use')
+            : $this->access->scope($scope->identity(), $scope->organizationId, $review ? 'education.homework.review' : 'education.homework.manage');
+        if ($current->studentId !== $scope->studentId) {
             throw new EducationError(403, 'access_denied');
         }
     }
@@ -206,7 +197,7 @@ final readonly class HomeworkService
     {
         $this->access->assertResource($scope, 'homework', $recipient['assignmentId']);
         $this->access->assertResource($scope, 'student', $recipient['studentId']);
-        if (!$this->access->member($recipient['personId'], $scope->organizationId)) {
+        if (!$this->access->visibleHomeworkRecipients($scope, [$recipient])->valid()) {
             throw new EducationError(404, 'not_found');
         }
     }
@@ -242,10 +233,6 @@ final readonly class HomeworkService
         $this->store->teacherAssignment($scope, $id);
         $this->access->assertResource($scope, 'homework', $id);
         $items = $this->store->recipients($scope, $id, $offset);
-        foreach ($items as &$item) {
-            $item['name'] = $this->access->personName($item['personId']);
-        }
-        unset($item);
         return [...EducationPage::page($items, $offset), 'counts' => $this->store->summary($scope, [], $now, $id), 'now' => $now];
     }
 

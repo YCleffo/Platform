@@ -62,7 +62,8 @@ final readonly class ChatRoomService
             throw new HttpError(422, 'invalid_chat_context');
         }
 
-        $where = 'r.organization_id = CAST(:org AS uuid) AND me.person_id = CAST(:person AS uuid) AND me.left_at IS NULL';
+        $where = 'r.organization_id = CAST(:org AS uuid) AND r.archived_at IS NULL
+                  AND me.person_id = CAST(:person AS uuid) AND me.left_at IS NULL';
         $params = [':org' => $orgId, ':person' => $personId, ':limit' => $limit + 1, ':offset' => $offset];
 
         $directory = $this->access->visibility->directory(
@@ -72,11 +73,7 @@ final readonly class ChatRoomService
             pattern: $search === '' ? null : ChatContactSearch::likePattern($search),
         );
         $params[':directory'] = json_encode($directory, JSON_THROW_ON_ERROR);
-        if ($tab === 'archived') {
-            $where .= ' AND (me.archived_at IS NOT NULL OR r.archived_at IS NOT NULL)';
-        } else {
-            $where .= ' AND me.archived_at IS NULL AND r.archived_at IS NULL';
-        }
+        $where .= $tab === 'archived' ? ' AND me.archived_at IS NOT NULL' : ' AND me.archived_at IS NULL';
         if (in_array($tab, ['direct', 'group', 'organization', 'context', 'support'], true)) {
             $where .= ' AND r.room_type = :roomType';
             $params[':roomType'] = $tab;

@@ -233,21 +233,11 @@ final readonly class EducationLessonService
         }
         $homeworkResults = [];
         if ($this->homework !== null && $this->permissions->hasPermission($scope->actor(), 'education.homework.manage')) {
-            foreach ($this->homework->journalReviews($scope, $lessonIds, $studentId) as $entry) {
-                $personId = (string) $entry['personId'];
-                if (!$this->access->resourceAllowed($scope->personId, 'homework', (string) $entry['assignmentId'])
-                    || !$this->access->member($personId, $scope->organizationId)
-                    || !$this->access->resourceAllowed($personId, 'student', (string) $entry['studentId'])
-                    || !$this->access->resourceAllowed($personId, 'homework', (string) $entry['assignmentId'])) {
-                    continue;
-                }
-                $name = $this->access->personName($personId);
-                if ($name === null) {
-                    continue;
-                }
+            $reviews = $this->homework->journalReviews($scope, $lessonIds, $studentId);
+            foreach ($this->access->visibleHomeworkRecipients($scope, $reviews) as $entry) {
                 $lessonId = (string) $entry['lessonId'];
                 unset($entry['lessonId'], $entry['personId']);
-                $homeworkResults[$lessonId][] = [...$entry, 'name' => $name];
+                $homeworkResults[$lessonId][] = $entry;
             }
         }
         $page['items'] = array_map(function (array $row) use ($scope, $reports, $results, $homeworkResults): array {
