@@ -100,6 +100,15 @@ groups:
           description: "Pending outbox events: {{ $value }} (threshold 100)."
           runbook_url: "docs/operations/SLO.md"
 
+      - alert: PlatformCommercialOutboxDead
+        expr: platform_outbox_dead{plane="commercial",queue="all"} > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Commercial outbox delivery stopped for one or more events"
+          description: "Events requiring manual review: {{ $value }}."
+          runbook_url: "docs/operations/SLO.md"
+
       - alert: PlatformOutboxOldestAgeHigh
         expr: platform_outbox_oldest_age_seconds{queue="all"} > 300
         for: 10m

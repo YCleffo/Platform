@@ -80,6 +80,13 @@
           "legendFormat": "{{plane}} oldest age",
           "range": true,
           "refId": "B"
+        },
+        {
+          "editorMode": "code",
+          "expr": "platform_outbox_dead{plane=\"commercial\",queue=\"all\"}",
+          "legendFormat": "{{plane}} dead",
+          "range": true,
+          "refId": "C"
         }
       ],
       "title": "Outbox backlog",

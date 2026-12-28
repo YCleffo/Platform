@@ -78,6 +78,10 @@ jobs:
             -v "$tmp/rules:/rules:ro" \
             prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
             check rules /rules/platform.yml
+          docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/promtool \
+            -v "$tmp:/etc/prometheus:ro" \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            test rules /etc/prometheus/tests/platform.test.yml
           mkdir -p "$tmp/alertmanager"
           cp infra/observability/alertmanager/alertmanager.yml "$tmp/alertmanager/alertmanager.yml"
           cp infra/observability/secrets/alert-webhook-url "$tmp/alertmanager/alert-webhook-url"
