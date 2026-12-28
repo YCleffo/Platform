@@ -3035,6 +3035,27 @@ final class Platform12ChatRealtimeTest extends TestCase
         self::assertSame(['id' => $delete ? $room : $target['personId']], $this->transferResult($worker));
     }
 
+    public function testOwnershipRecoveryVersionCannotConfirmAGuessedOwner(): void
+    {
+        $org = $this->createOrg('recovery-version');
+        $owner = $this->createMember($org, 'Hidden owner', 'core.admin');
+        $admin = $this->createMember($org, 'Administrator', 'core.admin');
+        $target = $this->createMember($org, 'Successor', 'core.member');
+        $room = (string) $this->chat->createRoom($owner['identity'], $org, [
+            'roomType' => 'group', 'memberPersonIds' => [$target['personId']],
+        ])['id'];
+        $this->db->createCommand("UPDATE core.accounts SET status = 'disabled' WHERE id = :id", [':id' => $owner['accountId']])->execute();
+        $version = $this->chat->recoveryVersion($admin['identity'], $org, $room)['ownershipRecoveryVersion'];
+        // The administrator knows every other input, so an unkeyed digest identifies the owner among known people.
+        foreach ([$owner, $admin, $target] as $candidate) {
+            self::assertNotSame(
+                hash('sha256', implode(':', [$org, $room, $admin['personId'], $candidate['personId']])),
+                $version,
+            );
+        }
+        self::assertSame($version, $this->chat->recoveryVersion($admin['identity'], $org, $room)['ownershipRecoveryVersion']);
+    }
+
     public function testConcurrentDirectRoomCreationReturnsOneRoom(): void
     {
         $org = $this->createOrg('direct-race');
