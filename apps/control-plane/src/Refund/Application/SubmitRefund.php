@@ -169,10 +169,54 @@ final readonly class SubmitRefund
         return $result;
     }
 
-    /** @return array{array<string,mixed>,ProviderAccount,RefundProviderRequest}|null Null on an idempotent replay. */
-    private function missingCandidate(Connection $db, string $actorId, string $refundId): ?array
+    /** @return array{id:string,status:string} */
+    public function resolveLate(string $actorId, string $refundId, string $correlationId): array
     {
-        if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
+        if (!Uuid::isValid($actorId) || !Uuid::isValid($refundId) || !Uuid::isValid($correlationId)) {
+            throw new \InvalidArgumentException('Invalid refund review identifier.');
+        }
+        [$row, $account, $request] = $this->independentReview($this->connection, $actorId, $refundId, false);
+        if (is_string($row['late_settlement']) && !$row['late_provider_conflict']) {
+            return ['id' => $row['late_settlement'], 'status' => 'succeeded'];
+        }
+        if (!$row['late_provider_conflict'] || $row['late_settlement'] !== null) {
+            throw new \DomainException('Refund is not awaiting a late settlement.');
+        }
+
+        // The list proves completeness. A fresh GET must independently confirm the exact item.
+        $history = RefundHistory::read($this->gateway, $account, $request);
+        $accepted = RefundHistory::accepted($request, $history);
+        if ($accepted === null || $accepted->status !== 'succeeded' || $accepted->completedAt === null
+            || $accepted != $this->verifiedRefund($account, $request, $accepted->id, true)) {
+            throw new \DomainException('No unique confirmed provider settlement.');
+        }
+        $others = array_values(array_filter($history, static fn (ProviderRefund $refund): bool => $refund !== $accepted));
+        $id = $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $account, $request, $accepted, $others): string {
+            $payment = RefundAvailability::providerPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id'], forUpdate: true);
+            if ($payment === null || $payment['provider_payment_id'] !== $request->providerPaymentId) {
+                throw new \DomainException('The original payment is unavailable.');
+            }
+            $db->executeQuery('SELECT id FROM commercial.refunds WHERE id=? FOR UPDATE', [$refundId]);
+            [$current, $merchant, $snapshot] = $this->independentReview($db, $actorId, $refundId, true);
+            if (is_string($current['late_settlement']) && !$current['late_provider_conflict']) {
+                return $current['late_settlement'];
+            }
+            if (!$current['late_provider_conflict'] || $current['late_settlement'] !== null
+                || $merchant != $account || $snapshot != $request || $current['merchant_revision'] !== $row['merchant_revision']
+                || $db->fetchOne('SELECT 1 FROM commercial.refund_late_conflicts WHERE refund_id=? AND provider_refund_id<>?', [$refundId, $accepted->id]) !== false) {
+                throw new \DomainException('The original merchant or provider evidence does not match.');
+            }
+            RefundHistory::assertAbsent($db, (string) $payment['id'], $request, $others);
+            RefundAvailability::assertLateSettlement($db, $payment, $refundId, $request->amountMinor);
+            return $this->applier->recordLateSettlement($request, $accepted, $actorId, $correlationId);
+        });
+        return ['id' => $id, 'status' => 'succeeded'];
+    }
+
+    /** @return array{array<string,mixed>,ProviderAccount,RefundProviderRequest} */
+    private function independentReview(Connection $db, string $actorId, string $refundId, bool $lock): array
+    {
+        if (!FinancialOperator::isAuthorized($db, $actorId, lock: $lock)) {
             throw new AccessDeniedException('Active financial operator authorization required.');
         }
         $snapshot = $this->snapshots->load($db, $refundId);
@@ -180,6 +224,14 @@ final readonly class SubmitRefund
         if ($row['requested_by'] === strtolower($actorId)) {
             throw new AccessDeniedException('Independent financial review required.');
         }
+        return $snapshot;
+    }
+
+    /** @return array{array<string,mixed>,ProviderAccount,RefundProviderRequest}|null Null on an idempotent replay. */
+    private function missingCandidate(Connection $db, string $actorId, string $refundId): ?array
+    {
+        $snapshot = $this->independentReview($db, $actorId, $refundId, true);
+        $row = $snapshot[0];
         if ($row['status'] === 'canceled' && $row['last_error_code'] === RefundHistory::MISSING) {
             return null;
         }

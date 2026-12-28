@@ -49,7 +49,7 @@ final class RefundHistory
     {
         $known = [];
         foreach ($db->fetchAllAssociative(<<<'SQL'
-SELECT id, provider_refund_id, amount_minor, currency, status
+SELECT COALESCE(settles_refund_id,id) AS id, provider_refund_id, amount_minor, currency, status
 FROM commercial.refunds
 WHERE payment_id=? AND id<>? AND (provider_refund_id IS NOT NULL OR status='succeeded')
 SQL, [$paymentId, $request->refundId]) as $other) {

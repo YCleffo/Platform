@@ -11,11 +11,40 @@ use ControlPlane\Payment\Provider\ProviderRefund;
 use ControlPlane\Payment\Provider\RefundProviderRequest;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class ApplyAuthoritativeRefund
 {
     public function __construct(private Connection $connection, private CreateRefundReceiptObligation $receipts)
     {
+    }
+
+    /** The caller has locked the payment and checked the full merchant history. No new provider request is made. */
+    public function recordLateSettlement(RefundProviderRequest $original, ProviderRefund $confirmed, string $actorId, string $correlationId): string
+    {
+        if (!$this->connection->isTransactionActive() || $confirmed->status !== 'succeeded' || $confirmed->localRefundId !== $original->refundId) {
+            throw new \LogicException('A late settlement requires an original verified refund and a transaction.');
+        }
+        $id = Uuid::v7()->toRfc4122();
+        $this->connection->executeStatement(<<<'SQL'
+INSERT INTO commercial.refunds
+    (id,settles_refund_id,settled_by,payment_id,commercial_account_id,provider_account_id,amount_minor,currency,
+     client_request_key,request_sha256,provider_request_key)
+SELECT ?,id,?,payment_id,commercial_account_id,provider_account_id,amount_minor,currency,?,request_sha256,?
+FROM commercial.refunds WHERE id=?
+SQL, [$id, $actorId, 'late-settlement-' . $id, 'late-settlement-' . $id, $original->refundId]);
+        $this->connection->executeStatement(<<<'SQL'
+INSERT INTO commercial.refund_items
+    (refund_id,invoice_line_id,description,quantity,unit_amount_minor,total_minor,currency,vat_code,payment_subject,payment_mode)
+SELECT ?,invoice_line_id,description,quantity,unit_amount_minor,total_minor,currency,vat_code,payment_subject,payment_mode
+FROM commercial.refund_items WHERE refund_id=?
+SQL, [$id, $original->refundId]);
+        $this->apply($id, $confirmed, $original, $correlationId, $actorId);
+        $this->connection->executeStatement("INSERT INTO commercial.audit_events
+            (actor_type,actor_id,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
+            SELECT 'control_user',?,commercial_account_id,'refund.late_reconciled','refund',id,?,'success'
+            FROM commercial.refunds WHERE id=?", [$actorId, $correlationId, $original->refundId]);
+        return $id;
     }
 
     public function apply(string $refundId, ProviderRefund $provider, RefundProviderRequest $expected, string $correlationId, ?string $reviewer = null): bool

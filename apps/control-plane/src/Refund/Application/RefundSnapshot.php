@@ -22,8 +22,11 @@ final readonly class RefundSnapshot
     public function load(Connection $connection, string $refundId): array
     {
         $changeId = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
+        $open = ReviewRefund::OPEN_LATE_CONFLICT;
         $row = $connection->fetchAssociative(<<<SQL
 SELECT r.*, $changeId AS plan_change_id, pa.provider_payment_id, ppa.provider_code, ppa.external_account_id, ppa.secret_ref, ppa.receipt_mode,
+       ($open) AS late_provider_conflict,
+       (SELECT s.id FROM commercial.refunds s WHERE s.settles_refund_id=r.id AND s.status='succeeded') AS late_settlement,
        ppa.receipt_vat_code, ppa.receipt_payment_subject, ppa.receipt_payment_mode, ppa.tax_system_code, ppa.enabled_methods,
        ppa.revision AS merchant_revision, ppa.test_mode
 FROM commercial.refunds r

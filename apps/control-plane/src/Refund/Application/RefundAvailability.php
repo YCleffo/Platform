@@ -41,7 +41,7 @@ SQL;
      * @param array<string,mixed> $payment
      * @return array{refunded:int, available:int, blocked:?string}
      */
-    public static function balance(Connection $connection, array $payment): array
+    public static function balance(Connection $connection, array $payment, ?string $settlingRefundId = null): array
     {
         $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
         $totals = $connection->fetchAssociative(<<<SQL
@@ -52,11 +52,11 @@ SELECT COALESCE(sum(amount_minor) FILTER (WHERE status = 'succeeded'), 0) AS ref
            WHERE payment_id = ? AND status IN ('proposed', 'approved')
        ) OR EXISTS (
            SELECT FROM commercial.refunds r WHERE r.payment_id=? AND r.status='canceled'
-             AND r.last_error_code=? AND $planChange IS NOT NULL
+             AND r.last_error_code=? AND r.id IS DISTINCT FROM ?::uuid AND $planChange IS NOT NULL
        ) THEN 1 ELSE 0 END AS external_claim
 FROM commercial.refunds
 WHERE payment_id = ? AND status IN ('pending', 'succeeded')
-SQL, [$payment['id'], $payment['id'], RefundHistory::MISSING, $payment['id']]);
+SQL, [$payment['id'], $payment['id'], RefundHistory::MISSING, $settlingRefundId, $payment['id']]);
         if ($totals === false) {
             throw new \LogicException('Refund balance is unavailable.');
         }
@@ -76,5 +76,20 @@ SQL, [$payment['id'], $payment['id'], RefundHistory::MISSING, $payment['id']]);
                 : 0,
             'blocked' => $blocked,
         ];
+    }
+
+    /** @param array<string,mixed> $payment A locked provider payment. */
+    public static function assertLateSettlement(Connection $db, array $payment, string $refundId, int $amount): void
+    {
+        $balance = self::balance($db, $payment, $refundId);
+        if ($balance['available'] < $amount || $db->fetchOne(<<<'SQL'
+SELECT 1 FROM commercial.refund_items target JOIN commercial.invoice_lines line ON line.id=target.invoice_line_id
+WHERE target.refund_id=? AND target.total_minor + (
+    SELECT COALESCE(sum(ri.total_minor),0) FROM commercial.refund_items ri JOIN commercial.refunds r ON r.id=ri.refund_id
+    WHERE ri.invoice_line_id=line.id AND r.payment_id=? AND r.status IN ('pending','succeeded')
+) > line.total_minor LIMIT 1
+SQL, [$refundId, $payment['id']]) !== false) {
+            throw new \DomainException('The payment or its lines already have conflicting claims.');
+        }
     }
 }

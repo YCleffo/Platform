@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Account\Authorization\AccountAuthorization;
+use ControlPlane\Audit\Application\ListAccountAuditEvents;
+use ControlPlane\Infrastructure\Scheduler\OperationalStatus;
 use ControlPlane\Payment\Application\ReceiveYooKassaWebhook;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderAccountLocator;
@@ -29,6 +32,113 @@ final class CloseMissingRefundTest extends RefundTestCase
             reviewed_at=clock_timestamp()-?::interval, last_error_code='refund_manual_review' WHERE id=?",
             [$operator, $expired ? '25 hours' : '23 hours', $id]);
         return [$id, $operator, $reference, $owner, $account, $payment, $line];
+    }
+
+    /** @return array{string,string,string,string,string,string,string} */
+    private function conflict(FakeRefundProviderGateway $gateway): array
+    {
+        $fixture = $this->request();
+        [$id, $actor, $reference] = $fixture;
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        $verified = new ProviderRefund('late', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        $gateway->refunds['late'] = $verified;
+        try {
+            $service->processAuthoritative($this->refundMerchant($id), $verified, $this->uuid());
+            self::fail('A late payment must remain disputed.');
+        } catch (\DomainException) {
+            self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM commercial.refund_late_conflicts WHERE refund_id=?', [$id]));
+        }
+        return $fixture;
+    }
+
+    public function testOperatorRecordsOneVerifiedLatePayoutWithoutRewritingTheOriginalOrPayingAgain(): void
+    {
+        $metrics = new OperationalStatus($this->connection);
+        $before = $metrics->financialBacklog()['lateRefundConflictCount'];
+        $gateway = new FakeRefundProviderGateway();
+        [$id, $actor, , $owner, $account, $payment, $line] = $this->conflict($gateway);
+        self::assertSame($before + 1, $metrics->financialBacklog()['lateRefundConflictCount']);
+        $snapshot = fn () => $this->connection->fetchOne('SELECT to_jsonb(r)::text FROM commercial.refunds r WHERE r.id=?', [$id]);
+        $original = $snapshot();
+        self::assertIsString($original);
+        $service = $this->refundSubmission($gateway);
+        $concurrent = null;
+        $gateway->duringList = function () use ($id, $actor, $gateway, &$concurrent): void {
+            $gateway->duringList = null;
+            $concurrent = $this->refundSubmission($gateway)->resolveLate($actor, $id, $this->uuid());
+        };
+        $settled = $service->resolveLate($actor, $id, $this->uuid());
+        self::assertSame($concurrent, $settled);
+        self::assertSame('succeeded', $settled['status']);
+        self::assertNotSame($id, $settled['id']);
+        self::assertSame($settled, $service->resolveLate($actor, $id, $this->uuid()));
+        self::assertSame(3, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame($before, $metrics->financialBacklog()['lateRefundConflictCount']);
+        self::assertSame($original, $snapshot());
+        self::assertSame(['settles_refund_id' => $id, 'settled_by' => $actor, 'provider_refund_id' => 'late'],
+            $this->connection->fetchAssociative('SELECT settles_refund_id,settled_by,provider_refund_id FROM commercial.refunds WHERE id=?', [$settled['id']]));
+        $this->connection->executeStatement('SET CONSTRAINTS ALL IMMEDIATE');
+        $this->connection->executeStatement('SET CONSTRAINTS ALL DEFERRED');
+        $webhook = new ReceiveYooKassaWebhook($this->connection, new ProviderAccountLocator($this->connection),
+            new FakePaymentProviderGateway(), $this->authoritativeProcessor(), $gateway, $service);
+        $body = json_encode(['type' => 'notification', 'event' => 'refund.succeeded', 'object' => ['id' => 'late']], JSON_THROW_ON_ERROR);
+        self::assertSame('processed', $webhook->receive($body, 'application/json', $this->uuid())['status']);
+        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM commercial.receipts WHERE refund_id=?', [$settled['id']]));
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events WHERE event_type='refund.succeeded' AND aggregate_id=?", [$settled['id']]));
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events WHERE action='refund.late_reconciled' AND actor_id=? AND resource_id=?", [$actor, $id]));
+        $audit = new ListAccountAuditEvents($this->connection, new AccountAuthorization($this->connection));
+        self::assertSame([$settled['id']], array_column($audit->forUser($owner, $account, action: 'refund.succeeded')['items'], 'resource_id'));
+        self::assertSame([], $audit->forUser($owner, $account, action: 'refund.late_')['items']);
+        $balance = $this->paymentReader()->get($owner, $account, $payment);
+        self::assertSame(1000, $balance['refunded_minor']);
+        self::assertSame(1000, $balance['refundable_minor']);
+        $next = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'after-late', $this->uuid())['id'];
+        $this->approveRefund($next);
+        self::assertFalse($service->submit($next, $this->uuid()));
+        self::assertSame([$next], array_column(array_column($gateway->createCalls, 1), 'refundId'));
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function lateRefusals(): iterable
+    {
+        foreach (['missing', 'ambiguous', 'currency', 'reference', 'not final', 'other refund', 'revoked', 'owner', 'requester', 'reserve'] as $case) {
+            yield $case => [$case];
+        }
+    }
+
+    #[DataProvider('lateRefusals')]
+    public function testUncertainOrUnauthorizedLateSettlementLeavesConflictOpen(string $case): void
+    {
+        $gateway = new FakeRefundProviderGateway();
+        [$id, $actor, $reference, $owner, $account, $payment, $line] = $this->conflict($gateway);
+        if ($case === 'missing') $gateway->refunds = [];
+        if ($case === 'currency') $gateway->refunds['late'] = new ProviderRefund('late', $reference, 'succeeded', 1000, 'USD', new \DateTimeImmutable(), $id);
+        if ($case === 'not final') $gateway->refunds['late'] = new ProviderRefund('late', $reference, 'pending', 1000, 'RUB', null, $id);
+        if ($case === 'reference') $gateway->refunds = ['wrong' => new ProviderRefund('wrong', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id)];
+        if ($case === 'other refund' || $case === 'ambiguous') {
+            $gateway->refunds['extra'] = new ProviderRefund('extra', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $case === 'ambiguous' ? $id : $this->uuid());
+        }
+        if ($case === 'revoked') $gateway->duringList = fn () => $this->connection->executeStatement(
+            'UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$actor]);
+        if ($case === 'requester') $this->connection->executeStatement("INSERT INTO commercial.financial_operators(control_user_id,authorization_reference) VALUES (?,'urn:independence')", [$owner]);
+        if ($case === 'owner' || $case === 'requester') $actor = $owner;
+        if ($case === 'reserve') $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 2, 'unit_amount_minor' => 1000],
+        ], 'other-claim', $this->uuid());
+        try {
+            $this->refundSubmission($gateway)->resolveLate($actor, $id, $this->uuid());
+            self::fail('An unresolved or unauthorized case cannot be closed.');
+        } catch (AccessDeniedException|\DomainException $error) {
+            if (in_array($case, ['owner', 'requester', 'revoked'], true)) self::assertInstanceOf(AccessDeniedException::class, $error);
+        }
+        $open = ReviewRefund::OPEN_LATE_CONFLICT;
+        self::assertSame(1, $this->connection->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE r.id=? AND $open", [$id]));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM commercial.refunds WHERE settles_refund_id=?', [$id]));
+        self::assertSame([], $gateway->createCalls);
     }
 
     public function testARecentPostDefersClosureEvenWhenApprovalHasExpiredAndTheLastLookupFailed(): void
