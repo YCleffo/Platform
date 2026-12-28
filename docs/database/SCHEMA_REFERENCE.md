@@ -12,7 +12,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 698 | 115 | 306 | 209 | 62 |
+| `commercial` | 71 | 705 | 118 | 308 | 213 | 66 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
@@ -2708,6 +2708,23 @@
 
 Проверки CHECK: 5, индексы: 3, пользовательские триггеры: 2.
 
+## commercial.refund_late_conflicts
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | нет | uuidv7() | — |
+| `refund_id` | `uuid` | нет | — | — |
+| `provider_refund_id` | `character varying(200)` | да | — | — |
+| `observed_at` | `timestamp with time zone` | нет | clock_timestamp() | — |
+
+**Первичный ключ:** `PRIMARY KEY (id)`.
+
+**Внешние ключи:**
+
+- `refund_late_conflicts_refund_id_fkey`: `FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
+
+Проверки CHECK: 1, индексы: 2, пользовательские триггеры: 1.
+
 ## commercial.refunds
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -2733,6 +2750,9 @@
 | `reviewed_by` | `uuid` | да | — | — |
 | `reviewed_at` | `timestamp with time zone` | да | — | — |
 | `customer_rejection_reason` | `text` | да | — | — |
+| `missing_check_after` | `timestamp with time zone` | да | — | — |
+| `settles_refund_id` | `uuid` | да | — | — |
+| `settled_by` | `uuid` | да | — | — |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -2743,8 +2763,10 @@
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `refunds_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `refunds_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `refunds_settled_by_fkey`: `FOREIGN KEY (settled_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `refunds_settles_refund_id_fkey`: `FOREIGN KEY (settles_refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
 
-Проверки CHECK: 11, индексы: 8, пользовательские триггеры: 3.
+Проверки CHECK: 12, индексы: 10, пользовательские триггеры: 6.
 
 ## commercial.release_entitlements
 

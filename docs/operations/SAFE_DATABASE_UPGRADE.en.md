@@ -36,6 +36,10 @@ Upgrade the Commercial client and server together. In [API version 4](../archite
 
 For Commercial, time the index builds on a copy with a comparable volume of history. Migration `Version20261228000300` indexes `dead` events in `commercial.outbox_events`, and `Version20261228000500` indexes late refund conflicts in `commercial.audit_events`. The builds scan both tables in full and block writes to them until the transaction commits. Include this time in the maintenance window.
 
+Commercial migration `Version20261228000600` adds `missing_check_after`. A missing payout cannot be closed until 24 hours after the last submission. Older pending requests without a provider ID may lack an exact submission time. Where an attempt was recorded, the migration counts from the later of the last recorded attempt and the end of the original submission window (or the migration time if the window is still open). This wait does not extend the submission window.
+
+`Version20261228000700` copies evidence of late payouts on closed requests from the audit trail into `commercial.refund_late_conflicts`. Check the financial operator queue after the upgrade. Older events without a payout ID require full provider reconciliation. Reapply runtime grants as described below before starting workers and HTTP services.
+
 After [Activity 014](../architecture/TYPING_3_ARCHITECTURE.en.md), regrade a typing attempt scored before migration 013 on the restored copy. Compare its saved speed and pass status with the original values.
 
 Stop incoming traffic and all enabled services that write to the affected databases and object store. Use this command for an installation with Core and Commercial.
@@ -124,6 +128,6 @@ Commercial migrations `Version20261213000100`, `Version20261213000200` and `Vers
 
 The four Commercial migrations from `Version20261226000100` through `Version20261226000400` are also irreversible. They preserve fiscal receipt details, checkout choices, payment terms acceptance, integration credentials and analytics consent. Doctrine refuses to roll back any of these versions even on an empty database. Before restoring a backup, account for financial transactions and consents recorded since the backup.
 
-`Version20261227000300` blocks rollback when refund requests or review decisions exist. `Version20261227000400` blocks rollback when observed provider payment references still need reconciliation. Complete reconciliation for those payments first. `Version20261228000100` blocks rollback if any rejected refund has a saved customer-facing explanation. Do not delete records to bypass these checks.
+`Version20261227000300` blocks rollback when refund requests or review decisions exist. `Version20261227000400` blocks rollback when observed provider payment references still need reconciliation. Complete reconciliation for those payments first. `Version20261228000100` blocks rollback if any rejected refund has a saved customer-facing explanation. `Version20261228000600` blocks rollback for pending refunds with a check deadline but no provider ID. `Version20261228000700` blocks rollback if any evidence of late payouts exists. Do not delete records to bypass these checks.
 
 Roll back images (`platform-backend:prod` / `platform-control-plane:latest`) **only** if the old code is compatible with the database schema. If applied Core SQL or Commercial Doctrine migrations changed or removed incompatible columns or tables, stop HTTP services and workers, then restore the database from the pre-upgrade backup before rolling back code. When object references changed, restore S3 to the corresponding point using `scripts/storage/backup.py`.

@@ -21973,6 +21973,209 @@
     },
     {
       "rls": false,
+      "name": "refund_late_conflicts",
+      "schema": "commercial",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "comment": null,
+          "default": "uuidv7()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "refund_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "provider_refund_id",
+          "type": "character varying(200)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "observed_at",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": "clock_timestamp()",
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "id"
+          ],
+          "name": "refund_late_conflicts_pkey",
+          "method": "btree",
+          "unique": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX refund_late_conflicts_pkey ON commercial.refund_late_conflicts USING btree (id)",
+          "attribute_count": 1
+        },
+        {
+          "keys": [
+            "refund_id",
+            "provider_refund_id"
+          ],
+          "name": "refund_late_conflicts_refund_id_provider_refund_id_key",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 2,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX refund_late_conflicts_refund_id_provider_refund_id_key ON commercial.refund_late_conflicts USING btree (refund_id, provider_refund_id) NULLS NOT DISTINCT",
+          "attribute_count": 2
+        }
+      ],
+      "policies": [],
+      "triggers": [
+        {
+          "name": "refund_late_evidence_immutable",
+          "definition": "CREATE TRIGGER refund_late_evidence_immutable BEFORE DELETE OR UPDATE ON commercial.refund_late_conflicts FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
+        }
+      ],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "n",
+          "name": "refund_late_conflicts_id_not_null",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "refund_late_conflicts_observed_at_not_null",
+          "columns": [
+            "observed_at"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL observed_at",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "p",
+          "name": "refund_late_conflicts_pkey",
+          "columns": [
+            "id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "refund_late_conflicts_refund_id_fkey",
+          "columns": [
+            "refund_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT",
+          "target_table": "refunds",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "refund_late_conflicts_refund_id_not_null",
+          "columns": [
+            "refund_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL refund_id",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "u",
+          "name": "refund_late_conflicts_refund_id_provider_refund_id_key",
+          "columns": [
+            "refund_id",
+            "provider_refund_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "UNIQUE NULLS NOT DISTINCT (refund_id, provider_refund_id)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "refund_late_reference_check",
+          "columns": [
+            "provider_refund_id"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (provider_refund_id IS NULL OR btrim(provider_refund_id::text) <> ''::text AND provider_refund_id::text !~ '[[:cntrl:]]'::text)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
+    },
+    {
+      "rls": false,
       "name": "refunds",
       "schema": "commercial",
       "columns": [
@@ -22227,10 +22430,60 @@
           "generated": "",
           "type_name": "text",
           "type_schema": "pg_catalog"
+        },
+        {
+          "name": "missing_check_after",
+          "type": "timestamp with time zone",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamptz",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "settles_refund_id",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "settled_by",
+          "type": "uuid",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "uuid",
+          "type_schema": "pg_catalog"
         }
       ],
       "comment": null,
       "indexes": [
+        {
+          "keys": [
+            "payment_id",
+            "id"
+          ],
+          "name": "refunds_missing_idx",
+          "method": "btree",
+          "unique": false,
+          "primary": false,
+          "key_count": 2,
+          "predicate": "(((status)::text = 'canceled'::text) AND ((last_error_code)::text = 'provider_refund_not_found'::text))",
+          "definition": "CREATE INDEX refunds_missing_idx ON commercial.refunds USING btree (payment_id, id) WHERE (((status)::text = 'canceled'::text) AND ((last_error_code)::text = 'provider_refund_not_found'::text))",
+          "attribute_count": 2
+        },
         {
           "keys": [
             "payment_id",
@@ -22342,6 +22595,19 @@
           "predicate": "(review_status = 'requested'::text)",
           "definition": "CREATE INDEX refunds_requests_idx ON commercial.refunds USING btree (created_at, id) WHERE (review_status = 'requested'::text)",
           "attribute_count": 2
+        },
+        {
+          "keys": [
+            "settles_refund_id"
+          ],
+          "name": "refunds_single_late_settlement_idx",
+          "method": "btree",
+          "unique": true,
+          "primary": false,
+          "key_count": 1,
+          "predicate": "(settles_refund_id IS NOT NULL)",
+          "definition": "CREATE UNIQUE INDEX refunds_single_late_settlement_idx ON commercial.refunds USING btree (settles_refund_id) WHERE (settles_refund_id IS NOT NULL)",
+          "attribute_count": 1
         }
       ],
       "policies": [],
@@ -22351,8 +22617,20 @@
           "definition": "CREATE TRIGGER refund_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_contract()"
         },
         {
+          "name": "refund_dispatch_deadline_guard",
+          "definition": "CREATE TRIGGER refund_dispatch_deadline_guard BEFORE UPDATE OF missing_check_after ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.guard_refund_dispatch_deadline()"
+        },
+        {
           "name": "refund_review_guard",
           "definition": "CREATE TRIGGER refund_review_guard BEFORE INSERT OR UPDATE ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_review()"
+        },
+        {
+          "name": "refund_settlement_check",
+          "definition": "CREATE CONSTRAINT TRIGGER refund_settlement_check AFTER INSERT ON commercial.refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (new.settles_refund_id IS NOT NULL) EXECUTE FUNCTION commercial.validate_refund_settlement()"
+        },
+        {
+          "name": "refund_settlement_identity_immutable",
+          "definition": "CREATE TRIGGER refund_settlement_identity_immutable BEFORE UPDATE OF settles_refund_id, settled_by ON commercial.refunds FOR EACH ROW WHEN (old.settles_refund_id IS DISTINCT FROM new.settles_refund_id OR old.settled_by IS DISTINCT FROM new.settled_by) EXECUTE FUNCTION commercial.reject_mutation()"
         },
         {
           "name": "refund_snapshot_check",
@@ -22361,6 +22639,19 @@
       ],
       "force_rls": false,
       "constraints": [
+        {
+          "kind": "t",
+          "name": "refund_settlement_check",
+          "columns": null,
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": true,
+          "definition": "TRIGGER DEFERRABLE INITIALLY DEFERRED",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": true
+        },
         {
           "kind": "t",
           "name": "refund_snapshot_check",
@@ -22793,6 +23084,59 @@
           "deferrable": false,
           "definition": "FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
           "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "refunds_settled_by_fkey",
+          "columns": [
+            "settled_by"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (settled_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT",
+          "target_table": "control_users",
+          "target_schema": "commercial",
+          "target_columns": [
+            "id"
+          ],
+          "initially_deferred": false
+        },
+        {
+          "kind": "c",
+          "name": "refunds_settlement_identity",
+          "columns": [
+            "settles_refund_id",
+            "settled_by",
+            "id",
+            "review_status",
+            "status"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "CHECK (settles_refund_id IS NULL AND settled_by IS NULL OR settles_refund_id IS NOT NULL AND settled_by IS NOT NULL AND settles_refund_id <> id AND review_status IS NULL AND (status::text = ANY (ARRAY['pending'::character varying, 'succeeded'::character varying]::text[])))",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "f",
+          "name": "refunds_settles_refund_id_fkey",
+          "columns": [
+            "settles_refund_id"
+          ],
+          "on_delete": "r",
+          "on_update": "a",
+          "deferrable": false,
+          "definition": "FOREIGN KEY (settles_refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT",
+          "target_table": "refunds",
           "target_schema": "commercial",
           "target_columns": [
             "id"
@@ -28673,7 +29017,7 @@
     {
       "name": "enforce_plan_child",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_plan_child()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE plan_state text; feature_type text; feature_usage_mode text;\nBEGIN\n SELECT status INTO plan_state FROM commercial.plans WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.plan_id ELSE NEW.plan_id END FOR UPDATE;\n IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'UPDATE' AND NEW.plan_id <> OLD.plan_id THEN\n   SELECT status INTO plan_state FROM commercial.plans WHERE id = OLD.plan_id FOR UPDATE;\n   IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n IF TG_TABLE_NAME = 'plan_features' AND TG_OP <> 'DELETE' THEN\n   SELECT value_type, usage_mode INTO feature_type, feature_usage_mode FROM commercial.features WHERE id = NEW.feature_id;\n   IF feature_type = 'boolean' AND jsonb_typeof(NEW.value) <> 'boolean'\n      OR feature_type = 'integer' AND (jsonb_typeof(NEW.value) <> 'number' OR NEW.value::text !~ '^-?[0-9]+$')\n      OR feature_type = 'string' AND jsonb_typeof(NEW.value) <> 'string'\n      OR feature_type = 'json' AND jsonb_typeof(NEW.value) = 'null'\n   THEN RAISE EXCEPTION 'feature value type mismatch' USING ERRCODE = 'check_violation'; END IF;\n   IF feature_usage_mode <> 'none' AND (NEW.value::text)::numeric NOT BETWEEN 0 AND 9223372036854775807 THEN\n     RAISE EXCEPTION 'metered feature limit must fit a nonnegative bigint' USING ERRCODE = 'check_violation';\n   END IF;\n END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_plan_child()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nDECLARE plan_state text; feature_type text; feature_usage_mode text;\r\nBEGIN\r\n SELECT status INTO plan_state FROM commercial.plans WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.plan_id ELSE NEW.plan_id END FOR UPDATE;\r\n IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\r\n IF TG_OP = 'UPDATE' AND NEW.plan_id <> OLD.plan_id THEN\r\n   SELECT status INTO plan_state FROM commercial.plans WHERE id = OLD.plan_id FOR UPDATE;\r\n   IF plan_state <> 'draft' THEN RAISE EXCEPTION 'published plan terms are immutable' USING ERRCODE = 'check_violation'; END IF;\r\n END IF;\r\n IF TG_TABLE_NAME = 'plan_features' AND TG_OP <> 'DELETE' THEN\r\n   SELECT value_type, usage_mode INTO feature_type, feature_usage_mode FROM commercial.features WHERE id = NEW.feature_id;\r\n   IF feature_type = 'boolean' AND jsonb_typeof(NEW.value) <> 'boolean'\r\n      OR feature_type = 'integer' AND (jsonb_typeof(NEW.value) <> 'number' OR NEW.value::text !~ '^-?[0-9]+$')\r\n      OR feature_type = 'string' AND jsonb_typeof(NEW.value) <> 'string'\r\n      OR feature_type = 'json' AND jsonb_typeof(NEW.value) = 'null'\r\n   THEN RAISE EXCEPTION 'feature value type mismatch' USING ERRCODE = 'check_violation'; END IF;\r\n   IF feature_usage_mode <> 'none' AND (NEW.value::text)::numeric NOT BETWEEN 0 AND 9223372036854775807 THEN\r\n     RAISE EXCEPTION 'metered feature limit must fit a nonnegative bigint' USING ERRCODE = 'check_violation';\r\n   END IF;\r\n END IF;\r\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\r\n RETURN NEW;\r\nEND $function$\n"
     },
     {
       "name": "enforce_receipt_contract",
@@ -28728,7 +29072,7 @@
     {
       "name": "guard_plan_change_idempotency_key",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.guard_plan_change_idempotency_key()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n -- Every writer, including older application versions, must agree on one owner.\n -- The transaction advisory lock makes the existence check safe under concurrent inserts.\n PERFORM pg_advisory_xact_lock(hashtextextended(NEW.idempotency_key, 0));\n IF EXISTS (\n  SELECT 1 FROM commercial.idempotency_keys k\n  WHERE k.idempotency_key = NEW.idempotency_key AND k.scope <> NEW.scope\n ) THEN\n  RAISE EXCEPTION 'idempotency key belongs to another operation' USING ERRCODE = 'check_violation';\n END IF;\n IF EXISTS (\n  SELECT 1 FROM commercial.subscription_plan_changes c\n  WHERE c.idempotency_key = NEW.idempotency_key\n   AND NEW.scope <> ('subscription.plan_change.request.' || replace(c.commercial_account_id::text, '-', ''))\n ) THEN\n  RAISE EXCEPTION 'idempotency key belongs to an existing plan change' USING ERRCODE = 'check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.guard_plan_change_idempotency_key()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nBEGIN\r\n -- Every writer, including older application versions, must agree on one owner.\r\n -- The transaction advisory lock makes the existence check safe under concurrent inserts.\r\n PERFORM pg_advisory_xact_lock(hashtextextended(NEW.idempotency_key, 0));\r\n IF EXISTS (\r\n  SELECT 1 FROM commercial.idempotency_keys k\r\n  WHERE k.idempotency_key = NEW.idempotency_key AND k.scope <> NEW.scope\r\n ) THEN\r\n  RAISE EXCEPTION 'idempotency key belongs to another operation' USING ERRCODE = 'check_violation';\r\n END IF;\r\n IF EXISTS (\r\n  SELECT 1 FROM commercial.subscription_plan_changes c\r\n  WHERE c.idempotency_key = NEW.idempotency_key\r\n   AND NEW.scope <> ('subscription.plan_change.request.' || replace(c.commercial_account_id::text, '-', ''))\r\n ) THEN\r\n  RAISE EXCEPTION 'idempotency key belongs to an existing plan change' USING ERRCODE = 'check_violation';\r\n END IF;\r\n RETURN NEW;\r\nEND $function$\n"
     },
     {
       "name": "guard_privacy_audit_mutation",
@@ -28739,6 +29083,11 @@
       "name": "guard_published_outbox",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.guard_published_outbox()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP = 'DELETE' AND OLD.status = 'published' AND current_setting('app.privacy_lifecycle', true) IS DISTINCT FROM 'on' THEN\n   RAISE EXCEPTION 'published outbox event is immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF TG_OP = 'UPDATE' AND OLD.status = 'published' AND NEW IS DISTINCT FROM OLD THEN\n   RAISE EXCEPTION 'published outbox event is immutable' USING ERRCODE = 'check_violation';\n END IF;\n RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;\nEND $function$\n"
+    },
+    {
+      "name": "guard_refund_dispatch_deadline",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.guard_refund_dispatch_deadline()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF OLD.missing_check_after IS NOT NULL AND\n    (NEW.missing_check_after IS NULL OR NEW.missing_check_after < OLD.missing_check_after) THEN\n   RAISE EXCEPTION 'refund dispatch deadline cannot move backwards' USING ERRCODE='check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "guard_renewal_collection_state",
@@ -28843,12 +29192,17 @@
     {
       "name": "validate_privacy_audit_metadata",
       "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.validate_privacy_audit_metadata()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF jsonb_typeof(NEW.metadata) <> 'object' THEN RAISE EXCEPTION 'audit metadata must be an object' USING ERRCODE='check_violation'; END IF;\n\n IF length(NEW.metadata::text)>512 OR EXISTS(SELECT 1 FROM jsonb_object_keys(NEW.metadata) key WHERE key NOT IN ('role','reason','failure_code','deploymentId','installationId','operationId','sourceReleaseId','targetReleaseId'))\n OR EXISTS(SELECT 1 FROM jsonb_each(NEW.metadata) entry WHERE jsonb_typeof(entry.value)<>'string' OR length(entry.value #>> '{}')>80)\n THEN RAISE EXCEPTION 'audit metadata is outside privacy allowlist' USING ERRCODE='check_violation'; END IF;\n IF EXISTS(SELECT 1 FROM jsonb_each_text(NEW.metadata) entry WHERE entry.key IN ('deploymentId','installationId','operationId')\n   AND (NEW.action NOT IN ('deployment.decommission_requested','deployment.decommissioned','deployment.updated')\n     OR entry.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'))\n THEN RAISE EXCEPTION 'deployment audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF NEW.action = 'deployment.updated' AND (\n   (SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(NEW.metadata) key)\n     <> ARRAY['deploymentId','operationId','sourceReleaseId','targetReleaseId']::text[]\n   OR EXISTS (SELECT 1 FROM jsonb_each_text(NEW.metadata) e WHERE e.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')\n ) THEN RAISE EXCEPTION 'update audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF jsonb_exists(NEW.metadata,'role') AND (NEW.action NOT IN ('commercial_membership.saved','commercial_membership.role_changed','commercial_membership.reactivated','commercial_invitation.created','commercial_invitation.accepted') OR NEW.metadata->>'role' NOT IN ('owner','admin','billing','technical')) THEN RAISE EXCEPTION 'audit role metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF jsonb_exists(NEW.metadata,'reason') AND (NEW.action<>'control_session.login' OR NEW.metadata->>'reason'<>'invalid_credentials') THEN RAISE EXCEPTION 'audit reason metadata is invalid' USING ERRCODE='check_violation'; END IF;\n IF jsonb_exists(NEW.metadata,'failure_code') AND (NEW.action NOT IN ('payment.attempt.failed','refund.canceled') OR NEW.metadata->>'failure_code' !~ '^[a-z0-9]+([._-][a-z0-9]+)*$') THEN RAISE EXCEPTION 'audit failure metadata is invalid' USING ERRCODE='check_violation'; END IF;\n RETURN NEW;\nEND $function$\n"
+      "definition": "CREATE OR REPLACE FUNCTION commercial.validate_privacy_audit_metadata()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\r\nBEGIN\r\n IF jsonb_typeof(NEW.metadata) <> 'object' THEN RAISE EXCEPTION 'audit metadata must be an object' USING ERRCODE='check_violation'; END IF;\n\r\n IF length(NEW.metadata::text)>512 OR EXISTS(SELECT 1 FROM jsonb_object_keys(NEW.metadata) key WHERE key NOT IN ('role','reason','failure_code','deploymentId','installationId','operationId','sourceReleaseId','targetReleaseId'))\r\n OR EXISTS(SELECT 1 FROM jsonb_each(NEW.metadata) entry WHERE jsonb_typeof(entry.value)<>'string' OR length(entry.value #>> '{}')>80)\r\n THEN RAISE EXCEPTION 'audit metadata is outside privacy allowlist' USING ERRCODE='check_violation'; END IF;\r\n IF EXISTS(SELECT 1 FROM jsonb_each_text(NEW.metadata) entry WHERE entry.key IN ('deploymentId','installationId','operationId')\r\n   AND (NEW.action NOT IN ('deployment.decommission_requested','deployment.decommissioned','deployment.updated')\r\n     OR entry.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'))\r\n THEN RAISE EXCEPTION 'deployment audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF NEW.action = 'deployment.updated' AND (\r\n   (SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(NEW.metadata) key)\r\n     <> ARRAY['deploymentId','operationId','sourceReleaseId','targetReleaseId']::text[]\r\n   OR EXISTS (SELECT 1 FROM jsonb_each_text(NEW.metadata) e WHERE e.value !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')\r\n ) THEN RAISE EXCEPTION 'update audit metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF jsonb_exists(NEW.metadata,'role') AND (NEW.action NOT IN ('commercial_membership.saved','commercial_membership.role_changed','commercial_membership.reactivated','commercial_invitation.created','commercial_invitation.accepted') OR NEW.metadata->>'role' NOT IN ('owner','admin','billing','technical')) THEN RAISE EXCEPTION 'audit role metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF jsonb_exists(NEW.metadata,'reason') AND (NEW.action<>'control_session.login' OR NEW.metadata->>'reason'<>'invalid_credentials') THEN RAISE EXCEPTION 'audit reason metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n IF jsonb_exists(NEW.metadata,'failure_code') AND (NEW.action NOT IN ('payment.attempt.failed','refund.canceled') OR NEW.metadata->>'failure_code' !~ '^[a-z0-9]+([._-][a-z0-9]+)*$') THEN RAISE EXCEPTION 'audit failure metadata is invalid' USING ERRCODE='check_violation'; END IF;\r\n RETURN NEW;\r\nEND $function$\n"
     },
     {
       "name": "validate_receipt_snapshot",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.validate_receipt_snapshot()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE target_receipt_id uuid; expected_count bigint; actual_count bigint; actual_total numeric; r record;\nBEGIN\n IF TG_TABLE_NAME = 'receipts' THEN target_receipt_id := (to_jsonb(NEW)->>'id')::uuid;\n ELSE target_receipt_id := (to_jsonb(NEW)->>'receipt_id')::uuid; END IF;\n SELECT * INTO r FROM commercial.receipts WHERE id = target_receipt_id;\n IF r.receipt_type = 'payment' THEN SELECT count(*) INTO expected_count FROM commercial.invoice_lines WHERE invoice_id = r.invoice_id;\n ELSE SELECT count(*) INTO expected_count FROM commercial.refund_items WHERE refund_id = r.refund_id; END IF;\n SELECT count(*), COALESCE(sum(total_minor), 0) INTO actual_count, actual_total FROM commercial.receipt_items WHERE receipt_id = target_receipt_id;\n IF expected_count <> actual_count OR r.amount_minor IS DISTINCT FROM actual_total THEN RAISE EXCEPTION 'receipt item snapshot is incomplete' USING ERRCODE = 'check_violation'; END IF;\n RETURN NULL;\nEND $function$\n"
+    },
+    {
+      "name": "validate_refund_settlement",
+      "schema": "commercial",
+      "definition": "CREATE OR REPLACE FUNCTION commercial.validate_refund_settlement()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF NOT EXISTS (\n   SELECT FROM commercial.refunds s JOIN commercial.refunds original ON original.id=s.settles_refund_id\n   JOIN commercial.refund_late_conflicts evidence ON evidence.refund_id=original.id\n   WHERE s.id=NEW.id AND s.status='succeeded' AND s.provider_refund_id IS NOT NULL\n     AND original.status='canceled' AND original.last_error_code='provider_refund_not_found'\n     AND original.provider_refund_id IS NULL AND original.requested_by IS DISTINCT FROM s.settled_by\n     AND (original.payment_id,original.provider_account_id,original.amount_minor,original.currency)\n         =(s.payment_id,s.provider_account_id,s.amount_minor,s.currency)\n     AND (evidence.provider_refund_id IS NULL OR evidence.provider_refund_id=s.provider_refund_id)\n     AND NOT EXISTS (SELECT FROM commercial.refund_late_conflicts conflicting\n        WHERE conflicting.refund_id=original.id AND conflicting.provider_refund_id<>s.provider_refund_id)\n     AND NOT EXISTS (SELECT FROM commercial.external_compensation_attestations a\n        WHERE a.payment_id=s.payment_id AND a.status IN ('proposed','approved'))\n ) OR EXISTS (\n   SELECT invoice_line_id,quantity,unit_amount_minor,total_minor,vat_code,payment_subject,payment_mode\n   FROM commercial.refund_items WHERE refund_id=NEW.settles_refund_id\n   EXCEPT\n   SELECT invoice_line_id,quantity,unit_amount_minor,total_minor,vat_code,payment_subject,payment_mode\n   FROM commercial.refund_items WHERE refund_id=NEW.id\n ) THEN\n   RAISE EXCEPTION 'late refund settlement lacks matching evidence' USING ERRCODE='check_violation';\n END IF;\n RETURN NULL;\nEND $function$\n"
     },
     {
       "name": "validate_refund_snapshot",
@@ -28916,7 +29270,9 @@
     "ControlPlane\\Migrations\\Version20261227000400",
     "ControlPlane\\Migrations\\Version20261228000100",
     "ControlPlane\\Migrations\\Version20261228000300",
-    "ControlPlane\\Migrations\\Version20261228000500"
+    "ControlPlane\\Migrations\\Version20261228000500",
+    "ControlPlane\\Migrations\\Version20261228000600",
+    "ControlPlane\\Migrations\\Version20261228000700"
   ],
   "migration_sources": [
     {
@@ -29154,6 +29510,14 @@
     {
       "path": "apps/control-plane/migrations/Version20261228000500.php",
       "sha256": "2f4f0c3b8efac197b42c15b3b89d54a67a90b149e0949a167e8a6e6ff69fc7d5"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261228000600.php",
+      "sha256": "401320b9d1560191f08dd814a0ff17c8d8e3c155d1616b11fb280f4f0a8632f3"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261228000700.php",
+      "sha256": "cc7ec851bc6f37c1abda0ebce6347f50fccacfc59234b510f66292b6531ebf0c"
     }
   ]
 }

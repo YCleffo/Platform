@@ -12,7 +12,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 70 | 698 | 115 | 306 | 209 | 62 |
+| `commercial` | 71 | 705 | 118 | 308 | 213 | 66 |
 | `education` | 55 | 500 | 84 | 125 | 149 | 11 |
 | `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
@@ -2708,6 +2708,23 @@ CHECK constraints: 11, indexes: 7, user-defined triggers: 2.
 
 CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 
+## commercial.refund_late_conflicts
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `id` | `uuid` | no | uuidv7() | — |
+| `refund_id` | `uuid` | no | — | — |
+| `provider_refund_id` | `character varying(200)` | yes | — | — |
+| `observed_at` | `timestamp with time zone` | no | clock_timestamp() | — |
+
+**Primary key:** `PRIMARY KEY (id)`.
+
+**Foreign keys:**
+
+- `refund_late_conflicts_refund_id_fkey`: `FOREIGN KEY (refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
+
+CHECK constraints: 1, indexes: 2, user-defined triggers: 1.
+
 ## commercial.refunds
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -2733,6 +2750,9 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 | `reviewed_by` | `uuid` | yes | — | — |
 | `reviewed_at` | `timestamp with time zone` | yes | — | — |
 | `customer_rejection_reason` | `text` | yes | — | — |
+| `missing_check_after` | `timestamp with time zone` | yes | — | — |
+| `settles_refund_id` | `uuid` | yes | — | — |
+| `settled_by` | `uuid` | yes | — | — |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -2743,8 +2763,10 @@ CHECK constraints: 5, indexes: 3, user-defined triggers: 2.
 - `refunds_provider_account_id_fkey`: `FOREIGN KEY (provider_account_id) REFERENCES commercial.payment_provider_accounts(id) ON DELETE RESTRICT`.
 - `refunds_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 - `refunds_reviewed_by_fkey`: `FOREIGN KEY (reviewed_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `refunds_settled_by_fkey`: `FOREIGN KEY (settled_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
+- `refunds_settles_refund_id_fkey`: `FOREIGN KEY (settles_refund_id) REFERENCES commercial.refunds(id) ON DELETE RESTRICT`.
 
-CHECK constraints: 11, indexes: 8, user-defined triggers: 3.
+CHECK constraints: 12, indexes: 10, user-defined triggers: 6.
 
 ## commercial.release_entitlements
 
