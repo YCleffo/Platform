@@ -7,12 +7,13 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
 import { ref } from 'vue';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { activityApi, type ActivityItem } from '@/modules/activity/activityApi';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
+import AppInput from '@/shared/ui/fields/AppInput.vue';
 import { formatDateTime } from '@/shared/formatting/date';
 import { educationApi } from '../api';
 import EducationGroupPicker from '../EducationGroupPicker.vue';
@@ -62,11 +63,14 @@ vi.mock('@/modules/activity/activityApi', async (importOriginal) => ({
   },
 }));
 
+const header = vi.hoisted(() => ({
+  personId: 'person-1',
+  timezone: 'UTC',
+  date: '2026-11-27',
+  locale: 'en-US',
+}));
 vi.mock('../workspace', () => ({
-  useEducationWorkspace: () => ({
-    organizationId: 'org-1',
-    header: { personId: 'person-1', timezone: 'UTC', date: '2026-11-27', locale: 'en-US' },
-  }),
+  useEducationWorkspace: () => ({ organizationId: 'org-1', header }),
 }));
 
 vi.mock('../i18n', () => ({
@@ -365,6 +369,53 @@ describe('Assessment Studio Components', () => {
     expect(wrapper.findComponent(EducationGroupPicker).exists()).toBe(false);
   });
 
+  it('assigns the wall-clock window in the account timezone instead of the browser timezone', async () => {
+    onTestFinished(() => {
+      header.timezone = 'UTC';
+    });
+    vi.spyOn(educationApi, 'groups').mockResolvedValue({
+      items: [{ id: 'a', name: 'a', archivedAt: null }],
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+    });
+    vi.mocked(coreAdminHttp.request).mockResolvedValue({ items: [] });
+    const { wrapper } = await openAssessmentList();
+    const button = (label: string) =>
+      wrapper.findAllComponents(AppButton).find((component) => component.text() === label)!;
+    const send = vi.mocked(activityApi.assignActivity).mockResolvedValue({ id: 'assigned' });
+    for (const [timezone, opensAt, dueAt, sent] of [
+      [
+        'Asia/Kathmandu',
+        '2026-11-14T00:30',
+        '2026-11-14T18:00',
+        { opensAt: '2026-11-13T18:45:00.000Z', dueAt: '2026-11-14T12:15:00.000Z' },
+      ],
+      ['America/New_York', '', '2026-03-08T02:30', null],
+    ] as const) {
+      header.timezone = timezone;
+      send.mockClear();
+      await button(actT('assignAssessment')).trigger('click');
+      await flushPromises();
+      wrapper
+        .getComponent(EducationGroupPicker)
+        .getComponent(AppDropdown)
+        .vm.$emit('update:modelValue', 'a');
+      const input = (id: string) =>
+        wrapper.findAllComponents(AppInput).find((component) => component.props('id') === id)!;
+      input('assessment-assign-opens-at').vm.$emit('update:modelValue', opensAt);
+      input('assessment-assign-due-at').vm.$emit('update:modelValue', dueAt);
+      await flushPromises();
+      await button(actT('assignSubmit')).trigger('click');
+      await flushPromises();
+      if (sent) {
+        expect(send).toHaveBeenCalledExactlyOnceWith('org-1', 'asm-1', expect.objectContaining(sent));
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        expect(document.body.textContent).toContain('education.invalidTime');
+      }
+    }
+  });
   it('AssessmentEditorView allows adding questions and calculates total points', async () => {
     const { shell } = await openRoute('/assessments/new');
     const wrapper = shell.getComponent(AssessmentEditorView);
