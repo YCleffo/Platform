@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace ControlPlane\Subscription\Application;
 
 use ControlPlane\Billing\Authorization\FinancialOperator;
+use ControlPlane\Refund\Application\RefundHistory;
 use ControlPlane\Refund\Application\ReviewRefund;
+use ControlPlane\Refund\Application\SubmitRefund;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
@@ -13,13 +15,14 @@ use Symfony\Component\Uid\Uuid;
 /** Two independent financial operators attest an already executed external full refund. */
 final readonly class ExternalPlanChangeCompensation
 {
-    public function __construct(private Connection $connection) {}
+    public function __construct(private Connection $connection, private SubmitRefund $refunds) {}
 
     /** @return array<string, mixed> */
     public function propose(string $actorId, string $changeId, string $transactionReference,
         string $documentReference, string $documentSha256, string $correlationId): array
     {
         $this->validateIds($actorId, $changeId, $correlationId);
+        $actorId = Uuid::fromString($actorId)->toRfc4122();
         $transactionReference = trim($transactionReference);
         if ($transactionReference === '' || strlen($transactionReference) > 200
             || preg_match('/[[:cntrl:]]/', $transactionReference) === 1
@@ -27,7 +30,11 @@ final readonly class ExternalPlanChangeCompensation
             || preg_match('/\A[0-9a-f]{64}\z/D', $documentSha256) !== 1) {
             throw new \InvalidArgumentException('Invalid external refund evidence.');
         }
-        return $this->connection->transactional(function (Connection $db) use ($actorId, $changeId,
+        $this->authorize($this->connection, $actorId, lock: false);
+        $history = $this->connection->fetchOne("SELECT 1 FROM commercial.external_compensation_attestations
+            WHERE plan_change_id=? AND status IN ('proposed','approved')", [$changeId]) === false
+            ? $this->refunds->compensationHistory($changeId, $correlationId) : null;
+        return $this->connection->transactional(function (Connection $db) use ($actorId, $changeId, $history,
             $transactionReference, $documentReference, $documentSha256, $correlationId): array {
             $this->authorize($db, $actorId);
             $change = $this->lockChange($db, $changeId);
@@ -44,7 +51,7 @@ final readonly class ExternalPlanChangeCompensation
             if ($change['status'] !== 'paid_unapplied' || $change['compensation_status'] !== 'recovery_required') {
                 throw new \DomainException('Plan change does not require external compensation.');
             }
-            $payment = $this->settledPaymentWithoutProviderRefund($db, $change);
+            $payment = $this->settledPaymentWithoutProviderRefund($db, $change, $history);
             $row = $db->fetchAssociative(<<<'SQL'
 INSERT INTO commercial.external_compensation_attestations
  (plan_change_id, payment_id, amount_minor, currency, external_transaction_reference,
@@ -65,24 +72,27 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
         string $correlationId): array
     {
         $this->validateIds($actorId, $attestationId, $correlationId);
+        $actorId = Uuid::fromString($actorId)->toRfc4122();
         if ($approve && $rejectionReason !== null) throw new \InvalidArgumentException('Approval cannot have a rejection reason.');
         if (!$approve && ($rejectionReason === null || trim($rejectionReason) === '' || strlen($rejectionReason) > 500)) {
             throw new \InvalidArgumentException('Rejection reason is required.');
         }
-        return $this->connection->transactional(function (Connection $db) use ($actorId, $attestationId,
+        $this->authorize($this->connection, $actorId, lock: false);
+        $proposal = $this->connection->fetchAssociative('SELECT * FROM commercial.external_compensation_attestations WHERE id=?', [$attestationId]);
+        if ($proposal === false) throw new \DomainException('External compensation attestation was not found.');
+        $changeId = (string) $proposal['plan_change_id'];
+        $history = null;
+        if ($approve && $proposal['status'] === 'proposed') {
+            $this->checkEvidence($proposal, $actorId, $transactionReference, $documentReference, $documentSha256);
+            $history = $this->refunds->compensationHistory($changeId, $correlationId);
+        }
+        return $this->connection->transactional(function (Connection $db) use ($actorId, $attestationId, $changeId, $history,
             $transactionReference, $documentReference, $documentSha256, $approve, $rejectionReason, $correlationId): array {
             $this->authorize($db, $actorId);
-            $changeId = $db->fetchOne('SELECT plan_change_id FROM commercial.external_compensation_attestations WHERE id=?', [$attestationId]);
-            if (!is_string($changeId)) throw new \DomainException('External compensation attestation was not found.');
             $change = $this->lockChange($db, $changeId);
             $row = $db->fetchAssociative('SELECT * FROM commercial.external_compensation_attestations WHERE id=? FOR UPDATE', [$attestationId]);
             if ($row === false || $row['plan_change_id'] !== $changeId) throw new \DomainException('External compensation attestation was not found.');
-            if ($row['proposed_by'] === $actorId) throw new AccessDeniedException('A second financial operator is required.');
-            if ($row['external_transaction_reference'] !== $transactionReference
-                || $row['document_reference'] !== $documentReference
-                || $row['document_sha256'] !== $documentSha256) {
-                throw new \DomainException('Reviewed evidence does not match the immutable proposal.');
-            }
+            $this->checkEvidence($row, $actorId, $transactionReference, $documentReference, $documentSha256);
             if ($row['status'] !== 'proposed') {
                 if ($row['reviewed_by'] === $actorId && $row['status'] === ($approve ? 'approved' : 'rejected')
                     && ($approve || $row['rejection_reason'] === trim((string) $rejectionReason))) return $this->result($row);
@@ -92,7 +102,7 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
                 || $row['plan_change_id'] !== $changeId) {
                 throw new \DomainException('Plan change is no longer awaiting external compensation.');
             }
-            $payment = $this->settledPaymentWithoutProviderRefund($db, $change, rejecting: !$approve);
+            $payment = $this->settledPaymentWithoutProviderRefund($db, $change, $history, rejecting: !$approve);
             if ($row['payment_id'] !== $payment['id'] || (int) $row['amount_minor'] !== (int) $payment['amount_minor']
                 || $row['currency'] !== $payment['currency']) {
                 throw new \DomainException('External compensation amount no longer matches the settled payment.');
@@ -129,9 +139,20 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
         }
     }
 
-    private function authorize(Connection $db, string $actorId): void
+    /** @param array<string,mixed> $row */
+    private function checkEvidence(array $row, string $actorId, string $transactionReference, string $documentReference, string $documentSha256): void
     {
-        if (!FinancialOperator::isAuthorized($db, $actorId, lock: true)) {
+        if ($row['proposed_by'] === $actorId) throw new AccessDeniedException('A second financial operator is required.');
+        if ($row['external_transaction_reference'] !== $transactionReference
+            || $row['document_reference'] !== $documentReference
+            || $row['document_sha256'] !== $documentSha256) {
+            throw new \DomainException('Reviewed evidence does not match the immutable proposal.');
+        }
+    }
+
+    private function authorize(Connection $db, string $actorId, bool $lock = true): void
+    {
+        if (!FinancialOperator::isAuthorized($db, $actorId, lock: $lock)) {
             throw new AccessDeniedException('Active financial operator authorization required.');
         }
     }
@@ -151,7 +172,7 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
      * @param array<string, mixed> $change
      * @return array<string, mixed>
      */
-    private function settledPaymentWithoutProviderRefund(Connection $db, array $change, bool $rejecting = false): array
+    private function settledPaymentWithoutProviderRefund(Connection $db, array $change, ?RefundHistory $history, bool $rejecting = false): array
     {
         $payments = $db->fetchAllAssociative("SELECT id, amount_minor, currency FROM commercial.payments WHERE invoice_id=? AND status='succeeded' FOR UPDATE", [$change['invoice_id']]);
         if (count($payments) !== 1 || (int) $payments[0]['amount_minor'] <= 0) {
@@ -163,6 +184,9 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
         }
         if ($db->fetchOne("SELECT 1 FROM commercial.refunds WHERE payment_id=? AND status IN ('pending','succeeded') LIMIT 1", [$payment['id']]) !== false) {
             throw new \DomainException('Provider refund is pending or already succeeded.');
+        }
+        if (!$rejecting) {
+            $this->refunds->assertCompensationHistory($db, (string) $change['id'], (string) $change['commercial_account_id'], (string) $payment['id'], $history);
         }
         return $payment;
     }

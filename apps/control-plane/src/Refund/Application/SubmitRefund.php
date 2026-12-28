@@ -59,15 +59,15 @@ final readonly class SubmitRefund
                 if ($this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE payment_id=? AND last_error_code=? LIMIT 1',
                     [$row['payment_id'], RefundHistory::MISSING]) !== false) {
                     // A late result for a released reservation must not become a second payout.
-                    $history = RefundHistory::read($this->gateway, $account, $request);
-                    $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history, $correlationId);
-                    $accepted = RefundHistory::accepted($request, $history);
+                    $history = RefundHistory::read($this->gateway, $account, $request, (int) $row['merchant_revision']);
+                    $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history->entries, $correlationId);
+                    $accepted = $history->accepted();
                     if ($accepted !== null) {
                         // Recover an existing provider operation even if an earlier payout is disputed.
                         return $this->settle($accepted, $request, $correlationId);
                     }
                     if ($conflict !== null) throw $conflict;
-                    RefundHistory::assertAbsent($this->connection, (string) $row['payment_id'], $request, $history);
+                    $history->assertAbsent($this->connection, (string) $row['payment_id']);
                 }
                 // Recheck after the transaction as even its commit can cross the deadline.
                 $dispatch = $this->recordDispatch($refundId);
@@ -151,27 +151,65 @@ final readonly class SubmitRefund
         }
 
         // Never hold the payment, refund or grant locks across the provider request.
-        [$row, $account, $request] = $snapshot;
-        $history = RefundHistory::read($this->gateway, $account, $request);
-        $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history, $correlationId);
-        if ($conflict !== null) throw $conflict;
-        $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $account, $request, $history): void {
-            $payment = RefundAvailability::providerPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id'], forUpdate: true);
-            if ($payment === null || $payment['provider_payment_id'] !== $request->providerPaymentId) {
-                throw new \DomainException('The original payment is unavailable.');
-            }
+        [$row] = $snapshot;
+        $history = $this->checkHistory($snapshot, $correlationId);
+        $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $history): void {
+            $history->lockPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id']);
             $db->executeQuery('SELECT id FROM commercial.refunds WHERE id=? FOR UPDATE', [$refundId]);
             $current = $this->missingCandidate($db, $actorId, $refundId);
             if ($current === null) {
                 return;
             }
-            if ($current[1] != $account || $current[2] != $request || $current[0]['merchant_revision'] !== $row['merchant_revision']) {
-                throw new \DomainException('The original merchant or refund changed during reconciliation.');
-            }
-            RefundHistory::assertAbsent($db, (string) $row['payment_id'], $request, $history);
+            $history->assertCurrent($current[1], $current[2], (int) $current[0]['merchant_revision']);
+            $history->assertAbsent($db, (string) $row['payment_id']);
             $this->cancelDefinitive($refundId, RefundHistory::MISSING, $correlationId, $actorId);
         });
         return $result;
+    }
+
+    /** Read outside the attestation transaction so newly discovered payouts survive a refused decision. */
+    public function compensationHistory(string $changeId, string $correlationId): ?RefundHistory
+    {
+        $id = $this->canceledCompensation($this->connection, $changeId);
+        return $id === null ? null : $this->checkHistory($this->snapshots->load($this->connection, $id), $correlationId);
+    }
+
+    /** The caller holds the change and payment locks. A new or changed reservation requires another check. */
+    public function assertCompensationHistory(Connection $db, string $changeId, string $accountId, string $paymentId, ?RefundHistory $history): void
+    {
+        $id = $this->canceledCompensation($db, $changeId);
+        if ($id === null && $history === null) return;
+        if ($id === null || $history === null) {
+            throw new \DomainException('Provider compensation history requires a fresh check.');
+        }
+        $history->lockPayment($db, $accountId, $paymentId);
+        [$row, $merchant, $request] = $this->snapshots->load($db, $id);
+        $history->assertCurrent($merchant, $request, (int) $row['merchant_revision']);
+        $history->assertComplete($db, $paymentId);
+    }
+
+    private function canceledCompensation(Connection $db, string $changeId): ?string
+    {
+        $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
+        $ids = $db->fetchFirstColumn(<<<SQL
+SELECT r.id FROM commercial.subscription_plan_changes change
+JOIN commercial.payments payment ON payment.invoice_id=change.invoice_id
+JOIN commercial.refunds r ON r.payment_id=payment.id
+WHERE change.id=? AND change.status='paid_unapplied' AND change.compensation_status='recovery_required'
+  AND r.status='canceled' AND $planChange=change.id
+SQL, [$changeId]);
+        if (count($ids) > 1) throw new \DomainException('Several provider compensations match the plan change.');
+        return $ids[0] ?? null;
+    }
+
+    /** @param array{array<string,mixed>,ProviderAccount,RefundProviderRequest} $snapshot */
+    private function checkHistory(array $snapshot, string $correlationId): RefundHistory
+    {
+        [$row, $account, $request] = $snapshot;
+        $history = RefundHistory::read($this->gateway, $account, $request, (int) $row['merchant_revision']);
+        $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history->entries, $correlationId);
+        if ($conflict !== null) throw $conflict;
+        return $history;
     }
 
     /** @param list<ProviderRefund> $history */
@@ -223,31 +261,27 @@ SQL, [$paymentId, RefundHistory::MISSING]) as $row) {
         }
 
         // The list proves completeness. A fresh GET must independently confirm the exact item.
-        $history = RefundHistory::read($this->gateway, $account, $request);
-        $others = array_values(array_filter($history, static fn (ProviderRefund $refund): bool => $refund->localRefundId !== $request->refundId));
-        $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $others, $correlationId);
+        $history = RefundHistory::read($this->gateway, $account, $request, (int) $row['merchant_revision']);
+        $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history->otherRefunds(), $correlationId);
         if ($conflict !== null) throw $conflict;
-        $accepted = RefundHistory::accepted($request, $history);
+        $accepted = $history->accepted();
         if ($accepted === null || $accepted->status !== 'succeeded' || $accepted->completedAt === null
             || $accepted != $this->verifiedRefund($account, $request, $accepted->id, true)) {
             throw new \DomainException('No unique confirmed provider settlement.');
         }
-        $id = $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $account, $request, $accepted, $others): string {
-            $payment = RefundAvailability::providerPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id'], forUpdate: true);
-            if ($payment === null || $payment['provider_payment_id'] !== $request->providerPaymentId) {
-                throw new \DomainException('The original payment is unavailable.');
-            }
+        $id = $this->connection->transactional(function (Connection $db) use ($actorId, $refundId, $correlationId, $row, $request, $accepted, $history): string {
+            $payment = $history->lockPayment($db, (string) $row['commercial_account_id'], (string) $row['payment_id']);
             $db->executeQuery('SELECT id FROM commercial.refunds WHERE id=? FOR UPDATE', [$refundId]);
             [$current, $merchant, $snapshot] = $this->independentReview($db, $actorId, $refundId, true);
             if (is_string($current['late_settlement']) && !$current['late_provider_conflict']) {
                 return $current['late_settlement'];
             }
+            $history->assertCurrent($merchant, $snapshot, (int) $current['merchant_revision']);
             if (!$current['late_provider_conflict'] || $current['late_settlement'] !== null
-                || $merchant != $account || $snapshot != $request || $current['merchant_revision'] !== $row['merchant_revision']
                 || $db->fetchOne('SELECT 1 FROM commercial.refund_late_conflicts WHERE refund_id=? AND provider_refund_id<>?', [$refundId, $accepted->id]) !== false) {
                 throw new \DomainException('The original merchant or provider evidence does not match.');
             }
-            RefundHistory::assertAbsent($db, (string) $payment['id'], $request, $others);
+            $history->assertOthersMatch($db, (string) $payment['id']);
             RefundAvailability::assertLateSettlement($db, $payment, $refundId, $request->amountMinor);
             return $this->applier->recordLateSettlement($request, $accepted, $actorId, $correlationId);
         });

@@ -309,8 +309,11 @@ SQL, [$value]);
             break;
         case 'approve_external_compensation':
             [$actorId, $transactionReference, $documentReference, $documentSha256, $correlationId] = explode('|', $extra, 5);
+            $submission = new SubmitRefund($connection, new RefundSnapshot(), new FakeRefundProviderGateway(),
+                new ApplyAuthoritativeRefund($connection, new CreateRefundReceiptObligation()),
+                new SubmitReceipt($connection, new ReceiptSnapshot(), new FakeFiscalReceiptProviderGateway(), new ApplyAuthoritativeReceipt($connection)));
             try {
-                (new ExternalPlanChangeCompensation($connection))->review($actorId, $value,
+                (new ExternalPlanChangeCompensation($connection, $submission))->review($actorId, $value,
                     $transactionReference, $documentReference, $documentSha256, true, null, $correlationId);
                 fwrite(STDOUT, 'approved');
             } catch (DomainException $exception) {

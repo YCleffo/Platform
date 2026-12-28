@@ -34,6 +34,8 @@ use ControlPlane\Subscription\Application\ExpireSubscription;
 use ControlPlane\Subscription\Application\ExternalPlanChangeCompensation;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
+use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class SubscriptionPlanChangeTest extends RefundTestCase
 {
@@ -1332,7 +1334,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         foreach ([$first, $second] as $id) {
             $this->connection->executeStatement("INSERT INTO commercial.financial_operators(control_user_id, authorization_reference) VALUES (?, 'urn:change-ticket:finance-test')", [$id]);
         }
-        $service = new ExternalPlanChangeCompensation($this->connection);
+        $service = new ExternalPlanChangeCompensation($this->connection, $this->refundSubmission(new FakeRefundProviderGateway()));
         $hash = hash('sha256', 'test external transfer document');
         try {
             $service->propose($unauthorized, $changeId, 'bank-transfer-001', 'urn:secure-doc:refund-001', $hash, $this->uuid());
@@ -1404,7 +1406,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         foreach ([$first, $second] as $id) {
             $this->connection->executeStatement("INSERT INTO commercial.financial_operators(control_user_id, authorization_reference) VALUES (?, 'urn:change-ticket:finance-test')", [$id]);
         }
-        $service = new ExternalPlanChangeCompensation($this->connection);
+        $service = new ExternalPlanChangeCompensation($this->connection, $this->refundSubmission(new FakeRefundProviderGateway()));
         $hash = hash('sha256', 'wrong document');
         $proposal = $service->propose($first, $changeId, 'bank-transfer-002', 'urn:secure-doc:wrong', $hash, $this->uuid());
         self::assertSame('rejected', $service->review($second, $proposal['id'], 'bank-transfer-002', 'urn:secure-doc:wrong',
@@ -1438,7 +1440,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $transaction = 'bank-transfer-race-' . str_replace('-', '', $changeId);
         $document = 'urn:secure-doc:race-' . $changeId;
         $hash = hash('sha256', $document);
-        $proposal = (new ExternalPlanChangeCompensation($this->connection))->propose($first, $changeId,
+        $proposal = (new ExternalPlanChangeCompensation($this->connection, $this->refundSubmission(new FakeRefundProviderGateway())))->propose($first, $changeId,
             $transaction, $document, $hash, $this->uuid());
         $providerId = $this->connection->fetchOne("SELECT provider_account_id FROM commercial.payment_attempts WHERE payment_id=? AND status='succeeded'", [$paymentId]);
         self::assertIsString($providerId);
@@ -1585,7 +1587,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $submission = $this->refundSubmission($gateway);
         $first = $this->integrationOperator('payment')->id();
         $second = $this->integrationOperator('payment')->id();
-        $external = new ExternalPlanChangeCompensation($this->connection);
+        $external = new ExternalPlanChangeCompensation($this->connection, $submission);
         $recovery = new MarkFailedPlanChangeCompensations($this->connection);
         $hash = hash('sha256', 'transfer proof');
         $references = [];
@@ -1649,6 +1651,66 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame([], $gateway->createCalls);
     }
 
+    #[TestWith(['proposal'])]
+    #[TestWith(['approval'])]
+    #[TestWith(['unavailable'])]
+    #[TestWith(['unmatched'])]
+    #[TestWith(['revocation'])]
+    #[TestWith(['rotation'])]
+    #[TestWith(['webhook'])]
+    public function testExternalAttestationRechecksTheProviderBeforeBothDecisions(string $case): void
+    {
+        [[$change], [$id]] = $this->expiredCompensations('attest-' . $case);
+        $gateway = new FakeRefundProviderGateway();
+        $submission = $this->refundSubmission($gateway);
+        $first = $this->integrationOperator('payment')->id();
+        $second = $this->integrationOperator('payment')->id();
+        $external = new ExternalPlanChangeCompensation($this->connection, $submission);
+        self::assertFalse($submission->submit($id, $this->uuid()));
+        self::assertSame('canceled', $submission->closeMissing($first, $id, $this->uuid())['status']);
+        self::assertSame(1, (new MarkFailedPlanChangeCompensations($this->connection))->runBatch(100, $this->uuid()));
+        [, $merchant, $request] = (new RefundSnapshot())->load($this->connection, $id);
+        $hash = hash('sha256', 'executed transfer');
+        $propose = fn () => $external->propose($first, $change, 'bank', 'urn:proof:executed', $hash, $this->uuid());
+        $proposal = $case === 'proposal' ? null : $propose();
+        $late = new ProviderRefund('late', $request->providerPaymentId, 'succeeded', $request->amountMinor,
+            $request->currency, new \DateTimeImmutable(), $id);
+        if ($case === 'proposal' || $case === 'approval') $gateway->refunds['late'] = $late;
+        if ($case === 'unavailable') $gateway->lookupFailure = PaymentProviderException::uncertain('list_timeout');
+        if ($case === 'unmatched') $gateway->refunds['unknown'] = new ProviderRefund('unknown', $request->providerPaymentId, 'pending', 1, 'RUB', null);
+        if ($case === 'revocation') $gateway->duringList = fn () => $this->connection->executeStatement(
+            'UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$second]);
+        if ($case === 'rotation') $gateway->duringList = fn () => $this->connection->executeStatement(
+            'UPDATE commercial.payment_provider_accounts SET revision=revision+1 WHERE id=?', [$merchant->id]);
+        if ($case === 'webhook') $gateway->duringList = function () use ($submission, $merchant, $late): void {
+            try {
+                $submission->processAuthoritative($merchant, $late, $this->uuid());
+                self::fail('Concurrent payout must remain disputed.');
+            } catch (\DomainException) {
+                self::addToAssertionCount(1);
+            }
+        };
+        try {
+            if ($proposal === null) {
+                $propose();
+            } else {
+                $external->review($second, $proposal['id'], 'bank', 'urn:proof:executed', $hash, true, null, $this->uuid());
+            }
+            self::fail('An uncertain or disputed external compensation cannot be attested.');
+        } catch (\DomainException|AccessDeniedException|PaymentProviderException $error) {
+            if ($case === 'revocation') self::assertInstanceOf(AccessDeniedException::class, $error);
+            if ($case === 'unavailable') self::assertInstanceOf(PaymentProviderException::class, $error);
+        }
+        self::assertSame($proposal === null ? 2 : 3, $gateway->listCalls);
+        self::assertSame(in_array($case, ['proposal', 'approval', 'webhook'], true) ? 'late' : false,
+            $this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refund_late_conflicts WHERE refund_id=?', [$id]));
+        self::assertSame($proposal === null ? false : 'proposed',
+            $this->connection->fetchOne('SELECT status FROM commercial.external_compensation_attestations WHERE plan_change_id=?', [$change]));
+        self::assertSame(['paid_unapplied'], $this->changeColumn('status', [$change]));
+        self::assertSame(['recovery_required'], $this->changeColumn('compensation_status', [$change]));
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testMissingSystemRefundTransfersTheDebtWithoutOpeningAnotherPayout(): void
     {
         [$changes, $refunds] = $this->expiredCompensations('missing-system');
@@ -1683,11 +1745,15 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
             self::assertSame(['paid_unapplied', 'paid_unapplied'], $this->changeColumn('status', $changes));
         }
         self::assertSame(['recovery_required', 'pending'], $this->changeColumn('compensation_status', $changes));
-        $external = new ExternalPlanChangeCompensation($this->connection);
+        $external = new ExternalPlanChangeCompensation($this->connection, $submission);
         $hash = hash('sha256', 'executed transfer');
         $proposal = $external->propose($actor, $changes[0], 'bank-missing', 'urn:proof:executed', $hash, $this->uuid());
-        self::assertSame('approved', $external->review($second, $proposal['id'], 'bank-missing', 'urn:proof:executed',
-            $hash, true, null, $this->uuid())['status']);
+        $approved = $external->review($second, $proposal['id'], 'bank-missing', 'urn:proof:executed', $hash, true, null, $this->uuid());
+        self::assertSame('approved', $approved['status']);
+        $gateway->lookupFailure = PaymentProviderException::uncertain();
+        self::assertSame($approved, $external->review($second, $proposal['id'], 'bank-missing', 'urn:proof:executed', $hash, true, null, $this->uuid()));
+        self::assertSame($approved, $external->propose($actor, $changes[0], 'bank-missing', 'urn:proof:executed', $hash, $this->uuid()));
+        self::assertSame(4, $gateway->listCalls);
         self::assertSame(['refunded', 'paid_unapplied'], $this->changeColumn('status', $changes));
         self::assertSame([], $gateway->createCalls);
     }
@@ -1707,7 +1773,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         $gateway = new FakeRefundProviderGateway();
         $submission = $this->refundSubmission($gateway);
         $operator = $this->integrationOperator('payment')->id();
-        $external = new ExternalPlanChangeCompensation($this->connection);
+        $external = new ExternalPlanChangeCompensation($this->connection, $submission);
         foreach ($refunds as $i => $id) {
             self::assertFalse($submission->submit($id, $this->uuid()));
             self::assertSame(['status' => 'pending', 'last_error_code' => 'refund_manual_review', 'review_status' => null],
@@ -1743,6 +1809,31 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(0, $finalizer->runBatch(100, $this->uuid()));
         self::assertSame(['refunded', 'paid_unapplied'], $this->changeColumn('status', $changes));
         self::assertSame(['succeeded', 'recovery_required'], $this->changeColumn('compensation_status', $changes));
+        $entries = $gateway->refunds;
+        $gateway->refunds = [];
+        $hash = hash('sha256', 'external after cancellation');
+        $propose = fn () => $external->propose($operator, $changes[1], 'bank', 'urn:proof:canceled', $hash, $this->uuid());
+        try {
+            $propose();
+            self::fail('An empty list cannot account for the original provider cancellation.');
+        } catch (\DomainException) {
+            self::assertSame(1, $gateway->listCalls);
+        }
+        $gateway->refunds = $entries;
+        $proposal = $propose();
+        self::assertSame('proposed', $proposal['status']);
+        $second = $this->integrationOperator('payment')->id();
+        $gateway->lookupFailure = PaymentProviderException::uncertain();
+        try {
+            $external->review(strtoupper($operator), $proposal['id'], 'bank', 'urn:proof:canceled', $hash, true, null, $this->uuid());
+            self::fail('An operator cannot approve their own proposal even with a different spelling of the UUID.');
+        } catch (AccessDeniedException) {
+            self::assertSame(2, $gateway->listCalls);
+        }
+        self::assertSame('rejected', $external->review($second, $proposal['id'], 'bank', 'urn:proof:canceled',
+            $hash, false, 'Incorrect evidence', $this->uuid())['status']);
+        self::assertSame(2, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
     }
 
     public function testFailedCompensationsAreHandedOverIndependently(): void
