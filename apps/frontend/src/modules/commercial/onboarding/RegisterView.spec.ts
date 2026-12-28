@@ -23,9 +23,10 @@ describe('Commercial registration', () => {
         const email = 'fixture@example.test';
         auth.register.mockResolvedValueOnce({ status: 'verification_required', user_id: 'opaque' });
         await wrapper.get('#register-email').setValue(email);
-        await wrapper.get('#register-password').setValue('Registration-fixture-9!');
+        expect(wrapper.find('input[type="password"]').exists()).toBe(false);
         await wrapper.get('form').trigger('submit');
         await flushPromises();
+        expect(auth.register).toHaveBeenCalledExactlyOnceWith(email, locale);
         const text = wrapper.get('p[role="status"]').text();
         expect(text).toBe(i18n.global.t('auth.registerSuccess'));
         expect(text).toMatch(locale === 'ru' ? /если.*войдите/i : /if.*sign in/i);

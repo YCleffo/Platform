@@ -1,7 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { waitForMailToken } from './e2e-support.mjs';
+import { registerAndVerify, waitForMailToken } from './e2e-support.mjs';
 import { beforeMailAction, waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
+
+test('the owner password is sent only with the token from the registration email', async (t) => {
+  const api = 'https://control.test';
+  const mailpit = 'http://mailpit.test';
+  const email = 'owner@example.test';
+  const password = 'Synthetic-confirmation-07';
+  const posts = [];
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    if (url.origin === api) {
+      assert.equal(options.method, 'POST');
+      posts.push([url.pathname, JSON.parse(options.body)]);
+      return Response.json({}, { status: url.pathname.endsWith('/register') ? 202 : 200 });
+    }
+    assert.equal(url.origin, mailpit);
+    if (url.pathname === '/api/v1/search')
+      return Response.json({ messages: [{ ID: 'current', To: [{ Address: email }] }] });
+    assert.equal(url.pathname, '/api/v1/message/current');
+    return Response.json({ Text: 'https://host.test/verify-email?token=fixture' });
+  });
+  await registerAndVerify({ api, mailpit, email, password });
+  assert.deepEqual(posts, [
+    ['/api/control/auth/register', { email }],
+    ['/api/control/auth/verify', { token: 'fixture', password }],
+  ]);
+});
 
 test('Mailpit polling accepts a fresh link only for the exact recipient', async (t) => {
   const requests = [];

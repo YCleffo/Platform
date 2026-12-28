@@ -44,6 +44,30 @@ async function open(path: string) {
 }
 
 describe('Commercial password links', () => {
+  it('requests a registration link once using only the address and active locale', async () => {
+    const { page, fetch } = await open('/register?redirect=/cabinet');
+    const email = 'owner@example.test';
+    const form = page.get('form');
+    expect(page.findAll('input')).toHaveLength(1);
+    await page.get('#register-email').setValue('invalid');
+    await form.trigger('submit');
+    expect(fetch).not.toHaveBeenCalled();
+    await page.get('#register-email').setValue(email);
+    let finish!: (response: Response) => void;
+    fetch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await form.trigger('submit');
+    await form.trigger('submit');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = fetch.mock.calls[0]!;
+    expect(url).toBe(location.origin + '/api/control/auth/register');
+    expect(JSON.parse(String(options?.body))).toEqual({ email, locale: i18n.global.locale.value });
+    expect(new Headers(options?.headers).has('Authorization')).toBe(false);
+    finish(Response.json({ status: 'verification_required', user_id: 'opaque' }, { status: 202 }));
+    await flushPromises();
+    expect(page.get('p[role="status"]').text()).toBe(t('auth.registerSuccess'));
+    expect(page.get('a[href="/login?redirect=/cabinet"]').text()).toBe(t('nav.login'));
+  });
+
   it('only submits an explicit matching password once, then removes the verification token', async () => {
     const { page, router, fetch, submit } = await open('/verify-email?token=' + token);
     expect(page.get('h1').text()).toBe(t('auth.verifyTitle'));
