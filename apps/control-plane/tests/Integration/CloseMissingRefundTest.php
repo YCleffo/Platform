@@ -40,7 +40,7 @@ final class CloseMissingRefundTest extends RefundTestCase
         ], 'different-refund', $this->uuid())['id'];
         $this->approveRefund($other);
         $completed = new ProviderRefund('other', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $other);
-        $service->processAuthoritative($other, $completed, $this->uuid());
+        $service->processAuthoritative($this->refundMerchant($other), $completed, $this->uuid());
         foreach ([
             [],
             [new ProviderRefund('other', $reference, 'succeeded', 500, 'RUB', new \DateTimeImmutable(), $other)],
@@ -122,7 +122,7 @@ final class CloseMissingRefundTest extends RefundTestCase
         } elseif ($case === 'revoked during search') {
             $gateway->duringList = fn() => $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$actor]);
         } elseif ($case === 'webhook during search') {
-            $gateway->duringList = fn() => $service->processAuthoritative($id, $provider, $this->uuid());
+            $gateway->duringList = fn() => $service->processAuthoritative($this->refundMerchant($id), $provider, $this->uuid());
         }
         try {
             $service->closeMissing($actor, $id, $this->uuid());
@@ -184,7 +184,7 @@ final class CloseMissingRefundTest extends RefundTestCase
         ], 'concurrent-new-request', $this->uuid())['id'];
         $this->approveRefund($new);
         $bound = new ProviderRefund('bound-during-check', $reference, 'pending', 1000, 'RUB', null, $new);
-        $gateway->duringList = fn() => $service->processAuthoritative($new, $bound, $this->uuid());
+        $gateway->duringList = fn() => $service->processAuthoritative($this->refundMerchant($new), $bound, $this->uuid());
         self::assertFalse($service->submit($new, $this->uuid()));
         self::assertSame([], $gateway->createCalls);
         self::assertSame('bound-during-check', $this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refunds WHERE id=?', [$new]));

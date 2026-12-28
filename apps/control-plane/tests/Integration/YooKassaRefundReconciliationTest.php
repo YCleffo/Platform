@@ -51,8 +51,8 @@ final class YooKassaRefundReconciliationTest extends RefundTestCase
         self::assertFalse($submission->submit($id, $this->uuid()));
         self::assertSame([], $gateway->createCalls);
         $refund = new ProviderRefund('late', $payment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
-        self::assertTrue($submission->processAuthoritative($id, $refund, $this->uuid()));
-        self::assertFalse($submission->processAuthoritative($id, $refund, $this->uuid()));
+        self::assertTrue($submission->processAuthoritative($this->refundMerchant($id), $refund, $this->uuid()));
+        self::assertFalse($submission->processAuthoritative($this->refundMerchant($id), $refund, $this->uuid()));
         self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.outbox_events
             WHERE event_type='refund.succeeded' AND aggregate_id=?", [$id]));
     }

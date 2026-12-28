@@ -47,7 +47,7 @@ final class OperationalMetricsTest extends RefundTestCase
 
         $success = new ProviderRefund('late-success', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
         try {
-            $service->processAuthoritative($id, $success, $this->uuid());
+            $service->processAuthoritative($this->refundMerchant($id), $success, $this->uuid());
             self::fail('A late refund must remain disputed.');
         } catch (\DomainException) {
             self::assertSame($before + 1, $status->financialBacklog()['lateRefundConflictCount']);

@@ -58,7 +58,7 @@ final class RefundReviewTest extends RefundTestCase
         self::assertSame('requested', $this->refundReader()->forPayment($owner, $account, $payment)[0]['review_status']);
         self::assertSame(0, $this->paymentReader()->get($owner, $account, $payment)['refundable_minor']);
         $provider = new ProviderRefund('external', $reference, 'succeeded', 2000, 'RUB', new \DateTimeImmutable(), $id);
-        foreach ([fn () => $worker->submit($id, $this->uuid()), fn () => $worker->processAuthoritative($id, $provider, $this->uuid())] as $operation) {
+        foreach ([fn () => $worker->submit($id, $this->uuid()), fn () => $worker->processAuthoritative($this->refundMerchant($id), $provider, $this->uuid())] as $operation) {
             try {
                 $operation();
                 self::fail('An unapproved request cannot be submitted or settled.');

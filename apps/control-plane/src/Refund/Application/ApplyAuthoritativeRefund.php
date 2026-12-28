@@ -55,6 +55,11 @@ SQL, [$row['commercial_account_id'], $row['id'], $correlationId, $row['commercia
 
                 return false;
             }
+            // A marker can identify a local row while the reference already belongs to another
+            // refund on this payment. Check under the payment lock before recording any decision.
+            if ($row['provider_refund_id'] === null && RefundSnapshot::boundId($connection, (string) $row['provider_account_id'], $provider->id) !== null) {
+                throw new \DomainException('Provider reference is already bound to another refund.');
+            }
             if ($reviewer !== null && $row['last_error_code'] === 'refund_manual_review') {
                 $connection->executeStatement("INSERT INTO commercial.audit_events
                     (actor_type, actor_id, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome)

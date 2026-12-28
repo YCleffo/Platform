@@ -154,7 +154,7 @@ final class OperatorWorkspaceTest extends RefundTestCase
                     $this->connection->executeStatement("UPDATE commercial.refunds SET last_error_code='refund_manual_review' WHERE id=?", [$id]);
                     $concurrent->review($actor->id(), $id, 'verified', $this->uuid());
                 } else {
-                    $concurrent->processAuthoritative($id, $other->refunds['verified'], $this->uuid());
+                    $concurrent->processAuthoritative($this->refundMerchant($id), $other->refunds['verified'], $this->uuid());
                 }
             }
             $page = isset($query['cursor']) ? ['items' => []] : ['items' => [

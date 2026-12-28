@@ -12,6 +12,12 @@ use Doctrine\DBAL\Connection;
 
 final readonly class RefundSnapshot
 {
+    public static function boundId(Connection $db, string $merchantId, string $reference): ?string
+    {
+        $id = $db->fetchOne('SELECT id FROM commercial.refunds WHERE provider_account_id=? AND provider_refund_id=?', [$merchantId, $reference]);
+        return is_string($id) ? $id : null;
+    }
+
     /** @return array{array<string, mixed>, ProviderAccount, RefundProviderRequest} */
     public function load(Connection $connection, string $refundId): array
     {

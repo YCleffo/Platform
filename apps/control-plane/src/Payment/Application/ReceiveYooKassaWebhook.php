@@ -65,18 +65,13 @@ final readonly class ReceiveYooKassaWebhook
                     throw new \DomainException('Refund webhook processing is unavailable.');
                 }
                 $providerRefund = $this->refundGateway->getRefund($account, $providerObjectId);
+                if ($providerRefund->id !== $providerObjectId) {
+                    throw new \DomainException('Provider returned a different refund.');
+                }
                 if ($providerRefund->status === 'pending') {
                     throw PaymentProviderException::uncertain('provider_state_not_final');
                 }
-                $refundId = $providerRefund->localRefundId;
-                if ($refundId === null) {
-                    $candidate = $this->connection->fetchOne('SELECT id FROM commercial.refunds WHERE provider_account_id = ? AND provider_refund_id = ?', [$account->id, $providerRefund->id]);
-                    $refundId = is_string($candidate) ? $candidate : null;
-                }
-                if ($refundId === null) {
-                    throw new \DomainException('Provider refund cannot be linked to local state.');
-                }
-                $this->refunds->processAuthoritative($refundId, $providerRefund, $correlationId);
+                $this->refunds->processAuthoritative($account, $providerRefund, $correlationId);
                 $this->finish((string) $event['id'], 'processed', null);
 
                 return ['status' => 'processed'];

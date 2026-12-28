@@ -9,6 +9,8 @@ use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\CreateRefundReceiptObligation;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
 use ControlPlane\Fiscalization\Application\SubmitReceipt;
+use ControlPlane\Payment\Provider\ProviderAccount;
+use ControlPlane\Payment\Provider\ProviderAccountLocator;
 use ControlPlane\Payment\Provider\RefundProviderGateway;
 use ControlPlane\Refund\Application\ApplyAuthoritativeRefund;
 use ControlPlane\Refund\Application\CreateRefund;
@@ -36,6 +38,13 @@ abstract class RefundTestCase extends PaymentTestCase
         self::assertIsString($line);
 
         return [$owner, $account, $payment['id'], $issued['id'], $line, $provider, $providerPayment];
+    }
+
+    protected function refundMerchant(string $refundId): ProviderAccount
+    {
+        $id = $this->connection->fetchOne('SELECT provider_account_id FROM commercial.refunds WHERE id=?', [$refundId]);
+        self::assertIsString($id);
+        return (new ProviderAccountLocator($this->connection))->byId($id);
     }
 
     protected function refundCreator(): CreateRefund

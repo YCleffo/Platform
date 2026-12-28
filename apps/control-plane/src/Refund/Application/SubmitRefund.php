@@ -198,9 +198,16 @@ final readonly class SubmitRefund
         return $provider;
     }
 
-    public function processAuthoritative(string $refundId, ProviderRefund $provider, string $correlationId): bool
+    public function processAuthoritative(ProviderAccount $merchant, ProviderRefund $provider, string $correlationId): bool
     {
-        [, , $request] = $this->snapshots->load($this->connection, $refundId);
+        $refundId = $provider->localRefundId ?? RefundSnapshot::boundId($this->connection, $merchant->id, $provider->id);
+        if ($refundId === null) {
+            throw new \DomainException('Provider refund cannot be linked to local state.');
+        }
+        [, $original, $request] = $this->snapshots->load($this->connection, $refundId);
+        if ($original->id !== $merchant->id) {
+            throw new \DomainException('Provider refund does not match the original merchant.');
+        }
         return $this->settle($provider, $request, $correlationId);
     }
 
