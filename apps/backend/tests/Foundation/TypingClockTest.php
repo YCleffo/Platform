@@ -366,16 +366,35 @@ final class TypingClockTest extends ActivityEngineFixture
         };
         self::assertSame([
             'regraded' => 0, 'positive_to_zero' => 0, 'still_zero' => 0, 'pass_lost' => 0, 'reset_to_zero' => 0,
+            'submitted_without_speed' => 0,
         ], $diagnose());
         $event($zero, $loss, 60);
         $event($zero, ['previousScore' => 0] + $loss);
         $event($changed, ['previousPassed' => false] + $loss);
         $event($reset, ['resetManual' => true] + $loss);
         $event($outside, ['previousScore' => 'unknown'] + $loss);
+        // Attempts opened before 013 and first graded before 014 have no regrade event.
+        $unmeasured = '{"metrics":{"speedMeasured":false,"correctChars":25}}';
+        foreach ([
+            ['attempt_submitted', 90, 0, $unmeasured],
+            ['deadline_exceeded', 90, 0, $unmeasured],
+            ['attempt_submitted', 59, 0, $unmeasured],
+            ['attempt_submitted', 120, 0, $unmeasured],
+            ['attempt_submitted', 90, 60, '{"metrics":{"speedMeasured":true,"correctChars":25}}'],
+            ['attempt_submitted', 90, 0, '{"metrics":{"speedMeasured":false,"correctChars":0}}'],
+        ] as [$reason, $minutes, $score, $evaluation]) {
+            $submitted = $legacy($score);
+            $this->db->createCommand(
+                'UPDATE activity.attempts SET evaluation=CAST(:evaluation AS jsonb) WHERE id=CAST(:id AS uuid)',
+                [':id' => $submitted, ':evaluation' => $evaluation],
+            )->execute();
+            $event($submitted, [], $minutes, $reason);
+        }
         $before = $this->savedAttempt($zero);
         $summary = $diagnose();
         self::assertSame([
             'regraded' => 4, 'positive_to_zero' => 2, 'still_zero' => 1, 'pass_lost' => 1, 'reset_to_zero' => 1,
+            'submitted_without_speed' => 2,
         ], $summary);
         self::assertSame($summary, $diagnose());
         self::assertSame($before, $this->savedAttempt($zero));
