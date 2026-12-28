@@ -14,6 +14,8 @@ Approve the target values and alert windows for each installation before accepti
 | Activity latency of critical processors | Last signal < 120 s | > 180 s | 5 min |
 | Queue size | Expected < 100 | > 100 | 10 minutes |
 | Age of output queue | Oldest record < 300 seconds | > 300 seconds | 10 minutes |
+| Commercial deliveries stopped | 0 events in `dead` | > 0 | First evaluation |
+| Late confirmation of a refund closed as missing | 0 discrepancies | > 0 | First evaluation |
 | Financial queue Commercial | 0 recovery/compensation elements | > 0 | 15 minutes |
 | Free node space | > 10% | < 10% | 15 minutes |
 | Reservation | Successful verified restoration operation | No restoration evidence | Before release |
@@ -32,6 +34,12 @@ RPO — Recovery Point of Interest, RTO — Recovery Time Objective. They are no
 - [Metrics panels](../../infra/observability/grafana/dashboards/platform-overview.json).
 
 The presence of an alert does not prove delivery. The external recipient is set in `infra/observability/secrets/alert-webhook-url`; the local `alert-sink` only checks the service list. In a production environment, the owner indicates the actual address and performs `node scripts/observability/verify-alert-delivery.mjs` with its URL and recipient confirmation.
+
+## Responding to Commercial alerts
+
+**`PlatformCommercialOutboxDead`**. The Outbox backlog panel and `platform_outbox_dead{plane="commercial",queue="all"}` show events that the worker will no longer retry automatically. These events do not contribute to pending counts or the age of the oldest waiting item. Compare `deadOutboxCount` in `control:ops:status` with `control:outbox:status`. For email, check the delivery settings, transport availability and [permission to transfer data](SAFE_DATABASE_UPGRADE.en.md). After fixing the cause, verify that delivery is still needed and the transport has not already accepted the message. For an approved retry of a single event, run `control:outbox:status --requeue=<id>` with the numeric row ID. Requeuing clears the `dead` state. It does not confirm delivery.
+
+**`PlatformCommercialLateRefundConflict`**. In the Commercial financial backlog panel, `platform_financial_backlog_items{plane="commercial",kind="late_refund_conflict"}` corresponds to `lateRefundConflictCount` in `control:ops:status`. Each refund counts once while it remains closed as missing and the same account has a verified `refund.late_provider_conflict` audit event for that refund. Refer the payment to a financial operator for [reconciliation with the original merchant](../architecture/COMMERCIAL_CONTROL_PLANE.en.md). Do not repeat the payout before reconciliation. Opening the alert or replaying the webhook does not clear the discrepancy.
 
 ## Basic performance measurements
 
