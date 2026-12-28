@@ -40,6 +40,8 @@ python scripts/dev/education/activity-api-smoke.py
 python scripts/dev/storage02/backend-transfer-smoke.py
 ```
 
+After `homework-api-smoke.py` succeeds, run `npm --prefix apps/frontend run test -- src/modules/education/homework/liveContract.spec.ts` from the repository root. Both checks must pass without skips. They read responses from `runtime/education-local/smoke/homework-api-evidence.json`. The `test:e2e:education:student` scenario passes fresh responses directly from the isolated runtime and fails if a check is skipped.
+
 Use `python scripts/dev/storage02/backend-transfer-smoke.py --exercise-outage` to restart the verified test SeaweedFS and retry publication of the same previously uploaded bytes.
 
 The tracked launcher and these checks replace the old generated Storage 02 test manifests in `runtime/storage02` for active development. The CI overlay `compose.ci.s3.yaml` declares an independent test S3 for the Core browser job and uses generated CI-only credentials.

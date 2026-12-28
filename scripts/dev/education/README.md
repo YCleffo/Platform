@@ -40,6 +40,8 @@ python scripts/dev/education/activity-api-smoke.py
 python scripts/dev/storage02/backend-transfer-smoke.py
 ```
 
+После успешного `homework-api-smoke.py` выполните из корня `npm --prefix apps/frontend run test -- src/modules/education/homework/liveContract.spec.ts`. Обе проверки должны пройти без пропусков. Они читают ответы из `runtime/education-local/smoke/homework-api-evidence.json`. Сценарий `test:e2e:education:student` передаёт свежие ответы напрямую из изолированного стенда и завершается ошибкой при пропуске проверки.
+
 `python scripts/dev/storage02/backend-transfer-smoke.py --exercise-outage` перезапускает проверенный тестовый SeaweedFS и повторяет публикацию тех же байтов. Для CI используется отдельный S3 из `compose.ci.s3.yaml` со своими временными ключами. Старые генерируемые манифесты `runtime/storage02` не нужны.
 
 ```powershell

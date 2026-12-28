@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { clickTableRowLink, navigateClientSide, selectDropdown } from './e2e-support.mjs';
 
 const finishTraining = /^(Завершить|Submit)$/i;
@@ -92,10 +94,12 @@ async function verifyHomework(teacher, student, parent, first) {
   const teacherMaterial = teacherPage.locator('.edu-homework-files li').filter({ hasText: materialName });
   await verifyMaterialViewer(teacherPage,
     teacherMaterial.getByRole('button', { name: materialPreview }), materialName, materialText);
-  await afterMutation(teacherPage, 'POST', `/api/education/homework/${assignment}/publish`, () =>
+  const publication = await afterMutation(teacherPage, 'POST', `/api/education/homework/${assignment}/publish`, () =>
     confirm(teacherPage, /^(Опубликовать|Publish)$/),
   );
   assert.equal((await teacher.api(`/homework/${assignment}`)).assignment.status, 'PUBLISHED');
+  const notStarted = await student.api(`/student/homework/${assignment}`);
+  assert.equal(notStarted.submission.state, 'NOT_STARTED');
 
   const personalInbox = (actor) => actor.api('?category=homework', { resource: 'notifications' });
   const personalNotice = async (actor, kind) => {
@@ -232,6 +236,7 @@ async function verifyHomework(teacher, student, parent, first) {
   await parent.api('/' + parentReview.id + '/read', { ...familyInbox, method: 'POST' });
   assert.ok((await parent.api('', familyInbox)).items.find(({ id }) => id === parentReview.id)?.readAt);
   console.log('Teacher publication, canonical notification, student submission, journal review and guardian read state agree.');
+  return { created, published: publication, notStarted, submitted, reviewed };
 }
 
 async function assignLearningActivity(teacher, groupId, code) {
@@ -412,7 +417,66 @@ async function verifyActivities(teacher, student, first) {
   );
 }
 
+async function submitTypingHomework(teacher, student, groupId) {
+  const { assignment } = await teacher.api('/homework', {
+    method: 'POST', status: 201,
+    body: {
+      groupId, title: 'Печать в домашнем задании', type: 'typing',
+      maxAttempts: 3, attemptPolicy: 'best', activityConfig: { timeLimitSeconds: 15, language: 'ru' },
+    },
+  });
+  const path = `/homework/${assignment.id}`;
+  await teacher.api(`${path}/publish`, { method: 'POST', body: { version: assignment.version } });
+  const { attempt, exercise } = await student.api(`/student${path}/activity/start`, { method: 'POST', body: {} });
+  await student.api(`/student/attempts/${attempt.id}/finish`, {
+    method: 'PUT', body: { typed: exercise.text.slice(0, 35), elapsedSeconds: exercise.timeLimitSeconds },
+  });
+  const { submission } = await student.api(`/student${path}/activity/attach`, {
+    method: 'POST', body: { attemptId: attempt.id },
+  });
+  assert.equal(submission.activityResult.attemptId, attempt.id);
+  assert.equal(submission.activityResult.speedMeasured, false, 'A direct HTTP submission has no observed typing clock.');
+  const result = await student.api(`/student${path}/submit`, {
+    method: 'POST', body: { version: submission.version, idempotencyKey: randomUUID() },
+  });
+  assert.deepEqual(result.submission.currentVersion.activityResult, submission.activityResult);
+  return result;
+}
+
+async function verifyHomeworkContract(evidence) {
+  const { createVitest } = await import('vitest/node');
+  const runner = await createVitest({
+    root: fileURLToPath(new URL('../', import.meta.url)), watch: false, maxWorkers: 1, cache: false,
+  }, { envDir: false });
+  try {
+    runner.provide('homeworkEvidence', evidence);
+    const { testModules, unhandledErrors } = await runner.start(['src/modules/education/homework/liveContract.spec.ts']);
+    assert.equal(unhandledErrors.length, 0);
+    assert.equal(testModules.length, 1);
+    assert.equal(testModules[0].state(), 'passed');
+    const tests = [...testModules[0].children.allTests()];
+    assert.ok(tests.length >= 2 && tests.every(test => test.result().state === 'passed'),
+      'Every homework contract test must run against the current HTTP responses.');
+  } finally {
+    await runner.close();
+  }
+}
+
 export async function verifyLearning({ teacher, student, parent, first }) {
-  await verifyHomework(teacher, student, parent, first);
+  const homework = await verifyHomework(teacher, student, parent, first);
   await verifyActivities(teacher, student, first);
+  const path = `/homework/${homework.created.assignment.id}`;
+  await verifyHomeworkContract({
+    ...homework,
+    typing: await submitTypingHomework(teacher, student, first.groupId),
+    teacherList: await teacher.api('/homework'),
+    studentList: await student.api('/student/homework'),
+    studentProgress: await student.api('/student/homework/progress'),
+    teacherProgress: await teacher.api('/homework/progress'),
+    history: await teacher.api(`${path}/history`),
+    recipients: await teacher.api(`${path}/submissions`),
+    teacherNotifications: await teacher.api('', { resource: 'notifications' }),
+    studentNotifications: await student.api('', { resource: 'notifications' }),
+    studentCard: await teacher.api(`/students/${first.id}`),
+  });
 }
