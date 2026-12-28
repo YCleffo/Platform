@@ -40,11 +40,9 @@ const InvitationAcceptView = () =>
   import('@/modules/commercial/invitations/InvitationAcceptView.vue');
 const LoginView = () => import('@/modules/commercial/auth/LoginView.vue');
 const RegisterView = () => import('@/modules/commercial/onboarding/RegisterView.vue');
-const VerifyEmailView = () => import('@/modules/commercial/onboarding/VerifyEmailView.vue');
 const MfaChallengeView = () => import('@/modules/commercial/auth/MfaChallengeView.vue');
 const EmailRequestView = () => import('@/modules/commercial/auth/EmailRequestView.vue');
-const PasswordResetConfirmView = () =>
-  import('@/modules/commercial/auth/PasswordResetConfirmView.vue');
+const PasswordLinkView = () => import('@/modules/commercial/auth/PasswordLinkView.vue');
 const NotFoundView = () => import('@/app/views/NotFoundView.vue');
 const ComponentsSettingsView = () => import('@/modules/settings/ComponentsSettingsView.vue');
 const PrivacySettingsView = () => import('@/modules/settings/PrivacySettingsView.vue');
@@ -625,7 +623,14 @@ export function createAppRouter(
       {
         path: '/verify-email',
         component: AuthLayout,
-        children: [{ path: '', name: 'verify-email', component: VerifyEmailView }],
+        children: [
+          {
+            path: '',
+            name: 'verify-email',
+            component: PasswordLinkView,
+            props: { purpose: 'verification' },
+          },
+        ],
       },
       {
         path: '/resend-verification',
@@ -655,7 +660,12 @@ export function createAppRouter(
         path: '/reset-password',
         component: AuthLayout,
         children: [
-          { path: '', name: 'password-reset-confirm', component: PasswordResetConfirmView },
+          {
+            path: '',
+            name: 'password-reset-confirm',
+            component: PasswordLinkView,
+            props: { purpose: 'password' },
+          },
         ],
       },
       {

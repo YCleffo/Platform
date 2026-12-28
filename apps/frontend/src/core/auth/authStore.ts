@@ -109,16 +109,24 @@ export const useAuthStore = defineStore('auth', () => {
     return commercialAuth.resendVerification(email);
   }
 
-  async function verifyEmail(token: string): Promise<StatusResult> {
-    return commercialAuth.verifyEmail(token);
+  async function verifyEmail(
+    token: string,
+    password: string,
+    signal?: AbortSignal,
+  ): Promise<StatusResult> {
+    return commercialAuth.verifyEmail(token, password, signal);
   }
 
   async function requestPasswordReset(email: string): Promise<StatusResult> {
     return commercialAuth.requestPasswordReset(email);
   }
 
-  async function confirmPasswordReset(token: string, password: string): Promise<StatusResult> {
-    return commercialAuth.confirmPasswordReset(token, password);
+  async function confirmPasswordReset(
+    token: string,
+    password: string,
+    signal?: AbortSignal,
+  ): Promise<StatusResult> {
+    return commercialAuth.confirmPasswordReset(token, password, signal);
   }
 
   async function changePassword(currentPassword: string, password: string): Promise<StatusResult> {

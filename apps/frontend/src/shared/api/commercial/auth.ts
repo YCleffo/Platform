@@ -77,9 +77,9 @@ export interface CommercialAuthApi extends PasskeyApi {
   ): Promise<CommercialBrowserLogin>;
   register(email: string, password: string): Promise<RegisterResult>;
   resendVerification(email: string): Promise<StatusResult>;
-  verifyEmail(token: string): Promise<StatusResult>;
+  verifyEmail(token: string, password: string, signal?: AbortSignal): Promise<StatusResult>;
   requestPasswordReset(email: string): Promise<StatusResult>;
-  confirmPasswordReset(token: string, password: string): Promise<StatusResult>;
+  confirmPasswordReset(token: string, password: string, signal?: AbortSignal): Promise<StatusResult>;
   changePassword(currentPassword: string, password: string): Promise<StatusResult>;
   regenerateRecoveryCodes(): Promise<RecoveryCodesResult>;
   disableMfa(): Promise<void>;
@@ -123,11 +123,11 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
         { email },
         { auth: false, validate: isAcceptedStatus },
       ),
-    verifyEmail: (token) =>
+    verifyEmail: (token, password, signal) =>
       http.post<StatusResult>(
         '/auth/verify',
-        { token },
-        { auth: false, validate: isVerifiedStatus },
+        { token, password },
+        { auth: false, signal, validate: isVerifiedStatus },
       ),
     requestPasswordReset: (email) =>
       http.post<StatusResult>(
@@ -135,11 +135,11 @@ export function createCommercialAuthApi(http: HttpClient): CommercialAuthApi {
         { email },
         { auth: false, validate: isAcceptedStatus },
       ),
-    confirmPasswordReset: (token, password) =>
+    confirmPasswordReset: (token, password, signal) =>
       http.post<StatusResult>(
         '/auth/password/reset/confirm',
         { token, password },
-        { auth: false, validate: isPasswordChangedStatus },
+        { auth: false, signal, validate: isPasswordChangedStatus },
       ),
     changePassword: (currentPassword, password) =>
       http.post<StatusResult>(
