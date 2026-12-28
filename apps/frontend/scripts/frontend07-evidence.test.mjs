@@ -49,6 +49,15 @@ test('indirect clients retain a concrete UI source and application services stay
   assert.equal(inventory.static.clientWithoutConsumer, 0);
 });
 
+test('customer checkout and its resumption keep their billing permission and MFA evidence', () => {
+  for (const action of ['checkout', 'attempts/{attemptId}/resume']) {
+    const endpoint = `POST /api/control/accounts/{accountId}/payments/{paymentId}/${action}`;
+    const { permission } = inventory.operations.find(row => row.endpoint === endpoint);
+    assert.deepEqual(permission.permissions, ['billing.manage'], endpoint);
+    assert.ok(permission.authorization.some(evidence => evidence.requirement === 'Recent MFA'), endpoint);
+  }
+});
+
 test('shared passkey management resolves to each page that binds the matching API client', () => {
   for (const [plane, views] of [
     ['Core', ['AdminPasskeysView.vue']],
