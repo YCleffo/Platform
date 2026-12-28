@@ -47,6 +47,15 @@ export const operatorOperations: Operation[] = [
     danger: true,
   },
   {
+    key: 'commercial.resolveLateRefund',
+    label: 'operator.resolveLateRefund',
+    permission: 'finance',
+    method: 'POST',
+    path: '/finance/refund-requests/{id}/resolve-late',
+    fields: [],
+    danger: true,
+  },
+  {
     key: 'commercial.reconcilePayment',
     label: 'operator.reconcilePayment',
     permission: 'finance',

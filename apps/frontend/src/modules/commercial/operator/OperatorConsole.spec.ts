@@ -167,6 +167,88 @@ describe('Commercial registers', () => {
     }
   });
 
+  it.each(['late', 'compensation'] as const)(
+    'confirms the right financial action and shows its effect for %s refunds',
+    async (kind) => {
+      const late = kind === 'late';
+      const row = {
+        id: 'refund-id',
+        status: 'manual_review',
+        account_name: 'Synthetic account',
+        amount_minor: 1200,
+        currency: 'RUB',
+        payment_id: 'payment-id',
+        marker_not_found_at: '2026-12-27T13:45:00Z',
+        plan_change_id: late ? undefined : 'change-id',
+        late_provider_conflict: late,
+        can_resolve_late: late,
+        can_close_missing: !late,
+      };
+      get.mockImplementation(async (path: string) =>
+        path === '/me/interface-preferences' ? { preferences: {} } : { items: [row], total: 1 },
+      );
+      const wrapper = mountConsole();
+      try {
+        await flushPromises();
+        await wrapper.get('[data-tab-value="refundRequests"]').trigger('click');
+        await flushPromises();
+        const table = wrapper.getComponent({ name: 'AppDataTable' });
+        const menu = table.props('rowMenu') as (
+          item: Record<string, unknown>,
+        ) => { id: string; label: string; danger?: boolean }[];
+        const id = late ? 'resolveLateRefund' : 'closeMissingRefund';
+        const title = late
+          ? 'Record verified late refund'
+          : 'Close missing compensation and keep amount due';
+        const consequence = late
+          ? 'No additional payment will be sent.'
+          : 'The amount remains due until the external settlement is confirmed.';
+        expect(menu(row).map((item) => item.id)).toEqual(
+          late ? ['details', id] : ['details', 'reconcileRefund', id],
+        );
+        expect(menu(row).find((item) => item.id === id)).toMatchObject({
+          label: title,
+          danger: true,
+        });
+        if (late) {
+          expect(wrapper.text()).toContain('Late refund reported');
+          for (const can_resolve_late of [undefined, false, 'true', 1]) {
+            const denied = { ...row, can_resolve_late, can_close_missing: true };
+            expect(menu(denied).map((item) => item.id)).toEqual(['details']);
+            table.vm.$emit('row-command', { id }, denied);
+            await flushPromises();
+            expect(wrapper.getComponent({ name: 'OperationDialog' }).props('modelValue')).toBe(
+              false,
+            );
+          }
+        }
+        table.vm.$emit('row-command', { id: 'details' }, row);
+        await flushPromises();
+        expect(wrapper.text()).toContain(consequence);
+        expect(wrapper.text()).not.toContain('can_resolve_late');
+        expect(wrapper.text()).not.toContain('late_provider_conflict');
+        if (late) expect(wrapper.text()).not.toContain('The refund may still exist.');
+        table.vm.$emit('row-command', { id }, row);
+        await flushPromises();
+        const dialog = wrapper.getComponent({ name: 'OperationDialog' });
+        expect(dialog.props('modelValue')).toBe(true);
+        expect(dialog.props('row').label).toContain(consequence);
+        expect(dialog.props('operation')).toMatchObject({
+          key: 'commercial.' + id,
+          label: late ? 'operator.resolveLateRefund' : 'operator.closeMissingCompensation',
+          permission: 'finance',
+          method: 'POST',
+          danger: true,
+          path: '/finance/refund-requests/{id}/' + (late ? 'resolve-late' : 'close-missing'),
+          fields: [],
+        });
+      } finally {
+        wrapper.unmount();
+        get.mockReset();
+      }
+    },
+  );
+
   it.each([true, false])(
     'opens the compensation registry only with finance access (%s)',
     async (finance) => {

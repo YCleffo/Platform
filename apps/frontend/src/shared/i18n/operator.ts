@@ -16,6 +16,14 @@ export const operatorEn = {
   closeMissingRefund: 'Check for a missing refund and release the reservation',
   closeMissingRefundHint:
     'The server checks all refunds again. If the request is missing and the records agree, it closes the request and releases the reserved amount. No money is sent.',
+  closeMissingCompensation: 'Close missing compensation and keep amount due',
+  closeMissingCompensationHint:
+    'The server checks all refunds again. If no payment was made, the request closes. The amount remains due until the external settlement is confirmed.',
+  lateRefundState: 'Late refund reported',
+  compensationReviewState: 'Plan change compensation under review',
+  resolveLateRefund: 'Record verified late refund',
+  resolveLateRefundHint:
+    'The provider reported a refund after this request was closed. A full reconciliation must confirm the payment and rule out a second refund. No additional payment will be sent.',
   closeMissingPayment: 'Close: provider has no payment',
   paymentId: 'Payment ID',
   refundMarkerNotFound:
@@ -201,6 +209,14 @@ export const operatorRu = {
   closeMissingRefund: 'Проверить отсутствие возврата и освободить резерв',
   closeMissingRefundHint:
     'Сервер заново проверит все возвраты. Если возврата нет и данные совпадают, заявка закроется, а сумма освободится. Деньги не отправляются.',
+  closeMissingCompensation: 'Проверить и закрыть заявку с сохранением долга',
+  closeMissingCompensationHint:
+    'Сервер заново проверит все возвраты. Если выплаты не было, заявка закроется. Долг сохранится до подтверждения расчёта вне системы.',
+  lateRefundState: 'Позднее подтверждение возврата',
+  compensationReviewState: 'Проверка компенсации за смену тарифа',
+  resolveLateRefund: 'Сверить и учесть поздний возврат',
+  resolveLateRefundHint:
+    'Провайдер сообщил о возврате после закрытия заявки. Сервер учтёт выплату, если полная сверка подтвердит её и исключит второй возврат. Деньги повторно не отправляются.',
   closeMissingPayment: 'Закрыть: платежа у провайдера нет',
   paymentId: 'Идентификатор платежа',
   refundMarkerNotFound:

@@ -73,13 +73,18 @@ const details = ref<OperatorRow | null>(null);
 const recordDetails = computed(() => {
   const row = details.value;
   if (!row || tab.value !== 'refundRequests') return { data: row, notice: '' };
-  const { marker_not_found_at: checkedAt, can_close_missing: eligible, ...data } = row;
-  if (row.status !== 'manual_review') return { data, notice: '' };
+  const { marker_not_found_at: checkedAt, ...data } = row;
+  delete data.can_close_missing;
+  delete data.can_resolve_late;
+  delete data.late_provider_conflict;
+  const decision = refundDecision(row);
+  if (!decision) return { data, notice: '' };
+  if (decision.late) return { data, notice: decision.hint };
   const notice =
     typeof checkedAt === 'string' && Number.isFinite(Date.parse(checkedAt))
       ? t('operator.refundMarkerNotFound', { date: formatDateTime(checkedAt, locale.value) })
       : t('operator.refundSearchUnconfirmed');
-  return { data, notice, allowCheck: eligible === true };
+  return { data, notice, hint: decision.allowed ? decision.hint : '' };
 });
 const detailsOpen = ref(false);
 const offset = ref(0);
@@ -130,7 +135,7 @@ const columns = computed<AppDataTableColumn<OperatorRow>[]>(() => {
   const status: AppDataTableColumn<OperatorRow> = {
     key: 'status',
     label: t('operator.catalogEditor.statusHeading'),
-    value: (row) => state(row.status),
+    value: (row) => refundDecision(row)?.status ?? state(row.status),
   };
   switch (tab.value) {
     case 'requests':
@@ -208,6 +213,31 @@ const columns = computed<AppDataTableColumn<OperatorRow>[]>(() => {
 function action(key: string): Operation {
   return operatorOperations.find((op) => op.key === 'commercial.' + key)!;
 }
+function refundDecision(row: OperatorRow) {
+  if (tab.value !== 'refundRequests' || row.status !== 'manual_review') return null;
+  if (row.late_provider_conflict === true) {
+    return {
+      late: true,
+      allowed: row.can_resolve_late === true,
+      id: 'resolveLateRefund',
+      operation: action('resolveLateRefund'),
+      status: t('operator.lateRefundState'),
+      hint: t('operator.resolveLateRefundHint'),
+    };
+  }
+  const compensation = typeof row.plan_change_id === 'string' && row.plan_change_id !== '';
+  const close = action('closeMissingRefund');
+  return {
+    late: false,
+    allowed: row.can_close_missing === true,
+    id: 'closeMissingRefund',
+    operation: compensation ? { ...close, label: 'operator.closeMissingCompensation' } : close,
+    status: compensation ? t('operator.compensationReviewState') : undefined,
+    hint: t(
+      compensation ? 'operator.closeMissingCompensationHint' : 'operator.closeMissingRefundHint',
+    ),
+  };
+}
 function rowMenu(row: OperatorRow): ContextMenuItem[] {
   if (!canView.value) return [];
   const items: ContextMenuItem[] = [{ id: 'details', label: t('operator.references'), icon: Eye }];
@@ -231,13 +261,16 @@ function rowMenu(row: OperatorRow): ContextMenuItem[] {
       { id: 'rejectRefund', label: t('operator.rejectRefund'), icon: 'close', danger: true },
     );
   }
-  if (tab.value === 'refundRequests' && row.status === 'manual_review') {
-    items.push({ id: 'reconcileRefund', label: t('operator.reconcileRefund'), icon: 'restart' });
-    if (row.can_close_missing === true) {
+  const decision = refundDecision(row);
+  if (decision) {
+    if (!decision.late) {
+      items.push({ id: 'reconcileRefund', label: t('operator.reconcileRefund'), icon: 'restart' });
+    }
+    if (decision.allowed) {
       items.push({
-        id: 'closeMissingRefund',
-        label: t('operator.closeMissingRefund'),
-        icon: 'close',
+        id: decision.id,
+        label: t(decision.operation.label),
+        icon: decision.late ? 'check-circle' : 'close',
         danger: true,
       });
     }
@@ -367,7 +400,9 @@ async function load(): Promise<void> {
 }
 function start(op: Operation, row: Record<string, unknown> = {}): void {
   if (open.value || !canView.value) return;
-  selected.value = op;
+  const decision = refundDecision(row);
+  const review = decision?.operation.key === op.key ? decision : null;
+  selected.value = review?.operation ?? op;
   target.value = {
     ...row,
     label:
@@ -377,6 +412,7 @@ function start(op: Operation, row: Record<string, unknown> = {}): void {
             formatMoney(Number(row.amount_minor), String(row.currency), locale.value),
             row.payment_id,
             row.id,
+            ...(review ? [review.hint] : []),
           ].join(' · ')
         : row.label,
     attestationId: row.attestation_id,
@@ -601,7 +637,7 @@ onBeforeUnmount(() => {
           #notice
         >
           <p v-if="recordDetails.notice">{{ recordDetails.notice }}</p>
-          <p v-if="recordDetails.allowCheck">{{ t('operator.closeMissingRefundHint') }}</p>
+          <p v-if="recordDetails.hint">{{ recordDetails.hint }}</p>
           <p
             v-if="
               tab === 'compensations' &&
