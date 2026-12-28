@@ -19,11 +19,22 @@ WITH rollout AS (
     JOIN activity.items AS i ON i.id = a.activity_id AND i.organization_id = a.organization_id
     WHERE e.reason = 'regrade' AND i.plugin_code = 'platform-typing'
       AND a.created_at < r.opened_at AND a.typing_first_key_observed IS NULL
+), submissions AS (
+    SELECT DISTINCT a.id
+    FROM rollout AS r
+    JOIN activity.attempt_events AS e ON e.created_at >= r.opened_at AND e.created_at < r.closed_at
+    JOIN activity.attempts AS a ON a.id = e.attempt_id
+    JOIN activity.items AS i ON i.id = a.activity_id AND i.organization_id = a.organization_id
+    WHERE e.reason IN ('attempt_submitted', 'deadline_exceeded') AND i.plugin_code = 'platform-typing'
+      AND a.created_at < r.opened_at AND a.typing_first_key_observed IS NULL AND a.raw_score = 0
+      AND a.evaluation @> '{"metrics":{"speedMeasured":false}}'::jsonb
+      AND a.evaluation #> '{metrics,correctChars}' > '0'::jsonb
 )
 SELECT count(DISTINCT id) AS regraded,
        count(DISTINCT id) FILTER (WHERE dropped AND reset = 'false'::jsonb) AS positive_to_zero,
        count(DISTINCT id) FILTER (WHERE dropped AND reset = 'false'::jsonb AND raw_score = 0) AS still_zero,
        count(DISTINCT id) FILTER (WHERE dropped AND reset = 'false'::jsonb AND lost_pass) AS pass_lost,
-       count(DISTINCT id) FILTER (WHERE dropped AND reset = 'true'::jsonb) AS reset_to_zero
+       count(DISTINCT id) FILTER (WHERE dropped AND reset = 'true'::jsonb) AS reset_to_zero,
+       (SELECT count(*) FROM submissions) AS submitted_without_speed
 FROM regrades
 HAVING EXISTS (SELECT 1 FROM rollout);
