@@ -494,6 +494,151 @@ final class TypingClockTest extends ActivityEngineFixture
         self::assertTrue($restored['passed']);
     }
 
+    /** Reproduces the columns written by the Education imports of migrations 002 and 004. */
+    private function importedResult(string $evaluation, ?int $score, ?int $max, int $accuracy, bool $passed, int $target): string
+    {
+        $id = $this->speedGoal()['id'];
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET state='EVALUATED', raw_score=:score, max_score=:max, percentage=:accuracy, passed=:passed,
+                created_at=m.applied_at-interval '2 minutes', started_at=m.applied_at-interval '50 seconds',
+                submitted_at=m.applied_at-interval '40 seconds', evaluated_at=m.applied_at-interval '40 seconds',
+                answers='{}', runtime_config=jsonb_build_object('language','en','targetWpm',CAST(:target AS int)),
+                source_legacy_type='education_activity_attempt', source_legacy_id=id, evaluation=CAST(:evaluation AS jsonb)
+            FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)
+            SQL,
+            [
+                ':id' => $id, ':score' => $score, ':max' => $max, ':accuracy' => $accuracy, ':passed' => $passed,
+                ':target' => $target, ':evaluation' => $evaluation,
+            ],
+        )->execute();
+        $this->upgradeObservation($id, null);
+
+        return $id;
+    }
+
+    /** @return array<string, mixed> */
+    private function grade(string $id): array
+    {
+        return array_intersect_key($this->savedAttempt($id), array_flip(['state', 'raw_score', 'max_score', 'percentage', 'passed']));
+    }
+
+    public static function reviewedImports(): iterable
+    {
+        $payload = '{"wpm":60,"accuracy":80,"passed":true}';
+        $metrics = '{"metrics":{"wpm":60,"accuracy":%d,"durationSeconds":30,"correctChars":120}}';
+        yield 'payload without metrics' => [$payload, null, 80, true, 0, 50];
+        yield 'payload without metrics and a higher goal' => [$payload, null, 80, true, 120, 70];
+        yield 'metrics below the accuracy threshold' => [sprintf($metrics, 80), 60, 80, true, 0, 50];
+        yield 'metrics below the speed goal' => [sprintf($metrics, 96), 60, 96, true, 100, 50];
+        yield 'failed result above both thresholds' => [sprintf($metrics, 96), 60, 96, false, 0, 50];
+    }
+
+    #[DataProvider('reviewedImports')]
+    public function testRegradeKeepsTheManualGradeOfAnImport(
+        string $evaluation,
+        ?int $max,
+        int $accuracy,
+        bool $passed,
+        int $target,
+        int $manual,
+    ): void {
+        $id = $this->importedResult($evaluation, 60, $max, $accuracy, $passed, $target);
+        $teacher = $this->teacherIdentity();
+        $this->engine->reviewAttempt($teacher, $this->org, $id, ['rawScore' => $manual]);
+        $reviewed = $this->grade($id);
+        self::assertEquals($max ?? 100, $reviewed['max_score']);
+        foreach ([1, 2] as $_) {
+            $result = $this->engine->regradeAttempt($teacher, $this->org, $id);
+            self::assertSame($reviewed, $this->grade($id));
+            self::assertSame(0, $result['evaluation']['metrics']['incentiveCurrency']);
+        }
+    }
+
+    #[DataProvider('reviewedImports')]
+    public function testResettingManualGradesRestoresTheImportedResult(
+        string $evaluation,
+        ?int $max,
+        int $accuracy,
+        bool $passed,
+        int $target,
+        int $manual,
+    ): void {
+        $id = $this->importedResult($evaluation, 60, $max, $accuracy, $passed, $target);
+        $teacher = $this->teacherIdentity();
+        // The second review replaces the first manual grade, not the imported result.
+        $this->engine->reviewAttempt($teacher, $this->org, $id, ['rawScore' => $manual]);
+        $this->engine->reviewAttempt($teacher, $this->org, $id, ['rawScore' => 10]);
+        foreach ([true, false, true] as $reset) {
+            $result = $this->engine->regradeAttempt($teacher, $this->org, $id, ['resetManual' => $reset]);
+            self::assertEquals(60, $result['rawScore']);
+            self::assertEquals($accuracy, $result['percentage']);
+            self::assertSame($passed, $result['passed']);
+            self::assertEquals(60, $result['evaluation']['metrics']['wpm']);
+            self::assertEquals($accuracy, $result['evaluation']['metrics']['accuracy']);
+        }
+    }
+
+    public function testManualGradeWithoutRecordedOriginalSurvivesRegradeAndReset(): void
+    {
+        $id = $this->importedResult('{"wpm":60,"accuracy":80,"passed":true}', 60, null, 80, true, 120);
+        $teacher = $this->teacherIdentity();
+        $this->engine->reviewAttempt($teacher, $this->org, $id, ['rawScore' => 70]);
+        $this->db->createCommand('DELETE FROM activity.attempt_events WHERE attempt_id=CAST(:id AS uuid)', [':id' => $id])->execute();
+        $reviewed = $this->grade($id);
+        foreach ([1, 2] as $_) {
+            $this->engine->regradeAttempt($teacher, $this->org, $id);
+            self::assertSame($reviewed, $this->grade($id));
+        }
+        $reset = $this->engine->regradeAttempt($teacher, $this->org, $id, ['resetManual' => true]);
+        self::assertEquals(0, $reset['rawScore']);
+        self::assertFalse($reset['passed']);
+    }
+
+    public function testResetDoesNotCombineAnOriginalPassWithAnotherRecordedSpeed(): void
+    {
+        $id = $this->importedResult('{"wpm":60,"accuracy":96,"passed":true}', 60, null, 96, true, 0);
+        $teacher = $this->teacherIdentity();
+        $this->engine->reviewAttempt($teacher, $this->org, $id, ['rawScore' => 50]);
+        // Releases before migration 013 recalculated a reset import without its text as zero.
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET raw_score=0, max_score=1, percentage=0, passed=false,
+                evaluation='{"metrics":{"wpm":0,"accuracy":0,"elapsedSeconds":1},"manualTotal":false,"passed":false}'
+            WHERE id=CAST(:id AS uuid)
+            SQL,
+            [':id' => $id],
+        )->execute();
+        $reset = $this->engine->regradeAttempt($teacher, $this->org, $id, ['resetManual' => true]);
+        self::assertEquals(0, $reset['rawScore']);
+        self::assertFalse($reset['passed']);
+    }
+
+    public function testManualGradeRegainsTheScaleOfARestoredSpeed(): void
+    {
+        $attempt = $this->speedGoal();
+        $id = $attempt['id'];
+        // Regrading between migrations 013 and 014 removed the speed of a reviewed
+        // result and shrank its scale from 60 to the goal of 55.
+        $this->db->createCommand(
+            <<<'SQL'
+            UPDATE activity.attempts SET state='EVALUATED', raw_score=57, max_score=55, percentage=103.64, passed=true,
+                created_at=m.applied_at-interval '2 minutes', started_at=m.applied_at-interval '50 seconds',
+                typing_started_at=m.applied_at-interval '20 seconds', submitted_at=m.applied_at-interval '10 seconds',
+                evaluated_at=now(), reviewer_person_id=participant_person_id,
+                answers=jsonb_build_object('typedText',left(draft_state->>'promptText', 50)),
+                evaluation='{"metrics":{"speedMeasured":false,"wpm":null,"accuracy":100},"manualTotal":true,"passed":true}'
+            FROM activity.module_migrations m WHERE m.name='013_observed_typing_start.sql' AND id=CAST(:id AS uuid)
+            SQL,
+            [':id' => $id],
+        )->execute();
+        $this->upgradeObservation($id, null);
+        $result = $this->engine->regradeAttempt($this->teacherIdentity(), $this->org, $id);
+        self::assertEquals(57, $result['rawScore']);
+        self::assertEquals(60, $result['maxScore']);
+        self::assertEquals(95, $result['percentage']);
+    }
+
     public function testOldEmptyAttemptDoesNotMakeANewBulkStartEligible(): void
     {
         $attempt = $this->speedGoal();
