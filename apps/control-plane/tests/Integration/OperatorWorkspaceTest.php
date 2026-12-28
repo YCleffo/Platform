@@ -261,7 +261,7 @@ final class OperatorWorkspaceTest extends RefundTestCase
 
     public function testOperatorMustReauthenticateAndCannotSupplyTheResultOfAnAbsenceCheck(): void
     {
-        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('absence-api');
+        [$owner, $account, $payment, , $line, , $providerPayment] = $this->succeededRefundablePayment('absence-api');
         $id = $this->refundCreator()->create($owner, $account, $payment, [
             ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
         ], 'absence-api', $this->uuid())['id'];
@@ -282,24 +282,68 @@ final class OperatorWorkspaceTest extends RefundTestCase
             $writer->closeMissingRefund($id, $request);
             self::fail('A financial grant alone cannot authorize the release.');
         } catch (AuthFailure) {
-            self::assertNoRefundCalls($gateway);
+            self::assertOnlyRefundLists($gateway, 0);
         }
         $tokens->setToken(new UsernamePasswordToken($actor, 'main'));
         try {
             $writer->closeMissingRefund($id, Request::create('/', 'POST', content: '{"status":"canceled"}'));
             self::fail('The operator cannot provide an outcome.');
         } catch (\InvalidArgumentException) {
-            self::assertNoRefundCalls($gateway);
+            self::assertOnlyRefundLists($gateway, 0);
         }
         $response = $writer->closeMissingRefund($id, $request);
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
         self::assertSame(['id' => $id, 'status' => 'canceled'], json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR));
         self::assertSame(1, $gateway->listCalls);
+
+        $late = new ProviderRefund('late-success-api', $providerPayment, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        $gateway->refunds[$late->id] = $late;
+        try {
+            $this->refundSubmission($gateway)->processAuthoritative($this->refundMerchant($id), $late, $this->uuid());
+            self::fail('A late payment needs independent review.');
+        } catch (\DomainException) {
+            self::addToAssertionCount(1);
+        }
+        $queue = function (string $operator): array {
+            $page = $this->controller($operator)->refundRequests(Request::create('/?limit=100'));
+            return array_column(json_decode((string) $page->getContent(), true, flags: JSON_THROW_ON_ERROR)['items'], null, 'id');
+        };
+        $case = $queue($actor->id())[$id];
+        self::assertSame('manual_review', $case['status']);
+        self::assertTrue($case['late_provider_conflict']);
+        self::assertTrue($case['can_resolve_late']);
+        self::assertFalse($case['can_close_missing']);
+        self::assertStringNotContainsString('late-success-api', json_encode($case, JSON_THROW_ON_ERROR));
+        $this->connection->executeStatement("INSERT INTO commercial.financial_operators(control_user_id,authorization_reference) VALUES (?,'urn:own-refund')", [$owner]);
+        self::assertFalse($queue($owner)[$id]['can_resolve_late']);
+        $tokens->setToken(new UsernamePasswordToken(new ControlUserPrincipal($actor->id(), 'operator@example.test', '!'), 'main'));
+        try {
+            $writer->resolveLateRefund($id, $request);
+            self::fail('A financial grant alone cannot reconcile a late success.');
+        } catch (AuthFailure) {
+            self::assertOnlyRefundLists($gateway, 1);
+        }
+        $tokens->setToken(new UsernamePasswordToken($actor, 'main'));
+        try {
+            $writer->resolveLateRefund($id, Request::create('/', 'POST', content: '{"providerRefundId":"late-success-api"}'));
+            self::fail('An operator cannot select a late payment by hand.');
+        } catch (\InvalidArgumentException) {
+            self::assertOnlyRefundLists($gateway, 1);
+        }
+        $response = $writer->resolveLateRefund($id, $request);
+        $settled = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('succeeded', $settled['status']);
+        self::assertNotSame($id, $settled['id']);
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertSame($response->getContent(), $writer->resolveLateRefund($id, $request)->getContent());
+        self::assertSame(2, $gateway->listCalls);
+        self::assertSame([], $gateway->createCalls);
+        self::assertArrayNotHasKey($id, $queue($actor->id()));
     }
 
-    private static function assertNoRefundCalls(FakeRefundProviderGateway $gateway): void
+    private static function assertOnlyRefundLists(FakeRefundProviderGateway $gateway, int $lists): void
     {
-        self::assertSame(0, $gateway->listCalls);
+        self::assertSame($lists, $gateway->listCalls);
         self::assertSame([], $gateway->createCalls);
         self::assertSame([], $gateway->getCalls);
     }

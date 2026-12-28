@@ -72,6 +72,17 @@ final class FinancialReviewController extends AbstractController
         return new JsonResponse($data, headers: ['Cache-Control' => 'no-store']);
     }
 
+    #[Route('/refund-requests/{refundId}/resolve-late', name: 'refund_resolve_late', methods: ['POST'])]
+    public function resolveLateRefund(string $refundId, Request $request): JsonResponse
+    {
+        $actor = $this->actorId();
+        if ($request->getContent() !== '') {
+            ApiRequest::emptyObject($request);
+        }
+        $data = $this->submission->resolveLate($actor, $refundId, ApiRequest::correlationId($request));
+        return new JsonResponse($data, headers: ['Cache-Control' => 'no-store']);
+    }
+
     #[Route('/payment-reconciliations/{attemptId}/close-missing', name: 'payment_close_missing', methods: ['POST'])]
     public function closeMissing(string $attemptId, Request $request): JsonResponse
     {

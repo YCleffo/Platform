@@ -51,10 +51,11 @@ final class OperatorWorkspaceController extends AbstractController
     {
         $this->requireFinance();
         [$limit, $offset] = $this->pagination($request);
-        $queue = ReviewRefund::QUEUE_PREDICATE;
+        $queue = '(' . ReviewRefund::QUEUE_PREDICATE . ') OR (' . ReviewRefund::OPEN_LATE_CONFLICT . ')';
         $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
         $items = $this->db->fetchAllAssociative(<<<SQL
 SELECT r.id, r.payment_id, ac.display_name AS account_name, r.review_status, r.reviewed_at,
+ r.status='canceled' AS late_provider_conflict,
  r.requested_by, r.provider_refund_id, r.last_error_code, r.missing_check_after, $planChange AS plan_change_id,
  CASE WHEN r.review_status='requested' THEN 'requested' ELSE 'manual_review' END AS status,
  CASE WHEN r.last_error_code='refund_manual_review' AND r.provider_refund_id IS NULL AND EXISTS (
@@ -76,6 +77,10 @@ SQL, [$limit, $offset]);
                 }
                 $items[$index]['marker_not_found_at'] = $row['marker_not_found_at'];
                 $items[$index]['can_close_missing'] = ReviewRefund::canCloseMissing($row, $actor);
+                if ($row['late_provider_conflict']) {
+                    $items[$index]['late_provider_conflict'] = true;
+                    $items[$index]['can_resolve_late'] = $row['requested_by'] !== strtolower($actor);
+                }
             }
         }
         return $this->privateResponse(['items' => $items, 'total' => (int) $this->db->fetchOne("SELECT count(*) FROM commercial.refunds r WHERE $queue")]);
