@@ -641,6 +641,7 @@ final readonly class ChatRoomService
             }
         }
         $this->db->transaction(function () use ($identity, $org, $room, $person, $target, $recoveryVersion, $asOrganizationAdmin): void {
+            $lockedOwner = $this->recovery->lockPeople($org, $room, $person, $target);
             $kind = $this->access->lockRoom($org, $room)['type'];
             if (!$asOrganizationAdmin) {
                 $role = $this->access->assertRoomMember($identity, $org, $room)['role'];
@@ -655,7 +656,7 @@ final readonly class ChatRoomService
             }
             $owner = $person;
             if ($recoveryVersion !== null) {
-                $owner = $this->recovery->resolve($org, $room, $person, $target, $recoveryVersion);
+                $owner = $this->recovery->resolve($org, $room, $person, $lockedOwner, $recoveryVersion);
                 if ($asOrganizationAdmin) {
                     $this->access->assertAccess($identity, $org, 'chat.use');
                     $this->recovery->assertAdministrator($org, $identity->accountId);
@@ -825,6 +826,9 @@ final readonly class ChatRoomService
             $actor,
             $deleteRoom,
         ): ?array {
+            if ($deleteRoom) {
+                $this->recovery->lockPeople($organizationId, $roomId, $actorPersonId, $personId);
+            }
             $kind = $this->access->lockRoom($organizationId, $roomId)['type'];
             // Mandatory context revocations have no voluntary actor and must never restore access.
             $member = $actor === null ? null : $this->access->assertRoomMember($actor, $organizationId, $roomId);

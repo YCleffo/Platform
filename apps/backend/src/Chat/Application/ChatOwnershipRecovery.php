@@ -45,18 +45,27 @@ final readonly class ChatOwnershipRecovery
             ? $this->revision($org, $room, $actor, $owner) : null;
     }
 
+    /**
+     * Every ownership decision calls this before locking the room: erasure locks a person first and their rooms second.
+     * Returns the owner that must still be current once the room is locked.
+     */
+    public function lockPeople(string $org, string $room, string $actor, string $target): ?string
+    {
+        $owner = $this->soleOwner($org, $room);
+        $this->availability->lock($org, $owner === null ? [$actor, $target] : [$actor, $owner, $target]);
+        return $owner;
+    }
+
     /** Called after locking the room. A stale recovery must never become a regular owner transfer. */
-    public function resolve(string $org, string $room, string $actor, string $target, string $version): string
+    public function resolve(string $org, string $room, string $actor, ?string $lockedOwner, string $version): string
     {
         if (preg_match('/\A[0-9a-f]{64}\z/', $version) !== 1) {
             throw new HttpError(422, 'invalid_ownership_recovery_version');
         }
         $owner = $this->soleOwner($org, $room);
-        if ($owner === null || $this->revision($org, $room, $actor, $owner) !== $version) {
-            throw new HttpError(409, 'room_ownership_changed');
-        }
-        $this->availability->lock($org, [$actor, $owner, $target]);
-        if (!$this->availability->confirmedUnavailable($org, $owner)) {
+        if ($owner === null || $owner !== $lockedOwner
+            || $this->revision($org, $room, $actor, $owner) !== $version
+            || !$this->availability->confirmedUnavailable($org, $owner)) {
             throw new HttpError(409, 'room_ownership_changed');
         }
         return $owner;

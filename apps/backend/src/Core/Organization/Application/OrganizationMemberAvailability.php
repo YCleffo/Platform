@@ -26,7 +26,8 @@ final readonly class OrganizationMemberAvailability
 
     /**
      * Hold the links stable until the caller commits and recheck availability after taking the locks.
-     * Lock the parent rows first so concurrent account creation or rejoining cannot insert new links.
+     * Take these locks before any resource that belongs to the people: erasure and archiving lock people first.
+     * Rows that only reference a person may still be inserted, so their writers cannot deadlock with the caller.
      *
      * @param non-empty-list<string> $people
      */
@@ -37,7 +38,7 @@ final readonly class OrganizationMemberAvailability
         $scope = 'person_id IN (SELECT jsonb_array_elements_text(CAST(:people AS jsonb))::uuid)';
         $peopleInOrganization = $this->db->createCommand(
             "SELECT id FROM core.persons WHERE id IN (SELECT person_id FROM core.organization_memberships
-             WHERE organization_id = CAST(:org AS uuid) AND {$scope}) ORDER BY id FOR UPDATE",
+             WHERE organization_id = CAST(:org AS uuid) AND {$scope}) ORDER BY id FOR NO KEY UPDATE",
             $members,
         )->queryColumn();
         $this->db->createCommand(
