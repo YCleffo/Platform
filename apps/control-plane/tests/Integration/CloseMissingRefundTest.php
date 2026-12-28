@@ -255,6 +255,11 @@ final class CloseMissingRefundTest extends RefundTestCase
             $gateway->lookupFailure = $code === 'history_unavailable' ? PaymentProviderException::uncertain($code) : null;
             if ($code === 'replay_rejected') {
                 $gateway->createFailure = PaymentProviderException::definitive($code);
+                $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=now()-interval '1 minute' WHERE id=?", [$id]);
+                $gateway->duringCreate = function () use ($id): void {
+                    self::assertTrue($this->connection->fetchOne('SELECT last_attempted_at >= now() FROM commercial.refunds WHERE id=?', [$id]),
+                        'Record the latest POST before crossing the provider boundary, even if its answer is lost.');
+                };
             }
             try {
                 $this->refundSubmission($gateway)->submit($id, $this->uuid());

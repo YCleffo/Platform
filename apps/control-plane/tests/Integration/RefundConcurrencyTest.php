@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class RefundConcurrencyTest extends RefundTestCase
@@ -33,10 +34,31 @@ final class RefundConcurrencyTest extends RefundTestCase
     #[DataProvider('submissionWrites')]
     public function testSubmissionLocksThePaymentBeforeTheRefundLikeAConcurrentWebhook(string $phase): void
     {
+        $this->runSubmissionRace($phase, false);
+    }
+
+    public function testApprovalExpiresWhileSubmissionIsWaitingForThePaymentLock(): void
+    {
+        $this->runSubmissionRace('dispatch', true);
+    }
+
+    public function testAbsenceCannotBeRecordedWhileTheLastPermittedPostIsStillInFlight(): void
+    {
+        $this->runSubmissionRace('uncertain', true);
+    }
+
+    private function runSubmissionRace(string $phase, bool $atDeadline): void
+    {
         $name = 'refund-lock-' . bin2hex(random_bytes(8));
         [$owner, $account, $payment, , $line, $provider] = $this->succeededRefundablePayment($name);
         $refund = $this->refundCreator()->create($owner, $account, $payment, [['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000]], $name, $this->uuid())['id'];
-        $this->approveRefund($refund);
+        if ($atDeadline) {
+            $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+                reviewed_at=date_trunc('second',clock_timestamp())-interval '24 hours'+interval '4 seconds' WHERE id=?",
+                [$this->integrationOperator('payment')->id(), $refund]);
+        } else {
+            $this->approveRefund($refund);
+        }
         $this->connection->executeStatement('UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=(SELECT reviewed_by FROM commercial.refunds WHERE id=?)', [$refund]);
         $this->connection->commit();
         $worker = null;
@@ -51,10 +73,21 @@ final class RefundConcurrencyTest extends RefundTestCase
             self::assertIsResource($worker);
             if ($phase !== 'dispatch') {
                 $this->waitForLock($name, 'advisory');
+                if ($atDeadline) {
+                    $this->waitForProviderDeadline($refund);
+                    $service = $this->refundSubmission(new FakeRefundProviderGateway());
+                    self::assertFalse($service->submit(strtoupper($refund), $this->uuid()));
+                    self::assertNull($this->connection->fetchOne('SELECT last_error_code FROM commercial.refunds WHERE id=?', [$refund]));
+                    self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.audit_events
+                        WHERE action='refund.lookup.marker_not_found' AND resource_id=?", [$refund]));
+                }
                 $this->connection->executeQuery('SELECT id FROM commercial.payments WHERE id=? FOR UPDATE', [$payment]);
                 $this->connection->executeQuery('SELECT pg_advisory_unlock(hashtextextended(?, 0))', [$name]);
             }
             $this->waitForLock($name, 'transactionid');
+            if ($phase === 'dispatch' && $atDeadline) {
+                $this->waitForProviderDeadline($refund);
+            }
             // A verified webhook owns the payment first. Submission must not own the refund
             // while its balance trigger waits for that payment.
             $this->connection->executeQuery('SELECT id FROM commercial.refunds WHERE id=? FOR UPDATE', [$refund]);
@@ -63,6 +96,15 @@ final class RefundConcurrencyTest extends RefundTestCase
             self::assertSame(0, proc_close($worker), (string) $errors);
             $worker = null;
             self::assertSame($phase === 'rejected' ? 'canceled' : 'pending', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$refund]));
+            if ($atDeadline) {
+                $row = $this->connection->fetchAssociative('SELECT last_attempted_at, provider_refund_id FROM commercial.refunds WHERE id=?', [$refund]);
+                self::assertIsArray($row);
+                self::assertNull($row['provider_refund_id']);
+                self::assertSame($phase === 'dispatch', $row['last_attempted_at'] === null);
+                $service = $this->refundSubmission(new FakeRefundProviderGateway());
+                self::assertFalse($service->submit($refund, $this->uuid()));
+                self::assertSame('refund_manual_review', $this->connection->fetchOne('SELECT last_error_code FROM commercial.refunds WHERE id=?', [$refund]));
+            }
         } finally {
             if ($this->connection->isTransactionActive()) {
                 $this->connection->rollBack();
@@ -76,6 +118,12 @@ final class RefundConcurrencyTest extends RefundTestCase
             $this->connection->executeStatement("UPDATE commercial.payment_provider_accounts SET status='disabled', updated_at=now() WHERE id=?", [$provider]);
             $this->connection->beginTransaction();
         }
+    }
+
+    private function waitForProviderDeadline(string $refund): void
+    {
+        // The worker has already reached its lock boundary. Only then cross the actual provider window.
+        $this->connection->executeQuery("SELECT pg_sleep_until(reviewed_at+interval '24 hours') FROM commercial.refunds WHERE id=?", [$refund]);
     }
 
     private function waitForLock(string $worker, string $event): void

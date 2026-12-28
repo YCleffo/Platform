@@ -27,6 +27,21 @@ final readonly class SubmitRefund
 
     public function submit(string $refundId, string $correlationId): bool
     {
+        // A second worker must not conclude that a refund is absent while a POST is in flight.
+        // A session lock leaves the payment and refund available for authoritative webhooks.
+        $key = 'refund-submission:' . Uuid::fromString($refundId)->toRfc4122();
+        if (!in_array($this->connection->fetchOne('SELECT pg_try_advisory_lock(hashtextextended(?, 0))', [$key]), [true, 't', '1', 1], true)) {
+            return false;
+        }
+        try {
+            return $this->submitLocked($refundId, $correlationId);
+        } finally {
+            $this->connection->fetchOne('SELECT pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
+        }
+    }
+
+    private function submitLocked(string $refundId, string $correlationId): bool
+    {
         [$row, $account, $request] = $this->snapshots->load($this->connection, $refundId);
         if ($row['status'] !== 'pending' || $row['last_error_code'] === 'refund_manual_review') {
             return false;
@@ -35,7 +50,8 @@ final readonly class SubmitRefund
         $originalReference = $reference;
         // Approval is the earliest possible POST for a customer request. Automatic compensations
         // can be submitted immediately. The last error timestamp must never extend this window.
-        $create = $reference === null && !ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']));
+        $windowStart = (string) ($row['reviewed_at'] ?? $row['created_at']);
+        $create = $reference === null && !ProviderRequestWindow::expired($windowStart);
         $first = false;
         $dispatchPending = $create;
         try {
@@ -49,13 +65,10 @@ final readonly class SubmitRefund
                         return $this->settle($accepted, $request, $correlationId);
                     }
                     RefundHistory::assertAbsent($this->connection, (string) $row['payment_id'], $request, $history);
-                    if (ProviderRequestWindow::expired((string) ($row['reviewed_at'] ?? $row['created_at']), new \DateTimeImmutable())) {
-                        return false;
-                    }
                 }
-                // Record the first dispatch before the provider call, including crash-before-response.
+                // Recheck after the transaction as even its commit can cross the deadline.
                 $dispatch = $this->recordDispatch($refundId);
-                if ($dispatch === false) {
+                if ($dispatch === false || ProviderRequestWindow::expired($windowStart, new \DateTimeImmutable())) {
                     return false;
                 }
                 $dispatchPending = false;
@@ -214,15 +227,17 @@ final readonly class SubmitRefund
     {
         return $this->connection->transactional(static function (Connection $db) use ($refundId): array|false {
             RefundAvailability::lockPayment($db, $refundId);
-            return $db->fetchAssociative(<<<'SQL'
-WITH eligible AS (
-    SELECT id, last_attempted_at IS NULL AS first_dispatch
-    FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
-        AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
-)
-UPDATE commercial.refunds r SET last_attempted_at=COALESCE(r.last_attempted_at,clock_timestamp())
-FROM eligible e WHERE r.id=e.id RETURNING e.first_dispatch
+            $row = $db->fetchAssociative(<<<'SQL'
+SELECT COALESCE(reviewed_at, created_at) AS window_start, last_attempted_at IS NULL AS first_dispatch
+FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
+    AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
 SQL, [$refundId]);
+            if ($row === false || ProviderRequestWindow::expired((string) $row['window_start'])) {
+                return false;
+            }
+            // Commit the latest dispatch before the POST, including a crash before any response.
+            $db->executeStatement('UPDATE commercial.refunds SET last_attempted_at=clock_timestamp() WHERE id=?', [$refundId]);
+            return $row;
         });
     }
 
