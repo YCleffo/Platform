@@ -7,6 +7,7 @@ namespace App\Chat\Application;
 use App\Core\Module\Application\ModuleRepository;
 use App\Core\Organization\Application\OrganizationMemberAvailability;
 use App\Core\Rbac\Application\PermissionService;
+use App\Core\Security\Application\IdentifierDigestService;
 use App\Shared\Application\HttpError;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
@@ -17,6 +18,7 @@ final readonly class ChatOwnershipRecovery
         private OrganizationMemberAvailability $availability,
         private PermissionService $permissions,
         private ModuleRepository $modules,
+        private IdentifierDigestService $digests,
     ) {}
 
     /** Organization membership must be established independently, even for superadmins. */
@@ -64,7 +66,7 @@ final readonly class ChatOwnershipRecovery
         }
         $owner = $this->soleOwner($org, $room);
         if ($owner === null || $owner !== $lockedOwner
-            || $this->revision($org, $room, $actor, $owner) !== $version
+            || !hash_equals($this->revision($org, $room, $actor, $owner), $version)
             || !$this->availability->confirmedUnavailable($org, $owner)) {
             throw new HttpError(409, 'room_ownership_changed');
         }
@@ -84,9 +86,9 @@ final readonly class ChatOwnershipRecovery
         return count($owners) === 1 ? (string) $owners[0] : null;
     }
 
-    /** Optimistic concurrency only. Never disclose the inaccessible member's ID to the room. */
+    /** Optimistic concurrency only. The key stops a reader from confirming a guess at the inaccessible owner. */
     private function revision(string $org, string $room, string $actor, string $owner): string
     {
-        return hash('sha256', implode(':', [$org, $room, $actor, $owner]));
+        return $this->digests->digest(implode(':', ['chat.ownership-recovery', $org, $room, $actor, $owner]));
     }
 }
