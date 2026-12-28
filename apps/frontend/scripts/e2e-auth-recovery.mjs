@@ -5,6 +5,7 @@ import { guard } from './acceptance-support.mjs';
 import {
   holdBrowserResponse,
   launchBrowser,
+  redactBrowserFailure,
   registerAndVerify,
   submitLogin,
   waitForMailToken,
@@ -365,8 +366,7 @@ await main();
 if (failures.length > 0) {
   console.error('ACCOUNT RECOVERY E2E FAILED:');
   for (const failure of failures) {
-    const message = failure.replaceAll(PASSWORD, '[redacted]').replace(/([?#&]token=)[^\s&"']+/gi, '$1[redacted]');
-    console.error(`  ${message}`);
+    console.error(`  ${redactBrowserFailure(failure)}`);
   }
   process.exit(1);
 }

@@ -20,6 +20,7 @@ import {
   createCommercialAccount,
   navigateClientSide,
   openCommercialBilling,
+  redactBrowserFailure,
   selectDropdown,
   shellAction,
   stableScreenshot,
@@ -46,13 +47,13 @@ const billingResponses = [];
 const requestPath = (request) => new URL(request.url()).pathname.replace(/\b[0-9a-f-]{36}\b/gi, ':id');
 page.on('console', (msg) => {
   if (msg.type() === 'error') {
-    console.error(`[Browser Console Error] ${msg.text()}`);
+    console.error(`[Browser Console Error] ${redactBrowserFailure(msg.text())}`);
   }
 });
 page.on('requestfailed', (req) => {
   console.error(`[Browser Request Failed] ${req.method()} ${requestPath(req)} - ${req.failure()?.errorText}`);
 });
-page.on('pageerror', (error) => errors.push(error.message));
+page.on('pageerror', (error) => errors.push(redactBrowserFailure(error.message)));
 page.on('response', (r) => {
   const route = requestPath(r.request());
   if (r.status() >= 400) {

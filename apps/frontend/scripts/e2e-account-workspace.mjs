@@ -9,6 +9,7 @@ import { shellAction,
   createCommercialAccount,
   launchBrowser,
   navigateClientSide,
+  redactBrowserFailure,
   registerAndVerify,
   revealTableRow,
   submitLogin,
@@ -428,7 +429,7 @@ await main();
 if (failures.length > 0) {
   console.error('ACCOUNT WORKSPACE E2E FAILED:');
   for (const failure of failures) {
-    console.error(`  ${failure}`);
+    console.error(`  ${redactBrowserFailure(failure)}`);
   }
   process.exit(1);
 }

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import { selectDropdown } from './e2e-support.mjs';
+import { redactBrowserFailure, selectDropdown } from './e2e-support.mjs';
 import { viewerFixtureData } from './fixtures/file-viewer-data.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -196,16 +196,16 @@ try {
     if (new URL(request.url()).hostname === 'third-party.invalid')
       foreignRequests.push(request.url());
   });
-  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('pageerror', (error) => errors.push(redactBrowserFailure(error.message)));
   const diagnostics = [];
   page.on('console', (message) => {
-    if (message.type() === 'error') diagnostics.push(message.text());
+    if (message.type() === 'error') diagnostics.push(redactBrowserFailure(message.text()));
   });
   page.on('response', (response) => {
-    if (response.status() >= 400) diagnostics.push(response.status() + ' ' + response.url());
+    if (response.status() >= 400) diagnostics.push(response.status() + ' ' + redactBrowserFailure(response.url()));
   });
   page.on('requestfailed', (request) =>
-    diagnostics.push(request.url() + ' ' + request.failure()?.errorText),
+    diagnostics.push(redactBrowserFailure(request.url() + ' ' + request.failure()?.errorText)),
   );
   await page.addInitScript(() => localStorage.setItem('platform.locale', 'en'));
   await page.route('https://media-fixture.test/activity.wav', (route) =>

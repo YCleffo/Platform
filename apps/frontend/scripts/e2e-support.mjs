@@ -6,6 +6,11 @@ import { waitForVerificationToken } from '../../../scripts/test-support/mailpit.
 
 export { waitForMailToken, waitForVerificationToken } from '../../../scripts/test-support/mailpit.mjs';
 
+export function redactBrowserFailure(message, password = process.env.E2E_PASSWORD) {
+  const safe = message.replace(/([?#&](?:ticket|token)=)[^\s&#"']+/gi, '$1[redacted]');
+  return password ? safe.replaceAll(password, '[redacted]') : safe;
+}
+
 export function workspaceFixture(availableModules, organizations = [], notificationsAvailable = true) {
   return {
     context: { organizations, availableModules, notificationsAvailable },

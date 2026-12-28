@@ -11,6 +11,7 @@ import {
   launchBrowser,
   navigateClientSide,
   openTableControls,
+  redactBrowserFailure,
   registerAndVerify,
   revealTableRow,
   submitLogin,
@@ -321,7 +322,7 @@ await main();
 
 if (failures.length > 0) {
   console.error('INVITATION/MFA E2E FAILED:');
-  for (const failure of failures) console.error(`  ${failure}`);
+  for (const failure of failures) console.error(`  ${redactBrowserFailure(failure)}`);
   process.exit(1);
 }
 
