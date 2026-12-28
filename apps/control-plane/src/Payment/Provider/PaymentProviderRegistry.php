@@ -58,9 +58,9 @@ final class PaymentProviderRegistry implements PaymentProviderGateway, RefundPro
         return $provider->lookupAttempts($account, $attemptId, $createdAt, $cursor);
     }
 
-    public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
+    public function createRefund(ProviderAccount $account, RefundProviderRequest $request, \Closure $beforeDispatch): ProviderRefund
     {
-        return $this->provider($account->providerCode)->refunds()->createRefund($account, $request);
+        return $this->provider($account->providerCode)->refunds()->createRefund($account, $request, $beforeDispatch);
     }
 
     public function getRefund(ProviderAccount $account, string $providerRefundId): ProviderRefund

@@ -31,7 +31,9 @@ final class YooKassaRefundGatewayTest extends TestCase
     public function testUsesStableIdempotenceAndStrictlyParsesAuthoritativeRefund(): void
     {
         $localId = '01999d9f-46be-7780-9820-a60123456789';
-        $client = new MockHttpClient(function (string $method, string $url, array $options) use ($localId): MockResponse {
+        $dispatches = 0;
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use ($localId, &$dispatches): MockResponse {
+            self::assertSame(1, $dispatches);
             self::assertSame('POST', $method);
             self::assertSame('https://api.yookassa.ru/v3/refunds', $url);
             self::assertContains('Idempotence-Key: stable-refund-key', $options['normalized_headers']['idempotence-key']);
@@ -47,7 +49,9 @@ final class YooKassaRefundGatewayTest extends TestCase
                 'data_categories' => ['payment_reference', 'billing_contact'],
                 'evidence_reference' => 'test-provider', 'notification_status' => 'not_required',
             ]])));
-        $refund = $gateway->createRefund(new ProviderAccount('account', 'yookassa', 'shop', 'env:CONTROL_TEST_REFUND_SECRET'), new RefundProviderRequest('stable-refund-key', 'provider-payment', 1000, 'RUB', $localId));
+        $refund = $gateway->createRefund(new ProviderAccount('account', 'yookassa', 'shop', 'env:CONTROL_TEST_REFUND_SECRET'),
+            new RefundProviderRequest('stable-refund-key', 'provider-payment', 1000, 'RUB', $localId),
+            static function () use (&$dispatches): void { ++$dispatches; });
 
         self::assertSame('succeeded', $refund->status);
         self::assertSame($localId, $refund->localRefundId);

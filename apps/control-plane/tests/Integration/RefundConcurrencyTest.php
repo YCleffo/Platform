@@ -74,6 +74,8 @@ final class RefundConcurrencyTest extends RefundTestCase
             if ($phase !== 'dispatch') {
                 $this->waitForLock($name, 'advisory');
                 if ($atDeadline) {
+                    self::assertTrue($this->connection->fetchOne("SELECT missing_check_after >= last_attempted_at + interval '24 hours'
+                        FROM commercial.refunds WHERE id=?", [$refund]));
                     $this->waitForProviderDeadline($refund);
                     $service = $this->refundSubmission(new FakeRefundProviderGateway());
                     self::assertFalse($service->submit(strtoupper($refund), $this->uuid()));
@@ -101,9 +103,17 @@ final class RefundConcurrencyTest extends RefundTestCase
                 self::assertIsArray($row);
                 self::assertNull($row['provider_refund_id']);
                 self::assertSame($phase === 'dispatch', $row['last_attempted_at'] === null);
+                $deadline = $this->connection->fetchOne('SELECT missing_check_after FROM commercial.refunds WHERE id=?', [$refund]);
+                if ($phase === 'dispatch') {
+                    self::assertNull($deadline);
+                } else {
+                    self::assertTrue($this->connection->fetchOne("SELECT last_attempted_at >= reviewed_at + interval '24 hours'
+                        AND missing_check_after >= last_attempted_at + interval '24 hours' FROM commercial.refunds WHERE id=?", [$refund]));
+                }
                 $service = $this->refundSubmission(new FakeRefundProviderGateway());
                 self::assertFalse($service->submit($refund, $this->uuid()));
                 self::assertSame('refund_manual_review', $this->connection->fetchOne('SELECT last_error_code FROM commercial.refunds WHERE id=?', [$refund]));
+                self::assertSame($deadline, $this->connection->fetchOne('SELECT missing_check_after FROM commercial.refunds WHERE id=?', [$refund]));
             }
         } finally {
             if ($this->connection->isTransactionActive()) {

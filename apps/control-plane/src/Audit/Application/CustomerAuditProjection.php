@@ -12,10 +12,18 @@ final class CustomerAuditProjection
 {
     public const SQL = <<<'SQL'
 SELECT id, event_id, occurred_at, commercial_account_id, actor_type, actor_id, action,
-       resource_type, resource_id, correlation_id, outcome, metadata
+       resource_type, resource_id,
+       -- Settlement can publish several events under the same operator request.
+       CASE WHEN resource_type NOT IN ('payment_attempt', 'payment', 'invoice', 'subscription',
+                                       'subscription_plan_change', 'receipt', 'saved_payment_method')
+            THEN correlation_id END AS correlation_id,
+       outcome, CASE WHEN resource_type = 'payment_attempt' THEN '{}'::jsonb ELSE metadata END AS metadata
 FROM commercial.audit_events
 WHERE NOT starts_with(resource_type, 'refund')
   AND resource_type <> 'external_compensation_attestation'
+  AND action NOT IN ('payment.review_requested', 'payment.absence_check_requested')
+  AND (resource_type <> 'payment_attempt'
+       OR (actor_type = 'system' AND actor_id IS NULL AND action IN ('payment.attempt.failed', 'payment_method.saved')))
   AND NOT starts_with(action, 'refund')
   AND NOT starts_with(action, 'receipt.refund')
   AND NOT starts_with(action, 'subscription.plan_change_refund')

@@ -7,8 +7,11 @@ namespace ControlPlane\Tests\Integration;
 use ControlPlane\Migrations\Version20261227000300;
 use ControlPlane\Migrations\Version20261227000400;
 use ControlPlane\Migrations\Version20261228000100;
+use ControlPlane\Migrations\Version20261228000300;
+use ControlPlane\Migrations\Version20261228000500;
 use ControlPlane\Migrations\Version20261228000600;
 use ControlPlane\Migrations\Version20261228000700;
+use ControlPlane\Migrations\Version20261228000800;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Exception\DriverException;
@@ -22,6 +25,66 @@ use Doctrine\Migrations\Version\Version;
 
 final class FinancialMigrationGuardTest extends RefundTestCase
 {
+    public function testDowngradeCannotLeaveOperatorIdentityWritable(): void
+    {
+        $this->connection->executeStatement('GRANT UPDATE (control_user_id) ON commercial.privacy_operators TO CURRENT_USER');
+        $this->assertDowngradeRefused([Version20261228000800::class], 'Revoke column-level UPDATE on operator identities');
+    }
+
+    public function testUpgradeBackfillsUncertainDispatchAndDeduplicatesPriorConflictEvidence(): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('upgrade-history', 4);
+        $create = fn (string $key): string => $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], $key, $this->uuid())['id'];
+        $closed = $create('upgrade-closed');
+        $recent = $create('upgrade-recent');
+        $retried = $create('upgrade-retried');
+        $unsent = $create('upgrade-unsent');
+        $actor = $this->integrationOperator('payment')->id();
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+            reviewed_at=now()-interval '25 hours', last_error_code='refund_manual_review' WHERE id=?", [$actor, $closed]);
+        $this->refundSubmission(new FakeRefundProviderGateway())->closeMissing($actor, $closed, $this->uuid());
+
+        $newFactory = fn (): DependencyFactory => DependencyFactory::fromConnection(
+            new ConfigurationArray(['migrations' => [
+                Version20261228000100::class, Version20261228000300::class, Version20261228000500::class,
+                Version20261228000600::class, Version20261228000700::class,
+            ]]),
+            new ExistingConnection($this->connection),
+        );
+        $factory = $newFactory();
+        $atomic = (new MigratorConfiguration())->setAllOrNothing(true);
+        $this->connection->executeStatement('SET CONSTRAINTS ALL IMMEDIATE');
+        $downgrade = $factory->getMigrationPlanCalculator()->getPlanUntilVersion(new Version(Version20261228000100::class));
+        $factory->getMigrator()->migrate($downgrade, $atomic);
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+            reviewed_at=now()-interval '4 hours', last_attempted_at=now()-interval '3 hours' WHERE id=?", [$actor, $recent]);
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved', reviewed_by=?,
+            reviewed_at=now()-interval '30 hours', last_attempted_at=now()-interval '1 hour' WHERE id=?", [$actor, $retried]);
+        foreach ([2, 1] as $hours) {
+            $this->connection->executeStatement("INSERT INTO commercial.audit_events
+                (occurred_at,actor_type,commercial_account_id,action,resource_type,resource_id,correlation_id,outcome)
+                VALUES(now()-? * interval '1 hour','system',?,'refund.late_provider_conflict','refund',?,?,'failure')",
+                [$hours, $account, $closed, $this->uuid()]);
+        }
+        $this->connection->executeStatement('SET CONSTRAINTS ALL DEFERRED');
+        // Doctrine freezes each migration instance after execution.
+        $factory = $newFactory();
+        $plans = $factory->getMigrationPlanCalculator();
+        $latest = new Version(Version20261228000700::class);
+        $upgrade = $plans->getPlanUntilVersion($latest);
+        self::assertCount(4, $upgrade);
+        $factory->getMigrator()->migrate($upgrade, $atomic);
+
+        self::assertTrue($this->connection->fetchOne("SELECT missing_check_after=now()+interval '24 hours' FROM commercial.refunds WHERE id=?", [$recent]));
+        self::assertTrue($this->connection->fetchOne("SELECT missing_check_after=last_attempted_at+interval '24 hours' FROM commercial.refunds WHERE id=?", [$retried]));
+        self::assertSame(2, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.refunds WHERE id IN (?,?) AND missing_check_after IS NULL', [$closed, $unsent]));
+        self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM commercial.refund_late_conflicts
+            WHERE refund_id=? AND provider_refund_id IS NULL AND observed_at=now()-interval '2 hours'", [$closed]));
+        self::assertCount(0, $plans->getPlanUntilVersion($latest));
+    }
+
     public function testDowngradePreservesUnresolvedProviderEvidence(): void
     {
         [$owner, $account, $payment, , $line, , $reference] = $this->succeededRefundablePayment('guard-late-conflict');

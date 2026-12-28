@@ -38,12 +38,13 @@ $connection = DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_
 $gateway = new class($statePath, $mode) implements RefundProviderGateway {
     public function __construct(private string $path, private string $mode) {}
 
-    public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
+    public function createRefund(ProviderAccount $account, RefundProviderRequest $request, Closure $beforeDispatch): ProviderRefund
     {
         $state = json_decode((string) file_get_contents($this->path), true, 8, JSON_THROW_ON_ERROR);
         if (!is_array($state) || !isset($state['calls']) || !is_array($state['calls'])) {
             throw new LogicException('Provider fault state is invalid.');
         }
+        $beforeDispatch();
         $state['calls'][] = $request->providerRequestKey;
         if (!isset($state['provider_refund_id'])) {
             $state['provider_refund_id'] = 'yk-refund-' . str_replace('-', '', $request->refundId);

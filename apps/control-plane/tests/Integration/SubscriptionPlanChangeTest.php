@@ -11,6 +11,8 @@ use ControlPlane\Billing\Domain\ProrationCalculator;
 use ControlPlane\Entitlement\Application\EffectiveEntitlements;
 use ControlPlane\Fiscalization\Application\ApplyAuthoritativeReceipt;
 use ControlPlane\Fiscalization\Application\ReceiptSnapshot;
+use ControlPlane\Infrastructure\Console\PlanChangeRecoveryCasesCommand;
+use ControlPlane\Infrastructure\Scheduler\OperationalStatus;
 use ControlPlane\Payment\Application\PaymentCreator;
 use ControlPlane\Payment\Application\ReceiveYooKassaWebhook;
 use ControlPlane\Payment\Provider\PaymentProviderException;
@@ -35,6 +37,7 @@ use ControlPlane\Subscription\Application\ExternalPlanChangeCompensation;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class SubscriptionPlanChangeTest extends RefundTestCase
@@ -1050,14 +1053,23 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         file_put_contents($statePath, '{"calls":[]}');
         try {
             $this->connection->commit();
+            $beforeCrash = $this->connection->fetchOne('SELECT clock_timestamp()');
             $lost = $this->runRefundRestartWorker($refund['id'], $statePath, 'kill_after_success');
             self::assertTrue($lost['signaled'], sprintf('Worker exit=%d signal=%d; %s', $lost['exit'], $lost['termsig'], $lost['stderr']));
             self::assertSame(9, $lost['termsig']);
             self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$refund['id']]));
             self::assertNull($this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refunds WHERE id=?', [$refund['id']]));
+            self::assertTrue($this->connection->fetchOne("SELECT last_attempted_at >= ?::timestamptz
+                AND missing_check_after >= last_attempted_at + interval '24 hours'
+                FROM commercial.refunds WHERE id=?", [$beforeCrash, $refund['id']]));
+            $deadline = $this->connection->fetchOne('SELECT missing_check_after FROM commercial.refunds WHERE id=?', [$refund['id']]);
+            self::assertIsString($deadline);
+            self::assertSame(0, $this->paymentReader()->get($owner, $account, $payment['id'])['refundable_minor']);
             self::assertSame('paid_unapplied', $this->connection->fetchOne('SELECT status FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
             $recovered = $this->runRefundRestartWorker($refund['id'], $statePath, 'recover');
             self::assertSame(0, $recovered['exit'], $recovered['stderr']);
+            self::assertTrue($this->connection->fetchOne('SELECT missing_check_after > ?::timestamptz
+                FROM commercial.refunds WHERE id=?', [$deadline, $refund['id']]));
             self::assertSame('succeeded', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$refund['id']]));
             $state = json_decode((string) file_get_contents($statePath), true, 8, JSON_THROW_ON_ERROR);
             self::assertIsArray($state);
@@ -1486,6 +1498,131 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         return [$owner, $account, $source, $change['id'], $payment['id']];
     }
 
+    private function assertPaymentReservedForCompensation(string $owner, string $account, string $paymentId): void
+    {
+        $line = $this->connection->fetchOne('SELECT l.id FROM commercial.invoice_lines l
+            JOIN commercial.payments p ON p.invoice_id=l.invoice_id WHERE p.id=?', [$paymentId]);
+        self::assertIsString($line);
+        try {
+            $this->refundCreator()->create($owner, $account, $paymentId, [
+                ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1],
+            ], 'customer-during-compensation', $this->uuid());
+            self::fail('A customer refund would prevent both provider and external compensation of the upgrade.');
+        } catch (\DomainException) {
+            self::assertSame(0, $this->paymentReader()->get($owner, $account, $paymentId)['refundable_minor']);
+        }
+        self::assertSame(0, $this->connection->fetchOne("SELECT count(*) FROM commercial.refunds
+            WHERE payment_id=? AND review_status IS NOT NULL", [$paymentId]));
+    }
+
+    /** @return array{string,string,string,string} */
+    private function restoredFiscalRecovery(): array
+    {
+        [$owner, $account, , $change, $payment] = $this->externalRecoveryFixture('recovery-restored-fiscal');
+        $this->connection->executeStatement("UPDATE commercial.payment_provider_accounts
+            SET receipt_mode='yookassa', receipt_vat_code=1, receipt_payment_subject='service', receipt_payment_mode='full_payment'
+            WHERE id=(SELECT provider_account_id FROM commercial.payment_attempts WHERE payment_id=? AND status='succeeded')", [$payment]);
+        return [$owner, $account, $change, $payment];
+    }
+
+    public function testRestoringFiscalConfigurationDoesNotReleaseAnUnappliedUpgrade(): void
+    {
+        [$owner, $account, $change, $payment] = $this->restoredFiscalRecovery();
+        $this->assertPaymentReservedForCompensation($owner, $account, $payment);
+        self::assertSame(['recovery_required'], $this->changeColumn('compensation_status', [$change]));
+    }
+
+    /** @return array{string,string,string} */
+    private function historicalCustomerApproval(bool $expired): array
+    {
+        [$owner, , $change, $payment] = $this->restoredFiscalRecovery();
+        $actor = $this->integrationOperator('payment')->id();
+        // Existing installations could approve a new customer request once fiscal settings were restored.
+        $refund = $this->uuid();
+        $this->connection->executeStatement("INSERT INTO commercial.refunds
+            (id,payment_id,commercial_account_id,provider_account_id,amount_minor,currency,client_request_key,
+                request_sha256,provider_request_key,requested_by,review_status)
+            SELECT ?,p.id,p.commercial_account_id,a.provider_account_id,1,p.currency,'previous-approved',
+                decode(repeat('0',64),'hex'),?,?,'requested'
+            FROM commercial.payments p JOIN commercial.payment_attempts a ON a.payment_id=p.id
+            WHERE p.id=? AND a.status='succeeded'", [$refund, $this->uuid(), $owner, $payment]);
+        $this->connection->executeStatement("INSERT INTO commercial.refund_items
+            (refund_id,invoice_line_id,description,quantity,unit_amount_minor,total_minor,currency,vat_code,payment_subject,payment_mode)
+            SELECT ?,l.id,l.description,1,1,1,p.currency,1,'service','full_payment'
+            FROM commercial.invoice_lines l JOIN commercial.payments p ON p.invoice_id=l.invoice_id WHERE p.id=?", [$refund, $payment]);
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved',
+            reviewed_by=?,reviewed_at=clock_timestamp()-?::interval WHERE id=?", [$actor, $expired ? '26 hours' : '0 hours', $refund]);
+        if ($expired) {
+            $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=now()-interval '25 hours',
+                missing_check_after=now()-interval '1 hour' WHERE id=?", [$refund]);
+        }
+        $this->connection->executeStatement('SET CONSTRAINTS ALL IMMEDIATE');
+        $this->connection->executeStatement('SET CONSTRAINTS ALL DEFERRED');
+        return [$actor, $change, $refund];
+    }
+
+    public function testPreviouslyApprovedCustomerRefundCannotBeDispatchedAgainstAnOutstandingUpgradeDebt(): void
+    {
+        [, $change, $refund] = $this->historicalCustomerApproval(false);
+        $gateway = new FakeRefundProviderGateway();
+        try {
+            $this->refundSubmission($gateway)->submit($refund, $this->uuid());
+            self::fail('An old approval cannot supersede the outstanding plan change compensation.');
+        } catch (\DomainException) {
+            self::assertSame('refund_manual_review', $this->connection->fetchOne('SELECT last_error_code FROM commercial.refunds WHERE id=?', [$refund]));
+        }
+        self::assertSame([], $gateway->createCalls);
+        self::assertSame(['recovery_required'], $this->changeColumn('compensation_status', [$change]));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testExternalAttestationDetectsLateCustomerRefundWhenNoSystemReservationWasPossible(bool $atApproval): void
+    {
+        [$first, $change, $refund] = $this->historicalCustomerApproval(true);
+        $second = $this->integrationOperator('payment')->id();
+        $gateway = new FakeRefundProviderGateway();
+        $submission = $this->refundSubmission($gateway);
+        self::assertFalse($submission->submit($refund, $this->uuid()));
+        self::assertSame('canceled', $submission->closeMissing($first, $refund, $this->uuid())['status']);
+        [$row, , $request] = (new RefundSnapshot())->load($this->connection, $refund);
+        self::assertNull($row['plan_change_id']);
+        $external = new ExternalPlanChangeCompensation($this->connection, $submission);
+        $hash = hash('sha256', 'executed transfer');
+        $propose = fn () => $external->propose($first, $change, 'bank', 'urn:proof:executed', $hash, $this->uuid());
+        $proposal = $atApproval ? $propose() : null;
+        $gateway->refunds['late-customer'] = new ProviderRefund('late-customer', $request->providerPaymentId,
+            'succeeded', $request->amountMinor, $request->currency, new \DateTimeImmutable(), $refund);
+        try {
+            if ($proposal === null) {
+                $propose();
+            } else {
+                $external->review($second, $proposal['id'], 'bank', 'urn:proof:executed', $hash, true, null, $this->uuid());
+            }
+            self::fail('A verified previous customer payout must prevent full external compensation.');
+        } catch (\DomainException) {
+            self::assertSame('late-customer', $this->connection->fetchOne(
+                'SELECT provider_refund_id FROM commercial.refund_late_conflicts WHERE refund_id=?', [$refund]));
+        }
+        self::assertSame($atApproval ? 'proposed' : false,
+            $this->connection->fetchOne('SELECT status FROM commercial.external_compensation_attestations WHERE plan_change_id=?', [$change]));
+        if ($proposal !== null) {
+            self::assertSame('rejected', $external->review($second, $proposal['id'], 'bank', 'urn:proof:executed', $hash,
+                false, 'Conflicting provider payout', $this->uuid())['status']);
+        }
+        // Recording an independently verified partial payout moves no money and cannot settle the full debt.
+        self::assertSame('succeeded', $submission->resolveLate($first, $refund, $this->uuid())['status']);
+        self::assertSame(0, (new FinalizeRefundedPlanChanges($this->connection))->runBatch(100, $this->uuid()));
+        try {
+            $propose();
+            self::fail('A provider payment cannot be followed by a full external compensation.');
+        } catch (\DomainException) {
+            self::assertSame(['paid_unapplied'], $this->changeColumn('status', [$change]));
+        }
+        self::assertSame(['recovery_required'], $this->changeColumn('compensation_status', [$change]));
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testDefinitiveRefundFailureBecomesOneRecoveryCaseWithoutReleasingPlan(): void
     {
         [$owner, $account, $source, , $newPrice] = $this->context('failed-compensation-' . bin2hex(random_bytes(4)), 1000, 2000, 'RUB');
@@ -1508,9 +1645,11 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
             self::addToAssertionCount(1);
         }
         self::assertSame('canceled', $this->connection->fetchOne('SELECT status FROM commercial.refunds WHERE id=?', [$refundId]));
+        $this->assertPaymentReservedForCompensation($owner, $account, $payment['id']);
         $marker = new MarkFailedPlanChangeCompensations($this->connection);
         self::assertSame(1, $marker->runBatch(100, $this->uuid()));
         self::assertSame(0, $marker->runBatch(100, $this->uuid()));
+        $this->assertPaymentReservedForCompensation($owner, $account, $payment['id']);
         self::assertSame('recovery_required', $this->connection->fetchOne('SELECT compensation_status FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
         self::assertSame('provider_refund_canceled', $this->connection->fetchOne('SELECT compensation_reason FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
         self::assertSame('paid_unapplied', $this->connection->fetchOne('SELECT status FROM commercial.subscription_plan_changes WHERE id=?', [$change['id']]));
@@ -1582,6 +1721,9 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
 
     public function testLatePayoutCannotCompeteWithAnExternalAttestationOrBeLostDuringHandover(): void
     {
+        $metrics = new OperationalStatus($this->connection);
+        $before = $metrics->financialBacklog();
+        $cases = new CommandTester(new PlanChangeRecoveryCasesCommand($this->connection));
         [$changes, $refunds] = $this->expiredCompensations('late-system');
         $gateway = new FakeRefundProviderGateway();
         $submission = $this->refundSubmission($gateway);
@@ -1596,6 +1738,9 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
             self::assertSame('canceled', $submission->closeMissing($first, $id, $this->uuid())['status']);
         }
         self::assertSame(2, $recovery->runBatch(100, $this->uuid()));
+        self::assertSame($before['recoveryRequiredCount'] + 2, $metrics->financialBacklog()['recoveryRequiredCount']);
+        self::assertSame(0, $cases->execute([]));
+        foreach ($changes as $change) self::assertStringContainsString($change, $cases->getDisplay());
         foreach ($refunds as $i => $id) {
             $proposal = $external->propose($first, $changes[$i], 'bank-late-' . $i, 'urn:proof:late', $hash, $this->uuid());
             $references[$i] = $proposal['id'];
@@ -1640,6 +1785,12 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(1, $finalizer->runBatch(100, $this->uuid()));
         self::assertSame(0, $finalizer->runBatch(100, $this->uuid()));
         self::assertSame(['refunded', 'refunded'], $this->changeColumn('status', $changes));
+        $after = $metrics->financialBacklog();
+        self::assertSame($before['paidUnappliedCount'], $after['paidUnappliedCount']);
+        self::assertSame($before['recoveryRequiredCount'], $after['recoveryRequiredCount']);
+        self::assertSame($before['lateRefundConflictCount'] + 1, $after['lateRefundConflictCount']);
+        self::assertSame(0, $cases->execute([]));
+        foreach ($changes as $change) self::assertStringNotContainsString($change, $cases->getDisplay());
         $reader = new GetSubscriptionPlanChange($this->connection, new AccountAuthorization($this->connection));
         foreach ($changes as $i => $change) {
             $account = $this->connection->fetchOne('SELECT commercial_account_id FROM commercial.subscription_plan_changes WHERE id=?', [$change]);
@@ -1656,6 +1807,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
     #[TestWith(['unavailable'])]
     #[TestWith(['unmatched'])]
     #[TestWith(['revocation'])]
+    #[TestWith(['proposer-revoked'])]
     #[TestWith(['rotation'])]
     #[TestWith(['webhook'])]
     public function testExternalAttestationRechecksTheProviderBeforeBothDecisions(string $case): void
@@ -1678,8 +1830,8 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         if ($case === 'proposal' || $case === 'approval') $gateway->refunds['late'] = $late;
         if ($case === 'unavailable') $gateway->lookupFailure = PaymentProviderException::uncertain('list_timeout');
         if ($case === 'unmatched') $gateway->refunds['unknown'] = new ProviderRefund('unknown', $request->providerPaymentId, 'pending', 1, 'RUB', null);
-        if ($case === 'revocation') $gateway->duringList = fn () => $this->connection->executeStatement(
-            'UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$second]);
+        if (in_array($case, ['revocation', 'proposer-revoked'], true)) $gateway->duringList = fn () => $this->connection->executeStatement(
+            'UPDATE commercial.financial_operators SET revoked_at=now() WHERE control_user_id=?', [$case === 'revocation' ? $second : $first]);
         if ($case === 'rotation') $gateway->duringList = fn () => $this->connection->executeStatement(
             'UPDATE commercial.payment_provider_accounts SET revision=revision+1 WHERE id=?', [$merchant->id]);
         if ($case === 'webhook') $gateway->duringList = function () use ($submission, $merchant, $late): void {
@@ -1698,7 +1850,7 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
             }
             self::fail('An uncertain or disputed external compensation cannot be attested.');
         } catch (\DomainException|AccessDeniedException|PaymentProviderException $error) {
-            if ($case === 'revocation') self::assertInstanceOf(AccessDeniedException::class, $error);
+            if (in_array($case, ['revocation', 'proposer-revoked'], true)) self::assertInstanceOf(AccessDeniedException::class, $error);
             if ($case === 'unavailable') self::assertInstanceOf(PaymentProviderException::class, $error);
         }
         self::assertSame($proposal === null ? 2 : 3, $gateway->listCalls);
@@ -1709,6 +1861,11 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(['paid_unapplied'], $this->changeColumn('status', [$change]));
         self::assertSame(['recovery_required'], $this->changeColumn('compensation_status', [$change]));
         self::assertSame([], $gateway->createCalls);
+        if ($case === 'proposer-revoked') {
+            self::assertIsArray($proposal);
+            self::assertSame('rejected', $external->review($second, $proposal['id'], 'bank', 'urn:proof:executed', $hash,
+                false, 'Proposer authorization was revoked', $this->uuid())['status']);
+        }
     }
 
     public function testMissingSystemRefundTransfersTheDebtWithoutOpeningAnotherPayout(): void

@@ -102,6 +102,11 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
                 || $row['plan_change_id'] !== $changeId) {
                 throw new \DomainException('Plan change is no longer awaiting external compensation.');
             }
+            if ($approve) {
+                // Both grants must still be active after the provider lookup. A second operator
+                // may still reject an obsolete proposal when its author has lost access.
+                $this->authorize($db, (string) $row['proposed_by']);
+            }
             $payment = $this->settledPaymentWithoutProviderRefund($db, $change, $history, rejecting: !$approve);
             if ($row['payment_id'] !== $payment['id'] || (int) $row['amount_minor'] !== (int) $payment['amount_minor']
                 || $row['currency'] !== $payment['currency']) {

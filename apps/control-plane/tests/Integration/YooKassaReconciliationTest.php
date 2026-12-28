@@ -4,16 +4,78 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Integration;
 
+use ControlPlane\Account\Authorization\AccountAuthorization;
+use ControlPlane\Analytics\Application\GetAccountAnalytics;
+use ControlPlane\Audit\Application\ListAccountAuditEvents;
 use ControlPlane\Infrastructure\Console\ReconcilePaymentsCommand;
 use ControlPlane\Payment\Provider\PaymentProviderException;
 use ControlPlane\Payment\Provider\ProviderPayment;
 use ControlPlane\Payment\Provider\ProviderRequestWindow;
 use ControlPlane\Tests\Support\FakePaymentProviderGateway;
+use ControlPlane\Usage\Application\CurrentUsage;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class YooKassaReconciliationTest extends PaymentTestCase
 {
+    public function testSuccessfulReviewPublishesSettlementWithoutTheOperatorsRequestId(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('journal-payment-settlement');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'journal-review', $this->uuid());
+        $attempt = $this->unboundAttempt($payment['id'], '25 hours', 'manual_review');
+        $actor = $this->integrationOperator('payment')->id();
+        $correlation = $this->uuid();
+        $gateway = new FakePaymentProviderGateway();
+        $gateway->payments['payment-review'] = new ProviderPayment('payment-review', 'succeeded', true, 1000, 'RUB',
+            ['payment_id' => $payment['id'], 'attempt_id' => $attempt, 'invoice_id' => $invoice['id']], null, new \DateTimeImmutable());
+        self::assertSame(1, $this->yooKassaReconciliation($gateway)->review($actor, $attempt, 'payment-review', $correlation)['completed']);
+        $events = new ListAccountAuditEvents($this->connection, new AccountAuthorization($this->connection));
+        $items = $events->forUser($owner, $account)['items'];
+        self::assertContains('payment.succeeded', array_column($items, 'action'));
+        self::assertContains('invoice.paid', array_column($items, 'action'));
+        self::assertNotContains($correlation, array_column($items, 'correlation_id'));
+        self::assertNotContains($actor, array_column($items, 'actor_id'));
+    }
+
+    public function testOperatorChecksStayPrivateInTheAccountJournalAndAllItsStatistics(): void
+    {
+        [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('journal-payment-review');
+        $payment = $this->paymentCreator()->create($owner, $account, $invoice['id'], 'review-payment', $this->uuid());
+        $attempt = $this->unboundAttempt($payment['id'], '25 hours', 'manual_review');
+        $actor = $this->integrationOperator('payment')->id();
+        $auth = new AccountAuthorization($this->connection);
+        $events = new ListAccountAuditEvents($this->connection, $auth);
+        $analytics = new GetAccountAnalytics($this->connection, $auth, new CurrentUsage($this->connection, $auth));
+        $page = $events->forUser($owner, $account, 1);
+        $counts = $analytics->forUser($owner, $account)['audit'];
+        $gateway = new FakePaymentProviderGateway();
+        $service = $this->yooKassaReconciliation($gateway);
+        $gateway->payments['review-reference'] = PaymentProviderException::uncertain();
+        $gateway->lookupFailure = PaymentProviderException::uncertain();
+        $this->assertRefused(fn() => $service->review($actor, $attempt, 'review-reference', $this->uuid()));
+        $this->assertRefused(fn() => $service->closeMissing($actor, $attempt, $this->uuid()));
+        self::assertSame(['payment.review_requested', 'payment.absence_check_requested'], $this->connection->fetchFirstColumn(
+            'SELECT action FROM commercial.audit_events WHERE resource_id=? AND actor_id=? ORDER BY id', [$attempt, $actor],
+        ));
+        foreach (['payment.review', 'payment.absence'] as $prefix) {
+            self::assertSame(['items' => [], 'next_cursor' => null], $events->forUser($owner, $account, action: $prefix));
+        }
+        self::assertEquals($page, $events->forUser($owner, $account, 1));
+        self::assertSame($counts, $analytics->forUser($owner, $account)['audit']);
+
+        $gateway->lookupFailure = null;
+        $correlation = $this->uuid();
+        self::assertSame(1, $service->closeMissing($actor, $attempt, $correlation)['completed']);
+        $failures = $events->forUser($owner, $account, action: 'payment.attempt.failed')['items'];
+        self::assertCount(1, $failures);
+        self::assertNull($failures[0]['correlation_id']);
+        self::assertEquals(new \stdClass(), $failures[0]['metadata']);
+        self::assertSame('provider_payment_not_found', $this->connection->fetchOne(
+            "SELECT metadata->>'failure_code' FROM commercial.audit_events WHERE resource_id=? AND correlation_id=? AND action='payment.attempt.failed'",
+            [$attempt, $correlation],
+        ));
+    }
+
     public function testEmptySearchDuringCheckoutCannotPreventTheOriginalResponseFromBinding(): void
     {
         [$owner, $account, , , , , $invoice] = $this->issuedRubInvoiceContext('yk-inflight');

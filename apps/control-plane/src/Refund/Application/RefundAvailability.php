@@ -36,6 +36,21 @@ SQL;
         return $payment;
     }
 
+    /** Only the original system reservation can initiate a payout for an outstanding upgrade debt. */
+    public static function reservedForPlanChange(Connection $db, string $paymentId, ?string $refundId = null): bool
+    {
+        $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
+        return $db->fetchOne(<<<SQL
+SELECT 1 FROM commercial.subscription_plan_changes debt
+JOIN commercial.payments paid ON paid.invoice_id=debt.invoice_id
+WHERE paid.id=? AND debt.status='paid_unapplied'
+  AND debt.id IS DISTINCT FROM (
+      SELECT $planChange FROM commercial.refunds r WHERE r.id=? AND r.payment_id=paid.id
+  )
+LIMIT 1
+SQL, [$paymentId, $refundId]) !== false;
+    }
+
     /**
      * The command checks this after locking the payment and returning any idempotent result.
      * @param array<string,mixed> $payment
@@ -64,6 +79,8 @@ SQL, [$payment['id'], $payment['id'], RefundHistory::MISSING, $settlingRefundId,
         $blocked = null;
         if ((int) $totals['external_claim'] === 1) {
             $blocked = 'External compensation already claims this payment.';
+        } elseif ($settlingRefundId === null && self::reservedForPlanChange($connection, (string) $payment['id'])) {
+            $blocked = 'The payment is reserved for plan change compensation.';
         } elseif ($payment['receipt_mode'] === 'disabled' || $payment['receipt_mode'] !== $payment['provider_code'] || $payment['receipt_vat_code'] === null
             || !is_string($payment['receipt_payment_subject']) || !is_string($payment['receipt_payment_mode'])) {
             $blocked = 'Refund fiscal configuration is incomplete.';

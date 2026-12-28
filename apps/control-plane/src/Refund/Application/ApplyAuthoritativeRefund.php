@@ -65,13 +65,22 @@ SQL, [$id, $original->refundId]);
             if (is_string($row['provider_refund_id']) && $row['provider_refund_id'] !== $provider->id) {
                 throw new \DomainException('Provider refund reference does not match local state.');
             }
+            // A marker must agree with the existing binding before we record immutable late evidence.
+            // A linked settlement intentionally keeps the original marker on subsequent notifications.
+            if ($row['provider_refund_id'] === null) {
+                $bound = RefundSnapshot::boundId($connection, (string) $row['provider_account_id'], $provider->id);
+                if ($bound !== null) {
+                    if ($provider->status === 'succeeded' && $connection->fetchOne(
+                        "SELECT 1 FROM commercial.refunds WHERE id=? AND settles_refund_id=? AND status='succeeded'",
+                        [$bound, $row['id']]) !== false) {
+                        return false;
+                    }
+                    throw new \DomainException('Provider reference is already bound to another refund.');
+                }
+            }
             if (in_array($row['status'], ['succeeded', 'canceled'], true)) {
                 if ($row['status'] === 'canceled' && $row['last_error_code'] === RefundHistory::MISSING
                     && $provider->status === 'succeeded' && $provider->localRefundId === $row['id']) {
-                    if ($connection->fetchOne("SELECT 1 FROM commercial.refunds WHERE settles_refund_id=? AND provider_refund_id=? AND status='succeeded'",
-                        [$row['id'], $provider->id]) !== false) {
-                        return false;
-                    }
                     $connection->executeStatement('INSERT INTO commercial.refund_late_conflicts(refund_id,provider_refund_id)
                         VALUES (?,?) ON CONFLICT DO NOTHING', [$row['id'], $provider->id]);
                     $connection->executeStatement(<<<'SQL'
@@ -89,11 +98,6 @@ SQL, [$row['commercial_account_id'], $row['id'], $correlationId, $row['commercia
                 }
 
                 return false;
-            }
-            // A marker can identify a local row while the reference already belongs to another
-            // refund on this payment. Check under the payment lock before recording any decision.
-            if ($row['provider_refund_id'] === null && RefundSnapshot::boundId($connection, (string) $row['provider_account_id'], $provider->id) !== null) {
-                throw new \DomainException('Provider reference is already bound to another refund.');
             }
             if ($reviewer !== null && $row['last_error_code'] === 'refund_manual_review') {
                 $connection->executeStatement("INSERT INTO commercial.audit_events

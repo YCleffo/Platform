@@ -5,12 +5,90 @@ declare(strict_types=1);
 namespace ControlPlane\Tests\Integration;
 
 use ControlPlane\Payment\Provider\PaymentProviderException;
+use ControlPlane\Payment\Provider\PaymentProviderSecretResolver;
 use ControlPlane\Payment\Provider\ProviderRefund;
+use ControlPlane\Payment\Provider\YooKassa\YooKassaApi;
+use ControlPlane\Payment\Provider\YooKassa\YooKassaRefundGateway;
+use ControlPlane\Privacy\ControlProviderEgressPolicy;
 use ControlPlane\Refund\Application\ReconcileRefunds;
 use ControlPlane\Tests\Support\FakeRefundProviderGateway;
+use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class YooKassaRefundReconciliationTest extends RefundTestCase
 {
+    #[TestWith(['missing-secret'])]
+    #[TestWith(['retry-missing-secret'])]
+    #[TestWith(['retry-timeout'])]
+    #[TestWith(['expired-during-preparation'])]
+    public function testOnlyAnActualPostStartsOrExtendsTheAbsenceDeadline(string $scenario): void
+    {
+        [$owner, $account, $payment, , $line] = $this->succeededRefundablePayment('refund-transport');
+        $id = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'refund-transport', $this->uuid())['id'];
+        if ($scenario === 'expired-during-preparation') {
+            $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved',
+                reviewed_at=clock_timestamp()-interval '24 hours'+interval '4 seconds', reviewed_by=? WHERE id=?",
+                [$this->integrationOperator('payment')->id(), $id]);
+        } else {
+            $this->approveRefund($id);
+        }
+        $keys = [];
+        $sent = [];
+        $client = new MockHttpClient(function (string $method, string $url, array $options) use (&$keys, &$sent): MockResponse {
+            $sent[] = $this->connection->fetchOne('SELECT clock_timestamp()');
+            self::assertSame('POST', $method);
+            $keys[] = $options['normalized_headers']['idempotence-key'];
+            return new MockResponse('', ['http_code' => 503]);
+        });
+        $secrets = $this->createStub(PaymentProviderSecretResolver::class);
+        $secrets->method('resolve')->willReturnCallback(function () use ($id, $scenario, &$sent): string {
+            if ($scenario === 'missing-secret' || ($scenario === 'retry-missing-secret' && $sent !== [])) {
+                throw new \DomainException('No credentials available.');
+            }
+            if ($scenario === 'expired-during-preparation') {
+                $this->connection->executeQuery("SELECT pg_sleep_until(reviewed_at+interval '24 hours') FROM commercial.refunds WHERE id=?", [$id]);
+            }
+            return 'synthetic-transport-fixture';
+        });
+        $gateway = new YooKassaRefundGateway(new YooKassaApi($client, $secrets, new ControlProviderEgressPolicy(['yookassa' => [
+            'status' => 'allowed', 'country' => 'RU', 'purposes' => ['refund'],
+            'data_categories' => ['payment_reference', 'billing_contact'], 'evidence_reference' => 'fixture',
+        ]])));
+        $submission = $this->refundSubmission($gateway);
+        $state = fn () => $this->connection->fetchAssociative(
+            'SELECT last_attempted_at, missing_check_after FROM commercial.refunds WHERE id=?', [$id]);
+        if (str_starts_with($scenario, 'retry-')) {
+            try {
+                $submission->submit($id, $this->uuid());
+                self::fail('The first POST must expose a lost response.');
+            } catch (PaymentProviderException $error) {
+                self::assertTrue($error->retryable);
+            }
+        }
+        $before = $state();
+        try {
+            self::assertFalse($submission->submit($id, $this->uuid()));
+            self::assertSame('expired-during-preparation', $scenario);
+        } catch (\DomainException $error) {
+            self::assertSame('No credentials available.', $error->getMessage());
+        } catch (PaymentProviderException $error) {
+            self::assertSame('retry-timeout', $scenario);
+            self::assertTrue($error->retryable);
+        }
+        if ($scenario === 'retry-timeout') {
+            self::assertCount(2, $keys);
+            self::assertSame($keys[0], $keys[1]);
+            self::assertTrue($this->connection->fetchOne("SELECT missing_check_after >= ?::timestamptz + interval '24 hours'
+                FROM commercial.refunds WHERE id=?", [$sent[1], $id]));
+        } else {
+            self::assertCount($scenario === 'retry-missing-secret' ? 1 : 0, $keys);
+            self::assertSame($before, $state());
+        }
+    }
+
     /** @return array{string, string} */
     private function expiredRefund(): array
     {

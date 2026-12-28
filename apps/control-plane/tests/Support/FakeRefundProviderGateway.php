@@ -57,8 +57,9 @@ final class FakeRefundProviderGateway implements RefundProviderGateway, RefundLo
         return array_key_first($matches);
     }
 
-    public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
+    public function createRefund(ProviderAccount $account, RefundProviderRequest $request, \Closure $beforeDispatch): ProviderRefund
     {
+        $beforeDispatch();
         $this->createCalls[] = [$account, $request];
         if ($this->duringCreate !== null) {
             ($this->duringCreate)();

@@ -19,7 +19,7 @@ final readonly class YooKassaRefundGateway implements RefundProviderGateway, Ref
     {
     }
 
-    public function createRefund(ProviderAccount $account, RefundProviderRequest $request): ProviderRefund
+    public function createRefund(ProviderAccount $account, RefundProviderRequest $request, \Closure $beforeDispatch): ProviderRefund
     {
         if ($request->currency !== 'RUB' || $request->amountMinor <= 0) {
             throw new \DomainException('YooKassa refund requires positive RUB money.');
@@ -31,7 +31,7 @@ final readonly class YooKassaRefundGateway implements RefundProviderGateway, Ref
             'description' => 'Refund ' . $request->refundId,
         ];
 
-        return $this->api->create($account, 'refunds', $request->providerRequestKey, $payload, $this->parse(...));
+        return $this->api->create($account, 'refunds', $request->providerRequestKey, $payload, $this->parse(...), $beforeDispatch);
     }
 
     public function getRefund(ProviderAccount $account, string $providerRefundId): ProviderRefund

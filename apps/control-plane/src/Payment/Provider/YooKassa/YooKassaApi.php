@@ -28,14 +28,16 @@ final readonly class YooKassaApi
      * @template T
      * @param callable(array<string, mixed>): T $parse
      * @param array<string, mixed> $payload
+     * @param (\Closure(): void)|null $beforeDispatch
      * @return T
      */
-    public function create(ProviderAccount $account, string $resource, string $key, array $payload, callable $parse): mixed
+    public function create(ProviderAccount $account, string $resource, string $key, array $payload, callable $parse,
+        ?\Closure $beforeDispatch = null): mixed
     {
         return $this->request($account, $resource, 'POST', $resource, [
             'headers' => ['Idempotence-Key' => IdentifierPolicy::opaqueKey($key)],
             'json' => $payload,
-        ], $parse);
+        ], $parse, beforeDispatch: $beforeDispatch);
     }
 
     /**
@@ -81,6 +83,7 @@ final readonly class YooKassaApi
      * @template T
      * @param array<string, mixed> $options
      * @param callable(array<string, mixed>): T $parse
+     * @param (\Closure(): void)|null $beforeDispatch
      * @return T
      */
     private function request(
@@ -91,6 +94,7 @@ final readonly class YooKassaApi
         array $options,
         callable $parse,
         #[\SensitiveParameter] ?string $candidateKey = null,
+        ?\Closure $beforeDispatch = null,
     ): mixed {
         if ($account->providerCode !== 'yookassa') {
             throw new \DomainException('Unsupported YooKassa account.');
@@ -107,6 +111,8 @@ final readonly class YooKassaApi
         $options['max_duration'] = 15.0;
         $options['max_redirects'] = 0;
         $options['extra'] = ['trace_content' => false];
+        // Local authorization and dispatch failures must never look like lost provider responses.
+        if ($beforeDispatch !== null) $beforeDispatch();
         try {
             $response = $this->httpClient->request($method, self::API_BASE . $path, $options);
             $status = $response->getStatusCode();

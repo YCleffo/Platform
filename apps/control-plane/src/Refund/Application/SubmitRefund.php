@@ -51,36 +51,31 @@ final readonly class SubmitRefund
         // Approval is the earliest possible POST for a customer request. Automatic compensations
         // can be submitted immediately. The last error timestamp must never extend this window.
         $windowStart = (string) ($row['reviewed_at'] ?? $row['created_at']);
-        $create = $reference === null && !ProviderRequestWindow::expired($windowStart);
-        $first = false;
-        $dispatchPending = $create;
+        $dispatch = $reference === null && !ProviderRequestWindow::expired($windowStart)
+            ? new RefundDispatch($this->connection, $refundId, $windowStart)
+            : null;
         try {
-            if ($create) {
-                if ($this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE payment_id=? AND last_error_code=? LIMIT 1',
-                    [$row['payment_id'], RefundHistory::MISSING]) !== false) {
-                    // A late result for a released reservation must not become a second payout.
-                    $history = RefundHistory::read($this->gateway, $account, $request, (int) $row['merchant_revision']);
-                    $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history->entries, $correlationId);
-                    $accepted = $history->accepted();
-                    if ($accepted !== null) {
-                        // Recover an existing provider operation even if an earlier payout is disputed.
-                        return $this->settle($accepted, $request, $correlationId);
-                    }
-                    if ($conflict !== null) throw $conflict;
-                    $history->assertAbsent($this->connection, (string) $row['payment_id']);
+            $history = null;
+            if ($reference === null && $this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE payment_id=? AND last_error_code=? LIMIT 1',
+                [$row['payment_id'], RefundHistory::MISSING]) !== false) {
+                // Check every released reservation, including during the lookup after the POST window.
+                $history = RefundHistory::read($this->gateway, $account, $request, (int) $row['merchant_revision']);
+                $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history->entries, $correlationId);
+                $accepted = $history->accepted();
+                if ($accepted !== null) {
+                    // Recover an existing provider operation even if an earlier payout is disputed.
+                    $provider = $dispatch !== null ? $accepted : $this->verifiedRefund($account, $request, $accepted->id, true);
+                    return $this->settle($provider, $request, $correlationId);
                 }
-                // Recheck after the transaction as even its commit can cross the deadline.
-                $dispatch = $this->recordDispatch($refundId);
-                if ($dispatch === false || ProviderRequestWindow::expired($windowStart, new \DateTimeImmutable())) {
-                    return false;
-                }
-                $dispatchPending = false;
-                $first = (bool) $dispatch['first_dispatch'];
-                $provider = $this->gateway->createRefund($account, $request);
+                if ($conflict !== null) throw $conflict;
+            }
+            if ($dispatch !== null) {
+                $history?->assertAbsent($this->connection, (string) $row['payment_id']);
+                $provider = $this->gateway->createRefund($account, $request, $dispatch->beforePost(...));
             } else {
                 $lookup = $reference === null;
                 $searched = $lookup && $this->gateway instanceof RefundLookup;
-                if ($searched) {
+                if ($searched && $history === null) {
                     $reference = $this->gateway->findRefund($account, $request);
                 }
                 if (!is_string($reference)) {
@@ -90,16 +85,16 @@ final readonly class SubmitRefund
                 $provider = $this->verifiedRefund($account, $request, $reference, $lookup);
             }
             return $this->settle($provider, $request, $correlationId);
-        } catch (PaymentProviderException $exception) {
-            if ($first && !$exception->retryable) {
+        } catch (RefundDispatchSkipped) {
+            return false;
+        } catch (PaymentProviderException|\DomainException|\InvalidArgumentException $exception) {
+            if ($exception instanceof PaymentProviderException && $dispatch?->wasFirstPost() && !$exception->retryable) {
                 $this->cancelDefinitive($refundId, $exception->errorCode, $correlationId);
             } else {
                 // A rejection on GET or a replay cannot prove that the original refund failed.
-                $this->recordError($refundId, $exception->retryable ? $exception->errorCode : 'refund_manual_review', $originalReference, dispatchPending: $dispatchPending);
+                $code = $exception instanceof PaymentProviderException && $exception->retryable ? $exception->errorCode : 'refund_manual_review';
+                $this->recordError($refundId, $code, $originalReference, postDispatched: $dispatch?->wasDispatched());
             }
-            throw $exception;
-        } catch (\DomainException|\InvalidArgumentException $exception) {
-            $this->recordError($refundId, 'refund_manual_review', $originalReference, dispatchPending: $dispatchPending);
             throw $exception;
         }
     }
@@ -170,14 +165,14 @@ final readonly class SubmitRefund
     /** Read outside the attestation transaction so newly discovered payouts survive a refused decision. */
     public function compensationHistory(string $changeId, string $correlationId): ?RefundHistory
     {
-        $id = $this->canceledCompensation($this->connection, $changeId);
+        $id = $this->closedRefundForHistory($this->connection, $changeId);
         return $id === null ? null : $this->checkHistory($this->snapshots->load($this->connection, $id), $correlationId);
     }
 
     /** The caller holds the change and payment locks. A new or changed reservation requires another check. */
     public function assertCompensationHistory(Connection $db, string $changeId, string $accountId, string $paymentId, ?RefundHistory $history): void
     {
-        $id = $this->canceledCompensation($db, $changeId);
+        $id = $this->closedRefundForHistory($db, $changeId);
         if ($id === null && $history === null) return;
         if ($id === null || $history === null) {
             throw new \DomainException('Provider compensation history requires a fresh check.');
@@ -188,17 +183,20 @@ final readonly class SubmitRefund
         $history->assertComplete($db, $paymentId);
     }
 
-    private function canceledCompensation(Connection $db, string $changeId): ?string
+    private function closedRefundForHistory(Connection $db, string $changeId): ?string
     {
-        $planChange = ReserveUnappliedPlanChangeRefund::PLAN_CHANGE_ID;
-        $ids = $db->fetchFirstColumn(<<<SQL
-SELECT r.id FROM commercial.subscription_plan_changes change
-JOIN commercial.payments payment ON payment.invoice_id=change.invoice_id
+        // A prior customer request may have reached the provider even when no system refund
+        // could be reserved. One snapshot per payment and merchant identifies the full history.
+        $ids = $db->fetchFirstColumn(<<<'SQL'
+SELECT DISTINCT ON (r.payment_id,r.provider_account_id) r.id
+FROM commercial.subscription_plan_changes change
+JOIN commercial.payments payment ON payment.invoice_id=change.invoice_id AND payment.commercial_account_id=change.commercial_account_id
 JOIN commercial.refunds r ON r.payment_id=payment.id
 WHERE change.id=? AND change.status='paid_unapplied' AND change.compensation_status='recovery_required'
-  AND r.status='canceled' AND $planChange=change.id
+  AND r.status='canceled' AND (r.review_status IS NULL OR r.review_status='approved')
+ORDER BY r.payment_id,r.provider_account_id,r.id
 SQL, [$changeId]);
-        if (count($ids) > 1) throw new \DomainException('Several provider compensations match the plan change.');
+        if (count($ids) > 1) throw new \DomainException('Several provider payments match the plan change.');
         return $ids[0] ?? null;
     }
 
@@ -261,9 +259,7 @@ SQL, [$paymentId, RefundHistory::MISSING]) as $row) {
         }
 
         // The list proves completeness. A fresh GET must independently confirm the exact item.
-        $history = RefundHistory::read($this->gateway, $account, $request, (int) $row['merchant_revision']);
-        $conflict = $this->checkClosedRefunds($account, (string) $row['payment_id'], $history->otherRefunds(), $correlationId);
-        if ($conflict !== null) throw $conflict;
+        $history = $this->checkHistory([$row, $account, $request], $correlationId);
         $accepted = $history->accepted();
         if ($accepted === null || $accepted->status !== 'succeeded' || $accepted->completedAt === null
             || $accepted != $this->verifiedRefund($account, $request, $accepted->id, true)) {
@@ -356,45 +352,22 @@ SQL, [$paymentId, RefundHistory::MISSING]) as $row) {
         return $changed;
     }
 
-    /** @return array<string,mixed>|false */
-    private function recordDispatch(string $refundId): array|false
-    {
-        return $this->connection->transactional(static function (Connection $db) use ($refundId): array|false {
-            RefundAvailability::lockPayment($db, $refundId);
-            $row = $db->fetchAssociative(<<<'SQL'
-SELECT payment_id, COALESCE(reviewed_at, created_at) AS window_start, last_attempted_at IS NULL AS first_dispatch
-FROM commercial.refunds WHERE id=? AND status='pending' AND provider_refund_id IS NULL
-    AND last_error_code IS DISTINCT FROM 'refund_manual_review' FOR UPDATE
-SQL, [$refundId]);
-            if ($row === false || ProviderRequestWindow::expired((string) $row['window_start'])) {
-                return false;
-            }
-            if (ReviewRefund::hasOpenConflict($db, (string) $row['payment_id'])) {
-                throw new \DomainException('The payment has an unresolved late refund.');
-            }
-            // Commit the latest dispatch before the POST, including a crash before any response.
-            $db->executeStatement(<<<'SQL'
-WITH dispatch AS (SELECT clock_timestamp() AS sent_at)
-UPDATE commercial.refunds SET last_attempted_at=sent_at,
-    missing_check_after=GREATEST(missing_check_after, sent_at + ? * interval '1 second')
-FROM dispatch WHERE id=?
-SQL, [ProviderRequestWindow::SECONDS, $refundId], [ParameterType::INTEGER]);
-            return $row;
-        });
-    }
-
-    private function recordError(string $refundId, string $code, ?string $originalReference, ?string $completedLookup = null, bool $dispatchPending = false): void
+    /** @param ?bool $postDispatched Null for a read, false for preparation, true for a POST with an uncertain outcome. */
+    private function recordError(string $refundId, string $code, ?string $originalReference, ?string $completedLookup = null, ?bool $postDispatched = null): void
     {
         // The provider may have answered a webhook or a review while the list was being read.
         // Attach evidence only to the exact transition that still owns the original reference.
-        // A failed check before the POST must not be mistaken for a dispatched refund.
-        // Queue progress uses wall time even when multiple batches share a transaction.
-        $this->connection->transactional(static function (Connection $db) use ($refundId, $code, $originalReference, $completedLookup, $dispatchPending): void {
+        // The pre-POST write survives a crash. After an uncertain POST, the observed failure
+        // is a conservative upper bound on transport time. Reads and preparation never extend it.
+        $this->connection->transactional(static function (Connection $db) use ($refundId, $code, $originalReference, $completedLookup, $postDispatched): void {
             RefundAvailability::lockPayment($db, $refundId);
             $db->executeStatement(<<<'SQL'
-WITH held AS (
-    UPDATE commercial.refunds SET last_attempted_at = CASE WHEN ? THEN last_attempted_at ELSE clock_timestamp() END,
-        last_error_code = ?, updated_at = clock_timestamp()
+WITH observed AS (SELECT clock_timestamp() AS failed_at), held AS (
+    UPDATE commercial.refunds SET last_attempted_at = CASE WHEN ? THEN last_attempted_at ELSE failed_at END,
+        missing_check_after = CASE WHEN ? THEN GREATEST(missing_check_after, failed_at + ? * interval '1 second')
+            ELSE missing_check_after END,
+        last_error_code = ?, updated_at = failed_at
+    FROM observed
     WHERE id = ? AND status = 'pending' AND provider_refund_id IS NOT DISTINCT FROM ?
       AND last_error_code IS DISTINCT FROM 'refund_manual_review'
     RETURNING id, commercial_account_id, last_attempted_at, ?::uuid AS lookup_id
@@ -403,7 +376,8 @@ INSERT INTO commercial.audit_events
     (occurred_at, actor_type, commercial_account_id, action, resource_type, resource_id, correlation_id, outcome)
 SELECT last_attempted_at, 'system', commercial_account_id, 'refund.lookup.marker_not_found', 'refund', id, lookup_id, 'success'
 FROM held WHERE lookup_id IS NOT NULL
-SQL, [$dispatchPending, $code, $refundId, $originalReference, $completedLookup], [ParameterType::BOOLEAN]);
+SQL, [$postDispatched === false, $postDispatched === true, ProviderRequestWindow::SECONDS, $code, $refundId, $originalReference, $completedLookup],
+                [ParameterType::BOOLEAN, ParameterType::BOOLEAN, ParameterType::INTEGER]);
         });
     }
 

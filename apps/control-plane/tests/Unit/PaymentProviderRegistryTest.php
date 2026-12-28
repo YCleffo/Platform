@@ -53,9 +53,10 @@ final class PaymentProviderRegistryTest extends TestCase
 
         $reversal = new RefundProviderRequest('refund-key', 'pay', 500, 'USD', 'refund');
         $refund = new ProviderRefund('ref', 'pay', 'succeeded', 500, 'USD', null);
-        $refunds->expects(self::once())->method('createRefund')->with($account, $reversal)->willReturn($refund);
+        $beforeDispatch = static function (): void {};
+        $refunds->expects(self::once())->method('createRefund')->with($account, $reversal, $beforeDispatch)->willReturn($refund);
         $refunds->expects(self::once())->method('getRefund')->with($account, 'ref')->willReturn($refund);
-        self::assertSame($refund, $registry->createRefund($account, $reversal));
+        self::assertSame($refund, $registry->createRefund($account, $reversal, $beforeDispatch));
         self::assertSame($refund, $registry->getRefund($account, 'ref'));
 
         $fiscal = new FiscalReceiptRequest('receipt-key', 'pay', 'buyer@example.test', null, 500, 'USD', [], 'refund', 'ref');

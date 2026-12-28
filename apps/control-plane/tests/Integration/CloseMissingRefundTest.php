@@ -163,10 +163,13 @@ final class CloseMissingRefundTest extends RefundTestCase
     public function testAReadOnlyLookupDoesNotRestartTheWaitAfterTheLastPost(): void
     {
         [$id, $actor] = $this->request();
-        $this->connection->executeStatement("UPDATE commercial.refunds SET last_attempted_at=clock_timestamp(),
-            missing_check_after=clock_timestamp()-interval '1 second' WHERE id=?", [$id]);
+        $deadline = $this->connection->fetchOne("UPDATE commercial.refunds SET last_attempted_at=clock_timestamp(),
+            missing_check_after=clock_timestamp()-interval '1 second', last_error_code=NULL WHERE id=? RETURNING missing_check_after", [$id]);
         $gateway = new FakeRefundProviderGateway();
-        self::assertSame('canceled', $this->refundSubmission($gateway)->closeMissing($actor, $id, $this->uuid())['status']);
+        $service = $this->refundSubmission($gateway);
+        self::assertFalse($service->submit($id, $this->uuid()));
+        self::assertSame($deadline, $this->connection->fetchOne('SELECT missing_check_after FROM commercial.refunds WHERE id=?', [$id]));
+        self::assertSame('canceled', $service->closeMissing($actor, $id, $this->uuid())['status']);
         self::assertSame(1, $gateway->listCalls);
         self::assertSame([], $gateway->createCalls);
     }
@@ -330,6 +333,74 @@ final class CloseMissingRefundTest extends RefundTestCase
         self::assertSame([], $gateway->createCalls);
     }
 
+    public function testExpiredReplacementRecoversItsOwnPaymentAndRecordsAnEarlierLatePayout(): void
+    {
+        [$original, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $original, $this->uuid());
+        $replacement = $this->refundCreator()->create($owner, $account, $payment, [
+            ['invoice_line_id' => $line, 'quantity' => 1, 'unit_amount_minor' => 1000],
+        ], 'expired-replacement', $this->uuid())['id'];
+        $this->connection->executeStatement("UPDATE commercial.refunds SET review_status='approved',
+            reviewed_by=?, reviewed_at=now()-interval '25 hours' WHERE id=?", [$actor, $replacement]);
+        $gateway->refunds['accepted'] = new ProviderRefund('accepted', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $replacement);
+        $gateway->refunds['late'] = new ProviderRefund('late', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $original);
+
+        self::assertTrue($service->submit($replacement, $this->uuid()));
+        self::assertSame('succeeded', $this->refundReader()->one($owner, $account, $replacement)['status']);
+        self::assertTrue(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        self::assertSame('late', $this->connection->fetchOne('SELECT provider_refund_id FROM commercial.refund_late_conflicts WHERE refund_id=?', [$original]));
+        self::assertSame(['late', 'accepted'], array_column($gateway->getCalls, 1));
+        self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testImportedLateEvidenceCanBeReconciledWithoutSendingAnotherRefund(): void
+    {
+        [$id, $actor, $reference, , , $payment] = $this->request();
+        $gateway = new FakeRefundProviderGateway();
+        $service = $this->refundSubmission($gateway);
+        $service->closeMissing($actor, $id, $this->uuid());
+        // The migration can only recover the original local ID from older audit events.
+        $this->connection->executeStatement('INSERT INTO commercial.refund_late_conflicts (refund_id) VALUES (?)', [$id]);
+        $gateway->refunds['verified'] = new ProviderRefund('verified', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        try {
+            $service->resolveLate($actor, $id, $this->uuid());
+            self::fail('A newly identified provider payout requires a fresh check.');
+        } catch (\DomainException) {
+            self::assertTrue(ReviewRefund::hasOpenConflict($this->connection, $payment));
+            self::assertSame('verified', $this->connection->fetchOne(
+                'SELECT provider_refund_id FROM commercial.refund_late_conflicts WHERE refund_id=? AND provider_refund_id IS NOT NULL', [$id]));
+        }
+        $settled = $service->resolveLate($actor, $id, $this->uuid());
+        self::assertSame('succeeded', $settled['status']);
+        self::assertSame($settled, $service->resolveLate($actor, $id, $this->uuid()));
+        self::assertFalse(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        self::assertSame([], $gateway->createCalls);
+        $this->connection->executeStatement('SET CONSTRAINTS ALL IMMEDIATE');
+    }
+
+    public function testMultipleVerifiedPayoutsWithOneMarkerCannotBeForgottenOnTheNextLookup(): void
+    {
+        $gateway = new FakeRefundProviderGateway();
+        [$id, $actor, $reference, , , $payment] = $this->conflict($gateway);
+        $service = $this->refundSubmission($gateway);
+        $gateway->refunds['duplicate'] = new ProviderRefund('duplicate', $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $id);
+        foreach (['both', 'only-first'] as $visible) {
+            if ($visible === 'only-first') unset($gateway->refunds['duplicate']);
+            try {
+                $service->resolveLate($actor, $id, $this->uuid());
+                self::fail('A later list cannot erase a second payout verified in an earlier check.');
+            } catch (\DomainException) {
+                self::assertTrue(ReviewRefund::hasOpenConflict($this->connection, $payment));
+            }
+        }
+        self::assertSame(['duplicate', 'late'], $this->connection->fetchFirstColumn(
+            'SELECT provider_refund_id FROM commercial.refund_late_conflicts WHERE refund_id=? ORDER BY provider_refund_id', [$id]));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM commercial.refunds WHERE settles_refund_id=?', [$id]));
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testResolvingOneLatePayoutDiscoversTheOtherEvenWithoutItsWebhook(): void
     {
         [$original, $actor, $reference, $owner, $account, $payment, $line] = $this->request();
@@ -431,6 +502,34 @@ final class CloseMissingRefundTest extends RefundTestCase
             self::assertSame(['last_attempted_at' => null, 'last_error_code' => 'refund_manual_review'],
                 $this->connection->fetchAssociative('SELECT last_attempted_at, last_error_code FROM commercial.refunds WHERE id=?', [$next]));
         }
+    }
+
+    public function testConflictingMarkerOnABoundReplacementCannotInventAnIrreversibleLatePayout(): void
+    {
+        $gateway = new FakeRefundProviderGateway();
+        [$replacement, $owner, $account, $payment, $original, $reference] = $this->replacement($gateway);
+        $service = $this->refundSubmission($gateway);
+        self::assertFalse($service->submit($replacement, $this->uuid()));
+        $bound = $this->refundReader()->one($owner, $account, $replacement)['provider_refund_id'];
+        self::assertIsString($bound);
+        $webhook = new ReceiveYooKassaWebhook($this->connection, new ProviderAccountLocator($this->connection),
+            new FakePaymentProviderGateway(), $this->authoritativeProcessor(), $gateway, $service);
+        $body = json_encode(['type' => 'notification', 'event' => 'refund.succeeded', 'object' => ['id' => $bound]], JSON_THROW_ON_ERROR);
+        $gateway->refunds[$bound] = new ProviderRefund($bound, $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $original);
+        try {
+            $webhook->receive($body, 'application/json', $this->uuid());
+            self::fail('The provider marker and the existing binding disagree.');
+        } catch (PaymentProviderException $error) {
+            self::assertSame('provider_state_mismatch', $error->errorCode);
+        }
+        self::assertFalse(ReviewRefund::hasOpenConflict($this->connection, $payment));
+        self::assertSame('pending', $this->refundReader()->one($owner, $account, $replacement)['status']);
+        $gateway->refunds[$bound] = new ProviderRefund($bound, $reference, 'succeeded', 1000, 'RUB', new \DateTimeImmutable(), $replacement);
+        self::assertSame('processed', $webhook->receive($body, 'application/json', $this->uuid())['status']);
+        self::assertSame('canceled', $this->refundReader()->one($owner, $account, $original)['status']);
+        self::assertSame('succeeded', $this->refundReader()->one($owner, $account, $replacement)['status']);
+        self::assertSame(1000, $this->paymentReader()->get($owner, $account, $payment)['refunded_minor']);
+        self::assertCount(1, $gateway->createCalls);
     }
 
     public function testReplacementDoesNotSendIfWebhookBindsItDuringTheFreshCheck(): void
