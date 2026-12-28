@@ -23,7 +23,9 @@ try {
     echo $db->createCommand('SELECT pg_backend_pid()')->queryScalar() . PHP_EOL;
     fflush(STDOUT);
     $container->get(DeviceStore::class)->startSession(
-        new Scope($org, $account, $teacher, 'en-US', 'UTC'), $device, $student,
+        new Scope($org, $account, $teacher, 'en-US', 'UTC'),
+        $device,
+        $student,
         ['personId' => $person, 'name' => 'Learner'],
     );
     echo 'started';

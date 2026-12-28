@@ -441,8 +441,10 @@ final class DeviceManagementTest extends TestCase
             $this->assertError(404, fn() => $start($this->id()), 'not_found');
             $db->createCommand('UPDATE education.students SET owner_account_id=uuidv7() WHERE id=:id', [':id' => $student])->execute();
             $this->assertError(404, fn() => $start($person), 'not_found');
-            $db->createCommand('UPDATE education.students SET owner_account_id=:owner, organization_id=uuidv7() WHERE id=:id',
-                [':id' => $student, ':owner' => $this->scope->accountId])->execute();
+            $db->createCommand(
+                'UPDATE education.students SET owner_account_id=:owner, organization_id=uuidv7() WHERE id=:id',
+                [':id' => $student, ':owner' => $this->scope->accountId],
+            )->execute();
             $this->assertError(404, fn() => $start($person), 'not_found');
             self::assertNull($store->activeSession($device));
             self::assertSame([], $store->commands($this->scope, $device));
@@ -508,7 +510,8 @@ final class DeviceManagementTest extends TestCase
                 // Pause erasure after its first resource lock. The session writer
                 // must not already hold the computer while waiting on this room.
                 $this->db->createCommand(
-                    'SELECT id FROM device_management.classrooms WHERE id=:room FOR UPDATE', [':room' => $room],
+                    'SELECT id FROM device_management.classrooms WHERE id=:room FOR UPDATE',
+                    [':room' => $room],
                 )->queryScalar();
                 $worker = proc_open([
                     PHP_BINARY, dirname(__DIR__) . '/Support/device-session-race-worker.php',
@@ -523,7 +526,8 @@ final class DeviceManagementTest extends TestCase
                 $deadline = microtime(true) + 10;
                 do {
                     $waiting = $this->db->createCommand(
-                        'SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))', [':pid' => $pid],
+                        'SELECT pg_backend_pid() = ANY(pg_blocking_pids(:pid))',
+                        [':pid' => $pid],
                     )->queryScalar();
                     if ($waiting) {
                         break;
