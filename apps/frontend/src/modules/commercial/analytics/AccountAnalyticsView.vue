@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { commercialAnalytics } from '@/core/api';
 import { billingStatusLabel, subscriptionBillingVariant } from '../billing/billingPresentation';
+import { refundPublicationLabel, supportsAuditAction } from '../audit/refundPublication';
 import { sessionEpoch } from '@/core/auth/session';
 import { RequestAbortedError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -51,11 +52,13 @@ const outcomeEntries = computed(() =>
   })),
 );
 const actionEntries = computed(() =>
-  (data.value?.audit.by_action ?? []).map((item) => ({
-    key: item.action,
-    label: item.action,
-    value: item.count,
-  })),
+  (data.value?.audit.by_action ?? [])
+    .filter(({ action }) => supportsAuditAction(action))
+    .map((item) => ({
+      key: item.action,
+      label: refundPublicationLabel(item.action, t) ?? item.action,
+      value: item.count,
+    })),
 );
 const dailyEntries = computed(() =>
   (data.value?.audit.by_day ?? []).map((item) => ({

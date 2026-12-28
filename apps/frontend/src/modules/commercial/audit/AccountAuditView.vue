@@ -17,9 +17,15 @@ import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
+import {
+  refundPublicationAmount,
+  refundPublicationLabel,
+  refundPublicationReason,
+  supportsAuditAction,
+} from './refundPublication';
 
 const route = useRoute();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const accountId = computed(() => String(route.params.accountId ?? ''));
 const items = ref<AuditEvent[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -37,39 +43,56 @@ onBeforeUnmount(() => {
   request?.abort();
 });
 
-const columns = computed<AppDataTableColumn<AuditEvent>[]>(() => [
+const refundsOnly = computed(() => items.value.every((row) => row.resource_type === 'refund'));
+const allColumns = computed<AppDataTableColumn<AuditEvent>[]>(() => [
   {
     key: 'action',
     label: t('audit.actionFilter'),
     mobile: 'primary',
-    value: ({ action }) => auditActionTitle(action),
+    value: ({ action }) => refundPublicationLabel(action, t) ?? auditActionTitle(action),
   },
   { key: 'outcome', label: t('audit.outcome') },
   { key: 'occurred_at', label: t('picker.dateTime'), format: 'datetime' },
   {
     key: 'actor',
     label: t('audit.actor'),
-    value: ({ actor_type, actor_id }) =>
-      [
-        t(actor_type === 'system' ? 'workbench.actors.system' : 'workbench.actors.account'),
-        actor_id,
-      ]
-        .filter(Boolean)
-        .join(' · '),
+    value: ({ resource_type, actor_type, actor_id }) =>
+      resource_type === 'refund'
+        ? '—'
+        : [
+            t(actor_type === 'system' ? 'workbench.actors.system' : 'workbench.actors.account'),
+            actor_id,
+          ]
+            .filter(Boolean)
+            .join(' · '),
   },
   {
     key: 'resource',
-    label: t('audit.resource'),
-    value: ({ resource_type, resource_id }) =>
-      [
-        codeLabel('audit.resources.' + resource_type, resource_type, 'audit.otherResource'),
-        resource_id,
-      ]
-        .filter(Boolean)
-        .join(' · '),
+    label: refundsOnly.value ? t('billing.refundTotal') : t('audit.resource'),
+    value: (row) =>
+      row.resource_type === 'refund'
+        ? refundPublicationAmount(row, locale.value)
+        : [
+            codeLabel(
+              'audit.resources.' + row.resource_type,
+              row.resource_type,
+              'audit.otherResource',
+            ),
+            row.resource_id,
+          ]
+            .filter(Boolean)
+            .join(' · '),
   },
-  { key: 'metadata', label: t('audit.metadata') },
+  {
+    key: 'metadata',
+    label: refundsOnly.value ? t('billing.refundRejectionReason') : t('audit.metadata'),
+  },
 ]);
+const columns = computed(() =>
+  refundsOnly.value
+    ? allColumns.value.filter(({ key }) => key !== 'actor' && key !== 'outcome')
+    : allColumns.value,
+);
 
 async function load(reset: boolean): Promise<void> {
   if (!reset && (loading.value || loadingMore.value || nextCursor.value === null)) return;
@@ -105,7 +128,8 @@ async function load(reset: boolean): Promise<void> {
     items.value = [
       ...(reset ? [] : items.value),
       ...page.items.filter((item) => {
-        if (seen.has(item.id)) return false;
+        if (seen.has(item.id) || !supportsAuditAction(item.action, item.resource_type))
+          return false;
         seen.add(item.id);
         return true;
       }),
@@ -211,13 +235,17 @@ watch([accountId, sessionEpoch], resetFilters, { immediate: true, flush: 'sync' 
       min-width="46rem"
     >
       <template #cell-action="{ row, value }">
+        <template v-if="row.resource_type === 'refund'">{{ value }}</template>
         <AppAuditAction
+          v-else
           :code="row.action"
           :title="value"
         />
       </template>
       <template #cell-outcome="{ row }">
+        <template v-if="row.resource_type === 'refund'">—</template>
         <AppBadge
+          v-else
           :variant="outcomeVariant(row.outcome)"
           dot
         >
@@ -225,8 +253,11 @@ watch([accountId, sessionEpoch], resetFilters, { immediate: true, flush: 'sync' 
         </AppBadge>
       </template>
       <template #cell-metadata="{ row }">
+        <template v-if="row.resource_type === 'refund'">
+          {{ refundPublicationReason(row) }}
+        </template>
         <AppButton
-          v-if="Object.keys(row.metadata).length > 0"
+          v-else-if="Object.keys(row.metadata).length > 0"
           variant="secondary"
           icon="info"
           :label="$t('audit.metadata')"

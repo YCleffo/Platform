@@ -256,6 +256,9 @@ describe('account audit cursor and filter scope', () => {
         await flushPromises();
         expect(wrapper.text()).toContain(i18n.global.t('billing.status.rejected'));
         expect(wrapper.text()).toContain(i18n.global.t('billing.status.requested'));
+        expect(wrapper.text()).toContain(i18n.global.t('billing.refundTotal'));
+        expect(wrapper.text()).toContain(i18n.global.t('billing.refundRejectionReason'));
+        expect(wrapper.text()).not.toContain(i18n.global.t('audit.actor'));
         expect(wrapper.element.textContent).toContain(formatMoney(12550, 'RUB', language));
         expect(wrapper.text()).toContain('2026');
         expect(wrapper.text().match(/Already adjusted/g)).toHaveLength(1);
@@ -267,6 +270,26 @@ describe('account audit cursor and filter scope', () => {
         ).toBe(false);
       }
       expect(api.events).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps ordinary actor details in mixed feeds but omits incompatible refund records', async () => {
+    api.events.mockResolvedValueOnce({
+      items: [
+        { ...event('commercial_account.created'), actor_id: 'customer' },
+        { ...event('refund.approved'), resource_type: 'refund', actor_id: 'reviewer' },
+        { ...event('refund.requested'), resource_type: '', actor_id: 'incompatible' },
+      ],
+      next_cursor: null,
+    });
+    const wrapper = mount(Audit, options);
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain('customer');
+      expect(wrapper.text()).toContain(i18n.global.t('billing.status.approved'));
+      expect(wrapper.html()).not.toMatch(/reviewer|incompatible/);
     } finally {
       wrapper.unmount();
     }
