@@ -94,10 +94,93 @@ final class HomeworkActivitiesTest extends HomeworkFixture
             $start['attempt']['id'],
         );
         self::assertFalse($failed['passed']);
+        $preview = $this->detail($assignment['id'])['submission'];
+        self::assertSame($start['attempt']['id'], $preview['activityResult']['attemptId'] ?? null);
+        self::assertFalse($preview['activityResult']['passed']);
         $this->rejection(422, fn() => $this->submit($assignment['id']));
         $passed = $this->finish($assignment['id'], $this->learner['scope'], 25);
+        $reattached = $this->activities->attach($this->learner['scope'], $assignment['id'], $start['attempt']['id']);
+        self::assertSame($passed, $reattached['submission']['activityResult']['attemptId']);
         $submitted = $this->submit($assignment['id']);
         self::assertSame($passed, $submitted['submission']['currentVersion']['activityAttemptId']);
+    }
+
+    public function testRussianTypingAttachmentAndSubmissionExposeThePublishedResultThroughThePublicKey(): void
+    {
+        $assignment = $this->typing([
+            'attemptPolicy' => 'best', 'dueAt' => null,
+            'activityConfig' => ['timeLimitSeconds' => 15, 'language' => 'ru'],
+        ]);
+        $scope = $this->learner['scope'];
+        $started = $this->activities->start($scope, $assignment['id']);
+        $attempt = $started['attempt']['id'];
+        $this->education->write('student_finish_attempt', $scope, [
+            'typed' => mb_substr($started['exercise']['text'], 0, 35, 'UTF-8'),
+            'elapsedSeconds' => 15,
+        ], $attempt);
+        $attached = $this->activities->attach($scope, $assignment['id'], $attempt);
+        $submission = $attached['submission'];
+        self::assertSame($attempt, $submission['activityResult']['attemptId'] ?? null);
+        self::assertTrue($submission['activityResult']['resultsPublished']);
+        self::assertTrue($submission['activityResult']['passed']);
+        self::assertFalse($submission['activityResult']['speedMeasured']);
+        self::assertSame(35, $submission['activityResult']['keystrokes']);
+        self::assertNull($this->detail($assignment['id'], $this->peer['scope'])['submission']['activityResult']);
+        $input = ['version' => $submission['version'], 'idempotencyKey' => $this->id()];
+        $submitted = $this->homework->write('submit', $scope, $input, $assignment['id']);
+        $teacher = $this->homework->read('teacher_submission_detail', $this->teacher, [], $submission['id']);
+        foreach ([$attached, $this->detail($assignment['id']), $submitted, $teacher] as $detail) {
+            self::assertArrayNotHasKey('selectedActivityResult', $detail['submission']);
+            self::assertSame($attempt, $detail['submission']['selectedActivityAttemptId']);
+            self::assertSame($submission['activityResult'], $detail['submission']['activityResult']);
+        }
+        $this->sameResponse($submitted, $this->homework->write('submit', $scope, $input, $assignment['id']));
+        // Old snapshots held a draft selection under a private key, even when the policy chose a different attempt.
+        self::assertSame(1, $this->db->createCommand(<<<'SQL'
+            UPDATE education.homework_idempotency
+            SET response = jsonb_set(response, '{submission}', (response->'submission') || jsonb_build_object(
+                'selectedActivityAttemptId', uuidv7(), 'activityResult', NULL,
+                'selectedActivityResult', jsonb_build_object('attemptId', uuidv7())))
+            WHERE organization_id=CAST(:org AS uuid) AND actor_account_id=CAST(:actor AS uuid)
+              AND operation='submit' AND idempotency_key=CAST(:key AS uuid)
+            SQL, [':org' => $scope->organizationId, ':actor' => $scope->actor(), ':key' => $input['idempotencyKey']])->execute());
+        $this->sameResponse($submitted, $this->homework->write('submit', $scope, $input, $assignment['id']));
+        $this->rejection(404, fn() => $this->homework->read('teacher_submission_detail', $this->outsider, [], $submission['id']));
+    }
+
+    public function testARestrictedOrUnpublishedResultIsNotDisclosedByTheSubmissionOrItsReplay(): void
+    {
+        $assignment = $this->typing(['dueAt' => null]);
+        $scope = $this->learner['scope'];
+        $attempt = $this->finish($assignment['id'], $scope);
+        $draft = $this->detail($assignment['id'])['submission'];
+        $input = ['version' => $draft['version'], 'idempotencyKey' => $this->id()];
+        $submit = fn() => $this->homework->write('submit', $scope, $input, $assignment['id']);
+        $submitted = $submit();
+        $engine = $this->container->get(ActivityEngineService::class);
+        $teacher = $this->teacher->identity();
+        $engine->publishAttemptResults($teacher, $scope->organizationId, $attempt, false);
+        $hidden = function (array $detail): void {
+            $work = $detail['submission'];
+            self::assertNull($work['activityResult']);
+            self::assertNull($work['currentVersion']['activityResult']);
+            self::assertNull($work['versions'][0]['activityResult']);
+            self::assertArrayNotHasKey('selectedActivityResult', $work);
+        };
+        $hidden($this->detail($assignment['id']));
+        $hidden($submit());
+        $engine->publishAttemptResults($teacher, $scope->organizationId, $attempt);
+        self::assertSame($attempt, $this->detail($assignment['id'])['submission']['activityResult']['attemptId'] ?? null);
+        $this->db->createCommand(
+            "INSERT INTO core.privacy_processing_blocks
+            (subject_person_id,scope_type,resource_type,resource_id,reason_code,created_by_account_id,started_at)
+            VALUES(CAST(:person AS uuid),'resource','education.attempt',CAST(:attempt AS uuid),'subject_request',CAST(:actor AS uuid),now()-interval '1 minute')",
+            [':person' => $scope->personId, ':attempt' => $attempt, ':actor' => $this->teacher->accountId],
+        )->execute();
+        $hidden($this->detail($assignment['id']));
+        $hidden($this->homework->read('teacher_submission_detail', $this->teacher, [], $draft['id']));
+        $hidden($submit());
+        self::assertSame(1, $this->rowCount('homework_submission_versions', 'submission_id', $submitted['submission']['id']));
     }
 
     public function testRussianTypingCountsCharactersAndRejectsChangingAFinishedAnswer(): void
@@ -460,11 +543,18 @@ SQL)->execute();
         $assignment = $this->typing(['attemptPolicy' => $policy, 'maxAttempts' => 3, 'dueAt' => null]);
         $attempts = [$this->finish($assignment['id'], $this->learner['scope'], 10),
             $this->finish($assignment['id'], $this->learner['scope']), $this->finish($assignment['id'], $this->learner['scope'], 20)];
+        $preview = $this->activities->attach($this->learner['scope'], $assignment['id'], $attempts[($expected + 1) % 3])['submission'];
+        self::assertSame($attempts[$expected], $preview['activityResult']['attemptId'] ?? null);
+        self::assertSame($attempts[$expected], $preview['selectedActivityAttemptId']);
         $this->rejection(409, fn() => $this->activities->start($this->learner['scope'], $assignment['id']), 'attempt_limit_reached');
         $this->clock->instant = new \DateTimeImmutable();
         $this->submit($assignment['id']);
         $first = $this->detail($assignment['id'])['submission'];
         self::assertSame($attempts[$expected], $first['currentVersion']['activityAttemptId']);
+        self::assertSame($attempts[$expected], $first['selectedActivityAttemptId']);
+        self::assertSame($first['currentVersion']['activityResult'], $first['activityResult']);
+        $review = $this->homework->read('teacher_submission_detail', $this->teacher, [], $first['id'])['submission'];
+        self::assertSame($first['activityResult'], $review['activityResult']);
         self::assertCount(1, $first['versions']);
         $this->clock->instant = new \DateTimeImmutable();
         $this->homework->write(
@@ -475,6 +565,10 @@ SQL)->execute();
         );
         // Replayed attachment is harmless, but already consumed evidence cannot create another answer version.
         $this->activities->attach($this->learner['scope'], $assignment['id'], $attempts[$expected]);
+        $returned = $this->detail($assignment['id'])['submission'];
+        self::assertNull($returned['selectedActivityAttemptId']);
+        self::assertNull($returned['activityResult']);
+        self::assertSame($attempts[$expected], $returned['versions'][0]['activityResult']['attemptId']);
         // An unused attempt finished before the return is old work, not a new revision.
         $this->rejection([409,422], fn() => $this->submit($assignment['id']));
         self::assertSame(1, $this->rowCount('homework_submission_versions', 'submission_id', $first['id']));
@@ -485,6 +579,7 @@ SQL)->execute();
         $resubmitted = $this->detail($assignment['id'])['submission'];
         self::assertSame('RESUBMITTED', $resubmitted['state']);
         self::assertSame($fresh, $resubmitted['currentVersion']['activityAttemptId']);
+        self::assertSame($fresh, $resubmitted['activityResult']['attemptId']);
         self::assertCount(2, $resubmitted['versions']);
     }
 
