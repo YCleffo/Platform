@@ -6,6 +6,7 @@ namespace ControlPlane\Subscription\Application;
 
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Billing\Domain\Money;
+use ControlPlane\Refund\Application\ReserveUnappliedPlanChangeRefund;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
@@ -20,7 +21,8 @@ final readonly class GetSubscriptionPlanChange
             throw new \InvalidArgumentException('Invalid plan change identifier.');
         }
         $this->authorization->requirePermission($userId, $accountId, 'account.read');
-        $row = $this->connection->fetchAssociative(<<<'SQL'
+        $settled = ReserveUnappliedPlanChangeRefund::SETTLED;
+        $row = $this->connection->fetchAssociative(<<<SQL
 SELECT c.id, c.source_subscription_id, c.target_subscription_id, c.old_plan_price_id,
        c.new_plan_price_id, c.old_quantity, c.new_quantity, c.change_kind, c.status,
        c.compensation_status, c.compensation_reason,
@@ -31,10 +33,7 @@ SELECT c.id, c.source_subscription_id, c.target_subscription_id, c.old_plan_pric
          SELECT 1 FROM commercial.external_compensation_attestations e
          WHERE e.plan_change_id=c.id AND e.status='approved'
        ) THEN 'external'
-       WHEN c.status='refunded' AND EXISTS (
-         SELECT 1 FROM commercial.refunds r WHERE r.payment_id=p.id AND r.status='succeeded'
-           AND r.client_request_key='plan-change-unapplied-' || c.id::text
-       ) THEN 'provider' ELSE NULL END AS compensation_origin
+       WHEN c.status='refunded' AND $settled THEN 'provider' ELSE NULL END AS compensation_origin
 FROM commercial.subscription_plan_changes c
 LEFT JOIN commercial.invoices i ON i.id = c.invoice_id
 LEFT JOIN commercial.payments p ON p.invoice_id = i.id

@@ -11,6 +11,16 @@ use Symfony\Component\Uid\Uuid;
 /** Reserve a full refund with the existing provider reconciliation workflow. */
 final readonly class ReserveUnappliedPlanChangeRefund
 {
+    /** A linked settlement retains the original reservation key. Aliases c and p are the change and payment. */
+    public const SETTLED = <<<'SQL'
+EXISTS (
+ SELECT FROM commercial.refunds r
+ JOIN commercial.refunds original ON original.id=COALESCE(r.settles_refund_id,r.id)
+ WHERE r.payment_id=p.id AND p.status='succeeded' AND r.status='succeeded' AND r.amount_minor=p.amount_minor
+   AND original.review_status IS NULL AND original.client_request_key='plan-change-unapplied-' || c.id::text
+)
+SQL;
+
     /** A null review also occurs on historical customer refunds. Require the exact system reservation. Alias r is commercial.refunds. */
     public const PLAN_CHANGE_ID = <<<'SQL'
 (

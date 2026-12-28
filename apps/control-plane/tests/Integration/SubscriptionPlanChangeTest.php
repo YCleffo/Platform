@@ -1552,6 +1552,103 @@ final class SubscriptionPlanChangeTest extends RefundTestCase
         self::assertSame(['paid_unapplied', 'refunded'], $this->changeColumn('status', $changes));
     }
 
+    public function testVerifiedLatePaymentBeforeRecoveryDoesNotIssueAnotherCompensationCase(): void
+    {
+        [$changes, $refunds] = $this->expiredCompensations('before-recovery');
+        $gateway = new FakeRefundProviderGateway();
+        $submission = $this->refundSubmission($gateway);
+        $actor = $this->integrationOperator('payment')->id();
+        $id = $refunds[0];
+        self::assertFalse($submission->submit($id, $this->uuid()));
+        self::assertSame('canceled', $submission->closeMissing($actor, $id, $this->uuid())['status']);
+        [, $merchant, $request] = (new RefundSnapshot())->load($this->connection, $id);
+        $late = new ProviderRefund('already-paid', $request->providerPaymentId, 'succeeded', $request->amountMinor,
+            $request->currency, new \DateTimeImmutable(), $id);
+        $gateway->refunds[$late->id] = $late;
+        try {
+            $submission->processAuthoritative($merchant, $late, $this->uuid());
+            self::fail('Conflicting evidence must not close a system refund automatically.');
+        } catch (\DomainException) {
+            self::addToAssertionCount(1);
+        }
+        self::assertSame('succeeded', $submission->resolveLate($actor, $id, $this->uuid())['status']);
+        self::assertSame(0, (new MarkFailedPlanChangeCompensations($this->connection))->runBatch(100, $this->uuid()));
+        self::assertSame(1, (new FinalizeRefundedPlanChanges($this->connection))->runBatch(100, $this->uuid()));
+        self::assertSame(['refunded', 'paid_unapplied'], $this->changeColumn('status', $changes));
+        self::assertSame([], $gateway->createCalls);
+    }
+
+    public function testLatePayoutCannotCompeteWithAnExternalAttestationOrBeLostDuringHandover(): void
+    {
+        [$changes, $refunds] = $this->expiredCompensations('late-system');
+        $gateway = new FakeRefundProviderGateway();
+        $submission = $this->refundSubmission($gateway);
+        $first = $this->integrationOperator('payment')->id();
+        $second = $this->integrationOperator('payment')->id();
+        $external = new ExternalPlanChangeCompensation($this->connection);
+        $recovery = new MarkFailedPlanChangeCompensations($this->connection);
+        $hash = hash('sha256', 'transfer proof');
+        $references = [];
+        foreach ($refunds as $i => $id) {
+            self::assertFalse($submission->submit($id, $this->uuid()));
+            self::assertSame('canceled', $submission->closeMissing($first, $id, $this->uuid())['status']);
+        }
+        self::assertSame(2, $recovery->runBatch(100, $this->uuid()));
+        foreach ($refunds as $i => $id) {
+            $proposal = $external->propose($first, $changes[$i], 'bank-late-' . $i, 'urn:proof:late', $hash, $this->uuid());
+            $references[$i] = $proposal['id'];
+            if ($i === 1) {
+                self::assertSame('approved', $external->review($second, $proposal['id'], 'bank-late-1', 'urn:proof:late',
+                    $hash, true, null, $this->uuid())['status']);
+            }
+            [, $merchant, $request] = (new RefundSnapshot())->load($this->connection, $id);
+            $late = new ProviderRefund('late-' . $i, $request->providerPaymentId, 'succeeded', $request->amountMinor,
+                $request->currency, new \DateTimeImmutable(), $id);
+            $gateway->refunds[$late->id] = $late;
+            try {
+                $submission->processAuthoritative($merchant, $late, $this->uuid());
+                self::fail('Conflicting evidence must not close a system refund automatically.');
+            } catch (\DomainException) {
+                self::addToAssertionCount(1);
+            }
+            try {
+                $submission->resolveLate($first, $id, $this->uuid());
+                self::fail('A proposed or confirmed transfer must not be overwritten.');
+            } catch (\DomainException) {
+                self::assertFalse($this->connection->fetchOne('SELECT 1 FROM commercial.refunds WHERE settles_refund_id=?', [$id]));
+            }
+        }
+        try {
+            $external->review($second, $references[0], 'bank-late-0', 'urn:proof:late', $hash, true, null, $this->uuid());
+            self::fail('Conflicting provider success prevents confirmation of the external transfer.');
+        } catch (\DomainException) {
+            self::assertSame('proposed', $external->current($first, $changes[0])['status']);
+        }
+        self::assertSame('rejected', $external->review($second, $references[0], 'bank-late-0', 'urn:proof:late',
+            $hash, false, 'The evidence does not prove a separate transfer', $this->uuid())['status']);
+        try {
+            $external->propose($first, $changes[0], 'bank-late-new', 'urn:proof:other', $hash, $this->uuid());
+            self::fail('The outstanding conflict must also block new external proposals.');
+        } catch (\DomainException) {
+            self::addToAssertionCount(1);
+        }
+        self::assertSame('succeeded', $submission->resolveLate($first, $refunds[0], $this->uuid())['status']);
+        $this->connection->executeStatement('SET CONSTRAINTS ALL IMMEDIATE');
+        $finalizer = new FinalizeRefundedPlanChanges($this->connection);
+        self::assertSame(1, $finalizer->runBatch(100, $this->uuid()));
+        self::assertSame(0, $finalizer->runBatch(100, $this->uuid()));
+        self::assertSame(['refunded', 'refunded'], $this->changeColumn('status', $changes));
+        $reader = new GetSubscriptionPlanChange($this->connection, new AccountAuthorization($this->connection));
+        foreach ($changes as $i => $change) {
+            $account = $this->connection->fetchOne('SELECT commercial_account_id FROM commercial.subscription_plan_changes WHERE id=?', [$change]);
+            $owner = $this->connection->fetchOne("SELECT control_user_id FROM commercial.commercial_account_memberships WHERE commercial_account_id=? AND role='owner'", [$account]);
+            self::assertIsString($owner);
+            self::assertIsString($account);
+            self::assertSame($i === 0 ? 'provider' : 'external', $reader->get($owner, $account, $change)['compensation_origin']);
+        }
+        self::assertSame([], $gateway->createCalls);
+    }
+
     public function testMissingSystemRefundTransfersTheDebtWithoutOpeningAnotherPayout(): void
     {
         [$changes, $refunds] = $this->expiredCompensations('missing-system');

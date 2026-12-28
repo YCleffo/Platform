@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ControlPlane\Subscription\Application;
 
 use ControlPlane\Billing\Authorization\FinancialOperator;
+use ControlPlane\Refund\Application\ReviewRefund;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Uid\Uuid;
@@ -91,7 +92,7 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
                 || $row['plan_change_id'] !== $changeId) {
                 throw new \DomainException('Plan change is no longer awaiting external compensation.');
             }
-            $payment = $this->settledPaymentWithoutProviderRefund($db, $change);
+            $payment = $this->settledPaymentWithoutProviderRefund($db, $change, rejecting: !$approve);
             if ($row['payment_id'] !== $payment['id'] || (int) $row['amount_minor'] !== (int) $payment['amount_minor']
                 || $row['currency'] !== $payment['currency']) {
                 throw new \DomainException('External compensation amount no longer matches the settled payment.');
@@ -150,13 +151,16 @@ SQL, [$changeId, $payment['id'], $payment['amount_minor'], $payment['currency'],
      * @param array<string, mixed> $change
      * @return array<string, mixed>
      */
-    private function settledPaymentWithoutProviderRefund(Connection $db, array $change): array
+    private function settledPaymentWithoutProviderRefund(Connection $db, array $change, bool $rejecting = false): array
     {
         $payments = $db->fetchAllAssociative("SELECT id, amount_minor, currency FROM commercial.payments WHERE invoice_id=? AND status='succeeded' FOR UPDATE", [$change['invoice_id']]);
         if (count($payments) !== 1 || (int) $payments[0]['amount_minor'] <= 0) {
             throw new \DomainException('Exactly one positive settled payment is required.');
         }
         $payment = $payments[0];
+        if (!$rejecting && ReviewRefund::hasOpenConflict($db, (string) $payment['id'])) {
+            throw new \DomainException('The payment has an unresolved late refund.');
+        }
         if ($db->fetchOne("SELECT 1 FROM commercial.refunds WHERE payment_id=? AND status IN ('pending','succeeded') LIMIT 1", [$payment['id']]) !== false) {
             throw new \DomainException('Provider refund is pending or already succeeded.');
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Subscription\Application;
 
+use ControlPlane\Refund\Application\ReserveUnappliedPlanChangeRefund;
 use ControlPlane\Shared\Application\IsolatedBatch;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -24,18 +25,16 @@ final readonly class FinalizeRefundedPlanChanges
         if ($limit < 1 || $limit > 1000 || !Uuid::isValid($correlationId)) {
             throw new \InvalidArgumentException('Invalid refunded plan change batch.');
         }
-        $ids = $this->connection->fetchFirstColumn(<<<'SQL'
+        $settled = ReserveUnappliedPlanChangeRefund::SETTLED;
+        $ids = $this->connection->fetchFirstColumn(<<<SQL
 SELECT c.id FROM commercial.subscription_plan_changes c
-JOIN commercial.payments p ON p.invoice_id = c.invoice_id AND p.status = 'succeeded'
-JOIN commercial.refunds r ON r.payment_id = p.id AND r.status = 'succeeded'
- AND r.client_request_key = 'plan-change-unapplied-' || c.id::text
- AND r.amount_minor = p.amount_minor
-WHERE c.status = 'paid_unapplied'
+JOIN commercial.payments p ON p.invoice_id = c.invoice_id
+WHERE c.status = 'paid_unapplied' AND $settled
 ORDER BY c.requested_at, c.id LIMIT ?
 SQL, [$limit], [ParameterType::INTEGER]);
         $count = 0;
-        $this->batch->runAll('plan_change.finalize_refund', $correlationId, $ids, function (string $id) use ($correlationId, &$count): void {
-            $count += $this->connection->transactional(function (Connection $db) use ($id, $correlationId): int {
+        $this->batch->runAll('plan_change.finalize_refund', $correlationId, $ids, function (string $id) use ($correlationId, &$count, $settled): void {
+            $count += $this->connection->transactional(function (Connection $db) use ($id, $correlationId, $settled): int {
                 $sourceId = $db->fetchOne('SELECT source_subscription_id FROM commercial.subscription_plan_changes WHERE id = ?', [$id]);
                 if (!is_string($sourceId)) {
                     return 0;
@@ -46,11 +45,10 @@ SQL, [$limit], [ParameterType::INTEGER]);
                     || !is_string($change['target_subscription_id']) || !is_string($change['invoice_id'])) {
                     return 0;
                 }
-                $refunded = $db->fetchOne(<<<'SQL'
-SELECT 1 FROM commercial.payments p JOIN commercial.refunds r ON r.payment_id = p.id
-WHERE p.invoice_id = ? AND p.status = 'succeeded' AND r.status = 'succeeded'
-  AND r.client_request_key = ? AND r.amount_minor = p.amount_minor
-SQL, [$change['invoice_id'], 'plan-change-unapplied-' . $id]);
+                $refunded = $db->fetchOne(<<<SQL
+SELECT 1 FROM commercial.subscription_plan_changes c JOIN commercial.payments p ON p.invoice_id=c.invoice_id
+WHERE c.id=? AND $settled
+SQL, [$id]);
                 if ($refunded === false) {
                     return 0;
                 }
