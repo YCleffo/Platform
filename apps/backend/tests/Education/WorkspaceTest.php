@@ -714,12 +714,31 @@ final class WorkspaceTest extends TestCase
         self::assertSame($this->organization, $this->access->scope($this->actor, $this->organization, 'education.schedule.manage')->organizationId);
     }
 
+    public function testTodayAndYesterdayFollowTheAccountDayWhenUtcOrDstDisagree(): void
+    {
+        foreach ([
+            ['America/New_York', '2026-03-10T02:30:00Z', '2026-03-09', '2026-03-08'],
+            ['Pacific/Kiritimati', '2026-03-09T10:00:00Z', '2026-03-10', '2026-03-09'],
+            ['America/Nuuk', '2026-03-30T00:45:00Z', '2026-03-29', '2026-03-28'],
+        ] as [$timezone, $moment, $today, $yesterday]) {
+            $scope = new Scope($this->organization, $this->scope->accountId, $this->scope->personId, 'en', $timezone);
+            $service = $this->serviceAt($moment);
+            self::assertSame($today, $service->read('header', $scope, ['includeUnread' => '0'])['date'], $timezone);
+            self::assertSame($yesterday, $service->read('attention', $scope, [])['date'], $timezone);
+        }
+    }
+
     public function testLocalDateRangesRespectBothDstTransitionsAndRejectInvalidInput(): void
     {
         [$start, $end] = Input::range('2026-03-08', '2026-03-08', 'America/New_York');
         self::assertSame(23 * 3600, strtotime($end) - strtotime($start));
         [$start, $end] = Input::range('2026-11-01', '2026-11-01', 'America/New_York');
         self::assertSame(25 * 3600, strtotime($end) - strtotime($start));
+        // Clocks skip midnight in Cairo. The day starts at 01:00 and still ends at the next midnight.
+        self::assertSame(
+            ['2026-04-24T01:00:00+03:00', '2026-04-25T00:00:00+03:00'],
+            Input::range('2026-04-24', '2026-04-24', 'Africa/Cairo'),
+        );
         $this->assertError(422, fn() => Input::date('2026-02-30'));
         $this->assertError(422, fn() => Input::range('2026-01-01', '2026-02-01', 'UTC'));
         $this->assertError(422, fn() => Input::instant('2026-03-08T09:00:00'));
