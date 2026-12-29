@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Account\Invitation\Application;
 
+use ControlPlane\Shared\Domain\ControlLocale;
 use ControlPlane\Account\Authorization\AccountAuthorization;
 use ControlPlane\Identity\Application\AuthFailure;
 use ControlPlane\Identity\Domain\EmailPolicy;
@@ -32,7 +33,7 @@ final readonly class InvitationService
     }
 
     /** @return array<string, mixed> */
-    public function create(string $actorId, string $accountId, string $emailInput, string $role, string $idempotencyKey, string $correlationId): array
+    public function create(string $actorId, string $accountId, string $emailInput, string $role, string $idempotencyKey, string $correlationId, string $locale = 'en'): array
     {
         $actorId = $this->id($actorId);
         $accountId = $this->id($accountId);
@@ -43,7 +44,7 @@ final readonly class InvitationService
         $hash = hash('sha256', json_encode([$accountId, $email['normalized'], $role], JSON_THROW_ON_ERROR));
         $scope = 'invitation.create.' . str_replace('-', '', $accountId);
 
-        return $this->connection->transactional(function (Connection $db) use ($actorId, $accountId, $email, $role, $key, $hash, $scope, $correlationId): array {
+        return $this->connection->transactional(function (Connection $db) use ($actorId, $accountId, $email, $role, $key, $hash, $scope, $correlationId, $locale): array {
             // Authorization is evaluated on every branch, including idempotent
             // replay, under the same account lock used by membership operations.
             $this->lockAccount($db, $accountId);
@@ -91,7 +92,7 @@ final readonly class InvitationService
                 [$invitationId, $accountId, $email['email'], $email['normalized'], $role, $actorId, $this->tokens->hash($token), $this->ttlSeconds],
             );
             $this->audit($db, $actorId, $accountId, $invitationId, 'commercial_invitation.created', $correlationId, ['role' => $role]);
-            $this->enqueue($db, $invitationId, $accountId);
+            $this->enqueue($db, $invitationId, $accountId, $locale);
             $db->executeStatement('UPDATE commercial.idempotency_keys SET status = \'completed\', result_reference = ? WHERE scope = ? AND idempotency_key = ?', [$invitationId, $scope, $key]);
 
             $created = $this->findById($db, $invitationId);
@@ -162,14 +163,14 @@ SQL,
     }
 
     /** @return array<string, mixed> */
-    public function resend(string $actorId, string $accountId, string $invitationId, string $correlationId): array
+    public function resend(string $actorId, string $accountId, string $invitationId, string $correlationId, string $locale = 'en'): array
     {
         $actorId = $this->id($actorId);
         $accountId = $this->id($accountId);
         $invitationId = $this->id($invitationId);
         $this->rateLimiter->consume('account.invitation.resend', $actorId, 10, 3600);
 
-        return $this->connection->transactional(function (Connection $db) use ($actorId, $accountId, $invitationId, $correlationId): array {
+        return $this->connection->transactional(function (Connection $db) use ($actorId, $accountId, $invitationId, $correlationId, $locale): array {
             $this->lockAccount($db, $accountId);
             $this->authorization->requirePermission($actorId, $accountId, 'membership.manage');
             $invitation = $db->fetchAssociative(
@@ -192,7 +193,7 @@ SQL,
                 [$this->tokens->hash($token), $version, $this->ttlSeconds, $invitationId],
             );
             $this->audit($db, $actorId, $accountId, $invitationId, 'commercial_invitation.resent', $correlationId, []);
-            $this->enqueue($db, $invitationId, $accountId);
+            $this->enqueue($db, $invitationId, $accountId, $locale);
 
             $result = $this->findById($db, $invitationId);
             if ($result === null) {
@@ -383,11 +384,11 @@ SQL,
         return $row === false ? null : $row;
     }
 
-    private function enqueue(Connection $db, string $invitationId, string $accountId): void
+    private function enqueue(Connection $db, string $invitationId, string $accountId, string $locale): void
     {
         $db->executeStatement(
-            "INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('commercial_account.invitation_requested', 'commercial_account_invitation', ?, jsonb_build_object('invitation_id', ?::text, 'account_id', ?::text))",
-            [$invitationId, $invitationId, $accountId],
+            "INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('commercial_account.invitation_requested', 'commercial_account_invitation', ?, jsonb_build_object('invitation_id', ?::text, 'account_id', ?::text, 'locale', ?::text))",
+            [$invitationId, $invitationId, $accountId, ControlLocale::normalize($locale)],
         );
     }
 

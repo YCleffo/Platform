@@ -1,12 +1,20 @@
 openapi: 3.1.0
 info:
-  title: API Commercial Control Plane платформы Platform
+  title: API Commercial Control Plane платформы Platform / Platform Commercial Control Plane API
   version: 5.0.0
   description: >-
-    Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД клиента
-    не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод — 405 с
-    error.code method_not_allowed и Allow. HTTP-исключения сохраняют статус и протокольные заголовки без внутренних
-    сообщений.
+    Пользовательский API Commercial. Секреты провайдеров, ключи запросов, исходные уведомления и фискальные ПД
+    клиента не возвращаются. Неизвестный маршрут даёт 404 с error.code resource_not_found; неподдерживаемый метод —
+    405 с error.code method_not_allowed и Allow. HTTP-исключения сохраняют статус и протокольные заголовки без
+    внутренних сообщений. Текст error.message зависит от Accept-Language (ru или en, по умолчанию en).
+    Клиенты различают ошибки по стабильному error.code.
+
+
+    Commercial user API. Responses exclude provider secrets, request keys, raw notifications and customers' personal
+    data used for receipts. An unknown route returns 404 with error.code resource_not_found. An unsupported method
+    returns 405 with error.code method_not_allowed and Allow. HTTP exceptions preserve status and protocol headers
+    while hiding internal messages. The error.message language follows Accept-Language (ru or en, default en).
+    Use the stable error.code for client logic.
 servers:
   - url: /
 security:
@@ -18,11 +26,11 @@ paths:
   /api/control/operator/payment-providers:
     get:
       operationId: listPaymentProviders
-      description: Требуются полномочия финансового оператора и актуальная MFA.
+      description: Требуются полномочия финансового оператора и актуальная MFA. / Requires finance operator privileges and recent MFA.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
-          description: Магазины и состояние подключения без ключей
+          description: Магазины и состояние подключения без ключей / Stores and connection status without keys
           content:
             application/json:
               schema:
@@ -38,10 +46,16 @@ paths:
     put:
       operationId: updatePaymentProvider
       description: >-
-        Требуются полномочия финансового оператора и актуальная MFA. При включении проверяются магазин,
-        режим, касса и доступные методы. Публикуется версия документов продавца. При смене магазина нужен новый
-        ключ. Повтор с тем же ключом операции возвращает текущее состояние без повторного подключения.
-        До подключения магазина можно опубликовать только документы по действующим реквизитам.
+        Требуются полномочия финансового оператора и актуальная MFA. При включении проверяются магазин, режим,
+        касса и доступные методы. Публикуется версия документов продавца. При смене магазина нужен новый ключ.
+        Повтор с тем же ключом операции возвращает текущее состояние без повторного подключения. До подключения
+        магазина можно опубликовать только документы по действующим реквизитам.
+
+
+        Requires finance operator privileges and recent MFA. Enabling checks the store, mode, cash register and
+        available methods and publishes a version of the seller documents. Changing stores requires a new key.
+        Reusing the operation key returns the current state without reconnecting. Before connecting a store,
+        only documents using the current seller details may be published.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/IntegrationProvider"
@@ -57,7 +71,7 @@ paths:
                 - $ref: "#/components/schemas/PublishMerchantDocuments"
       responses:
         "200":
-          description: Проверенное состояние подключения
+          description: Проверенное состояние подключения / Verified connection status
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PaymentProviderSettings" }
@@ -70,11 +84,11 @@ paths:
   /api/control/operator/site-analytics:
     get:
       operationId: listSiteAnalytics
-      description: Требуются полномочия оператора персональных данных и актуальная MFA.
+      description: Требуются полномочия оператора персональных данных и актуальная MFA. / Requires privacy operator privileges and recent MFA.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
-          description: Подключённые и доступные счётчики
+          description: Подключённые и доступные счётчики / Connected and available analytics counters
           content:
             application/json:
               schema:
@@ -103,7 +117,7 @@ paths:
                 - $ref: "#/components/schemas/EnableSiteAnalytics"
       responses:
         "200":
-          description: Обновлённое состояние счётчика
+          description: Обновлённое состояние счётчика / Updated counter status
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AnalyticsSettings" }
@@ -115,7 +129,7 @@ paths:
   /api/control/operator/site-analytics/{provider}/report:
     get:
       operationId: siteTrafficReport
-      description: Отчёт по посещаемости за период, включая текущий день по UTC.
+      description: Отчёт по посещаемости за период, включая текущий день по UTC. / Traffic report for a period including the current UTC day.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/IntegrationProvider"
@@ -124,7 +138,7 @@ paths:
           schema: { type: integer, enum: [7, 30, 90, 365], default: 7 }
       responses:
         "200":
-          description: Сводка, динамика, источники и публичные страницы
+          description: Сводка, динамика, источники и публичные страницы / Summary, trends, sources and public pages
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TrafficReport" }
@@ -140,7 +154,7 @@ paths:
       security: []
       responses:
         "200":
-          description: Действующие редакции документов
+          description: Действующие редакции документов / Current document versions
           content:
             application/json:
               schema:
@@ -164,7 +178,7 @@ paths:
           schema: { type: string, enum: [ru, en], default: ru }
       responses:
         "200":
-          description: Опубликованная версия с реквизитами продавца и текстами
+          description: Опубликованная версия с реквизитами продавца и текстами / Published version with seller details and texts
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LegalPublication" }
@@ -176,7 +190,7 @@ paths:
       security: []
       responses:
         "200":
-          description: Разрешённые счётчики текущего сайта
+          description: Разрешённые счётчики текущего сайта / Counters allowed for the current site
           content:
             application/json:
               schema:
@@ -205,7 +219,7 @@ paths:
                 revision: { type: integer, minimum: 1 }
       responses:
         "200":
-          description: Согласие на статистику для выбранного счётчика
+          description: Согласие на статистику для выбранного счётчика / Analytics consent for the selected counter
           content:
             application/json:
               schema:
@@ -230,33 +244,41 @@ paths:
               properties:
                 id: { type: string, format: uuid }
       responses:
-        "204": { description: Согласие отозвано }
+        "204": { description: "Согласие отозвано / Consent withdrawn" }
         "422": { $ref: "#/components/responses/Error" }
   /api/control/operator/me:
     get:
-      summary: Текущие полномочия авторизованного оператора
+      summary: Текущие полномочия авторизованного оператора / Current privileges of the authenticated operator
       description: >-
-        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
-        Ответы no-store. Членство клиента и роли Core этих прав не дают.
+        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских
+        полномочий. Ответы no-store. Членство клиента и роли Core этих прав не дают.
+
+
+        Dedicated operator workspace with Control User authentication and server-side checks of operator
+        privileges. Responses use no-store. Customer membership and Core roles confer no operator privileges.
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Разрешённая модель чтения
+          description: Разрешённая модель чтения / Authorized read model
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора
+          description: Требуются полномочия оператора / Operator privileges required
   /api/control/operator/privacy/requests:
     get:
-      summary: Справочник запросов персональных данных по полномочиям
+      summary: Справочник запросов персональных данных по полномочиям / Personal data requests filtered by operator privileges
       description: >-
-        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
-        Ответы no-store. Членство клиента и роли Core этих прав не дают.
+        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских
+        полномочий. Ответы no-store. Членство клиента и роли Core этих прав не дают.
+
+
+        Dedicated operator workspace with Control User authentication and server-side checks of operator
+        privileges. Responses use no-store. Customer membership and Core roles confer no operator privileges.
       security:
         - bearerAuth: []
       parameters:
@@ -275,21 +297,25 @@ paths:
             default: 0
       responses:
         "200":
-          description: Разрешённая модель чтения
+          description: Разрешённая модель чтения / Authorized read model
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора
+          description: Требуются полномочия оператора / Operator privileges required
   /api/control/operator/privacy/incidents:
     get:
-      summary: Справочник инцидентов по полномочиям
+      summary: Справочник инцидентов по полномочиям / Incidents filtered by operator privileges
       description: >-
-        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
-        Ответы no-store. Членство клиента и роли Core этих прав не дают.
+        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских
+        полномочий. Ответы no-store. Членство клиента и роли Core этих прав не дают.
+
+
+        Dedicated operator workspace with Control User authentication and server-side checks of operator
+        privileges. Responses use no-store. Customer membership and Core roles confer no operator privileges.
       security:
         - bearerAuth: []
       parameters:
@@ -308,21 +334,25 @@ paths:
             default: 0
       responses:
         "200":
-          description: Разрешённая модель чтения
+          description: Разрешённая модель чтения / Authorized read model
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора
+          description: Требуются полномочия оператора / Operator privileges required
   /api/control/operator/refund-requests:
     get:
-      summary: Заявки на возврат, ожидающие решения или сверки с провайдером
+      summary: Заявки на возврат, ожидающие решения или сверки с провайдером / Refund requests awaiting a decision or provider reconciliation
       description: >-
-        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
-        Ответы no-store. Членство клиента и роли Core этих прав не дают.
+        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских
+        полномочий. Ответы no-store. Членство клиента и роли Core этих прав не дают.
+
+
+        Dedicated operator workspace with Control User authentication and server-side checks of operator
+        privileges. Responses use no-store. Customer membership and Core roles confer no operator privileges.
       security:
         - bearerAuth: []
       parameters:
@@ -341,21 +371,25 @@ paths:
             default: 0
       responses:
         "200":
-          description: Разрешённая модель чтения
+          description: Разрешённая модель чтения / Authorized read model
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FinanceReviewPage"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора
+          description: Требуются полномочия оператора / Operator privileges required
   /api/control/operator/payment-reconciliations:
     get:
-      summary: Платежи, требующие сверки
+      summary: Платежи, требующие сверки / Payments requiring reconciliation
       description: >-
-        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
-        Ответы no-store. Членство клиента и роли Core этих прав не дают.
+        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских
+        полномочий. Ответы no-store. Членство клиента и роли Core этих прав не дают.
+
+
+        Dedicated operator workspace with Control User authentication and server-side checks of operator
+        privileges. Responses use no-store. Customer membership and Core roles confer no operator privileges.
       security:
         - bearerAuth: []
       parameters:
@@ -374,23 +408,23 @@ paths:
             default: 0
       responses:
         "200":
-          description: Разрешённая модель чтения
+          description: Разрешённая модель чтения / Authorized read model
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FinanceReviewPage"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора
+          description: Требуются полномочия оператора / Operator privileges required
   /api/control/finance/refund-requests/{refundId}/approve:
     post:
-      summary: Одобрить заявку на возврат
+      summary: Одобрить заявку на возврат / Approve a refund request
       parameters:
         - $ref: "#/components/parameters/RefundId"
       responses:
         "200":
-          description: Результат обработки
+          description: Результат обработки / Processing result
           content:
             application/json:
               schema:
@@ -407,11 +441,14 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/reject:
     post:
-      summary: Отклонить заявку на возврат
+      summary: Отклонить заявку на возврат / Reject a refund request
       description: >-
-        Новые клиенты запрашивают у оператора отдельную публичную причину отказа.
-        Для совместимости со старыми клиентами допускается пустой запрос без публикации причины.
-        Изменение причины при повторе запрещено.
+        Новые клиенты запрашивают у оператора отдельную публичную причину отказа. Для совместимости со старыми
+        клиентами допускается пустой запрос без публикации причины. Изменение причины при повторе запрещено.
+
+
+        New clients ask the operator for a separate reason visible to the customer. Older clients may submit an
+        empty request without publishing a reason. The reason cannot change on replay.
       parameters:
         - $ref: "#/components/parameters/RefundId"
       requestBody:
@@ -424,13 +461,13 @@ paths:
               properties:
                 customerReason:
                   type: string
-                  description: Однострочное объяснение для клиента без внутренних комментариев.
+                  description: Однострочное объяснение для клиента без внутренних комментариев. / Single-line explanation for the customer without internal notes.
                   minLength: 1
                   maxLength: 500
                   pattern: '\S'
       responses:
         "200":
-          description: Результат обработки
+          description: Результат обработки / Processing result
           content:
             application/json:
               schema:
@@ -447,11 +484,16 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/reconcile:
     post:
-      summary: Сверить возврат по идентификатору в исходном магазине
+      summary: Сверить возврат по идентификатору в исходном магазине / Reconcile a refund by its ID in the original store
       description: >-
-        Требуются действующие права финансового оператора и недавняя MFA. Для ручной проверки
-        сервер получает результат у провайдера, сверяет платёж, локальный идентификатор возврата,
-        сумму и валюту. Операция не создаёт возврат и не принимает его статус от оператора.
+        Требуются действующие права финансового оператора и недавняя MFA. Для ручной проверки сервер получает
+        результат у провайдера, сверяет платёж, локальный идентификатор возврата, сумму и валюту. Операция не
+        создаёт возврат и не принимает его статус от оператора.
+
+
+        Requires active finance operator privileges and recent MFA. For manual review the server retrieves the
+        provider's result and checks the payment, local refund ID, amount and currency. This operation neither
+        creates a refund nor accepts a status supplied by the operator.
       security:
         - bearerAuth: []
       parameters:
@@ -468,7 +510,7 @@ paths:
                 providerRefundId: { type: string, minLength: 1, maxLength: 200 }
       responses:
         "200":
-          description: Подтверждённый результат сверки возврата
+          description: Подтверждённый результат сверки возврата / Confirmed refund reconciliation result
           content:
             application/json:
               schema:
@@ -493,14 +535,22 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/close-missing:
     post:
-      summary: Проверить отсутствие возврата и закрыть заявку или попытку компенсации
+      summary: Проверить отсутствие возврата и закрыть заявку или попытку компенсации / Verify that no refund exists and close the request or compensation attempt
       description: >-
-        Требуются действующие финансовые полномочия, недавняя MFA и независимость от автора заявки.
-        Срок отправки не продлевается. До ручного закрытия должно пройти 24 часа после последней
-        фактической отправки. Сервер заново проверяет полный список возвратов по исходному платежу.
-        Ошибка поиска, неизвестная выплата или расхождение с историей блокируют закрытие. Отсутствие
-        клиентского возврата освобождает резерв. Для смены тарифа сохраняется долг до подтверждения
-        расчёта вне системы. Повтор закрытия безопасен. Запрос не переводит деньги.
+        Требуются действующие финансовые полномочия, недавняя MFA и независимость от автора заявки. Срок
+        отправки не продлевается. До ручного закрытия должно пройти 24 часа после последней фактической
+        отправки. Сервер заново проверяет полный список возвратов по исходному платежу. Ошибка поиска,
+        неизвестная выплата или расхождение с историей блокируют закрытие. Отсутствие клиентского возврата
+        освобождает резерв. Для смены тарифа сохраняется долг до подтверждения расчёта вне системы. Повтор
+        закрытия безопасен. Запрос не переводит деньги.
+
+
+        Requires active finance privileges, recent MFA and an operator other than the requester. The submission
+        window stays unchanged. Manual closure requires 24 hours since the last actual submission. The server
+        checks the full list of refunds for the original payment again. A failed search, unknown payout or
+        mismatch with history blocks closure. A missing customer refund releases the reserve. For a plan change,
+        the liability remains until external settlement is confirmed. Repeating closure is safe. The request
+        transfers no funds.
       security:
         - bearerAuth: []
       parameters:
@@ -512,7 +562,7 @@ paths:
             schema: { type: object, additionalProperties: false }
       responses:
         "200":
-          description: Попытка закрыта. Долг по компенсации за смену тарифа сохраняется.
+          description: Попытка закрыта. Долг по компенсации за смену тарифа сохраняется. / Attempt closed. The plan change compensation remains due.
           content:
             application/json:
               schema:
@@ -537,13 +587,18 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/refund-requests/{refundId}/resolve-late:
     post:
-      summary: Сверить и учесть позднее подтверждение закрытого возврата
+      summary: Сверить и учесть позднее подтверждение закрытого возврата / Reconcile and record late confirmation of a closed refund
       description: >-
-        Финансовый оператор с недавней MFA подтверждает учёт фактической выплаты. Сервер заново
-        сверяет исходный платёж и возвраты у провайдера. При неоднозначном результате, конфликте
-        с другим возвратом или неподтверждённом внешнем расчёте разбор остаётся открытым.
-        Старая запись о закрытии сохраняется. Повторный запрос возвращает тот же результат
-        без повторного учёта. Деньги не отправляются.
+        Финансовый оператор с недавней MFA подтверждает учёт фактической выплаты. Сервер заново сверяет исходный
+        платёж и возвраты у провайдера. При неоднозначном результате, конфликте с другим возвратом или
+        неподтверждённом внешнем расчёте разбор остаётся открытым. Старая запись о закрытии сохраняется.
+        Повторный запрос возвращает тот же результат без повторного учёта. Деньги не отправляются.
+
+
+        A finance operator with recent MFA confirms that the actual payout should be recorded. The server checks
+        the original payment and refunds with the provider again. Ambiguity, a conflicting refund or an
+        unconfirmed external settlement keeps the case open. The original closure record is preserved. Repeating
+        the request returns the same result without posting twice. No funds are transferred.
       security:
         - bearerAuth: []
       parameters:
@@ -555,7 +610,7 @@ paths:
             schema: { type: object, additionalProperties: false }
       responses:
         "200":
-          description: Выплата учтена. В ответе идентификатор связанной успешной записи.
+          description: Выплата учтена. В ответе идентификатор связанной успешной записи. / Payout recorded. The response includes the linked successful record ID.
           content:
             application/json:
               schema:
@@ -580,7 +635,7 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/payment-reconciliations/{attemptId}/reconcile:
     post:
-      summary: Сверить платёж с данными провайдера
+      summary: Сверить платёж с данными провайдера / Reconcile a payment against provider data
       parameters:
         - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -594,7 +649,7 @@ paths:
                 providerPaymentId: { type: string, minLength: 1 }
       responses:
         "200":
-          description: Результат обработки
+          description: Результат обработки / Processing result
           content:
             application/json:
               schema:
@@ -611,15 +666,21 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/finance/payment-reconciliations/{attemptId}/close-missing:
     post:
-      summary: Закрыть попытку, которой нет у провайдера
+      summary: Закрыть попытку, которой нет у провайдера / Close an attempt absent from the provider's records
       description: >-
         Сервер выполняет полный поиск у провайдера. Попытка закрывается с кодом provider_payment_not_found,
-        только если окно повтора запроса истекло и поиск ничего не нашёл. Найденный платёж проходит обычную сверку.
+        только если окно повтора запроса истекло и поиск ничего не нашёл. Найденный платёж проходит обычную
+        сверку.
+
+
+        The server searches the provider's records in full. An attempt closes with provider_payment_not_found
+        only once the request replay window expires and the search finds nothing. A payment found during the
+        search follows normal reconciliation.
       parameters:
         - { name: attemptId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200":
-          description: Результат обработки
+          description: Результат обработки / Processing result
           content:
             application/json:
               schema:
@@ -636,10 +697,14 @@ paths:
           $ref: "#/components/responses/Error"
   /api/control/operator/compensations:
     get:
-      summary: Справочник финансовых компенсаций по полномочиям
+      summary: Справочник финансовых компенсаций по полномочиям / Financial compensation records filtered by operator privileges
       description: >-
-        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских полномочий.
-        Ответы no-store. Членство клиента и роли Core этих прав не дают.
+        Отдельная рабочая область оператора: аутентификация Control User и серверная проверка операторских
+        полномочий. Ответы no-store. Членство клиента и роли Core этих прав не дают.
+
+
+        Dedicated operator workspace with Control User authentication and server-side checks of operator
+        privileges. Responses use no-store. Customer membership and Core roles confer no operator privileges.
       security:
         - bearerAuth: []
       parameters:
@@ -658,34 +723,34 @@ paths:
             default: 0
       responses:
         "200":
-          description: Разрешённая модель чтения
+          description: Разрешённая модель чтения / Authorized read model
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора
+          description: Требуются полномочия оператора / Operator privileges required
   /api/control/operator/catalog/plans:
     get:
-      summary: Тарифы для уполномоченных операторов каталога
+      summary: Тарифы для уполномоченных операторов каталога / Plans for authorized catalog operators
       security:
         - bearerAuth: []
       operationId: listCatalogPlans
       responses:
         "200":
-          description: Тарифы с черновыми, опубликованными и выведенными из продажи версиями
+          description: Тарифы с черновыми, опубликованными и выведенными из продажи версиями / Plans with draft, published and retired versions
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуются полномочия оператора каталога
+          description: Требуются полномочия оператора каталога / Catalog operator privileges required
     post:
-      summary: Создать черновик тарифа
+      summary: Создать черновик тарифа / Create a draft plan
       security:
         - bearerAuth: []
       operationId: createCatalogDraft
@@ -693,15 +758,15 @@ paths:
         $ref: "#/components/requestBodies/Object"
       responses:
         "201":
-          description: Черновик создан
+          description: Черновик создан / Draft created
           content:
             application/json:
               schema:
                 type: object
         "400":
-          description: Неверный тариф
+          description: Неверный тариф / Invalid plan
         "403":
-          description: Требуются полномочия оператора каталога
+          description: Требуются полномочия оператора каталога / Catalog operator privileges required
   /api/control/operator/catalog/plans/{planId}:
     parameters:
       - name: planId
@@ -711,7 +776,7 @@ paths:
           type: string
           format: uuid
     patch:
-      summary: Заменить имя, цены и возможности черновика
+      summary: Заменить имя, цены и возможности черновика / Replace the draft's name, prices and features
       security:
         - bearerAuth: []
       operationId: updateCatalogDraft
@@ -719,19 +784,19 @@ paths:
         $ref: "#/components/requestBodies/Object"
       responses:
         "200":
-          description: Черновик обновлён
+          description: Черновик обновлён / Draft updated
           content:
             application/json:
               schema:
                 type: object
         "400":
-          description: Неверный тариф
+          description: Неверный тариф / Invalid plan
         "403":
-          description: Требуются полномочия оператора каталога
+          description: Требуются полномочия оператора каталога / Catalog operator privileges required
         "404":
-          description: Тариф не найден
+          description: Тариф не найден / Plan not found
         "409":
-          description: Опубликованные условия неизменяемы
+          description: Опубликованные условия неизменяемы / Published terms are immutable
   /api/control/operator/catalog/plans/{planId}/publish:
     parameters:
       - name: planId
@@ -741,23 +806,23 @@ paths:
           type: string
           format: uuid
     post:
-      summary: Опубликовать черновик тарифа
+      summary: Опубликовать черновик тарифа / Publish a draft plan
       security:
         - bearerAuth: []
       operationId: publishCatalogPlan
       responses:
         "200":
-          description: Тариф опубликован
+          description: Тариф опубликован / Plan published
           content:
             application/json:
               schema:
                 type: object
         "403":
-          description: Требуются полномочия оператора каталога
+          description: Требуются полномочия оператора каталога / Catalog operator privileges required
         "404":
-          description: Тариф не найден
+          description: Тариф не найден / Plan not found
         "409":
-          description: У тарифа нет цены или он не является черновиком
+          description: У тарифа нет цены или он не является черновиком / The plan has no price or is not a draft
   /api/control/operator/catalog/plans/{planId}/versions:
     parameters:
       - name: planId
@@ -767,28 +832,28 @@ paths:
           type: string
           format: uuid
     post:
-      summary: Создать следующую черновую версию из любой версии тарифа
+      summary: Создать следующую черновую версию из любой версии тарифа / Create the next draft from any plan version
       security:
         - bearerAuth: []
       operationId: versionCatalogPlan
       responses:
         "201":
-          description: Черновая версия создана
+          description: Черновая версия создана / Draft version created
           content:
             application/json:
               schema:
                 type: object
         "403":
-          description: Требуются полномочия оператора каталога
+          description: Требуются полномочия оператора каталога / Catalog operator privileges required
         "404":
-          description: Тариф не найден
+          description: Тариф не найден / Plan not found
   /health/live:
     get:
       security: []
       operationId: healthLive
       responses:
         "200":
-          description: Процесс работает
+          description: Процесс работает / Process is running
           content:
             application/json:
               schema:
@@ -799,13 +864,13 @@ paths:
       operationId: healthReady
       responses:
         "200":
-          description: Зависимости готовы
+          description: Зависимости готовы / Dependencies are ready
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
         "503":
-          description: Зависимости не готовы
+          description: Зависимости не готовы / Dependencies are not ready
           content:
             application/json:
               schema:
@@ -816,13 +881,13 @@ paths:
       operationId: health
       responses:
         "200":
-          description: Готово
+          description: Готово / Ready
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
         "503":
-          description: Не готово
+          description: Не готово / Not ready
           content:
             application/json:
               schema:
@@ -833,7 +898,7 @@ paths:
       operationId: healthIsolation
       responses:
         "200":
-          description: Доказательство одноразового окружения по случайному значению
+          description: Доказательство одноразового окружения по случайному значению / Prove that the environment is disposable using a random nonce
           content:
             application/json:
               schema:
@@ -846,7 +911,7 @@ paths:
                     type: string
                     pattern: ^[a-f0-9]{64}$
         "404":
-          description: Доказательство изоляции недоступно
+          description: Доказательство изоляции недоступно / Isolation proof unavailable
           content:
             application/json:
               schema:
@@ -855,17 +920,17 @@ paths:
     get:
       security: []
       operationId: controlMetrics
-      summary: Эксплуатационные метрики Prometheus
-      description: Требует отдельный Bearer-секрет METRICS_TOKEN; при выключенных метриках возвращает 404.
+      summary: Эксплуатационные метрики Prometheus / Prometheus operational metrics
+      description: Требует отдельный Bearer-секрет METRICS_TOKEN; при выключенных метриках возвращает 404. / Requires a dedicated METRICS_TOKEN Bearer secret. Returns 404 when metrics are disabled.
       responses:
         "200":
-          description: Текстовый формат метрик Prometheus
+          description: Текстовый формат метрик Prometheus / Prometheus text exposition format
           content:
             text/plain:
               schema:
                 type: string
         "404":
-          description: Метрики выключены или токен отсутствует
+          description: Метрики выключены или токен отсутствует / Metrics disabled or token missing
   /api/control/me:
     get:
       security:
@@ -881,13 +946,18 @@ paths:
   /api/control/me/operator-access:
     post:
       operationId: issueOperatorAccess
-      summary: Открыть панель оператора в текущей браузерной сессии
+      summary: Открыть панель оператора в текущей браузерной сессии / Open the operator console from the current browser session
       description: >-
-        Только для пользователя с действующим назначением оператора и подтверждённой сессией
-        на этом же источнике. Короткоживущий Bearer действует до пяти минут для маршрутов
-        /operator/, /privacy/operator/ и /finance/ в пределах исходной сессии.
-        Отзыв сессии прекращает доступ. Каждая операция заново проверяет права и
-        необходимую давность подтверждения личности. Метод не обновляет время входа или MFA.
+        Только для пользователя с действующим назначением оператора и подтверждённой сессией на этом же
+        источнике. Короткоживущий Bearer действует до пяти минут для маршрутов /operator/, /privacy/operator/ и
+        /finance/ в пределах исходной сессии. Отзыв сессии прекращает доступ. Каждая операция заново проверяет
+        права и необходимую давность подтверждения личности. Метод не обновляет время входа или MFA.
+
+
+        Requires an active operator assignment and a verified session on the same origin. The short-lived Bearer
+        is valid for up to five minutes for /operator/, /privacy/operator/ and /finance/ routes within the
+        original session. Revoking the session ends access. Each operation checks privileges and authentication
+        freshness again. This method does not refresh login or MFA timestamps.
       security:
         - commercialBrowserSession: []
           commercialBrowserTransport: []
@@ -896,7 +966,7 @@ paths:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "200":
-          description: Временный доступ к панели оператора. Ответ содержит Cache-Control no-store.
+          description: Временный доступ к панели оператора. Ответ содержит Cache-Control no-store. / Temporary access to the operator console. The response includes Cache-Control no-store.
           content:
             application/json:
               schema:
@@ -910,10 +980,14 @@ paths:
   /api/control/me/workspace-login:
     post:
       operationId: issueWorkspaceLogin
-      summary: Подтвердить текущий вход для рабочего пространства
+      summary: Подтвердить текущий вход для рабочего пространства / Confirm the current sign-in for the workspace
       description: >-
-        Запрос с того же источника требует активной браузерной сессии с подтверждённой почтой.
-        Одноразовый код привязан к этой сессии и вкладке. Заголовок Authorization запрещён.
+        Запрос с того же источника требует активной браузерной сессии с подтверждённой почтой. Одноразовый код
+        привязан к этой сессии и вкладке. Заголовок Authorization запрещён.
+
+
+        This same-origin request requires an active browser session with a verified email. The one-time code is
+        bound to this session and tab. The Authorization header is forbidden.
       security:
         - commercialBrowserSession: []
           commercialBrowserTransport: []
@@ -927,10 +1001,16 @@ paths:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "200":
-          description: Код установлен в защищённой cookie на 60 секунд.
+          description: Код установлен в защищённой cookie на 60 секунд. / The code is stored in a secure cookie for 60 seconds.
           headers:
             Set-Cookie:
-              description: __Secure-platform-workspace-<UUID вкладки>, Path=/api/auth/workspace-login, Secure, HttpOnly, SameSite=Strict.
+              description: >-
+                __Secure-platform-workspace-<UUID вкладки>, Path=/api/auth/workspace-login, Secure,
+                HttpOnly, SameSite=Strict.
+
+
+                __Secure-platform-workspace-<tab UUID>, Path=/api/auth/workspace-login, Secure,
+                HttpOnly, SameSite=Strict.
               schema: { type: string }
           content:
             application/json:
@@ -945,14 +1025,21 @@ paths:
   /api/control/me/workspace-login/native:
     post:
       operationId: issueNativeWorkspaceLogin
-      summary: Получить одноразовый код для входа в Core из нативного приложения
+      summary: Получить одноразовый код для входа в Core из нативного приложения / Obtain a one-time Core sign-in code for a native application
       description: >-
-        Требуется действующий пользовательский Bearer Commercial после завершения входа и MFA.
-        Для каждой попытки создайте новый UUIDv4. Cookie и заголовки браузерного входа запрещены.
-        Код, ожидаемый user_id и исходный UUID передайте только в POST /api/auth/workspace-login/native.
-        Код предназначен для однократного использования. Ответ не устанавливает cookie.
-        Срок действия ограничен 60 секундами и остатком срока текущего токена доступа.
-        При истечении токена обновите пару и запросите новый код с новым UUIDv4.
+        Требуется действующий пользовательский Bearer Commercial после завершения входа и MFA. Для каждой
+        попытки создайте новый UUIDv4. Cookie и заголовки браузерного входа запрещены. Код, ожидаемый user_id и
+        исходный UUID передайте только в POST /api/auth/workspace-login/native. Код предназначен для
+        однократного использования. Ответ не устанавливает cookie. Срок действия ограничен 60 секундами и
+        остатком срока текущего токена доступа. При истечении токена обновите пару и запросите новый код с новым
+        UUIDv4.
+
+
+        Requires a valid Commercial user Bearer after sign-in and MFA. Generate a fresh UUIDv4 per attempt.
+        Cookies and browser sign-in headers are forbidden. Send the code, expected user_id and original UUID
+        only to POST /api/auth/workspace-login/native. The code is single-use. The response sets no cookie. The
+        lifetime is limited to 60 seconds or the remaining access token lifetime, whichever is shorter. If the
+        token expires, refresh the pair and request another code with a new UUIDv4.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -966,7 +1053,7 @@ paths:
                 request_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
       responses:
         "200":
-          description: Код привязан к запросу, пользователю, исходной сессии и нативному приложению.
+          description: Код привязан к запросу, пользователю, исходной сессии и нативному приложению. / Code bound to the request, user, original session and native application.
           headers:
             Cache-Control:
               schema: { type: string, pattern: 'no-store' }
@@ -988,12 +1075,16 @@ paths:
   /api/control/auth/workspace-login/v1/exchange:
     post:
       operationId: exchangeWorkspaceLogin
-      summary: Однократно погасить подтверждение входа на сервере Core
+      summary: Однократно погасить подтверждение входа на сервере Core / Redeem sign-in confirmation once on the Core server
       description: >-
-        Сервер предъявляет одноразовый код с UUID вкладки либо с UUID нативного запроса
-        и ожидаемым идентификатором пользователя. Ответ с Cache-Control no-store
-        содержит идентификатор пользователя и ссылку только для проверки статуса.
-        Ссылка не даёт прав доступа к данным Commercial.
+        Сервер предъявляет одноразовый код с UUID вкладки либо с UUID нативного запроса и ожидаемым
+        идентификатором пользователя. Ответ с Cache-Control no-store содержит идентификатор пользователя и
+        ссылку только для проверки статуса. Ссылка не даёт прав доступа к данным Commercial.
+
+
+        The server presents a single-use code with the tab UUID or with the native request UUID and expected
+        user ID. The Cache-Control no-store response includes the user ID and a reference for status checks
+        only. The reference grants no access to Commercial data.
       security: []
       requestBody:
         required: true
@@ -1016,7 +1107,7 @@ paths:
                     platformUserId: { type: string, format: uuid }
       responses:
         "200":
-          description: Подтверждение погашено.
+          description: Подтверждение погашено. / Confirmation redeemed.
           content:
             application/json:
               schema:
@@ -1033,11 +1124,14 @@ paths:
   /api/control/auth/workspace-login/v1/status:
     post:
       operationId: checkWorkspaceSession
-      summary: Проверить исходную сессию по подписанной ссылке
+      summary: Проверить исходную сессию по подписанной ссылке / Check the original session using a signed reference
       description: >-
-        Проверка не продлевает сессию. Для нативного входа обновление короткого Bearer
-        не прерывает связанную сессию до её отзыва или абсолютного срока.
-        Ответ содержит Cache-Control no-store.
+        Проверка не продлевает сессию. Для нативного входа обновление короткого Bearer не прерывает связанную
+        сессию до её отзыва или абсолютного срока. Ответ содержит Cache-Control no-store.
+
+
+        The check does not extend the session. For native sign-in, refreshing the short-lived Bearer preserves
+        the linked session until revocation or absolute expiry. The response includes Cache-Control no-store.
       security: []
       requestBody:
         required: true
@@ -1051,7 +1145,7 @@ paths:
                 reference: { type: string, minLength: 1, maxLength: 160, writeOnly: true }
       responses:
         "200":
-          description: Пользователь и сессия активны.
+          description: Пользователь и сессия активны. / The user and session are active.
           content:
             application/json:
               schema:
@@ -1091,7 +1185,7 @@ paths:
               required: [key, value]
               properties:
                 key: { type: string, maxLength: 120, pattern: '^[a-zA-Z0-9._-]+$' }
-                value: { description: JSON value of up to 1024 encoded bytes. }
+                value: { description: "Значение JSON размером до 1024 байт после кодирования. / JSON value of up to 1024 encoded bytes." }
       responses:
         "200":
           $ref: "#/components/responses/InterfacePreferences"
@@ -1103,11 +1197,19 @@ paths:
     post:
       security: []
       operationId: register
-      description: |
-        Submit the email address and optionally the message locale. Any password sent by an older client
-        is ignored. Only the holder of a valid verification link can set the password.
-        A valid registration request returns the same acceptance status for new and existing addresses.
-        The user_id is an opaque request reference until verification and never identifies an existing user.
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
+      description: >-
+        Передайте адрес электронной почты и при необходимости язык письма. Пароль от старого клиента
+        игнорируется. Задать пароль может только обладатель действительной ссылки подтверждения. При корректном
+        запросе сервер возвращает одинаковый статус для новых и уже известных адресов. До подтверждения user_id
+        служит непрозрачной ссылкой на запрос и никогда не указывает на существующего пользователя.
+
+
+        Submit the email address and optionally the message locale. Any password sent by an older client is
+        ignored. Only the holder of a valid verification link can set the password. A valid registration request
+        returns the same acceptance status for new and existing addresses. The user_id is an opaque request
+        reference until verification and never identifies an existing user.
       requestBody:
         $ref: "#/components/requestBodies/Email"
       responses:
@@ -1119,6 +1221,8 @@ paths:
     post:
       security: []
       operationId: resendVerification
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/Email"
       responses:
@@ -1130,11 +1234,17 @@ paths:
     post:
       security: []
       operationId: verifyEmail
-      description: |
-        The mailbox holder must set the login password when redeeming the one-time link,
-        including links issued before version 4. A token alone never activates a password.
-        Missing or invalid passwords return 422 without consuming the link.
-        Invalid, expired or previously used links return 400. Verification creates no session.
+      description: >-
+        При переходе по одноразовой ссылке владелец почты должен задать пароль для входа. Это относится и к
+        ссылкам, выданным до версии 4. Один токен не активирует пароль. Отсутствие пароля или неверный пароль
+        дают 422 без погашения ссылки. Неверная, просроченная или использованная ссылка даёт 400. Подтверждение
+        не создаёт сеанс.
+
+
+        The mailbox holder must set the login password when redeeming the one-time link, including links issued
+        before version 4. A token alone never activates a password. Missing or invalid passwords return 422
+        without consuming the link. Invalid, expired or previously used links return 400. Verification creates
+        no session.
       requestBody:
         $ref: "#/components/requestBodies/TokenPassword"
       responses:
@@ -1159,7 +1269,7 @@ paths:
     post:
       security: []
       operationId: refresh
-      description: Передайте текущий refresh_token без заголовка Authorization. Замените оба токена одновременно.
+      description: "Передайте текущий refresh_token без заголовка Authorization. Замените оба токена одновременно.\n\nSend the current refresh_token without an Authorization header. Replace both tokens together."
       requestBody:
         $ref: "#/components/requestBodies/RefreshToken"
       responses:
@@ -1173,13 +1283,17 @@ paths:
         - bearerAuth: []
       operationId: logout
       description: >-
-        Отзывает текущую сессию Commercial и прекращает доступ к связанному сеансу Core.
-        Используйте действующий Bearer. При истёкшем access_token сначала обновите пару
-        и завершите сеанс с новым токеном. Сериализуйте обновление и выход.
-        Ответ 401 не подтверждает отзыв сессии.
+        Отзывает текущую сессию Commercial и прекращает доступ к связанному сеансу Core. Используйте действующий
+        Bearer. При истёкшем access_token сначала обновите пару и завершите сеанс с новым токеном. Сериализуйте
+        обновление и выход. Ответ 401 не подтверждает отзыв сессии.
+
+
+        Revokes the current Commercial session and ends access to the linked Core session. Use a valid Bearer.
+        If access_token has expired, refresh both tokens first and then sign out with the new token. Serialize
+        refresh and sign-out. A 401 response does not confirm revocation.
       responses:
         "204":
-          description: Выход выполнен
+          description: Выход выполнен / Signed out
         "401":
           $ref: "#/components/responses/Error"
   /api/control/auth/browser/login:
@@ -1187,12 +1301,18 @@ paths:
       security:
         - commercialBrowserTransport: []
       operationId: startCommercialBrowserSession
-      description: Успешный вход устанавливает серверную cookie. Если требуется MFA, сессия не создаётся до подтверждения. Токены в JSON не возвращаются.
+      description: >-
+        Успешный вход устанавливает серверную cookie. Если требуется MFA, сессия не создаётся до подтверждения.
+        Токены в JSON не возвращаются.
+
+
+        Successful sign-in sets a server cookie. When MFA is required, the session is created only after
+        verification. The JSON response contains no tokens.
       requestBody:
         $ref: "#/components/requestBodies/EmailPassword"
       responses:
         "200":
-          description: Браузерная сессия или проверочный запрос MFA.
+          description: Браузерная сессия или проверочный запрос MFA. / Browser session or MFA challenge.
           content:
             application/json:
               schema:
@@ -1207,12 +1327,18 @@ paths:
     post:
       security: []
       operationId: startCommercialTokenPasskeyLogin
-      description: Запрашивает одноразовый вызов WebAuthn для входа с токенами, в том числе в кабинет оператора. Требуется Origin настроенного сайта. Вызов привязан к способу выдачи сессии.
+      description: >-
+        Запрашивает одноразовый вызов WebAuthn для входа с токенами, в том числе в кабинет оператора. Требуется
+        Origin настроенного сайта. Вызов привязан к способу выдачи сессии.
+
+
+        Request a one-time WebAuthn challenge for token-based sign-in, including operator access. Requires the
+        configured site's Origin. The challenge is bound to the session issuance method.
       requestBody:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "200":
-          description: Параметры подтверждения ключа Commercial.
+          description: Параметры подтверждения ключа Commercial. / Commercial passkey authentication options.
           content:
             application/json:
               schema:
@@ -1223,7 +1349,13 @@ paths:
     post:
       security: []
       operationId: completeCommercialTokenPasskeyLogin
-      description: Подтверждает ключ и возвращает токены либо запрос MFA для /auth/mfa/login/verify. Не устанавливает cookie. Доступ к кабинету оператора проверяется отдельно в /operator/me и на каждой операции.
+      description: >-
+        Подтверждает ключ и возвращает токены либо запрос MFA для /auth/mfa/login/verify. Не устанавливает
+        cookie. Доступ к кабинету оператора проверяется отдельно в /operator/me и на каждой операции.
+
+
+        Verifies the passkey and returns tokens or an MFA challenge for /auth/mfa/login/verify. No cookie is
+        set. Operator access is checked separately at /operator/me and on every operation.
       requestBody:
         $ref: "#/components/requestBodies/CommercialPasskeyResponse"
       responses:
@@ -1238,12 +1370,12 @@ paths:
       security:
         - commercialBrowserTransport: []
       operationId: startCommercialPasskeyLogin
-      description: Запрашивает обнаруживаемый ключ Commercial с обязательной проверкой пользователя на устройстве.
+      description: "Запрашивает обнаруживаемый ключ Commercial с обязательной проверкой пользователя на устройстве.\n\nRequests a discoverable Commercial passkey with mandatory on-device user verification."
       requestBody:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "200":
-          description: Одноразовый запрос WebAuthn.
+          description: Одноразовый запрос WebAuthn. / Single-use WebAuthn challenge.
           content:
             application/json:
               schema:
@@ -1255,12 +1387,18 @@ paths:
       security:
         - commercialBrowserTransport: []
       operationId: completeCommercialPasskeyLogin
-      description: Подтверждает ключ Commercial. При включённой MFA сеанс будет создан только после проверки второго фактора.
+      description: >-
+        Подтверждает ключ Commercial. При включённой MFA сеанс будет создан только после проверки второго
+        фактора.
+
+
+        Verifies a Commercial passkey. When MFA is enabled, session creation requires second-factor
+        verification.
       requestBody:
         $ref: "#/components/requestBodies/CommercialPasskeyResponse"
       responses:
         "200":
-          description: Браузерная сессия или запрос MFA в HttpOnly cookie.
+          description: Браузерная сессия или запрос MFA в HttpOnly cookie. / Browser session or MFA challenge in an HttpOnly cookie.
           content:
             application/json:
               schema:
@@ -1276,7 +1414,7 @@ paths:
       operationId: listCommercialPasskeys
       responses:
         "200":
-          description: Действующие ключи текущего пользователя Commercial без криптографического материала.
+          description: Действующие ключи текущего пользователя Commercial без криптографического материала. / Active passkeys of the current Commercial user without cryptographic material.
           content:
             application/json:
               schema:
@@ -1292,12 +1430,12 @@ paths:
   /api/control/auth/passkeys/registration/start:
     post:
       operationId: startCommercialPasskeyRegistration
-      description: Требуется недавняя аутентификация и при подключённой MFA недавняя проверка второго фактора.
+      description: "Требуется недавняя аутентификация и при подключённой MFA недавняя проверка второго фактора.\n\nRequires recent authentication and, when MFA is enabled, recent second-factor verification."
       requestBody:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "200":
-          description: Одноразовый запрос регистрации WebAuthn для текущей сессии.
+          description: Одноразовый запрос регистрации WebAuthn для текущей сессии. / Single-use WebAuthn registration challenge for the current session.
           content:
             application/json:
               schema:
@@ -1309,6 +1447,8 @@ paths:
   /api/control/auth/passkeys/registration/complete:
     post:
       operationId: completeCommercialPasskeyRegistration
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/CommercialPasskeyResponse"
       responses:
@@ -1348,9 +1488,11 @@ paths:
           $ref: "#/components/responses/Error"
     delete:
       operationId: revokeCommercialPasskey
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       responses:
         "204":
-          description: Ключ отозван, ожидающие подтверждения MFA по нему аннулированы.
+          description: Ключ отозван, ожидающие подтверждения MFA по нему аннулированы. / The passkey has been revoked and its pending MFA challenges invalidated.
         "403":
           $ref: "#/components/responses/Error"
         "404":
@@ -1362,7 +1504,13 @@ paths:
       security:
         - commercialBrowserTransport: []
       operationId: verifyCommercialBrowserMfa
-      description: Одноразовый запрос MFA приходит из краткоживущей HttpOnly cookie. В теле передаётся ровно одно из code или recovery_code.
+      description: >-
+        Одноразовый запрос MFA приходит из краткоживущей HttpOnly cookie. В теле передаётся ровно одно из code
+        или recovery_code.
+
+
+        The single-use MFA challenge comes from a short-lived HttpOnly cookie. The body must contain exactly one
+        of code or recovery_code.
       requestBody:
         required: true
         content:
@@ -1374,7 +1522,7 @@ paths:
                 recovery_code: { type: [string, "null"] }
       responses:
         "200":
-          description: Подтверждена MFA и установлена браузерная cookie без токенов в JSON.
+          description: Подтверждена MFA и установлена браузерная cookie без токенов в JSON. / MFA verified and browser cookie set. The JSON response contains no tokens.
           content:
             application/json:
               schema:
@@ -1388,14 +1536,20 @@ paths:
       security:
         - commercialBrowserTransport: []
       operationId: logoutCommercialBrowserSession
-      description: Отзывает серверный сеанс и удаляет cookie. Если вкладка указала другого пользователя, сервер не затрагивает текущий сеанс.
+      description: >-
+        Отзывает серверный сеанс и удаляет cookie. Если вкладка указала другого пользователя, сервер не
+        затрагивает текущий сеанс.
+
+
+        Revokes the server session and clears the cookie. If the tab specifies a different user, the server
+        leaves the current session untouched.
       parameters:
         - name: X-Platform-Expected-Control-User
           in: header
           schema: { type: string, format: uuid }
       responses:
         "204":
-          description: Выход выполнен или браузерного сеанса нет.
+          description: Выход выполнен или браузерного сеанса нет. / Signed out or no browser session present.
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -1404,6 +1558,8 @@ paths:
     post:
       security: []
       operationId: requestPasswordReset
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/Email"
       responses:
@@ -1415,6 +1571,8 @@ paths:
     post:
       security: []
       operationId: confirmPasswordReset
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/TokenPassword"
       responses:
@@ -1425,6 +1583,8 @@ paths:
   /api/control/auth/password/change:
     post:
       operationId: changePassword
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/PasswordChange"
       responses:
@@ -1440,8 +1600,12 @@ paths:
     post:
       operationId: reauthenticate
       description: >-
-        При MFA передаётся ровно одно из code или recovery_code; без MFA не передаётся ни одно. Успешное дополнительное
-        подтверждение атомарно обновляет способ входа и свидетельство недавней MFA.
+        При MFA передаётся ровно одно из code или recovery_code; без MFA не передаётся ни одно. Успешное
+        дополнительное подтверждение атомарно обновляет способ входа и свидетельство недавней MFA.
+
+
+        With MFA, send exactly one of code or recovery_code. Without MFA, omit both. Successful reauthentication
+        atomically updates the sign-in method and proof of recent MFA.
       requestBody:
         $ref: "#/components/requestBodies/Reauthenticate"
       responses:
@@ -1470,6 +1634,8 @@ paths:
   /api/control/auth/mfa/totp/confirm:
     post:
       operationId: confirmTotpSetup
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/TotpConfirm"
       responses:
@@ -1481,7 +1647,7 @@ paths:
     post:
       security: []
       operationId: verifyMfaLogin
-      description: Передайте ровно одно из code или recovery_code вместе с challenge_token.
+      description: Передайте ровно одно из code или recovery_code вместе с challenge_token. / Supply exactly one of code or recovery_code with challenge_token.
       requestBody:
         $ref: "#/components/requestBodies/MfaVerify"
       responses:
@@ -1496,6 +1662,8 @@ paths:
   /api/control/auth/mfa/recovery-codes/regenerate:
     post:
       operationId: regenerateRecoveryCodes
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/Object"
       responses:
@@ -1506,11 +1674,13 @@ paths:
   /api/control/auth/mfa/disable:
     post:
       operationId: disableMfa
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       requestBody:
         $ref: "#/components/requestBodies/Object"
       responses:
         "204":
-          description: MFA отключена
+          description: MFA отключена / MFA disabled
         "403":
           $ref: "#/components/responses/Error"
   /api/control/auth/sessions:
@@ -1526,7 +1696,7 @@ paths:
         - $ref: "#/components/parameters/SessionId"
       responses:
         "204":
-          description: Сессия отозвана
+          description: Сессия отозвана / Session revoked
         "403":
           $ref: "#/components/responses/Error"
   /api/control/auth/sessions/revoke-others:
@@ -1536,7 +1706,7 @@ paths:
         $ref: "#/components/requestBodies/Object"
       responses:
         "204":
-          description: Другие сессии отозваны
+          description: Другие сессии отозваны / Other sessions revoked
         "403":
           $ref: "#/components/responses/Error"
   /api/control/invitations/preview:
@@ -1557,7 +1727,7 @@ paths:
         $ref: "#/components/requestBodies/InvitationToken"
       responses:
         "200":
-          description: Принято
+          description: Принято / Accepted
           content:
             application/json:
               schema:
@@ -1590,7 +1760,7 @@ paths:
         $ref: "#/components/requestBodies/InvitationToken"
       responses:
         "200":
-          description: Отклонено
+          description: Отклонено / Rejected
           content:
             application/json:
               schema:
@@ -1614,12 +1784,18 @@ paths:
   /api/control/accounts:
     get:
       operationId: listAccounts
-      description: По умолчанию возвращает все действующие членства пользователя. Фильтр применяется до подсчёта total и разбивки на страницы.
+      description: >-
+        По умолчанию возвращает все действующие членства пользователя. Фильтр применяется до подсчёта total и
+        разбивки на страницы.
+
+
+        Returns all active memberships for the user by default. Filtering occurs before calculating total and
+        paginating.
       parameters:
         - name: permission
           in: query
           required: false
-          description: Только аккаунты с правом управления оплатой.
+          description: Только аккаунты с правом управления оплатой. / Only accounts with billing management permission.
           schema:
             type: string
             enum: [billing.manage]
@@ -1661,12 +1837,12 @@ paths:
       - $ref: "#/components/parameters/AccountId"
     get:
       operationId: getAccount
-      description: По умолчанию возвращает исходный набор прав без manage_account.
+      description: По умолчанию возвращает исходный набор прав без manage_account. / By default returns the original permission set without manage_account.
       parameters:
         - name: include
           in: query
           required: false
-          description: Добавляет к permissions логический флаг manage_account из политики account.manage.
+          description: Добавляет к permissions логический флаг manage_account из политики account.manage. / Adds the boolean manage_account flag to permissions based on the account.manage policy.
           schema:
             type: string
             enum: [manage_account]
@@ -1724,7 +1900,7 @@ paths:
         $ref: "#/components/requestBodies/Object"
       responses:
         "200":
-          description: Обновлено
+          description: Обновлено / Updated
           content:
             application/json:
               schema:
@@ -1740,7 +1916,7 @@ paths:
       operationId: removeMembership
       responses:
         "204":
-          description: Удалено
+          description: Удалено / Deleted
         "409":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/invitations:
@@ -1772,6 +1948,7 @@ paths:
     post:
       operationId: createInvitation
       parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         $ref: "#/components/requestBodies/InvitationCreate"
@@ -1790,7 +1967,7 @@ paths:
       operationId: revokeInvitation
       responses:
         "204":
-          description: Отозвано
+          description: Отозвано / Revoked
         "409":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/invitations/{invitationId}/resend:
@@ -1799,6 +1976,8 @@ paths:
       - $ref: "#/components/parameters/InvitationId"
     post:
       operationId: resendInvitation
+      parameters:
+        - $ref: "#/components/parameters/EmailLanguage"
       responses:
         "200":
           $ref: "#/components/responses/Invitation"
@@ -1810,7 +1989,11 @@ paths:
     get:
       operationId: getBillingState
       description: >-
-        Восстановление профиля, незавершённой оплаты и постраничной финансовой истории в области аккаунта. Требует
+        Восстановление профиля, незавершённой оплаты и постраничной финансовой истории в области аккаунта.
+        Требует account.read.
+
+
+        Restore the profile, pending payment and paginated financial history for the selected account. Requires
         account.read.
       parameters:
         - name: limit
@@ -1835,7 +2018,7 @@ paths:
             pattern: ^[0-9a-fA-F-]*$
       responses:
         "200":
-          description: Восстановленное состояние расчётов
+          description: Восстановленное состояние расчётов / Restored billing state
           content:
             application/json:
               schema:
@@ -1865,10 +2048,16 @@ paths:
       - $ref: "#/components/parameters/AccountId"
     post:
       operationId: markCatalogReviewed
-      description: Владельцы и администраторы с правом account.manage подтверждают каталог при активном платёжном профиле и состоянии catalog_selection_pending. Право billing.manage для этого действия не требуется.
+      description: >-
+        Владельцы и администраторы с правом account.manage подтверждают каталог при активном платёжном профиле и
+        состоянии catalog_selection_pending. Право billing.manage для этого действия не требуется.
+
+
+        Owners and administrators with account.manage confirm the catalog when a billing profile is active and
+        the status is catalog_selection_pending. This action does not require billing.manage.
       responses:
         "200":
-          description: Состояние начальной настройки обновлено
+          description: Состояние начальной настройки обновлено / Onboarding status updated
           content:
             application/json:
               schema:
@@ -1916,8 +2105,12 @@ paths:
     post:
       operationId: cancelSubscription
       description: >-
-        Открытую отложенную, требующую оплаты или оплаченную, но неприменённую смену тарифа нужно разрешить до отмены
-        исходной подписки.
+        Открытую отложенную, требующую оплаты или оплаченную, но неприменённую смену тарифа нужно разрешить до
+        отмены исходной подписки.
+
+
+        Resolve any open plan change that is scheduled, awaiting payment or paid but unapplied before cancelling
+        the original subscription.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -1932,9 +2125,14 @@ paths:
     post:
       operationId: cancelSubscriptionAutoRenewal
       description: >-
-        Требует billing.manage и недавней MFA. Сохраняет оплаченный период и прекращает последующие счета и списания.
-        Неоплаченный выпущенный счёт аннулируется без ожидающей попытки провайдера. Оплаченное продление сохраняется.
-        Ожидающая попытка или открытая смена сначала сверяются или разрешаются.
+        Требует billing.manage и недавней MFA. Сохраняет оплаченный период и прекращает последующие счета и
+        списания. Неоплаченный выпущенный счёт аннулируется без ожидающей попытки провайдера. Оплаченное
+        продление сохраняется. Ожидающая попытка или открытая смена сначала сверяются или разрешаются.
+
+
+        Requires billing.manage and recent MFA. Preserves the paid period and stops future invoices and charges.
+        An issued unpaid invoice is voided if no provider attempt is pending. A paid renewal is preserved.
+        Reconcile or resolve any pending attempt or open change first.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -1949,8 +2147,12 @@ paths:
     post:
       operationId: requestSubscriptionPlanChange
       description: >-
-        Требует billing.manage и недавней MFA. Повышение действует после достоверной оплаты; понижение планируется на
-        конец текущего периода.
+        Требует billing.manage и недавней MFA. Повышение действует после достоверной оплаты; понижение
+        планируется на конец текущего периода.
+
+
+        Requires billing.manage and recent MFA. Upgrades take effect after verified payment. Downgrades are
+        scheduled for the end of the current period.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1977,7 +2179,13 @@ paths:
       - $ref: "#/components/parameters/PlanChangeId"
     post:
       operationId: cancelSubscriptionPlanChange
-      description: Требует billing.manage и недавней MFA. Отмена допустима до подтверждения оплаты, когда нет ожидающей попытки.
+      description: >-
+        Требует billing.manage и недавней MFA. Отмена допустима до подтверждения оплаты, когда нет ожидающей
+        попытки.
+
+
+        Requires billing.manage and recent MFA. Cancellation is allowed before payment confirmation when no
+        attempt is pending.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -1993,8 +2201,12 @@ paths:
         - bearerAuth: []
       operationId: getExternalPlanChangeCompensation
       description: >-
-        Только активным финансовым операторам Platform. Возвращает неизменяемую ссылку на доказательство для независимой
-        проверки.
+        Только активным финансовым операторам Platform. Возвращает неизменяемую ссылку на доказательство для
+        независимой проверки.
+
+
+        Active Platform finance operators only. Returns an immutable reference to evidence for independent
+        verification.
       responses:
         "200":
           $ref: "#/components/responses/ExternalCompensation"
@@ -2006,8 +2218,13 @@ paths:
       operationId: proposeExternalPlanChangeCompensation
       description: >-
         Финансовый оператор с недавней MFA регистрирует подтверждение уже выполненного полного внешнего
-        возврата. Если попытку у провайдера закрыли как отсутствующую, сервер заново сверяет историю
-        возвратов. При ошибке сверки долг сохраняется. Запрос не переводит деньги.
+        возврата. Если попытку у провайдера закрыли как отсутствующую, сервер заново сверяет историю возвратов.
+        При ошибке сверки долг сохраняется. Запрос не переводит деньги.
+
+
+        A finance operator with recent MFA records evidence of a completed full external refund. If the provider
+        attempt was closed as missing, the server reconciles the refund history again. Failed reconciliation
+        leaves the liability open. This request transfers no funds.
       requestBody:
         $ref: "#/components/requestBodies/ExternalCompensationEvidence"
       responses:
@@ -2031,9 +2248,14 @@ paths:
         - bearerAuth: []
       operationId: approveExternalPlanChangeCompensation
       description: >-
-        Другой активный финансовый оператор с недавней MFA подтверждает тот же перевод и документ.
-        Если попытку у провайдера закрыли как отсутствующую, сервер повторяет сверку перед одобрением.
-        При расхождении или недоступности провайдера подтверждение не завершается и долг сохраняется.
+        Другой активный финансовый оператор с недавней MFA подтверждает тот же перевод и документ. Если попытку
+        у провайдера закрыли как отсутствующую, сервер повторяет сверку перед одобрением. При расхождении или
+        недоступности провайдера подтверждение не завершается и долг сохраняется.
+
+
+        Another active finance operator with recent MFA confirms the same transfer and document. If the provider
+        attempt was closed as missing, the server repeats reconciliation before approval. A discrepancy or an
+        unavailable provider prevents confirmation and leaves the liability open.
       requestBody:
         $ref: "#/components/requestBodies/ExternalCompensationEvidence"
       responses:
@@ -2057,8 +2279,12 @@ paths:
         - bearerAuth: []
       operationId: rejectExternalPlanChangeCompensation
       description: >-
-        Другой активный финансовый оператор с недавней MFA отклоняет предложение с причиной. Финансовая блокировка
-        сохраняется.
+        Другой активный финансовый оператор с недавней MFA отклоняет предложение с причиной. Финансовая
+        блокировка сохраняется.
+
+
+        Another active finance operator with recent MFA rejects the proposal with a reason. The financial hold
+        remains in place.
       requestBody:
         $ref: "#/components/requestBodies/ExternalCompensationRejection"
       responses:
@@ -2076,7 +2302,11 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: issueInitialInvoice
-      description: Выпускает только счёт subscription_create. Счета продления готовит ограниченный внутренний планировщик.
+      description: >-
+        Выпускает только счёт subscription_create. Счета продления готовит ограниченный внутренний планировщик.
+
+
+        Issues only a subscription_create invoice. A restricted internal scheduler generates renewal invoices.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -2113,14 +2343,19 @@ paths:
       - $ref: "#/components/parameters/PaymentId"
     get:
       operationId: getPaymentReturnStatus
-      summary: Проверить состояние платежа после возврата от провайдера
+      summary: Проверить состояние платежа после возврата от провайдера / Check payment status after returning from the provider
       description: >-
-        Только чтение сохранённого состояния для действующего участника с billing.manage.
-        Идентификатор из URL не подтверждает оплату и не предоставляет доступа.
-        Отсутствие членства или права на платёж и неизвестный платёж дают одинаковый ответ 404.
+        Только чтение сохранённого состояния для действующего участника с billing.manage. Идентификатор из URL
+        не подтверждает оплату и не предоставляет доступа. Отсутствие членства или права на платёж и неизвестный
+        платёж дают одинаковый ответ 404.
+
+
+        Reads the stored status for an active member with billing.manage. The ID in the URL provides neither
+        payment confirmation nor access. Missing membership, insufficient payment access and unknown payments
+        produce the same 404 response.
       responses:
         "200":
-          description: Текущее состояние платежа по данным Commercial.
+          description: Текущее состояние платежа по данным Commercial. / Current payment status recorded by Commercial.
           headers:
             Cache-Control:
               schema: { type: string, pattern: '(^|,\s*)no-store(\s*,|$)' }
@@ -2150,10 +2385,16 @@ paths:
     post:
       operationId: startCheckout
       description: >-
-        Требует billing.manage и актуального подтверждения MFA. Для действующей попытки сохраняется её
-        способ оплаты. Идентичные Idempotency-Key и запрос возвращают исходную попытку, включая состояние
-        после достоверной оплаты. Неопределённый результат требует сверки. После отмены попытки можно
-        явно начать новую для неоплаченного счёта. После подтверждения платежа новая оплата отклоняется.
+        Требует billing.manage и актуального подтверждения MFA. Для действующей попытки сохраняется её способ
+        оплаты. Идентичные Idempotency-Key и запрос возвращают исходную попытку, включая состояние после
+        достоверной оплаты. Неопределённый результат требует сверки. После отмены попытки можно явно начать
+        новую для неоплаченного счёта. После подтверждения платежа новая оплата отклоняется.
+
+
+        Requires billing.manage and recent MFA. Preserves the payment method of an active attempt. Repeating the
+        same request and Idempotency-Key returns the original attempt, including its state after verified
+        payment. An uncertain outcome requires reconciliation. Once an attempt is cancelled, a new one may be
+        started explicitly for an unpaid invoice. A new payment is rejected after payment confirmation.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2179,9 +2420,14 @@ paths:
     post:
       operationId: resumeCheckout
       description: >-
-        По явному действию пользователя с billing.manage и актуальным MFA повторяет только указанную
-        попытку ЮKassa до resume_until. Сервер использует исходные параметры и ключ провайдера.
-        При изменении состояния или истечении срока новая попытка не создаётся.
+        По явному действию пользователя с billing.manage и актуальным MFA повторяет только указанную попытку
+        ЮKassa до resume_until. Сервер использует исходные параметры и ключ провайдера. При изменении состояния
+        или истечении срока новая попытка не создаётся.
+
+
+        On explicit action by a user with billing.manage and recent MFA, replays only the specified YooKassa
+        attempt before resume_until. The server reuses the original parameters and provider key. A status change
+        or expiry creates no new attempt.
       requestBody:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
@@ -2242,7 +2488,7 @@ paths:
         $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "204":
-          description: Сохранённый способ оплаты отключён
+          description: Сохранённый способ оплаты отключён / Saved payment method disabled
         "404":
           $ref: "#/components/responses/Error"
   /api/control/accounts/{accountId}/payments/{paymentId}/receipt:
@@ -2265,11 +2511,20 @@ paths:
     post:
       operationId: createRefund
       description: >-
-        Требует billing.manage и актуального подтверждения MFA. Те же Idempotency-Key и данные
-        возвращают тот же возврат. Изменённое содержимое вызывает конфликт. Код 201 означает
-        создание заявки. До одобрения другим уполномоченным оператором Control Plane возврат не отправляется провайдеру. Решение отражает review_status, результат возврата определяет status. Строка исходного счёта может встречаться
-        в одном запросе только один раз. Суммы ожидающих и выполненных возвратов учитываются по каждой
-        строке и по платежу. Новый запрос сверх остатка отклоняется.
+        Требует billing.manage и актуального подтверждения MFA. Те же Idempotency-Key и данные возвращают тот же
+        возврат. Изменённое содержимое вызывает конфликт. Код 201 означает создание заявки. До одобрения другим
+        уполномоченным оператором Control Plane возврат не отправляется провайдеру. Решение отражает
+        review_status, результат возврата определяет status. Строка исходного счёта может встречаться в одном
+        запросе только один раз. Суммы ожидающих и выполненных возвратов учитываются по каждой строке и по
+        платежу. Новый запрос сверх остатка отклоняется.
+
+
+        Requires billing.manage and recent MFA. Reusing the same Idempotency-Key and payload returns the same
+        refund. Changing the payload causes a conflict. Status 201 confirms creation of the request. The
+        provider receives it only after another authorized Control Plane operator approves it. The review_status
+        field records the decision and status records the refund outcome. Each source invoice line may appear
+        only once per request. Pending and completed refunds count against both the line and payment totals.
+        Requests exceeding the remaining balance are rejected.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -2295,7 +2550,7 @@ paths:
       operationId: listPaymentRefunds
       responses:
         "200":
-          description: История возвратов
+          description: История возвратов / Refund history
           content:
             application/json:
               schema:
@@ -2353,12 +2608,18 @@ paths:
     get:
       operationId: listAccountAuditEvents
       description: >-
-        Журнал владельца или администратора аккаунта с пагинацией и фильтрами действия и исхода.
-        Для возвратов доступны только публичные статусы, дата, сумма, валюта и опубликованная
-        причина отказа. Идентификаторы события и возврата служат ключами записей. Служебные события
-        исключаются до применения фильтров и пагинации. Запросы оператора на сверку платежа
-        и проверку его отсутствия не публикуются. У финансовых событий correlation_id равен null,
-        у публичных событий попытки платежа metadata пусто.
+        Журнал владельца или администратора аккаунта с пагинацией и фильтрами действия и исхода. Для возвратов
+        доступны только публичные статусы, дата, сумма, валюта и опубликованная причина отказа. Идентификаторы
+        события и возврата служат ключами записей. Служебные события исключаются до применения фильтров и
+        пагинации. Запросы оператора на сверку платежа и проверку его отсутствия не публикуются. У финансовых
+        событий correlation_id равен null, у публичных событий попытки платежа metadata пусто.
+
+
+        Paginated log for the account owner or administrator with action and outcome filters. For refunds only
+        public statuses, date, amount, currency and the published rejection reason are available. Event and
+        refund IDs identify entries. Internal events are excluded before filtering and pagination. Operator
+        requests to reconcile a payment or verify its absence are private. Financial events have null
+        correlation_id. Public payment attempt events have empty metadata.
       parameters:
         - name: limit
           in: query
@@ -2373,7 +2634,7 @@ paths:
             type: string
         - name: action
           in: query
-          description: Буквальный префикс кода действия.
+          description: Буквальный префикс кода действия. / Literal action code prefix.
           schema:
             type: string
             maxLength: 160
@@ -2394,12 +2655,16 @@ paths:
     get:
       operationId: getAccountAnalytics
       description: >-
-        Участники, расчёты, активность аудита и агрегаты использования аккаунта за выбранный период.
-        Для итогов и разбивок аудита используются те же клиентские события, что и в журнале аккаунта.
+        Участники, расчёты, активность аудита и агрегаты использования аккаунта за выбранный период. Для итогов
+        и разбивок аудита используются те же клиентские события, что и в журнале аккаунта.
+
+
+        Account members, billing, audit activity and aggregate usage for the selected period. Audit totals and
+        breakdowns use the same customer-visible events as the account log.
       parameters:
         - name: currency_breakdown
           in: query
-          description: При значении 1 добавляет разбивку денежных показателей по валютам.
+          description: При значении 1 добавляет разбивку денежных показателей по валютам. / Set to 1 to include a monetary breakdown by currency.
           schema:
             type: string
             enum: ["1"]
@@ -2420,6 +2685,10 @@ paths:
       description: >-
         Входящая очередь хранит только хеши. Уведомление не доказывает оплату; состояние платежа/возврата заново
         достоверно читается у провайдера.
+
+
+        The inbox stores hashes only. Notifications do not prove payment. The server retrieves the authoritative
+        payment or refund status from the provider again.
       requestBody:
         $ref: "#/components/requestBodies/Object"
       responses:
@@ -2430,27 +2699,39 @@ paths:
   /api/control/privacy/me/export:
     get:
       operationId: exportMyPersonalData
-      description: Выгрузка текущего пользователя Control Plane. Ответ no-store.
+      description: Выгрузка текущего пользователя Control Plane без хешей входа, секретов MFA и содержимого ключей доступа. / Export for the current Control Plane user excluding authentication hashes, MFA secrets and passkey credentials.
       responses:
         "200":
-          $ref: "#/components/responses/Object"
+          description: Персональные данные текущего пользователя. / Personal data of the current user.
+          headers:
+            Cache-Control:
+              schema: { type: string, pattern: 'no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalDataExport"
         "401":
           $ref: "#/components/responses/Error"
   /api/control/privacy/operator/requests/intake:
     post:
       security:
         - bearerAuth: []
+      summary: Зарегистрировать обращение проверенного субъекта / Register a verified data subject’s request
       operationId: intakePrivacySubjectRequest
       requestBody:
         $ref: "#/components/requestBodies/PrivacyRequestIntake"
       responses:
         "201":
-          $ref: "#/components/responses/Object"
+          $ref: "#/components/responses/PrivacyIntakeResult"
         "400":
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
@@ -2460,12 +2741,13 @@ paths:
     post:
       security:
         - bearerAuth: []
+      summary: Обработать открытое обращение / Resolve an open request
       operationId: resolvePrivacySubjectRequest
       requestBody:
         $ref: "#/components/requestBodies/PrivacyRequestResolution"
       responses:
         "200":
-          $ref: "#/components/responses/Object"
+          $ref: "#/components/responses/PrivacyResolutionResult"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -2474,23 +2756,28 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
   /api/control/privacy/operator/incidents:
     post:
       security:
         - bearerAuth: []
+      summary: Зарегистрировать инцидент и рассчитать сроки / Register an incident and calculate deadlines
       operationId: detectPrivacyIncident
       requestBody:
         $ref: "#/components/requestBodies/PrivacyIncidentDetect"
       responses:
         "201":
-          $ref: "#/components/responses/Object"
+          $ref: "#/components/responses/PrivacyIncidentCreated"
         "400":
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
@@ -2500,12 +2787,13 @@ paths:
     post:
       security:
         - bearerAuth: []
+      summary: Записать событие и ссылку на доказательство / Record an incident event and its evidence reference
       operationId: recordPrivacyIncidentEvent
       requestBody:
         $ref: "#/components/requestBodies/PrivacyIncidentEvent"
       responses:
         "200":
-          $ref: "#/components/responses/Object"
+          $ref: "#/components/responses/PrivacyIncidentRecorded"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -2513,6 +2801,8 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
@@ -2522,12 +2812,13 @@ paths:
     post:
       security:
         - bearerAuth: []
+      summary: Закрыть инцидент при наличии всех четырёх доказательств / Close an incident with all four evidence references
       operationId: closePrivacyIncident
       requestBody:
-        $ref: "#/components/requestBodies/Object"
+        $ref: "#/components/requestBodies/EmptyObject"
       responses:
         "200":
-          $ref: "#/components/responses/Object"
+          $ref: "#/components/responses/PrivacyIncidentClosed"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -2536,6 +2827,8 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
   /api/m2m/deployment/status:
@@ -2543,14 +2836,33 @@ paths:
       security:
         - serviceCredential: []
       operationId: reportDeploymentStatus
+      description: >-
+        Для первой активации требуются deployment.status.write, entitlements.read и usage.write.
+        Повтор для уже активной установки с той же актуальной последовательностью требует двух оставшихся полномочий.
+        Ошибку может передать только установка с deployment.status.write. Тело JSON до 4096 байт.
+
+
+        First activation requires deployment.status.write, entitlements.read and usage.write.
+        A ready replay for the current sequence uses the two remaining scopes.
+        Reporting a failure requires deployment.status.write. The JSON body is limited to 4096 bytes.
       requestBody:
         $ref: "#/components/requestBodies/DeploymentStatus"
       responses:
         "200":
-          $ref: "#/components/responses/Object"
+          description: Результат регистрации состояния / Status report result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ready, already_ready, failed] }
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "413":
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
@@ -2576,7 +2888,7 @@ paths:
       parameters:
         - name: recipient_contract
           in: query
-          description: Send 1 to use confirmed recipient bindings. Legacy clients receive an empty page.
+          description: "Передайте 1 для использования подтверждённых привязок получателя. Прежние клиенты получают пустую страницу.\n\nSend 1 to use confirmed recipient bindings. Legacy clients receive an empty page."
           schema: { type: string, enum: ['1'] }
         - name: after
           in: query
@@ -2593,7 +2905,7 @@ paths:
             default: 100
       responses:
         "200":
-          description: Canonical billing events for the deployment's current confirmed recipient only.
+          description: Основные события биллинга только для текущего подтверждённого получателя этой установки. / Canonical billing events for the deployment's current confirmed recipient only.
           content:
             application/json:
               schema:
@@ -2653,7 +2965,7 @@ paths:
       operationId: getDeploymentBillingRecipient
       responses:
         "200":
-          description: Current confirmed binding, or null when not available.
+          description: Текущая подтверждённая привязка или null, если она недоступна. / Current confirmed binding, or null when not available.
           content:
             application/json:
               schema:
@@ -2668,7 +2980,13 @@ paths:
       security:
         - serviceCredential: []
       operationId: checkDeploymentBillingProposal
-      description: Requires entitlements.read and usage.write. Checks only the supplied installation, organization and account within the credential's deployment. Never authorizes delivery.
+      description: >-
+        Нужны entitlements.read и usage.write. Проверяется только указанная комбинация установки, организации и
+        аккаунта в пределах развёртывания этих учётных данных. Проверка не разрешает доставку.
+
+
+        Requires entitlements.read and usage.write. Checks only the supplied installation, organization and
+        account within the credential's deployment. Never authorizes delivery.
       requestBody:
         required: true
         content:
@@ -2682,7 +3000,7 @@ paths:
                 account_id: { type: string, format: uuid }
       responses:
         "200":
-          description: Pending or confirmed proposal, null for a different tuple or no nomination.
+          description: "Ожидающее или подтверждённое назначение. Для другой комбинации или при отсутствии назначения возвращается null.\n\nPending or confirmed proposal, null for a different tuple or no nomination."
           content:
             application/json:
               schema:
@@ -2695,22 +3013,41 @@ paths:
                     properties:
                       binding_id: { type: string, format: uuid }
                       confirmed: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
   /api/m2m/billing/recipient/confirm:
     post:
       security:
         - serviceCredential: []
       operationId: confirmDeploymentBillingRecipient
-      description: Requires entitlements.read and usage.write, and the exact granted tuple in the authenticated deployment.
+      description: >-
+        Нужны entitlements.read, usage.write и точное совпадение назначенных идентификаторов в
+        аутентифицированном развёртывании.
+
+
+        Requires entitlements.read and usage.write, and the exact granted tuple in the authenticated deployment.
       requestBody:
         $ref: "#/components/requestBodies/DeploymentBillingRecipientChange"
       responses:
-        "200": { description: Recipient confirmed idempotently. }
+        "200":
+          description: "Получатель подтверждён. Повтор безопасен. / Recipient confirmed idempotently."
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [confirmed]
+                properties:
+                  confirmed: { type: boolean, const: true }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/m2m/billing/recipient/revoke:
     post:
       security:
@@ -2719,20 +3056,38 @@ paths:
       requestBody:
         $ref: "#/components/requestBodies/DeploymentBillingRecipientChange"
       responses:
-        "200": { description: The exact previously confirmed recipient is revoked. }
+        "200":
+          description: "Отозвано назначение конкретного ранее подтверждённого получателя. / The exact previously confirmed recipient is revoked."
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [revoked]
+                properties:
+                  revoked: { type: boolean, const: true }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/control/accounts/{accountId}/billing-recipients:
     get:
       operationId: listAccountBillingRecipients
-      description: Owner with recent MFA. Lists up to 10 eligible deployments and their current nominations. Recipient identifiers of a prior owner are hidden.
+      description: >-
+        Для владельца с недавней MFA. Список до 10 подходящих развёртываний с текущими назначениями.
+        Идентификаторы получателей предыдущего владельца скрыты.
+
+
+        Owner with recent MFA. Lists up to 10 eligible deployments and their current nominations. Recipient
+        identifiers of a prior owner are hidden.
       parameters:
         - $ref: "#/components/parameters/AccountId"
         - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 999999999, default: 0 } }
       responses:
         "200":
-          description: A page of deployments, each with at most one designation.
+          description: Страница развёртываний, не более одного назначения на каждое. / A page of deployments, each with at most one designation.
           content:
             application/json:
               schema:
@@ -2763,7 +3118,12 @@ paths:
       - { name: deploymentId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: grantDeploymentBillingRecipient
-      description: Commercial owner with recent MFA grants a pending binding to one Core organization and account.
+      description: >-
+        Владелец Commercial с недавней MFA назначает одну организацию и один аккаунт Core. Привязка ожидает
+        подтверждения.
+
+
+        Commercial owner with recent MFA grants a pending binding to one Core organization and account.
       requestBody:
         required: true
         content:
@@ -2772,12 +3132,17 @@ paths:
               type: object
               required: [organization_id, account_id]
               properties:
-                installation_id: { type: string, format: uuid, description: When supplied must match the deployment. A different designation must first be revoked explicitly. }
+                installation_id: { type: string, format: uuid, description: "Если значение указано, оно должно соответствовать развёртыванию. Другое назначение нужно сначала явно отозвать.\n\nWhen supplied must match the deployment. A different designation must first be revoked explicitly." }
                 organization_id: { type: string, format: uuid }
                 account_id: { type: string, format: uuid }
       responses:
         "200":
-          description: Binding identifier for Core confirmation. The same active grant returns the same identifier.
+          description: >-
+            Идентификатор привязки для подтверждения в Core. Повтор действующего назначения возвращает тот
+            же идентификатор.
+
+
+            Binding identifier for Core confirmation. The same active grant returns the same identifier.
           content:
             application/json:
               schema:
@@ -2795,22 +3160,43 @@ paths:
       - { name: bindingId, in: path, required: true, schema: { type: string, format: uuid } }
     delete:
       operationId: revokeDeploymentBillingRecipient
-      description: Commercial owner with recent MFA revokes the exact binding.
+      description: Владелец Commercial с недавней MFA отзывает указанную привязку. / Commercial owner with recent MFA revokes the exact binding.
       responses:
-        "204": { description: Binding absent or revoked. }
+        "204": { description: "Привязка отсутствует или отозвана. / Binding absent or revoked." }
         "403": { $ref: "#/components/responses/Error" }
   /api/m2m/usage:
     post:
       security:
         - serviceCredential: []
       operationId: ingestDeploymentUsage
+      description: >-
+        Требует usage.write и активной установки. До 2048 байт JSON. Ключ повтора содержит от 1 до 200
+        печатных символов ASCII без пробелов. Счётчик можно только увеличить, текущее значение можно также уменьшить.
+
+
+        Requires usage.write and an active deployment. Accepts up to 2048 bytes of JSON.
+        The idempotency key contains 1–200 printable ASCII characters excluding spaces.
+        Counters can only increase. Gauges can also decrease.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         $ref: "#/components/requestBodies/UsageIngest"
       responses:
         "200":
-          $ref: "#/components/responses/Object"
+          description: Состояние квоты после операции / Quota after the operation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [featureCode, mode, used, limit, remaining, exhausted]
+                properties:
+                  featureCode: { type: string }
+                  mode: { type: string, enum: [counter, gauge] }
+                  used: { type: integer, minimum: 0 }
+                  limit: { type: integer, minimum: 0 }
+                  remaining: { type: integer, minimum: 0 }
+                  exhausted: { type: boolean }
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -2830,23 +3216,45 @@ components:
       type: apiKey
       in: cookie
       name: __Secure-platform-commercial-session
-      description: Непрозрачный идентификатор серверного сеанса. Атрибуты Secure, HttpOnly, SameSite=Strict, Path=/api/control.
+      description: >-
+        Непрозрачный идентификатор серверного сеанса. Атрибуты Secure, HttpOnly, SameSite=Strict,
+        Path=/api/control.
+
+
+        Opaque server session ID. Attributes are Secure, HttpOnly, SameSite=Strict, Path=/api/control.
     commercialBrowserTransport:
       type: apiKey
       in: header
       name: X-Platform-Commercial-Session
-      description: Браузер передаёт значение 1. Сервер дополнительно требует Sec-Fetch-Site со значением same-origin.
+      description: Браузер передаёт значение 1. Сервер дополнительно требует Sec-Fetch-Site со значением same-origin. / The browser sends 1. The server also requires Sec-Fetch-Site set to same-origin.
     expectedControlUser:
       type: apiKey
       in: header
       name: X-Platform-Expected-Control-User
-      description: UUID из GET /api/control/me. Служит только проверкой контекста вкладки и не выбирает серверную личность.
+      description: >-
+        UUID из GET /api/control/me. Служит только проверкой контекста вкладки и не выбирает серверную личность.
+
+
+        UUID returned by GET /api/control/me. Only checks the tab context and cannot select the server-side
+        identity.
     serviceCredential:
       type: apiKey
       in: header
       name: Authorization
-      description: Сервисные учётные данные вида Service credentialId.credentialSecret.
+      description: Сервисные учётные данные вида Service credentialId.credentialSecret. / Service credentials in the form Service credentialId.credentialSecret.
   parameters:
+    EmailLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: >-
+        Язык письма при отсутствии явного locale. Учитываются ru и en с региональными тегами и ненулевым весом.
+        По умолчанию используется английский.
+
+
+        Email language when locale is omitted. Accepts ru and en, including regional tags with positive quality
+        values. Defaults to English.
+      schema: { type: string, example: "ru-RU, en;q=0.8" }
     IntegrationProvider:
       name: provider
       in: path
@@ -2972,7 +3380,7 @@ components:
                     oneOf:
                       - required: [attestationObject]
                       - required: [authenticatorData, signature, userHandle]
-              label: { type: [string, "null"], maxLength: 160, description: Только при регистрации. }
+              label: { type: [string, "null"], maxLength: 160, description: "Только при регистрации. / Registration only." }
     DeploymentBillingRecipientChange:
       required: true
       content:
@@ -3035,8 +3443,12 @@ components:
                 type: object
                 default: {}
                 description: >-
-                  Необязательный объект адреса; отсутствие или пустой объект сохраняются пустым JSON-объектом. Массивы и
-                  null запрещены.
+                  Необязательный объект адреса; отсутствие или пустой объект сохраняются пустым
+                  JSON-объектом. Массивы и null запрещены.
+
+
+                  Optional address object. An absent value or an empty object is stored as an empty
+                  JSON object. Arrays and null are forbidden.
     CreateSubscription:
       required: true
       content:
@@ -3133,7 +3545,7 @@ components:
                 format: email
               locale:
                 type: string
-                description: Preferred message language.
+                description: Язык письма имеет приоритет над Accept-Language. / Explicit message language overrides Accept-Language.
     EmailPassword:
       required: true
       content:
@@ -3292,31 +3704,95 @@ components:
               offer_version:
                 type: string
                 format: uuid
-                description: Принятая редакция оферты для магазина с опубликованными документами.
+                description: Принятая редакция оферты для магазина с опубликованными документами. / Accepted version of the offer for a store with published documents.
               recurring_version:
                 type: string
                 format: uuid
-                description: Отдельно принятое поручение на автоплатежи при сохранении способа оплаты.
+                description: Отдельно принятое поручение на автоплатежи при сохранении способа оплаты. / Separate authorization for automatic payments accepted when saving a payment method.
               save_payment_method:
                 type: boolean
                 default: false
                 description: >-
-                  Сохранение доступно при can_save в настройках способа оплаты.
-                  Данные карты вводятся на странице провайдера.
+                  Сохранение доступно при can_save в настройках способа оплаты. Данные карты вводятся
+                  на странице провайдера.
+
+
+                  Saving is available when can_save is enabled in the payment method settings. Enter
+                  card details on the provider's page.
     PrivacyRequestIntake:
       required: true
       content:
         application/json:
           schema:
             type: object
-            additionalProperties: true
-            description: Поля приёма запроса проверенного субъекта оператором.
+            description: >-
+              Оператор регистрирует обращение после проверки личности. Для контакта плательщика нужен профиль,
+              для финансового снимка нужен счёт или чек. Все переданные идентификаторы должны быть согласованы.
+              Для other не указывайте связи с платёжными документами. Ограничение строк в 500 байт проверяется до обрезки пробелов.
+
+
+              An operator records a request after verifying identity. Billing contacts require a profile.
+              Financial snapshots require an invoice or a receipt. All supplied IDs must agree.
+              Omit financial links for other subjects. The server checks the 500-byte string limit before trimming spaces.
+            required: [subjectKind, subjectReference, identityEvidenceReference, requestType, sourceChannel, receivedAt]
+            properties:
+              subjectKind:
+                type: string
+                enum: [billing_contact, financial_snapshot, other]
+              subjectReference:
+                type: string
+                minLength: 1
+                maxLength: 500
+                pattern: '\S'
+              identityEvidenceReference:
+                type: string
+                maxLength: 500
+                pattern: '^urn:'
+                description: Ссылка на внешнее доказательство проверки личности. / Reference to external identity verification evidence.
+              requestType:
+                type: string
+                enum: [access, processing_information, correction, erasure]
+              sourceChannel:
+                type: string
+                enum: [paper, email, signed_electronic_document]
+              receivedAt:
+                type: string
+                format: date-time
+                pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$'
+                description: Момент получения с часовым поясом до секунд, не позднее текущего времени. / Time received with a time zone, to the second, no later than now.
+              billingProfileId: { type: [string, "null"], format: uuid }
+              invoiceId: { type: [string, "null"], format: uuid }
+              receiptId: { type: [string, "null"], format: uuid }
+            oneOf:
+              - properties:
+                  subjectKind: { const: billing_contact }
+                  billingProfileId: { type: string }
+                required: [billingProfileId]
+              - properties:
+                  subjectKind: { const: financial_snapshot }
+                anyOf:
+                  - required: [invoiceId]
+                    properties: { invoiceId: { type: string } }
+                  - required: [receiptId]
+                    properties: { receiptId: { type: string } }
+              - properties:
+                  subjectKind: { const: other }
+                  billingProfileId: { type: "null" }
+                  invoiceId: { type: "null" }
+                  receiptId: { type: "null" }
     PrivacyRequestResolution:
       required: true
       content:
         application/json:
           schema:
             type: object
+            description: >-
+              Для исправления нужны связанный платёжный профиль, непустой contactName и корректный contactEmail.
+              Удаление может завершиться частично при сохранении счетов и чеков или блокироваться при запрете удаления либо отсутствии профиля.
+
+
+              Correction requires a linked billing profile, a nonempty contactName and a valid contactEmail.
+              Erasure can complete partially if invoices or receipts are retained, or be blocked by a hold or missing profile.
             properties:
               contactName:
                 type:
@@ -3331,6 +3807,15 @@ components:
                 type:
                   - string
                   - "null"
+                maxLength: 500
+                pattern: '^urn:'
+                description: >-
+                  URN проверенного документа ответа обязателен для запросов access и processing_information при subjectKind other.
+                  Длина ссылки ограничена 500 байтами.
+
+
+                  A verified response document URN is required for access and processing_information requests when subjectKind is other.
+                  The reference is limited to 500 bytes.
     PrivacyIncidentDetect:
       required: true
       content:
@@ -3344,12 +3829,18 @@ components:
               detectedAt:
                 type: string
                 format: date-time
+                pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$'
+                description: Время обнаружения до секунд с часовым поясом, не позднее текущего времени. / Detection time with a time zone, to the second, no later than now.
               categories:
                 type: array
+                minItems: 1
+                maxItems: 32
+                uniqueItems: true
                 items:
                   type: string
+                  pattern: '^[a-z0-9]+(?:[._-][a-z0-9]+)*$'
               estimatedSubjects:
-                type: integer
+                type: [integer, "null"]
                 minimum: 0
     PrivacyIncidentEvent:
       required: true
@@ -3363,8 +3854,12 @@ components:
             properties:
               eventCode:
                 type: string
+                enum: [containment, investigation, initial_notification, investigation_notification]
               evidenceReference:
                 type: string
+                maxLength: 500
+                pattern: '^urn:'
+                description: Ссылка на доказательство длиной до 500 байт. / Evidence reference of up to 500 bytes.
     DeploymentStatus:
       required: true
       content:
@@ -3372,6 +3867,7 @@ components:
           schema:
             oneOf:
               - type: object
+                additionalProperties: false
                 required:
                   - status
                   - entitlementSequence
@@ -3380,8 +3876,9 @@ components:
                     const: ready
                   entitlementSequence:
                     type: integer
-                    minimum: 0
+                    minimum: 1
               - type: object
+                additionalProperties: false
                 required:
                   - status
                   - errorCode
@@ -3390,6 +3887,8 @@ components:
                     const: failed
                   errorCode:
                     type: string
+                    maxLength: 120
+                    pattern: "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$"
     UsageIngest:
       required: true
       content:
@@ -3403,13 +3902,90 @@ components:
             properties:
               featureCode:
                 type: string
+                maxLength: 160
+                pattern: "^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
               delta:
                 type: integer
                 not:
                   const: 0
   responses:
+    PrivacyIntakeResult:
+      description: Обращение зарегистрировано. / Request registered.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string, format: uuid }
+    PrivacyResolutionResult:
+      description: Результат обработки обращения. / Request resolution.
+      headers:
+        Cache-Control:
+          schema: { type: string, pattern: '(^|,\s*)no-store(,|$)' }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [requestId, status, reasonCode, data]
+            properties:
+              requestId: { type: string, format: uuid }
+              status: { type: string, enum: [completed, partially_completed, blocked] }
+              reasonCode:
+                type: string
+                enum: [request_fulfilled, mutable_contact_corrected, no_mutable_contact, active_hold, financial_evidence_retained, mutable_contact_erased]
+              data:
+                description: Сведения по запросу доступа или информации об обработке. При исправлении и удалении приходит пустой массив. / Access or processing information. Correction and erasure return an empty array here.
+                oneOf:
+                  - type: array
+                    maxItems: 0
+                  - type: object
+                    required: [subjectReference, responseDocumentReference, billingContact, invoiceContactSnapshot, receiptContactSnapshot, processing]
+                    properties:
+                      subjectReference: { type: string }
+                      responseDocumentReference: { type: [string, "null"] }
+                      billingContact: { type: [object, "null"] }
+                      invoiceContactSnapshot: { type: [object, "null"] }
+                      receiptContactSnapshot: { type: [object, "null"] }
+                      processing:
+                        type: object
+                        required: [factOfProcessing, purposes, method, financialEvidenceRetained]
+                        properties:
+                          factOfProcessing: { type: boolean }
+                          purposes: { type: array, items: { type: string, enum: [billing, fiscal_receipt] } }
+                          method: { type: string, const: automated }
+                          financialEvidenceRetained: { type: boolean }
+    PrivacyIncidentCreated:
+      description: Сроки через 24 и 72 часа от обнаружения инцидента. / Deadlines at 24 and 72 hours after detection.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, initialNotificationDueAt, investigationNotificationDueAt]
+            properties:
+              id: { type: string, format: uuid }
+              initialNotificationDueAt: { type: string, format: date-time }
+              investigationNotificationDueAt: { type: string, format: date-time }
+    PrivacyIncidentRecorded:
+      description: Событие инцидента записано. / Incident event recorded.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, const: recorded }
+    PrivacyIncidentClosed:
+      description: Инцидент закрыт. / Incident closed.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, const: closed }
     InterfacePreferences:
-      description: Personal interface preferences of the authenticated user.
+      description: Личные настройки интерфейса вошедшего пользователя. / Personal interface preferences of the authenticated user.
       content:
         application/json:
           schema:
@@ -3418,31 +3994,31 @@ components:
             properties:
               preferences: { type: object, additionalProperties: true }
     CommercialPasskey:
-      description: Метаданные ключа текущего пользователя.
+      description: Метаданные ключа текущего пользователя. / Current user's passkey metadata.
       content:
         application/json:
           schema:
             $ref: "./auth-passkeys.yaml#/components/schemas/PasskeySummary"
     Object:
-      description: Успех
+      description: Успех / Success
       content:
         application/json:
           schema:
             type: object
     AuditEventPage:
-      description: События аудита аккаунта
+      description: События аудита аккаунта / Account audit events
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/AuditEventPage"
     AccountAnalytics:
-      description: Аналитика аккаунта
+      description: Аналитика аккаунта / Account analytics
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/AccountAnalytics"
     SavedPaymentMethods:
-      description: Сохранённые способы оплаты без секретов провайдера
+      description: Сохранённые способы оплаты без секретов провайдера / Saved payment methods without provider secrets
       content:
         application/json:
           schema:
@@ -3456,25 +4032,25 @@ components:
                 items:
                   $ref: "#/components/schemas/SavedPaymentMethod"
     SavedPaymentMethod:
-      description: Изменённый сохранённый способ оплаты без секретов провайдера
+      description: Изменённый сохранённый способ оплаты без секретов провайдера / Updated saved payment method without provider secrets
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/SavedPaymentMethod"
     EffectiveEntitlements:
-      description: Текущий коммерческий доступ аккаунта
+      description: Текущий коммерческий доступ аккаунта / Current commercial entitlements of the account
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/EffectiveEntitlements"
     Tokens:
-      description: Токены сессии
+      description: Токены сессии / Session tokens
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Tokens"
     LoginResult:
-      description: Токены или проверочный запрос MFA
+      description: Токены или проверочный запрос MFA / Tokens or an MFA challenge
       content:
         application/json:
           schema:
@@ -3482,13 +4058,13 @@ components:
               - $ref: "#/components/schemas/Tokens"
               - $ref: "#/components/schemas/MfaChallenge"
     MfaStatus:
-      description: Состояние MFA
+      description: Состояние MFA / MFA status
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/MfaStatus"
     Sessions:
-      description: Только собственные сессии
+      description: Только собственные сессии / Own sessions only
       content:
         application/json:
           schema:
@@ -3501,120 +4077,120 @@ components:
                 items:
                   $ref: "#/components/schemas/Session"
     TotpSetup:
-      description: Незавершённое подключение аутентификатора
+      description: Незавершённое подключение аутентификатора / Pending authenticator enrollment
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/TotpSetup"
     RecoveryCodes:
-      description: Одноразовые резервные коды
+      description: Одноразовые резервные коды / Single-use recovery codes
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/RecoveryCodes"
     Reauthenticated:
-      description: Дополнительное подтверждение завершено
+      description: Дополнительное подтверждение завершено / Additional verification complete
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Reauthenticated"
     Invitation:
-      description: Приглашение аккаунта
+      description: Приглашение аккаунта / Account invitation
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Invitation"
     InvitationList:
-      description: Приглашения аккаунта
+      description: Приглашения аккаунта / Account invitations
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/InvitationList"
     InvitationPreview:
-      description: Минимальный предпросмотр приглашения
+      description: Минимальный предпросмотр приглашения / Minimal invitation preview
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/InvitationPreview"
     Subscription:
-      description: Подписка
+      description: Подписка / Subscription
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Subscription"
     SubscriptionCreated:
-      description: Созданный черновик подписки
+      description: Созданный черновик подписки / New subscription draft
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/SubscriptionCreated"
     AutoRenewalDisabled:
-      description: Автопродление выключено
-      active paid period retained: null
+      description: Автопродление отключено, оплаченный период сохраняется. / Auto-renewal is disabled. The paid period is preserved.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/AutoRenewalDisabled"
     PlanChangeRequested:
-      description: Запрошенная смена тарифа
+      description: Запрошенная смена тарифа / Requested plan change
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/PlanChangeRequested"
     PlanChange:
-      description: Смена тарифа с неизменяемым расчётом и текущим состоянием оплаты
+      description: Смена тарифа с неизменяемым расчётом и текущим состоянием оплаты / Plan change with an immutable calculation and current payment status
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/PlanChange"
     PlanChangeCancelled:
-      description: Отменённая смена тарифа
+      description: Отменённая смена тарифа / Cancelled plan change
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/PlanChangeCancelled"
     ExternalCompensation:
-      description: Подтверждение полного внешнего возврата с состоянием проверки двумя лицами
+      description: Подтверждение полного внешнего возврата с состоянием проверки двумя лицами / Evidence of a full external refund and status of the two-person review
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ExternalCompensation"
     Invoice:
-      description: Счёт
+      description: Счёт / Invoice
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Invoice"
     Payment:
-      description: Платёж
+      description: Платёж / Payment
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Payment"
     CheckoutResult:
-      description: Начало оформления оплаты у провайдера
+      description: Начало оформления оплаты у провайдера / Start of provider checkout
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/CheckoutResult"
     Refund:
-      description: Возврат
+      description: Возврат / Refund
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Refund"
     Receipt:
-      description: Безопасное представление фискального чека
+      description: Безопасное представление фискального чека / Safe representation of a fiscal receipt
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Receipt"
     Entitlement:
-      description: Подписанный пакет прав аутентифицированной установки
+      description: Подписанный пакет прав аутентифицированной установки / Signed entitlements for the authenticated installation
       content:
         application/json:
           schema:
             type: object
+            additionalProperties: false
             required:
               - documentBase64
               - signatureBase64
@@ -3627,36 +4203,145 @@ components:
               keyId:
                 type: string
     Error:
-      description: Безопасное сообщение ошибки
+      description: Безопасное сообщение ошибки / Safe error message
+      headers:
+        Content-Language:
+          description: Язык сообщения об ошибке / Error message language
+          schema: { type: string, enum: [ru, en] }
+        Vary:
+          description: Включает Accept-Language / Includes Accept-Language
+          schema: { type: string }
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
     CurrentUser:
-      description: Текущий аутентифицированный пользователь Control Plane
+      description: Текущий аутентифицированный пользователь Control Plane / Current authenticated Control Plane user
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/CurrentUser"
     CommercialAccounts:
-      description: Коммерческие аккаунты, доступные текущему пользователю
+      description: Коммерческие аккаунты, доступные текущему пользователю / Commercial accounts available to the current user
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/CommercialAccountList"
     CommercialAccountDetail:
-      description: Коммерческий аккаунт с ролью и полномочиями текущего пользователя
+      description: Коммерческий аккаунт с ролью и полномочиями текущего пользователя / Commercial account with the current user's role and permissions
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/CommercialAccountDetail"
     CommercialMemberships:
-      description: Активные членства коммерческого аккаунта
+      description: Активные членства коммерческого аккаунта / Active commercial account memberships
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/CommercialMembershipList"
   schemas:
+    PersonalDataExport:
+      type: object
+      required: [schema_version, subject_id, data]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        subject_id: { type: string, format: uuid }
+        data:
+          type: object
+          required: [control_identity, control_security, control_commercial]
+          properties:
+            control_identity:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, email, status, created_at, archived_at, email_verified_at, last_login_at, interface_preferences]
+                properties:
+                  id: { type: string, format: uuid }
+                  email: { type: string }
+                  status: { type: string }
+                  created_at: { type: string }
+                  archived_at: { type: [string, "null"] }
+                  email_verified_at: { type: [string, "null"] }
+                  last_login_at: { type: [string, "null"] }
+                  interface_preferences:
+                    description: Пустой объект из БД передаётся как пустой массив. / An empty object in the database is serialized as an empty array.
+                    oneOf:
+                      - { type: object }
+                      - { type: array, maxItems: 0 }
+            control_security:
+              type: object
+              additionalProperties: false
+              required: [sessions, mfa, passkeys]
+              properties:
+                sessions:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, issued_at, expires_at, revoked_at, revoke_reason]
+                    properties:
+                      id: { type: string, format: uuid }
+                      issued_at: { type: string }
+                      expires_at: { type: string }
+                      revoked_at: { type: [string, "null"] }
+                      revoke_reason: { type: [string, "null"] }
+                mfa:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, status, created_at, confirmed_at, revoked_at]
+                    properties:
+                      id: { type: string, format: uuid }
+                      status: { type: string }
+                      created_at: { type: string }
+                      confirmed_at: { type: [string, "null"] }
+                      revoked_at: { type: [string, "null"] }
+                passkeys:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, label, created_at, last_used_at, revoked_at]
+                    properties:
+                      id: { type: string, format: uuid }
+                      label: { type: [string, "null"] }
+                      created_at: { type: string }
+                      last_used_at: { type: [string, "null"] }
+                      revoked_at: { type: [string, "null"] }
+            control_commercial:
+              type: array
+              items:
+                type: object
+                required: [kind, items]
+                properties:
+                  kind:
+                    type: string
+                    enum: [memberships, billing_contacts, invoice_contact_snapshots, receipt_contact_snapshots, invitations]
+                  items:
+                    type: array
+                    description: Записи текущего пользователя. Контакты и снимки выбираются по членству и совпадению почты. / Records for the current user. Contacts and snapshots require both membership and an email match.
+                    items:
+                      type: object
+                      required: [id, commercial_account_id, created_at]
+                      properties:
+                        id: { type: string, format: uuid }
+                        commercial_account_id: { type: string, format: uuid }
+                        created_at: { type: string }
+                        role: { type: string }
+                        status: { type: string }
+                        contact_name: { type: [string, "null"] }
+                        contact_email: { type: string }
+                        bill_to_contact_name: { type: [string, "null"] }
+                        bill_to_contact_email: { type: string }
+                        customer_name: { type: [string, "null"] }
+                        customer_email: { type: string }
+                        archived_at: { type: [string, "null"] }
+                        revoked_at: { type: [string, "null"] }
+                        expires_at: { type: string }
+                        accepted_at: { type: [string, "null"] }
+                        declined_at: { type: [string, "null"] }
     NewPassword:
       type: string
       format: password
@@ -3666,9 +4351,12 @@ components:
       x-max-utf8-bytes: 4096
       pattern: '^[^\u0000-\u001F\u007F]*$'
       description: >-
-        При установке, восстановлении и смене пароля требуется не менее 12 кодовых точек
-        Unicode и не более 4096 байт в UTF-8. Для проверки действующего пароля эти
-        ограничения не применяются.
+        При установке, восстановлении и смене пароля требуется не менее 12 кодовых точек Unicode и не более 4096
+        байт в UTF-8. Для проверки действующего пароля эти ограничения не применяются.
+
+
+        Setting, resetting or changing a password requires at least 12 Unicode code points and at most 4096
+        UTF-8 bytes. These limits do not apply when verifying an existing password.
     Seller:
       type: object
       additionalProperties: false
@@ -3942,7 +4630,7 @@ components:
         features:
           type: object
           additionalProperties: true
-          description: Коды опубликованных возможностей тарифа и их значения JSON. Пусто после истечения доступа.
+          description: Коды опубликованных возможностей тарифа и их значения JSON. Пусто после истечения доступа. / Published plan feature codes and JSON values. Empty after access expires.
     SavedPaymentMethod:
       type: object
       additionalProperties: false
@@ -4155,7 +4843,7 @@ components:
           type:
             - string
             - "null"
-          description: Машинная причина необходимости операторского восстановления.
+          description: Машинная причина необходимости операторского восстановления. / Machine-readable reason why operator recovery is required.
         compensation_origin:
           type:
             - string
@@ -4165,8 +4853,12 @@ components:
             - external
             - null
           description: >-
-            Подтверждённый источник компенсации; null до подтверждения или у прежних записей без доказательства
-            источника.
+            Подтверждённый источник компенсации; null до подтверждения или у прежних записей без
+            доказательства источника.
+
+
+            Verified source of compensation. Null before verification or for older records without source
+            evidence.
         calculation:
           type: object
         currency:
@@ -4227,7 +4919,7 @@ components:
         properties:
           resource_type: { const: refund }
       then:
-        description: Публикация клиентского статуса возврата. Исход отражает публикацию статуса.
+        description: Публикация клиентского статуса возврата. Исход отражает публикацию статуса. / Publication of the customer-visible refund status. The outcome refers to publication of the status.
         properties:
           action:
             enum: [refund.requested, refund.approved, refund.rejected, refund.succeeded, refund.canceled]
@@ -4408,7 +5100,7 @@ components:
               minimum: 0
             by_currency:
               type: array
-              description: Отдельные денежные суммы в минимальных единицах каждой валюты. Возвращается при currency_breakdown=1.
+              description: "Отдельные денежные суммы в минимальных единицах каждой валюты. Возвращается при currency_breakdown=1.\n\nSeparate monetary amounts in each currency's minor units. Returned when currency_breakdown=1."
               items:
                 type: object
                 additionalProperties: false
@@ -4641,6 +5333,7 @@ components:
               type: string
             message:
               type: string
+              description: Локализованное сообщение без текста внутреннего исключения / Localized message without internal exception details
     CurrentUser:
       type: object
       additionalProperties: false
@@ -4655,7 +5348,13 @@ components:
       properties:
         operator_access:
           type: boolean
-          description: Активное назначение оператора для отображения входа в панель. Сама панель проверяет разрешения для каждой операции.
+          description: >-
+            Активное назначение оператора для отображения входа в панель. Сама панель проверяет разрешения
+            для каждой операции.
+
+
+            Active operator assignment used to display the console entry point. The console checks
+            permissions for every action.
         id:
           type: string
           format: uuid
@@ -4783,7 +5482,7 @@ components:
         manage_technical:
           type: boolean
     CommercialAccountPermissionsWithManagement:
-      description: Права при явном запросе include=manage_account.
+      description: Права при явном запросе include=manage_account. / Permissions returned when include=manage_account is explicitly requested.
       type: object
       additionalProperties: false
       required:
@@ -4799,7 +5498,7 @@ components:
           type: boolean
         manage_account:
           type: boolean
-          description: Разрешение account.manage для подтверждения выбора каталога.
+          description: Разрешение account.manage для подтверждения выбора каталога. / The account.manage permission for confirming the catalog selection.
         view_members:
           type: boolean
         manage_members:
@@ -5043,11 +5742,11 @@ components:
         access_expires_in:
           type: integer
           minimum: 0
-          description: Оставшееся время действия токена в секундах, ограниченное сроком сессии.
+          description: Оставшееся время действия токена в секундах, ограниченное сроком сессии. / Remaining token lifetime in seconds, bounded by the session lifetime.
         session_expires_in:
           type: integer
           minimum: 0
-          description: Оставшееся время сессии в секундах. Обновление токена не продлевает сессию.
+          description: Оставшееся время сессии в секундах. Обновление токена не продлевает сессию. / Remaining session lifetime in seconds. Refreshing a token does not extend the session.
     CommercialBrowserAuthenticated:
       type: object
       required: [status]
@@ -5360,10 +6059,16 @@ components:
           type: integer
           minimum: 0
           description: >-
-            Остаток в минорных единицах для успешно проведённого платежа с подтверждённой
-            попыткой провайдера. Учитывает ожидающие и выполненные возвраты. Равен нулю до оплаты,
-            при неполной настройке фискализации, непогашенном долге за неприменённую смену
-            тарифа (paid_unapplied) или действующей внешней компенсации.
+            Остаток в минорных единицах для успешно проведённого платежа с подтверждённой попыткой
+            провайдера. Учитывает ожидающие и выполненные возвраты. Равен нулю до оплаты, при неполной
+            настройке фискализации, непогашенном долге за неприменённую смену тарифа (paid_unapplied) или
+            действующей внешней компенсации.
+
+
+            Remaining amount in minor units for a successful payment with a verified provider attempt.
+            Accounts for pending and completed refunds. Zero before payment, while fiscal setup is
+            incomplete, while an unapplied plan change (paid_unapplied) has an outstanding liability or
+            while external compensation is active.
         created_at: { type: string, format: date-time }
         succeeded_at: { type: [string, "null"], format: date-time }
         cancelled_at: { type: [string, "null"], format: date-time }
@@ -5389,20 +6094,54 @@ components:
               marker_not_found_at:
                 type: [string, "null"]
                 format: date-time
-                description: Time a complete search of the original payment's refunds found no local request marker. Only for manual refund review. An absent or null value provides no evidence of a completed search. Even a completed search does not establish that no refund exists.
+                description: >-
+                  Время полного поиска возвратов по исходному платежу, при котором не нашлось признака
+                  локальной заявки. Только для ручной проверки возврата. Отсутствие значения или null
+                  не подтверждает завершение поиска. Даже завершённый поиск не доказывает отсутствие
+                  возврата.
+
+
+                  Time a complete search of the original payment's refunds found no local request
+                  marker. Only for manual refund review. An absent or null value provides no evidence
+                  of a completed search. Even a completed search does not establish that no refund
+                  exists.
               plan_change_id:
                 type: string
                 format: uuid
-                description: Present on plan change compensations. Closing a missing provider refund leaves the obligation outstanding.
+                description: >-
+                  Присутствует у компенсаций за смену тарифа. Закрытие попытки возврата, которой нет у
+                  провайдера, сохраняет обязательство.
+
+
+                  Present on plan change compensations. Closing a missing provider refund leaves the
+                  obligation outstanding.
               late_provider_conflict:
                 type: boolean
-                description: A provider success was reported after the original request was closed as missing. Only a separate reconciliation can settle it.
+                description: >-
+                  Провайдер сообщил об успехе после того, как исходную заявку закрыли из-за отсутствия
+                  возврата. Для учёта нужна отдельная сверка.
+
+
+                  A provider success was reported after the original request was closed as missing.
+                  Only a separate reconciliation can settle it.
               can_resolve_late:
                 type: boolean
-                description: The operator may request a full reconciliation of this late payment. This flag does not authorize another payout.
+                description: >-
+                  Оператор может запросить полную сверку этой поздней выплаты. Флаг не разрешает
+                  повторный перевод.
+
+
+                  The operator may request a full reconciliation of this late payment. This flag does
+                  not authorize another payout.
               can_close_missing:
                 type: boolean
-                description: The current financial operator may request a fresh absence check for a manual refund. A positive result is not guaranteed.
+                description: >-
+                  Текущий финансовый оператор может заново проверить отсутствие возврата при ручном
+                  рассмотрении. Положительный результат не гарантирован.
+
+
+                  The current financial operator may request a fresh absence check for a manual
+                  refund. A positive result is not guaranteed.
               amount_minor: { type: integer }
               currency: { type: string }
               created_at: { type: string, format: date-time }
@@ -5428,7 +6167,13 @@ components:
         resume_until:
           type: [string, "null"]
           format: date-time
-          description: Исключительная верхняя граница ручного повтора исходной попытки. При отсутствии или null повтор недоступен.
+          description: >-
+            Исключительная верхняя граница ручного повтора исходной попытки. При отсутствии или null повтор
+            недоступен.
+
+
+            Exclusive upper bound for manually retrying the original attempt. Retry is unavailable if absent
+            or null.
         id: { type: string, format: uuid }
         provider_account_id: { type: string, format: uuid }
         provider: { type: string }
@@ -5470,8 +6215,12 @@ components:
             - cancelled
         confirmation:
           description: >-
-            Переход на страницу оплаты доступен при статусе pending и наличии ссылки.
-            Пустое значение допускается в том числе при немедленном завершении попытки.
+            Переход на страницу оплаты доступен при статусе pending и наличии ссылки. Пустое значение
+            допускается в том числе при немедленном завершении попытки.
+
+
+            The payment page is available when the status is pending and a link is present. An empty value
+            is allowed, including when the attempt completes immediately.
           oneOf:
             - type: "null"
             - type: object
@@ -5516,6 +6265,10 @@ components:
           description: >-
             Сумма за единицу в минорных единицах. Допускается частичная сумма до цены исходной единицы.
             Нулевой итог строки вызывает конфликт.
+
+
+            Amount per unit in minor units. Partial amounts up to the original unit price are allowed. A
+            zero line total causes a conflict.
     Refund:
       type: object
       required:
@@ -5534,7 +6287,13 @@ components:
           type: [string, "null"]
           minLength: 1
           maxLength: 500
-          description: Only the public explanation supplied when rejecting the request. No internal notes or fallback for older records.
+          description: >-
+            Только публичное объяснение, указанное при отклонении заявки. Внутренние заметки и подстановка
+            текста для старых записей исключены.
+
+
+            Only the public explanation supplied when rejecting the request. No internal notes or fallback
+            for older records.
         id:
           type: string
           format: uuid
@@ -5557,7 +6316,7 @@ components:
           type:
             - string
             - "null"
-          description: Несекретная ссылка провайдера
+          description: Несекретная ссылка провайдера / Non-secret provider reference
         created_at:
           type: string
           format: date-time
@@ -5609,7 +6368,7 @@ components:
         attribute: { type: [string, "null"], pattern: "^[0-9]{1,10}$" }
         cashbox_receipt_id: { type: [string, "null"] }
         tax_system_code: { type: [integer, "null"], minimum: 1, maximum: 6 }
-        qr: { type: [string, "null"], description: Строка для проверки чека по данным ФН и ФД при наличии всех реквизитов }
+        qr: { type: [string, "null"], description: "Строка для проверки чека по данным ФН и ФД при наличии всех реквизитов\n\nReceipt verification string based on the fiscal drive and document data when all required details are available" }
     ReceiptItem:
       type: object
       required: [description, quantity, unit_amount_minor, total_minor, currency, vat_code, payment_subject, payment_mode]
@@ -5630,7 +6389,7 @@ components:
         payment_id: { type: string, format: uuid }
         refund_id: { type: [string, "null"], format: uuid }
         type: { type: string, enum: [payment, refund] }
-        test: { type: [boolean, "null"], description: "Test shop flag of the settled attempt. Null for historical payments without a verified shop configuration." }
+        test: { type: [boolean, "null"], description: "Признак тестового магазина у оплаченной попытки. Для старых платежей без подтверждённой конфигурации магазина возвращается null.\n\nTest shop flag of the settled attempt. Null for historical payments without a verified shop configuration." }
         status: { type: string, enum: [pending, succeeded, canceled] }
         external_receipt_id: { type: [string, "null"] }
         amount_minor: { type: integer, minimum: 1 }

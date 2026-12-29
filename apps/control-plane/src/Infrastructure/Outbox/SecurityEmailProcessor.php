@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Outbox;
 
+use ControlPlane\Shared\Domain\ControlLocale;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
@@ -53,7 +54,7 @@ final readonly class SecurityEmailProcessor extends OutboxEmailProcessor
         if (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             throw new \DomainException('No active recipient.');
         }
-        $locale = self::locale($payload['locale'] ?? null);
+        $locale = ControlLocale::normalize($payload['locale'] ?? null);
         $url = null;
         if ($event === 'control_user.password_reset_requested') {
             if (!is_string($payload['reset_id'] ?? null) || !Uuid::isValid($payload['reset_id'])) {
@@ -74,7 +75,7 @@ final readonly class SecurityEmailProcessor extends OutboxEmailProcessor
     /** @return array{string,string,string} Subject, plain text and HTML body for delivery and preview. */
     public static function content(string $event, string $locale, ?string $url = null): array
     {
-        $ru = $locale === 'ru';
+        $ru = ControlLocale::normalize($locale) === 'ru';
         if ($event === 'control_user.password_reset_requested') {
             if ($url === null) {
                 throw new InvalidEmailEvent();
@@ -83,7 +84,7 @@ final readonly class SecurityEmailProcessor extends OutboxEmailProcessor
             return $ru ? [
                 '[Platform Cabinet] Сброс вашего пароля',
                 "[Platform Cabinet] Сброс вашего пароля для Platform customer account: $url",
-                '<p>Мы получили запрос на сброс пароля для вашего Platform customer account.</p>'
+                '<p>Мы получили запрос на сброс пароля для вашей учётной записи клиента Platform.</p>'
                     . '<p><a href="' . $href . '">Выбрать новый пароль</a></p>'
                     . '<p>Если вы не запрашивали сброс пароля, вы можете проигнорировать это письмо.</p>',
             ] : [
@@ -100,16 +101,16 @@ final readonly class SecurityEmailProcessor extends OutboxEmailProcessor
                 ? ['Попытка регистрации в Platform', 'Кто-то указал ваш адрес при регистрации в Platform. Ваша учётная запись уже существует. Пароль не изменился, доступ к учётной записи не предоставлен.']
                 : ['Registration attempt on Platform', 'Someone entered your email address when registering on Platform. Your account already exists. Your password is unchanged and the attempt did not grant access.'],
             'control_user.password_changed' => $ru
-                ? ['[Platform Cabinet] Пароль изменён', 'Пароль для вашего Platform customer account был успешно изменён. Если это были не вы, немедленно свяжитесь со службой поддержки.']
+                ? ['[Platform Cabinet] Пароль изменён', 'Пароль для вашей учётной записи клиента Platform был успешно изменён. Если это были не вы, немедленно свяжитесь со службой поддержки.']
                 : ['[Platform Cabinet] Your password changed', 'Your Platform customer account password was changed. If this was not you, contact support immediately.'],
             'control_user.mfa_enabled' => $ru
-                ? ['Двухфакторная аутентификация включена', 'Двухфакторная аутентификация была включена для вашего Platform customer account.']
+                ? ['Двухфакторная аутентификация включена', 'Двухфакторная аутентификация была включена для вашей учётной записи клиента Platform.']
                 : ['Two-factor authentication enabled', 'Two-factor authentication was enabled for your Platform customer account.'],
             'control_user.mfa_disabled' => $ru
-                ? ['Двухфакторная аутентификация отключена', 'Двухфакторная аутентификация была отключена для вашего Platform customer account.']
+                ? ['Двухфакторная аутентификация отключена', 'Двухфакторная аутентификация была отключена для вашей учётной записи клиента Platform.']
                 : ['Two-factor authentication disabled', 'Two-factor authentication was disabled for your Platform customer account.'],
             'control_user.recovery_codes_regenerated' => $ru
-                ? ['Резервные коды созданы заново', 'Резервные коды для вашего Platform customer account были успешно обновлены.']
+                ? ['Резервные коды созданы заново', 'Резервные коды для вашей учётной записи клиента Platform созданы заново.']
                 : ['Recovery codes regenerated', 'Your Platform recovery codes were regenerated.'],
             'control_user.passkey_registered', 'control_user.passkey_revoked' => self::passkeyContent(
                 $event === 'control_user.passkey_registered',

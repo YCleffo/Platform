@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Identity\Application;
 
+use ControlPlane\Shared\Domain\ControlLocale;
 use ControlPlane\Identity\Domain\EmailPolicy;
 use ControlPlane\Identity\Domain\PasswordPolicy;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
@@ -62,10 +63,7 @@ INSERT INTO commercial.audit_events
  (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome)
 VALUES ('control_user', ?, 'control_user.registered', 'control_user', ?, ?, 'success')
 SQL, [$userId, $userId, $correlationId]);
-                $payload = ['user_id' => $userId, 'verification_id' => $verificationId];
-                if ($locale !== null && trim($locale) !== '') {
-                    $payload['locale'] = $locale;
-                }
+                $payload = ['user_id' => $userId, 'verification_id' => $verificationId, 'locale' => ControlLocale::normalize($locale)];
                 $connection->executeStatement(<<<'SQL'
 INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload)
 VALUES ('control_user.email_verification_requested', 'control_user', ?, ?::jsonb)
@@ -96,7 +94,7 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
                     return;
                 }
                 $this->rateLimiter->consume('auth.register.notice', $email, 3, 3600);
-                $payload = ['user_id' => $owner, 'locale' => str_starts_with(strtolower((string) $locale), 'ru') ? 'ru' : 'en'];
+                $payload = ['user_id' => $owner, 'locale' => ControlLocale::normalize($locale)];
                 $db->executeStatement(
                     "INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload)
                      VALUES ('control_user.registration_attempted', 'control_user', ?, ?::jsonb)",
@@ -133,10 +131,7 @@ SQL, [$userId, json_encode($payload, JSON_THROW_ON_ERROR)]);
             $token = $this->tokens->verificationToken($verificationId);
             $connection->executeStatement("INSERT INTO commercial.control_user_email_verifications (id, control_user_id, token_hash, expires_at) VALUES (?, ?, decode(?, 'hex'), now() + (? * interval '1 second'))", [$verificationId, $user['id'], $this->tokens->hash($token), $this->verificationTtlSeconds]);
             $connection->executeStatement("INSERT INTO commercial.audit_events (actor_type, actor_id, action, resource_type, resource_id, correlation_id, outcome) VALUES ('control_user', ?, 'control_user.email_verification_requested', 'control_user', ?, ?, 'success')", [$user['id'], $user['id'], $correlationId]);
-            $payload = ['user_id' => $user['id'], 'verification_id' => $verificationId];
-            if ($locale !== null && trim($locale) !== '') {
-                $payload['locale'] = $locale;
-            }
+            $payload = ['user_id' => $user['id'], 'verification_id' => $verificationId, 'locale' => ControlLocale::normalize($locale)];
             $connection->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('control_user.email_verification_requested', 'control_user', ?, ?::jsonb)", [$user['id'], json_encode($payload, JSON_THROW_ON_ERROR)]);
 
             return $token;

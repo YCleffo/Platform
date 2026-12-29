@@ -1,6 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://platform.local/contracts/events/control_user.email_verification_requested.v1.schema.json",
+  "description": "Схема интеграции v1. Внутреннее почтовое событие Commercial содержит locale вместо recipient. / Integration schema v1. The internal Commercial mail event carries locale instead of recipient.",
   "type": "object",
   "additionalProperties": false,
   "required": ["user_id", "verification_id", "recipient"],

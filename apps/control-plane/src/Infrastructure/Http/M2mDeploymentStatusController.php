@@ -21,14 +21,16 @@ final readonly class M2mDeploymentStatusController
     {
         $identity = $this->credentials->authenticate((string) $request->headers->get('Authorization', ''),
             $request->getClientIp() ?? 'unknown');
-        if ($identity === null) { return new JsonResponse(['error' => ['code' => 'authentication_required']], 401); }
+        if ($identity === null) {
+            return ApiErrorResponse::create($request, 401, 'authentication_required', 'service_credential_required');
+        }
         if (!in_array('deployment.status.write', $identity->scopes, true)
             && !(in_array('entitlements.read', $identity->scopes, true)
                 && in_array('usage.write', $identity->scopes, true))) {
-            return new JsonResponse(['error' => ['code' => 'scope_denied']], 403);
+            return ApiErrorResponse::create($request, 403, 'scope_denied');
         }
         if (strlen($request->getContent()) > 4096 || !str_starts_with($request->headers->get('Content-Type', ''), 'application/json')) {
-            return new JsonResponse(['error' => ['code' => 'invalid_report']], 422);
+            return ApiErrorResponse::create($request, 422, 'invalid_report');
         }
         try {
             $body = json_decode($request->getContent(), true, 8, JSON_THROW_ON_ERROR);
@@ -39,7 +41,7 @@ final readonly class M2mDeploymentStatusController
             } elseif (($body['status'] ?? null) === 'failed' && count($body) === 2
                 && isset($body['errorCode']) && is_string($body['errorCode'])) {
                 try { $this->scopes->requireScope($identity, 'deployment.status.write'); }
-                catch (\DomainException) { return new JsonResponse(['error' => ['code' => 'scope_denied']], 403); }
+                catch (\DomainException) { return ApiErrorResponse::create($request, 403, 'scope_denied'); }
                 $this->reporter->failed($identity->deploymentId, $body['errorCode']);
                 $status = 'failed';
             } else {
@@ -47,7 +49,7 @@ final readonly class M2mDeploymentStatusController
             }
             return new JsonResponse(['status' => $status]);
         } catch (\DomainException|\JsonException) {
-            return new JsonResponse(['error' => ['code' => 'invalid_report']], 422);
+            return ApiErrorResponse::create($request, 422, 'invalid_report');
         }
     }
 }

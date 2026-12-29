@@ -2,15 +2,15 @@
 
 [Русский](COMMERCIAL_CONTROL_PLANE.md) · English
 
-`apps/control-plane` — a separate Symfony application. It owns the DB `platform_commercial`, schema `commercial`, central users, commercial accounts, catalog, and calculations. Yii Core has separate accounts and DBs. Matching email or UUID does not link the records in the system. For [personal Platform sign-in](AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), the Control Plane confirms the user identifier and parent session status through its API. Core owns the profile, personal workspace and workspace permissions.
+`apps/control-plane` is a separate Symfony application. It owns the `platform_commercial` database, the `commercial` schema, central users, customer accounts, the catalog and billing. Yii Core has its own accounts and database. A matching email or UUID does not link records across systems. For [personal Platform sign-in](AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), Control Plane confirms the user ID and the originating session status through its API. Core owns the profile, personal workspace and permissions within it.
 
-[DB schema](../database/README.en.md) · [Processes](../processes/README.en.md) · [HTTP-contract](../../contracts/openapi/control-plane.yaml)
+[Database schema](../database/README.en.md) · [Processes](../processes/README.en.md) · [HTTP contract](../../contracts/openapi/control-plane.yaml)
 
 ## User and commercial account
 
 `control_users` stores cabinet users. `commercial_accounts` represents customers that own subscriptions and financial history. `commercial_account_memberships` links a user to an account. `billing_profiles` stores contact and billing details. `saved_payment_methods` stores saved payment methods with a reference to the provider.
 
-Registration creates the user in `pending_verification`, the one-time verification record, an audit entry, and an outbox event in one transaction. Email verification moves the user to `active`. Passwords and tokens are stored as hashes. For bearer authentication, reuse of a rotated refresh token revokes the session family. The browser cabinet uses a separate cookie session. [Sessions and MFA](COMMERCIAL_SECURITY.en.md)
+Registration creates the user in `pending_verification`, the one-time verification record, an audit entry, and an outbox event in one transaction. Only an email address is required to register. During verification, the recipient sets a password. The service consumes the token, saves the password hash and moves the user to `active`. Signing in requires a separate request. Passwords and tokens are stored as hashes. For bearer authentication, reuse of a rotated refresh token revokes the session family. The browser cabinet uses a separate cookie session. [Sessions and MFA](COMMERCIAL_SECURITY.en.md)
 
 Account creation records the account, owner membership, audit entry, outgoing event and idempotent result in one transaction. Ownership changes lock the account. Deferred triggers prevent a commit without an active owner. `AccountAuthorization` checks the commercial roles `owner`, `admin`, `billing` and `technical` independently of Core RBAC.
 
@@ -24,7 +24,7 @@ By default, `GET /api/control/accounts/{accountId}` returns the original permiss
 
 The `module.<code>` keys of a plan list the Core modules it allows. A plan without such keys does not restrict modules. The first key turns on the strict rule, so a new plan version must list every paid module. [Core rules](CORE_INVARIANTS.en.md#installation-limits-and-optional-features)
 
-`EffectiveEntitlements` calculates permissions from the current subscription and immutable conditions. There is no separate mutable table `commercial.entitlements`. Usage is independent operational state: periods and counters limit quotas, but do not create payment beyond limits.
+`EffectiveEntitlements` derives access rights from the current subscription and its immutable terms. There is no separate mutable `commercial.entitlements` table. Usage periods and counters track quota consumption independently. Reaching a limit does not trigger an overage charge.
 
 ## First purchase
 
@@ -69,7 +69,7 @@ Set `CONTROL_YOOKASSA_RETURN_URL` to the absolute URL of `/payments/return` on t
 
 The page displays the status recorded by Commercial. Customers can check again while confirmation is pending. Returning to the site never changes a payment or activates a subscription. Settlement relies on a verified provider response.
 
-The provider's incoming notification is just a message. The incoming queue removes duplicates; the application receives a reliable state through the provider's API and checks the amount, currency, and local IDs. The JSON notifications do not prove payment. The request key is saved for repeated attempts; an undefined timeout does not allow new deductions with a new key.
+The inbox deduplicates provider notifications. Commercial queries the provider API for the authoritative state, then verifies the amount, currency and local IDs. The notification body alone cannot confirm a payment. Retries of the same attempt keep its request key. A timeout with an unknown outcome does not authorize a new charge under a different key.
 
 Network calls run outside financial transactions. Reconciliation recovers the result after an uncertain response or failure. With fiscalization enabled, settlement of a nonzero provider payment creates a fiscal obligation. After commit, the processor can submit the receipt immediately with a separate stable key. The scheduler reconciles and processes remaining obligations. A receipt submission failure leaves the invoice paid.
 
@@ -83,19 +83,19 @@ The HTML file includes the same items and details as the receipt dialog, embedde
 
 `SiteMetrics` registers adapters tagged `control.site_metric`. The server checks identifiers, transfer approvals and reporting credentials. A new provider needs a `SiteMetricProvider` implementation, its settings fields and a handler in `public/metrics-frame.js` with appropriate CSP restrictions. Public catalog pages load explicitly approved counters in individual sandboxed frames. The public API returns only counter identifiers, the website and configuration versions. [Data processing](../privacy/CONTROL_PLANE_PRIVACY.en.md)
 
-## Extension and cancellation
+## Renewal and cancellation
 
 The renewal invoice sets the next service period. Early payment funds it while preserving the current period until the transition. At the boundary the old usage period closes and the new counters start at zero. `PaymentCreator` settles a zero-total renewal locally without a saved payment method or a provider call. Such an invoice does not make the subscription past due.
 
 Collection uses an active saved method belonging to the account. Dunning handles bounded retries, missing payment methods, the grace period, and the exhaustion of attempts. Closing a failed attempt and updating collection commit in one transaction. The counter and event for an attempt are recorded when it leaves `pending`. An unexpected failure of one invoice does not stop the others: the invoice is deferred with a growing delay of up to one hour, and its unfinished attempt is later reconciled with the provider instead of being replaced by a new one. A method the shop does not support is handled like a missing one. The payment completion window and the billing grace period are separate policies.
 
-Disabling auto-renewal preserves the paid access, preventing new charges and deductions. Unpaid local operations that are allowed are also canceled. Any attempt by the provider to complete the transaction before cancellation is required to be completed successfully before cancellation. The paid next period remains intact. Immediate cancellation of the subscription is a separate action.
+Only an active subscription with no open plan change can stop auto-renewal. The caller needs `billing.manage`, recent primary authentication and MFA. Reconcile any pending provider attempt first. An eligible unpaid renewal invoice is voided and its pending local payment is cancelled. A prepaid next period remains available. If the current period has ended without a paid renewal, reconcile the renewal or cancel the subscription. Immediate cancellation is a separate operation.
 
-Renewal, payment confirmation, expiration, and tariff change follow the same locking procedure. After final expiration, late payment for a regular renewal is recorded in history, but does not cancel the expired subscription.
+Renewal, payment confirmation, expiry and plan changes follow the same lock order. A late payment for an ordinary renewal is recorded in the financial history without reopening an expired subscription.
 
-## Rate change
+## Plan changes
 
-`subscription_plan_changes` stores the source, replacement, immutable calculation, period boundary, account, and operation status. `ProrationCalculator` calculates shares based on UTC and exact minimal units, rounding up by half. Currency conversion, calculation period change, and transition to equal price do not fall under the current policy.
+`subscription_plan_changes` records the source and replacement subscriptions, immutable proration details, period boundary, invoice and operation status. `ProrationCalculator` uses UTC timestamps and integer minor units. It rounds each credit and charge independently, with halves rounded up. The current policy excludes currency changes, billing interval changes and moves to a plan at the same price.
 
 An upgrade that requires an additional charge takes effect after authoritative payment confirmation. An upgrade with a zero additional charge takes effect immediately. A downgrade preserves access until the end of the paid period. The scheduler prepares the replacement. A free replacement takes effect at the period boundary, and a paid replacement takes effect after payment. Late payment of an issued downgrade invoice starts a full new period at confirmation, keeps the source subscription closed, and uses the issued invoice.
 
@@ -105,7 +105,7 @@ At the period boundary an unpaid upgrade can no longer take effect. If no extern
 
 The unpaid replacement can be canceled without an external attempt. An open replacement blocks incompatible cancellation of the original subscription. A similar repeat returns the saved result; the same key with a different request or financial operation is rejected.
 
-If the paid upgrade cannot be applied, it becomes `paid_unapplied`. When the original provider can issue a refund, the system reserves it. Confirmation moves the change to `refunded`. Otherwise, operational restoration is required. `compensation_status` distinguishes `pending`, `recovery_required`, `succeeded`; successful compensation does not delete the financial history.
+If a paid upgrade cannot take effect, its status becomes `paid_unapplied`. The system reserves a refund when the original provider supports one. Confirmation moves the change to `refunded`. Otherwise, a financial operator must intervene. The `compensation_status` values are `pending`, `recovery_required` and `succeeded`. The financial history remains intact after compensation.
 
 ## Refunds and external compensation
 
@@ -147,17 +147,17 @@ The customer portal calculates the remaining balance of each line in minor units
 
 For external compensation of a `paid_unapplied` plan change, two distinct active financial operators with recent MFA verify the same completed transfer. Commercial account ownership does not grant operator privileges. If a system refund or a previously approved customer request for the payment was closed, the server fetches the complete refund history for the payment before the proposal and again before approval. Before approval it verifies both active operator grants, original payment, merchant configuration revision and all matching records in a transaction. The debt remains outstanding if the result is uncertain. Approval records the evidence and completes compensation without a new payout. See the [operator procedure](../operations/EXTERNAL_COMPENSATION.en.md).
 
-## installations and signed rights
+## Deployments and signed entitlements
 
-`deployments` and `deployment_operations` maintain the desired and confirmed installation state. M2M service data with limited authority defines the installation by the server; the client-provided account ID does not replace this binding.
+`deployments` and `deployment_operations` record the desired and confirmed installation state. The server identifies the deployment from scoped M2M credentials. A client-supplied account ID cannot override this binding.
 
-Commercial generates an immutable Ed25519 certificate. The same source returns the same bytes, signature, and sequence. The new version atomically creates the certificate and `entitlement.issued`; the outgoing queue contains the ID and hash. The closed key is read from an external file; Core receives only trusted open keys.
+Commercial signs an immutable entitlement document with Ed25519. The same source produces the same bytes, signature and sequence. A new version creates the document and `entitlement.issued` in one transaction. The outbox records the ID and hash. Commercial reads the private key from an external file. Core receives only trusted public keys.
 
 Collection for the next period starts after the current one ends. To keep an installation entitled meanwhile, rights of a subscription with automatic renewal stay valid for `CONTROL_RENEWAL_SETTLEMENT_GRACE_SECONDS` plus `CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS` after the period end. The set of rights, `billing_status` and `grace_until` do not change. Without automatic renewal the rights end with the period. An expired or cancelled subscription grants no rights.
 
-During initialization, Core verifies the certificate, checks readiness, and reports the applied sequence to M2M. Commercial accepts readiness only for the appropriate operation and document, activates the installation, and removes initial authority. Rejected data and old sequences cannot be restored.
+During bootstrap, Core verifies the document, checks readiness and reports the applied sequence over M2M. Commercial accepts the readiness report only for the matching operation and document. It then activates the installation and revokes bootstrap privileges. Revoked credentials and stale sequences cannot restore access.
 
-The local provider of the dedicated installation supports creation, update, and deletion of infrastructure; the current Compose does not include it. HTTP Commercial has no Docker socket. Update changes `current_release_id` only after verification in the new environment; there is no automatic rollback to the database. See [preparation of installations](../operations/PROVISIONING.en.md).
+The local deployment provider can create, update and remove infrastructure for a dedicated installation. The standard Compose stack does not enable this provider. The Commercial HTTP service has no Docker socket. An update changes `current_release_id` only after the new environment passes verification. Database rollback is manual. See [provisioning](../operations/PROVISIONING.en.md).
 
 Core reads a projection of Commercial events for its inbox through `GET /api/m2m/billing/events?recipient_contract=1`. The projection takes allowlisted event types and fields from the Commercial outbox. Requests without the version parameter receive an empty page. Reading requires `entitlements.read`. Confirmation and revocation from Core also require `usage.write`. The credentials identify the deployment. The actual account that owns the financial aggregate and the deployment's single confirmed recipient binding restrict delivery.
 
@@ -167,7 +167,7 @@ Core presents subscription expiry through `subscription.expired`. The internal d
 
 ## Operation and implementation boundaries
 
-`control-scheduler` and `control-outbox-worker` use the image and API settings. The scheduler performs limited tasks and marks activity; the email process captures queue rental and repeats delivery. SMTP allows repetitions: a stable `Message-ID` does not guarantee strictly one-time delivery.
+`control-scheduler` and `control-outbox-worker` share the API image and settings. The scheduler runs bounded jobs and publishes a heartbeat. The email worker leases queued messages and retries failed deliveries. SMTP can deliver a message more than once even when the `Message-ID` is stable.
 
 [DeploymentEntitlementIssuer](../../apps/control-plane/src/Entitlement/Application/DeploymentEntitlementIssuer.php) stores signed deployment entitlements in `commercial.deployment_entitlement_documents`. Deployment updates read `commercial.releases`.
 

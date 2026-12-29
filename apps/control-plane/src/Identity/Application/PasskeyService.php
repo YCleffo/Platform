@@ -59,13 +59,13 @@ SQL, [$user?->id(), $this->digest($challenge, $user, $agent, $browser), $kind, $
     /** @param array<string,mixed> $credential
      * @return array<string,mixed>
      */
-    public function register(ControlUserPrincipal $user, ?string $origin, string $agent, array $credential, ?string $label, string $correlation): array
+    public function register(ControlUserPrincipal $user, ?string $origin, string $agent, array $credential, ?string $label, string $correlation, string $locale = 'en'): array
     {
         $this->ceremony->requireOrigin($origin);
         $this->limits->consume('auth.passkey.register', $user->id(), 15, 300);
         $label = $this->label($label);
         $key = $this->ceremony->parse($credential, true);
-        return $this->db->transactional(function (Connection $db) use ($user, $agent, $key, $label, $correlation): array {
+        return $this->db->transactional(function (Connection $db) use ($user, $agent, $key, $label, $correlation, $locale): array {
             $this->requireMutation($user);
             $this->consume($key->response->clientDataJSON->challenge, $user, $agent);
             $record = $this->ceremony->register($key, $user->id(), $this->ttl);
@@ -76,7 +76,7 @@ SQL, [$user->id(), $label, $record]);
             if (!$row) {
                 throw new AuthFailure('passkey_exists');
             }
-            $this->auth->recordPasskeyEvent($user->id(), (string) $row['id'], 'registered', $correlation);
+            $this->auth->recordPasskeyEvent($user->id(), (string) $row['id'], 'registered', $correlation, $locale);
             return $this->summary($row);
         });
     }
@@ -132,10 +132,10 @@ SQL, [Base64UrlSafe::encodeUnpadded($key->rawId)]);
         });
     }
 
-    public function revoke(ControlUserPrincipal $user, string $id, string $correlation): void
+    public function revoke(ControlUserPrincipal $user, string $id, string $correlation, string $locale = 'en'): void
     {
         $this->limits->consume('auth.passkey.manage', $user->id(), 30, 300);
-        $this->db->transactional(function (Connection $db) use ($user, $id, $correlation): void {
+        $this->db->transactional(function (Connection $db) use ($user, $id, $correlation, $locale): void {
             $this->requireMutation($user);
             if (!Uuid::isValid($id) || $db->executeStatement(
                 'UPDATE commercial.control_user_passkeys SET revoked_at=now() WHERE control_user_id=? AND id=? AND revoked_at IS NULL',
@@ -144,7 +144,7 @@ SQL, [Base64UrlSafe::encodeUnpadded($key->rawId)]);
                 throw new AuthFailure('passkey_not_found');
             }
             $db->executeStatement('UPDATE commercial.control_auth_challenges SET invalidated_at=now() WHERE passkey_id=? AND consumed_at IS NULL AND invalidated_at IS NULL', [$id]);
-            $this->auth->recordPasskeyEvent($user->id(), $id, 'revoked', $correlation);
+            $this->auth->recordPasskeyEvent($user->id(), $id, 'revoked', $correlation, $locale);
         });
     }
 

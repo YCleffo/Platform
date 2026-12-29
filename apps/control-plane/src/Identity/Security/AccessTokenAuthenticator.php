@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace ControlPlane\Identity\Security;
 
 use ControlPlane\Identity\Application\AuthService;
+use ControlPlane\Infrastructure\Http\ApiErrorResponse;
 use ControlPlane\Infrastructure\Http\ApiRequest;
 use ControlPlane\Infrastructure\Http\BrowserSession;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -83,16 +83,11 @@ final class AccessTokenAuthenticator extends AbstractAuthenticator implements Au
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
-        return self::unauthorized();
+        return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'authentication_required');
     }
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        return self::unauthorized();
-    }
-
-    private static function unauthorized(): JsonResponse
-    {
-        return new JsonResponse(['error' => ['code' => 'authentication_required', 'message' => 'Authentication is required.']], Response::HTTP_UNAUTHORIZED);
+        return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'authentication_required');
     }
 }

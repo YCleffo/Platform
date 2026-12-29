@@ -11,6 +11,7 @@ use ControlPlane\Identity\Security\DatabaseRateLimiter;
 use ControlPlane\Identity\Security\PasskeyCeremony;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Privacy\SecurityPersonalDataContributor;
+use ControlPlane\Tests\Support\ControlOpenApi;
 
 final class PasskeyTest extends DatabaseTestCase
 {
@@ -97,6 +98,13 @@ final class PasskeyTest extends DatabaseTestCase
         $export = (new SecurityPersonalDataContributor($this->connection))->export($owner->id());
         self::assertSame('Phone', $export['passkeys'][0]['label']);
         self::assertArrayNotHasKey('credential', $export['passkeys'][0]);
+        $sections = ControlOpenApi::read()['components']['schemas']['PersonalDataExport']['properties']['data']['properties'];
+        foreach (['passkeys', 'sessions'] as $name) {
+            $item = $sections['control_security']['properties'][$name]['items'];
+            self::assertFalse($item['additionalProperties']);
+            self::assertEqualsCanonicalizing(array_keys($export[$name][0]), $item['required']);
+            self::assertEqualsCanonicalizing($item['required'], array_keys($item['properties']));
+        }
         $keys->revoke($owner, $id, $this->uuid());
         self::assertSame([], $keys->list($owner));
         $this->connection->executeStatement('UPDATE commercial.control_sessions SET revoked_at=now(), revoke_reason=? WHERE id=?', ['logout', $owner->sessionId()]);

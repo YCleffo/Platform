@@ -87,6 +87,20 @@ final class DeploymentProvisioningTest extends SubscriptionTestCase
         $document = json_decode($canonical, true, 16, JSON_THROW_ON_ERROR);
         self::assertSame('active', $document['deploymentStatus']);
         self::assertSame(['provisioning.module.crm' => true], $document['features']);
+        foreach ([
+            ['status' => 'ready', 'entitlementSequence' => 0],
+            ['status' => 'ready', 'entitlementSequence' => $issued['sequence'], 'errorCode' => 'runtime.unexpected'],
+            ['status' => 'failed', 'errorCode' => 'invalid'],
+        ] as $invalid) {
+            $request = $this->request($header, $invalid);
+            $request->headers->set('Accept-Language', 'ru-RU');
+            $rejected = $controller->report($request);
+            self::assertSame(422, $rejected->getStatusCode());
+            self::assertSame('ru', $rejected->headers->get('Content-Language'));
+            self::assertSame([
+                'code' => 'invalid_report', 'message' => 'Не удалось принять данные о состоянии установки.',
+            ], json_decode((string) $rejected->getContent(), true, 8, JSON_THROW_ON_ERROR)['error']);
+        }
         $ready = $controller->report($this->request($header,
             ['status' => 'ready', 'entitlementSequence' => $issued['sequence']], $this->uuid()));
         self::assertSame(200, $ready->getStatusCode());

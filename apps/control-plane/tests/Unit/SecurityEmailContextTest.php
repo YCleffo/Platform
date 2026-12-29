@@ -150,22 +150,56 @@ final class SecurityEmailContextTest extends TestCase
         }
     }
 
+    public function testAllPreviewsIncludeBothLanguagesAndOneBilingualOperatorNotice(): void
+    {
+        $languages = [];
+        $transport = $this->createMock(EmailTransport::class);
+        $transport->expects(self::exactly(21))->method('send')->willReturnCallback(
+            static function (...$arguments) use (&$languages): void {
+                if (preg_match('/<html lang="(ru|en)">/', $arguments[3], $matches) !== 1) {
+                    self::fail('Each preview must declare its language.');
+                }
+                $languages[$arguments[5]][] = $matches[1];
+            },
+        );
+        $tester = new CommandTester(new ControlPreviewEmailsCommand($transport, 'platform.test'));
+        self::assertSame(2, $tester->execute(['--locale' => 'de']));
+        self::assertSame([], $languages);
+        self::assertSame(0, $tester->execute(['--locale' => 'all']));
+        self::assertSame([
+            'control_email_verification' => ['en', 'ru'],
+            'control_account_invitation' => ['en', 'ru'],
+            'control_password_reset' => ['en', 'ru'],
+            'control_security_notification' => [...array_fill(0, 7, 'en'), ...array_fill(0, 7, 'ru')],
+            'control_refund_review_notification' => ['en'],
+        ], $languages);
+    }
+
     #[DataProvider('notices')]
     public function testPreviewShowsEveryNoticeExactlyAsDelivered(string $event, string $en, string $ru): void
     {
-        $previews = [];
-        $transport = $this->createMock(EmailTransport::class);
-        $transport->method('send')->willReturnCallback(static function (...$arguments) use (&$previews): void {
-            $previews[] = array_slice($arguments, 1, 3);
-        });
-        self::assertSame(0, (new CommandTester(new ControlPreviewEmailsCommand($transport, 'platform.test')))->execute([]));
-        $delivered = $this->deliver([
-            'event_id' => '01900000-0000-7000-8000-000000000003',
-            'event_type' => 'control_user.' . $event,
-            'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001'], JSON_THROW_ON_ERROR),
-        ]);
-        self::assertIsArray($delivered);
-        self::assertContains(array_slice($delivered, 1, 3), $previews);
+        foreach (['en' => $en, 'ru' => $ru] as $locale => $subject) {
+            $previews = [];
+            $transport = $this->createMock(EmailTransport::class);
+            $transport->method('send')->willReturnCallback(static function (...$arguments) use (&$previews): void {
+                $previews[] = array_slice($arguments, 1, 3);
+            });
+            $preview = new CommandTester(new ControlPreviewEmailsCommand($transport, 'platform.test'));
+            self::assertSame(0, $preview->execute(['--locale' => $locale]));
+            self::assertCount(11, $previews);
+            foreach (array_slice($previews, 0, 10) as $message) {
+                self::assertStringContainsString('<html lang="' . $locale . '">', $message[2]);
+                self::assertStringNotContainsString('вашего Platform customer account', $message[1]);
+            }
+            $delivered = $this->deliver([
+                'event_id' => '01900000-0000-7000-8000-000000000003',
+                'event_type' => 'control_user.' . $event,
+                'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001', 'locale' => $locale], JSON_THROW_ON_ERROR),
+            ]);
+            self::assertIsArray($delivered);
+            self::assertSame($subject, $delivered[1]);
+            self::assertContains(array_slice($delivered, 1, 3), $previews);
+        }
     }
 
     public function testResetAndChangedMessagesIdentifyTheCustomerAccount(): void
@@ -199,7 +233,7 @@ final class SecurityEmailContextTest extends TestCase
         ]);
         self::assertIsArray($changed);
         self::assertSame('[Platform Cabinet] Пароль изменён', $changed[1]);
-        self::assertStringContainsString('Пароль для вашего Platform customer account был успешно изменён', $changed[2]);
+        self::assertStringContainsString('Пароль для вашей учётной записи клиента Platform был успешно изменён', $changed[2]);
 
         $mfa = $this->deliver([
             'payload' => json_encode(['user_id' => '01900000-0000-7000-8000-000000000001', 'locale' => 'ru'], JSON_THROW_ON_ERROR),

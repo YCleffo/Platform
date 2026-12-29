@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Outbox;
 
+use ControlPlane\Shared\Domain\ControlLocale;
+
 final class ControlEmailLayout
 {
     public static function render(string $title, string $bodyHtml, string $locale = 'en'): string
@@ -11,9 +13,9 @@ final class ControlEmailLayout
         $safeTitle = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $content = self::inlineStyles($bodyHtml);
         $year = date('Y');
-        $isRu = str_starts_with($locale, 'ru');
+        $isRu = ControlLocale::normalize($locale) === 'ru';
         $htmlLang = $isRu ? 'ru' : 'en';
-        $footerMsg1 = $isRu ? 'Это автоматическое сообщение платформы Platform.' : 'This is an automated message from Platform.';
+        $footerMsg1 = $isRu ? 'Это автоматическое письмо от Platform.' : 'This is an automated message from Platform.';
         $footerMsg2 = $isRu ? 'Если вы не ожидали этого письма, обратитесь к администратору вашей платформы.' : 'If you were not expecting this email, contact your platform administrator.';
 
         return <<<HTML

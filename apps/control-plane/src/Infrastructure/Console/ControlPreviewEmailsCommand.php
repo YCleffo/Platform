@@ -6,6 +6,8 @@ namespace ControlPlane\Infrastructure\Console;
 
 use ControlPlane\Infrastructure\Outbox\ControlEmailLayout;
 use ControlPlane\Infrastructure\Outbox\EmailTransport;
+use ControlPlane\Infrastructure\Outbox\InvitationEmailProcessor;
+use ControlPlane\Infrastructure\Outbox\VerificationEmailProcessor;
 use ControlPlane\Infrastructure\Outbox\RefundReviewEmailProcessor;
 use ControlPlane\Infrastructure\Outbox\SecurityEmailProcessor;
 use ControlPlane\Privacy\ControlEmailPurpose;
@@ -31,6 +33,7 @@ final class ControlPreviewEmailsCommand extends Command
 
     protected function configure(): void
     {
+        $this->addOption('locale', null, InputOption::VALUE_REQUIRED, 'Preview language (en, ru or all).', 'en');
         $this->addOption('to', null, InputOption::VALUE_REQUIRED, 'Preview recipient address.', 'preview@platform.test');
     }
 
@@ -42,15 +45,21 @@ final class ControlPreviewEmailsCommand extends Command
             return Command::INVALID;
         }
 
+        $locale = $input->getOption('locale');
+        if (!in_array($locale, ['en', 'ru', 'all'], true)) {
+            $output->writeln('<error>--locale must be en, ru or all.</error>');
+            return Command::INVALID;
+        }
+
         $sent = 0;
         $failed = 0;
-        foreach ($this->messages() as [$subject, $text, $body, $purpose, $categories]) {
+        foreach ($this->messages($locale) as [$language, $subject, $text, $body, $purpose, $categories]) {
             try {
                 $this->transport->send(
                     $to,
                     $subject,
                     $text,
-                    ControlEmailLayout::render($subject, $body),
+                    ControlEmailLayout::render($subject, $body, $language),
                     'preview-' . Uuid::v7()->toRfc4122() . '@' . $this->messageIdDomain,
                     $purpose,
                     $categories,
@@ -66,39 +75,33 @@ final class ControlPreviewEmailsCommand extends Command
         return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
     }
 
-    /** @return list<array{0: string, 1: string, 2: string, 3: string, 4: list<string>}> */
-    private function messages(): array
+    /** @return iterable<array{string, string, string, string, string, list<string>}> */
+    private function messages(string $selection): iterable
     {
         $verifyUrl = 'https://app.platform.test/verify-email?token=preview';
         $inviteUrl = 'https://app.platform.test/invitation#token=preview';
         $resetUrl = 'https://app.platform.test/reset-password?token=preview';
 
-        return [
-            [
-                'Verify your Platform email address',
-                "Verify your Platform email address: $verifyUrl",
-                '<p>Confirm your email address to finish setting up your Platform customer account.</p>'
-                . '<p><a href="' . htmlspecialchars($verifyUrl, ENT_QUOTES, 'UTF-8') . '">Verify email</a></p>'
-                . '<p>If you did not create this account, you can ignore this email.</p>',
+        foreach ($selection === 'all' ? ['en', 'ru'] : [$selection] as $locale) {
+            yield [
+                $locale,
+                ...VerificationEmailProcessor::content($locale, $verifyUrl),
                 ...ControlEmailPurpose::Verification->transfer(),
-            ],
-            [
-                'Invitation to join Acme Demo on Platform',
-                "You have been invited to join Acme Demo on Platform as Administrator.\n\nAccept the invitation: $inviteUrl",
-                '<p>You have been invited to join <strong>Acme Demo</strong> on Platform as <strong>Administrator</strong>.</p>'
-                . '<p><a href="' . htmlspecialchars($inviteUrl, ENT_QUOTES, 'UTF-8') . '">Accept invitation</a></p>'
-                . '<p>This invitation expires in 7 days. If you were not expecting it, you can ignore this email.</p>',
+            ];
+            yield [
+                $locale,
+                ...InvitationEmailProcessor::content($locale, $inviteUrl, 'Acme Demo', 'admin', new \DateTimeImmutable('+7 days')),
                 ...ControlEmailPurpose::Invitation->transfer(),
-            ],
-            ...array_map(
-                static fn (string $event, ControlEmailPurpose $purpose): array => [
-                    ...SecurityEmailProcessor::content($event, 'en', $resetUrl),
+            ];
+            foreach (SecurityEmailProcessor::PURPOSES as $event => $purpose) {
+                yield [
+                    $locale,
+                    ...SecurityEmailProcessor::content($event, $locale, $resetUrl),
                     ...$purpose->transfer(),
-                ],
-                array_keys(SecurityEmailProcessor::PURPOSES),
-                SecurityEmailProcessor::PURPOSES,
-            ),
-            [...RefundReviewEmailProcessor::content(), ...ControlEmailPurpose::RefundReview->transfer()],
-        ];
+                ];
+            }
+        }
+        // The operator notice contains both languages in one message.
+        yield ['en', ...RefundReviewEmailProcessor::content(), ...ControlEmailPurpose::RefundReview->transfer()];
     }
 }

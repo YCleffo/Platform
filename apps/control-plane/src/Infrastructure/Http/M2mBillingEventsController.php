@@ -35,7 +35,7 @@ final readonly class M2mBillingEventsController
         if (preg_match('/\A(?:0|[1-9][0-9]{0,17})\z/D', $afterRaw) !== 1
             || preg_match('/\A(?:[1-9][0-9]{0,2})\z/D', $limitRaw) !== 1
             || (int) $limitRaw > 100) {
-            return new JsonResponse(['error' => ['code' => 'invalid_cursor']], Response::HTTP_UNPROCESSABLE_ENTITY);
+            return ApiErrorResponse::create($request, Response::HTTP_UNPROCESSABLE_ENTITY, 'invalid_cursor');
         }
         try {
             // Older consumers do not bind individual recipients and must never receive financial data.
@@ -43,7 +43,7 @@ final readonly class M2mBillingEventsController
                 ? $this->feed->page($identity->deploymentId, (int) $afterRaw, (int) $limitRaw)
                 : ['events' => [], 'next_cursor' => $afterRaw];
         } catch (\InvalidArgumentException) {
-            return new JsonResponse(['error' => ['code' => 'invalid_cursor']], Response::HTTP_UNPROCESSABLE_ENTITY);
+            return ApiErrorResponse::create($request, Response::HTTP_UNPROCESSABLE_ENTITY, 'invalid_cursor');
         }
         $response = new JsonResponse($page);
         $response->headers->set('Cache-Control', 'no-store');
@@ -94,8 +94,11 @@ final readonly class M2mBillingEventsController
         $args = [$identity->deploymentId, ApiRequest::string($data, 'installation_id'), ApiRequest::string($data, 'binding_id'),
             ApiRequest::string($data, 'organization_id'), ApiRequest::string($data, 'account_id')];
         $ok = $revoke ? $this->recipient->revokeLocal(...$args) : $this->recipient->confirm(...$args);
-        return new JsonResponse($ok ? [($revoke ? 'revoked' : 'confirmed') => true] : ['error' => ['code' => 'billing_recipient_unavailable']],
-            $ok ? Response::HTTP_OK : Response::HTTP_NOT_FOUND, ['Cache-Control' => 'no-store']);
+        if (!$ok) {
+            return ApiErrorResponse::create($request, Response::HTTP_NOT_FOUND, 'billing_recipient_unavailable',
+                headers: ['Cache-Control' => 'no-store']);
+        }
+        return new JsonResponse([($revoke ? 'revoked' : 'confirmed') => true], headers: ['Cache-Control' => 'no-store']);
     }
 
     private function identity(Request $request, bool $write = false): DeploymentIdentity|JsonResponse
@@ -105,7 +108,7 @@ final readonly class M2mBillingEventsController
             $request->getClientIp() ?? 'unknown',
         );
         if ($identity === null) {
-            return new JsonResponse(['error' => ['code' => 'authentication_required']], Response::HTTP_UNAUTHORIZED);
+            return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'authentication_required', 'service_credential_required');
         }
         try {
             $this->scopes->requireScope($identity, 'entitlements.read');
@@ -113,7 +116,7 @@ final readonly class M2mBillingEventsController
                 $this->scopes->requireScope($identity, 'usage.write');
             }
         } catch (\DomainException) {
-            return new JsonResponse(['error' => ['code' => 'scope_denied']], Response::HTTP_FORBIDDEN);
+            return ApiErrorResponse::create($request, Response::HTTP_FORBIDDEN, 'scope_denied');
         }
         return $identity;
     }

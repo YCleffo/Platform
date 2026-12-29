@@ -39,6 +39,7 @@ final class InvitationController extends AbstractController
             ApiRequest::string($data, 'role'),
             $key,
             ApiRequest::correlationId($request),
+            ApiRequest::locale($request),
         );
 
         return new JsonResponse($result, Response::HTTP_CREATED);
@@ -69,7 +70,7 @@ final class InvitationController extends AbstractController
         $user = $this->user();
         $this->security->requireSensitiveMfa($user);
 
-        return new JsonResponse($this->invitations->resend($user->id(), $accountId, $invitationId, ApiRequest::correlationId($request)));
+        return new JsonResponse($this->invitations->resend($user->id(), $accountId, $invitationId, ApiRequest::correlationId($request), ApiRequest::locale($request)));
     }
 
     private function user(): ControlUserPrincipal

@@ -239,7 +239,7 @@ final class OutboxEmailTest extends RefundTestCase
         $email = 'security-outbox@example.test';
         $user = $this->user($email);
         $security = $this->authSecurityService();
-        $security->requestPasswordReset($email, '192.0.2.1', $this->uuid());
+        $security->requestPasswordReset($email, '192.0.2.1', $this->uuid(), 'RU_ru');
         $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
         $transport = new RecordingEmailTransport();
         $processor = new SecurityEmailProcessor($this->connection, $tokens, $transport, 'https://platform.test/reset', 'platform.test');
@@ -274,6 +274,8 @@ final class OutboxEmailTest extends RefundTestCase
         $afterRetry = $processOne();
         self::assertCount(1, $afterRetry);
         $reset = $afterRetry[0];
+        self::assertSame('ru', json_decode($failed['payload'], true, flags: JSON_THROW_ON_ERROR)['locale']);
+        self::assertStringContainsString('lang="ru"', $reset['html']);
         self::assertSame($email, $reset['recipient']);
         self::assertSame($failed['event_id'] . '@platform.test', $reset['message_id']);
         self::assertSame('control_password_reset', $reset['purpose']);
@@ -289,13 +291,14 @@ final class OutboxEmailTest extends RefundTestCase
         }
         $token = rawurldecode($matches[1]);
         self::assertTrue(str_contains($reset['html'], $matches[0]));
-        $security->confirmPasswordReset($token, 'another correct horse battery staple', $this->uuid());
+        $security->confirmPasswordReset($token, 'another correct horse battery staple', $this->uuid(), 'ru-RU');
         $afterChange = $processOne();
         self::assertCount(2, $afterChange);
         $notification = $afterChange[1];
         $changed = $event('password_changed');
         self::assertSame('published', $changed['status']);
         self::assertSame('{}', $changed['payload']);
+        self::assertStringContainsString('lang="ru"', $notification['html']);
         self::assertSame($email, $notification['recipient']);
         self::assertSame($changed['event_id'] . '@platform.test', $notification['message_id']);
         self::assertSame('control_security_notification', $notification['purpose']);
@@ -311,10 +314,16 @@ final class OutboxEmailTest extends RefundTestCase
         self::assertIsString($owner);
         $tokens = new TokenCodec('test-only-control-token-secret-at-least-32-chars');
         $service = new InvitationService($this->connection, new AccountAuthorization($this->connection), $tokens, new DatabaseRateLimiter($this->connection, $tokens), 604800);
-        $invitation = $service->create($owner, $account, 'invitee@example.test', 'technical', 'invite-outbox', $this->uuid());
+        $invitation = $service->create($owner, $account, 'invitee@example.test', 'technical', 'invite-outbox', $this->uuid(), 'RU-kz');
         $event = $this->connection->fetchOne("SELECT event_id FROM commercial.outbox_events WHERE event_type='commercial_account.invitation_requested' AND aggregate_id=?", [$invitation['id']]);
         self::assertIsString($event);
         $transport = new RecordingEmailTransport();
+        $payload = json_decode((string) $this->connection->fetchOne(
+            'SELECT payload::text FROM commercial.outbox_events WHERE event_id = ?', [$event],
+        ), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        ksort($payload);
+        self::assertSame(['account_id' => $account, 'invitation_id' => $invitation['id'], 'locale' => 'ru'], $payload);
         $processor = new InvitationEmailProcessor($this->connection, $tokens, $transport, 'https://platform.test/invite', 'platform.test');
         $transport->fail = true;
         self::assertTrue($processor->processOne());
@@ -327,11 +336,50 @@ final class OutboxEmailTest extends RefundTestCase
         self::assertCount(1, $transport->messages);
         $message = $transport->messages[0];
         self::assertSame($event . '@platform.test', $message['message_id']);
+        self::assertStringContainsString('lang="ru"', $message['html']);
+        self::assertStringContainsString('Технический специалист', $message['text']);
+        self::assertMatchesRegularExpression('/[0-9]{2}\.[0-9]{2}\.[0-9]{4} [0-9]{2}:[0-9]{2} UTC/', $message['text']);
         self::assertSame('invitee@example.test', $message['recipient']);
         self::assertSame('control_account_invitation', $message['purpose']);
         self::assertSame(['contact_email', 'invitation_link', 'organization_name'], $message['categories']);
         self::assertStringContainsString($tokens->invitationToken($invitation['id'], 1), $message['text']);
         self::assertSame('{}', $this->connection->fetchOne('SELECT payload::text FROM commercial.outbox_events WHERE event_id=?', [$event]));
+    }
+
+    public function testVerificationResendUsesOnlyCurrentLinkAndRequestedLanguage(): void
+    {
+        $service = $this->authService();
+        $email = 'verification-language@example.test';
+        $user = $service->register($email, '192.0.2.1', $this->uuid(), 'en-US')['user_id'];
+        $token = $service->resendVerification($email, '192.0.2.1', $this->uuid(), 'ru-RU');
+        self::assertIsString($token);
+        $rows = $this->connection->fetchAllAssociative(<<<'SQL'
+SELECT e.schema_version, e.payload, v.id AS verification_id
+FROM commercial.outbox_events e
+JOIN commercial.control_user_email_verifications v
+  ON v.id::text = e.payload->>'verification_id' AND v.control_user_id = e.aggregate_id
+WHERE e.aggregate_id = ? AND e.event_type = 'control_user.email_verification_requested'
+ORDER BY e.id
+SQL, [$user]);
+        self::assertCount(2, $rows);
+        self::assertNotSame($rows[0]['verification_id'], $rows[1]['verification_id']);
+        foreach (['en', 'ru'] as $index => $locale) {
+            self::assertSame(1, (int) $rows[$index]['schema_version']);
+            $payload = json_decode($rows[$index]['payload'], true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($payload);
+            ksort($payload);
+            self::assertSame(['locale' => $locale, 'user_id' => $user, 'verification_id' => $rows[$index]['verification_id']], $payload);
+        }
+
+        $transport = new RecordingEmailTransport();
+        $processor = $this->processor($transport);
+        self::assertTrue($processor->processOne());
+        self::assertTrue($processor->processOne());
+        self::assertFalse($processor->processOne());
+        self::assertCount(1, $transport->messages);
+        self::assertSame($email, $transport->messages[0]['recipient']);
+        self::assertStringContainsString('lang="ru"', $transport->messages[0]['html']);
+        self::assertStringContainsString(rawurlencode($token), $transport->messages[0]['text']);
     }
 
     public function testVerificationEmailPublishesWithStableMessageId(): void

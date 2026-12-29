@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Outbox;
 
+use ControlPlane\Shared\Domain\ControlLocale;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
@@ -35,14 +36,28 @@ SQL, [$invitationId, $accountId]);
         if ($invitation === false || filter_var($invitation['email'], FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidEmailEvent();
         }
-        $locale = self::locale($payload['locale'] ?? null);
+        $locale = ControlLocale::normalize($payload['locale'] ?? null);
         $token = $this->tokens->invitationToken($invitationId, (int) $invitation['token_version']);
         $url = rtrim($this->linkUrl, '#') . '#token=' . rawurlencode($token);
         $organization = (string) $invitation['display_name'];
         $roleKey = (string) $invitation['role'];
-        $expires = (string) $invitation['expires_at'];
+        $expires = new \DateTimeImmutable((string) $invitation['expires_at']);
 
-        if ($locale === 'ru') {
+        [$subject, $text, $html] = self::content($locale, $url, $organization, $roleKey, $expires);
+        return [
+            'recipient' => $invitation['email'],
+            'subject' => $subject,
+            'text' => $text,
+            'html' => ControlEmailLayout::render($subject, $html, $locale),
+        ];
+    }
+
+    /** @return array{string,string,string} */
+    public static function content(string $locale, string $url, string $organization, string $roleKey, \DateTimeImmutable $expiration): array
+    {
+        $ru = ControlLocale::normalize($locale) === 'ru';
+        $expires = $expiration->setTimezone(new \DateTimeZone('UTC'))->format($ru ? 'd.m.Y H:i T' : 'Y-m-d H:i T');
+        if ($ru) {
             $role = match ($roleKey) {
                 'admin' => 'Администратор',
                 'billing' => 'Биллинг',
@@ -72,11 +87,6 @@ SQL, [$invitationId, $accountId]);
                 . '. If you were not expecting it, you can ignore this email.</p>';
         }
 
-        return [
-            'recipient' => $invitation['email'],
-            'subject' => $subject,
-            'text' => $text,
-            'html' => ControlEmailLayout::render($subject, $html, $locale),
-        ];
+        return [$subject, $text, $html];
     }
 }

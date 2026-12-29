@@ -2,7 +2,7 @@
 
 [Русский](COMMERCIAL_SECURITY.md) · English
 
-Commercial uses its own `control_users`, sessions and memberships. The Core superadmin role, ownership of a customer account and a matching email do not grant operator access by themselves.
+Commercial uses its own `control_users`, sessions and memberships. The `core.superadmin` role, ownership of a customer account and a matching email do not grant operator access by themselves.
 
 ## Account data and sessions
 
@@ -47,13 +47,13 @@ The script adds the missing catalog, privacy and finance grants in one audited t
 
 ## Authentication and sensitive actions
 
-`AccountAuthorization` checks active membership and permission to each resource of the account. The UUID of the access path itself does not provide it. Commercial roles: `owner`, `admin`, `billing`, `technical`. Downgrade/delete by owner blocks the account; pending restrictions prohibit the absence of an active owner.
+`AccountAuthorization` checks active membership and permission for each account resource. Knowing the UUID in a URL grants no access. Commercial roles are `owner`, `admin`, `billing` and `technical`. Changing or removing an owner locks the account row during the transaction. Deferred database constraints ensure an active owner remains.
 
-Sensitive calculations, refunds, signatures, and saved methods require recent primary confirmation and MFA. Additional external compensation requires two different separately authorized financial operators.
+Sensitive billing, refund, subscription and saved payment method operations require recent primary authentication and MFA. Two independently authorized financial operators must confirm an external compensation.
 
 ## HTTP and Audit
 
-Registration, login, re-submission, token update, and account creation are restricted by expiring counters with HMAC keys. The API body is up to 64 KiB. Errors do not reveal SQL, tracing, paths, or secrets.
+Expiring counters keyed by HMAC rate-limit registration, sign-in, verification email resends, token refresh and account creation. API requests have a 64 KiB body limit. Error responses omit SQL, stack traces, file paths and secrets.
 
 Commercial registration only requires an email address. Send `email` and optionally the message language `locale` to `POST /api/control/auth/register`. The server ignores any password supplied by older clients. Until verification, the server stores a hash of a random value it never issues and leaves `password_changed_at` unset. Both new and existing addresses incur the same hashing operation.
 
@@ -77,9 +77,9 @@ YooKassa outcomes are verified through a server request to the provider and chec
 
 ## Configuration and execution
 
-`CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET`, correct `CONTROL_TOTP_ENCRYPTION_KEY`; payment — active HTTPS return and setup address of the seller. Demo secrets are not substituted.
+In production, both `CONTROL_APP_SECRET` and `CONTROL_TOKEN_SECRET` must be at least 32 bytes. `CONTROL_TOTP_ENCRYPTION_KEY` must decode from Base64 to exactly 32 bytes. `CONTROL_YOOKASSA_RETURN_URL` must be an absolute HTTPS URL at startup, even before a merchant is connected. Payment processing also requires merchant settings. The application supplies no demo secrets.
 
-Production model operates as `www-data`, has no development dependencies, `.env`, Git metadata, and tests. Writing is allowed in working directories. Applications have separate database and network secrets; HTTP Commercial does not receive Docker socket, Core — closed commercial signing key.
+The production image runs as `www-data`. It excludes development dependencies, `.env`, Git metadata and tests. Writes are limited to runtime directories. The applications use separate database credentials and network secrets. The Commercial HTTP service has no Docker socket. Core has no access to the Commercial private signing key.
 
 `/health/live` checks that the application responds. `/health` and `/health/ready` check that required tables exist and that the enabled scheduler and queue worker have fresh heartbeats. Individual job status, queue backlog, and pending financial compensation are checked separately.
 
@@ -87,8 +87,8 @@ Production model operates as `www-data`, has no development dependencies, `.env`
 
 ## Invitations
 
-- Token: 256-bit domain-divided HMAC `i1.<id>.<version>.<mac>`; only SHA-256 in the database. Re-upload changes version, old links stop working. Default 7 days: `CONTROL_INVITATION_TTL_SECONDS`.
-- `/invitation#token=…` link: a fragment of a normal request does not escape to the server. The interface holds the token in memory, clears it via `history.replaceState`, does not write to storage, request string, analytics, or logs; applied `Referrer-Policy: no-referrer`.
-- Preview does not require login and does not change data. Acceptance/rejection requires login, confirmed matching normalized email. Creation is idempotent; creation/re-upload is limited in frequency; creation, re-upload, and feedback require `requireSensitiveMfa`.
-- Outgoing email: destination `control_account_invitation`, categories `contact_email`, `invitation_link`, `organization_name`. Without operator approval, the send is rejected; readiness requires such approval.
-- bypassing RBAC in `MembershipService::add()` is closed: permissions are checked after account blocking, considering the current role; changing via addition gives 409.
+- `TokenCodec` generates `i1.<id>.<version>.<mac>` using HMAC-SHA-256 with a dedicated invitation prefix. The database stores only the token’s SHA-256 digest. Resending increments the version and invalidates older links. The default lifetime is seven days (`CONTROL_INVITATION_TTL_SECONDS`).
+- The browser excludes the fragment of `/invitation#token=…` from the initial HTTP request. The client keeps the token in memory and clears the fragment with `history.replaceState`. It leaves the token out of persistent storage, query strings, analytics and logs. The page uses `Referrer-Policy: no-referrer`.
+- Preview is public and read-only. Accepting or declining an invitation requires sign-in with a verified email matching the normalized recipient address. Creation is idempotent. Rate limits apply to creation and resending. Creation, resending and revocation call `requireSensitiveMfa`.
+- Invitation email uses the `control_account_invitation` purpose and the `contact_email`, `invitation_link` and `organization_name` data categories. Sending and readiness checks require operator approval for this transfer.
+- `MembershipService::add()` locks the account row, then checks permissions against the member’s current and requested roles. Attempting to change an active member’s role by adding them again returns HTTP 409.

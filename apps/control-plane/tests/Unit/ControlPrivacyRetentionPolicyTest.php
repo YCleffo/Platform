@@ -28,6 +28,22 @@ final class ControlPrivacyRetentionPolicyTest extends TestCase
         self::assertSame(array_keys($days), ControlPrivacyRetentionPolicy::cleanupCategories());
     }
 
+    public function testOperatorNotificationRequiresSubmissionOrDocumentedExemption(): void
+    {
+        $policy = new ControlPrivacyRetentionPolicy(array_fill_keys(ControlPrivacyRetentionPolicy::categories(), 1));
+        $submission = [
+            'required' => true, 'status' => 'submitted', 'number' => 'test-1', 'date' => '2026-01-10',
+            'evidence_reference' => 'urn:test:filing', 'registered_purposes' => ['billing'],
+            'database_location_reference' => 'urn:test:location',
+        ];
+        self::assertSame('PASS', $this->readiness($policy, notification: $submission)->check()['result']);
+        $expected = ['result' => 'FAIL', 'missingRequirements' => ['rkn_notification_evidence']];
+        foreach ([[], ['required' => false], ['required' => false, 'exemption_reference' => '  '],
+            ['status' => 'draft'] + $submission, ['registered_purposes' => []] + $submission] as $invalid) {
+            self::assertSame($expected, $this->readiness($policy, notification: $invalid)->check());
+        }
+    }
+
     /** @return iterable<string, array{mixed}> */
     public static function invalidPeriods(): iterable
     {
@@ -119,9 +135,14 @@ final class ControlPrivacyRetentionPolicyTest extends TestCase
     /**
      * @param array<string,array<string,mixed>> $providers
      * @param array<string,array<string,mixed>> $roles
+     * @param array<string,mixed> $notification
      */
-    private function readiness(ControlPrivacyRetentionPolicy $policy, array $providers = [], array $roles = []): ControlPrivacyReadinessChecker
-    {
+    private function readiness(
+        ControlPrivacyRetentionPolicy $policy,
+        array $providers = [],
+        array $roles = [],
+        array $notification = ['required' => false, 'exemption_reference' => 'urn:test:exemption'],
+    ): ControlPrivacyReadinessChecker {
         $providers += ['smtp' => ['status' => 'blocked'], 'yookassa' => ['status' => 'blocked']];
         return new ControlPrivacyReadinessChecker(
             $policy,
@@ -135,7 +156,7 @@ final class ControlPrivacyRetentionPolicyTest extends TestCase
             erasurePolicyApproved: true,
             identityRetentionDays: 0,
             billingContactRetentionDays: 0,
-            operatorNotification: ['required' => false, 'exemption_reference' => 'urn:test:exemption'],
+            operatorNotification: $notification,
         );
     }
 }

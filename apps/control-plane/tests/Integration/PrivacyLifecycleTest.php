@@ -12,6 +12,7 @@ use ControlPlane\Privacy\IdentityPersonalDataContributor;
 use ControlPlane\Privacy\SecurityPersonalDataContributor;
 use ControlPlane\Privacy\CommercialPersonalDataContributor;
 use ControlPlane\Privacy\ControlUserErasure;
+use ControlPlane\Tests\Support\ControlOpenApi;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -79,6 +80,23 @@ final class PrivacyLifecycleTest extends DatabaseTestCase
         self::assertSame(1, $result['schema_version']);
         self::assertArrayNotHasKey('password_hash', $result['data']['control_identity'][0]);
         self::assertArrayNotHasKey('token_hash', $result['data']['control_security']);
+
+        $contract = ControlOpenApi::read();
+        $response = $contract['paths']['/api/control/privacy/me/export']['get']['responses'][200];
+        self::assertSame('#/components/schemas/PersonalDataExport', $response['content']['application/json']['schema']['$ref']);
+        self::assertSame('no-store', $response['headers']['Cache-Control']['schema']['pattern']);
+        $schema = $contract['components']['schemas']['PersonalDataExport'];
+        self::assertEqualsCanonicalizing(array_keys($result), $schema['required']);
+        self::assertSame($result['schema_version'], $schema['properties']['schema_version']['const']);
+        $sections = $schema['properties']['data'];
+        self::assertEqualsCanonicalizing(array_keys($result['data']), $sections['required']);
+        self::assertEqualsCanonicalizing(array_keys($result['data']['control_identity'][0]), $sections['properties']['control_identity']['items']['required']);
+        self::assertEqualsCanonicalizing(array_keys($result['data']['control_security']), $sections['properties']['control_security']['required']);
+        self::assertEqualsCanonicalizing(
+            array_column($result['data']['control_commercial'], 'kind'),
+            $sections['properties']['control_commercial']['items']['properties']['kind']['enum'],
+        );
+
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT count(*) FROM commercial.privacy_export_events WHERE control_user_id = ?', [$user]));
         $this->expectException(\DomainException::class);
         $exporter->exportSelf($other, $user);

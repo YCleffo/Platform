@@ -52,7 +52,11 @@ final class M2mEntitlementTest extends DatabaseTestCase
         self::assertNotNull($withoutScope);
         self::assertNotNull($withScope);
         self::assertSame(401, $controller->latest(Request::create('/api/m2m/entitlements/latest'))->getStatusCode());
-        self::assertSame(403, $controller->latest($this->request($withoutScope))->getStatusCode());
+        $denied = $controller->latest($this->request($withoutScope));
+        self::assertSame(403, $denied->getStatusCode());
+        self::assertSame([
+            'code' => 'scope_denied', 'message' => 'The service credential lacks the required scope.',
+        ], json_decode((string) $denied->getContent(), true, 8, JSON_THROW_ON_ERROR)['error']);
         $response = $controller->latest($this->request($withScope, $first));
         self::assertSame(200, $response->getStatusCode());
         $content = $response->getContent();

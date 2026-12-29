@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Identity\Application;
 
+use ControlPlane\Shared\Domain\ControlLocale;
 use ControlPlane\Identity\Domain\EmailPolicy;
 use ControlPlane\Identity\Domain\PasswordPolicy;
 use ControlPlane\Identity\Security\ControlUserPrincipal;
@@ -84,19 +85,16 @@ final readonly class AuthSecurityService
             $db->executeStatement('UPDATE commercial.control_user_password_resets SET invalidated_at = now() WHERE control_user_id = ? AND consumed_at IS NULL AND invalidated_at IS NULL', [$user['id']]);
             $db->executeStatement("INSERT INTO commercial.control_user_password_resets (id, control_user_id, token_hash, expires_at) VALUES (?, ?, decode(?, 'hex'), now() + (? * interval '1 second'))", [$id, $user['id'], $this->tokens->hash($token), $this->passwordResetTtlSeconds]);
             $this->audit($db, $user['id'], 'control_password.reset_requested', 'control_password_reset', $id, $correlation);
-            $payload = ['user_id' => $user['id'], 'reset_id' => $id];
-            if ($locale !== null && trim($locale) !== '') {
-                $payload['locale'] = $locale;
-            }
+            $payload = ['user_id' => $user['id'], 'reset_id' => $id, 'locale' => ControlLocale::normalize($locale)];
             $db->executeStatement("INSERT INTO commercial.outbox_events (event_type, aggregate_type, aggregate_id, payload) VALUES ('control_user.password_reset_requested', 'control_user', ?, ?::jsonb)", [$user['id'], json_encode($payload, JSON_THROW_ON_ERROR)]);
         });
     }
 
-    public function confirmPasswordReset(string $token, string $password, string $correlation): void
+    public function confirmPasswordReset(string $token, string $password, string $correlation, string $locale = 'en'): void
     {
         try { $this->tokens->validatePasswordResetToken($token); PasswordPolicy::validate($password); } catch (\Throwable) { throw new AuthFailure('password_reset_invalid'); }
         $this->rateLimiter->consume('auth.password_reset.confirm', $this->tokens->hash($token), 10, 3600);
-        $this->connection->transactional(function (Connection $db) use ($token, $password, $correlation): void {
+        $this->connection->transactional(function (Connection $db) use ($token, $password, $correlation, $locale): void {
             $reset = $db->fetchAssociative("SELECT r.*, u.email_normalized, u.status FROM commercial.control_user_password_resets r JOIN commercial.control_users u ON u.id = r.control_user_id WHERE r.token_hash = decode(?, 'hex') AND u.archived_at IS NULL FOR UPDATE OF r, u", [$this->tokens->hash($token)]);
             if ($reset === false || $reset['consumed_at'] !== null || $reset['invalidated_at'] !== null || strtotime((string) $reset['expires_at']) <= time() || $reset['status'] !== 'active') throw new AuthFailure('password_reset_invalid');
             $principal = new ControlUserPrincipal((string) $reset['control_user_id'], (string) $reset['email_normalized'], '');
@@ -105,7 +103,7 @@ final readonly class AuthSecurityService
             $this->revokeSecurityArtifacts($db, (string) $reset['control_user_id'], 'password_reset');
             $db->executeStatement('UPDATE commercial.control_user_passkeys SET revoked_at=now() WHERE control_user_id=? AND revoked_at IS NULL', [$reset['control_user_id']]);
             $this->audit($db, (string) $reset['control_user_id'], 'control_password.reset_completed', 'control_user', (string) $reset['control_user_id'], $correlation);
-            $this->notify($db, (string) $reset['control_user_id'], 'control_user.password_changed');
+            $this->notify($db, (string) $reset['control_user_id'], 'control_user.password_changed', $locale);
         });
     }
 
@@ -123,10 +121,10 @@ final readonly class AuthSecurityService
     }
 
     /** @return list<string> */
-    public function confirmTotpSetup(ControlUserPrincipal $user, string $factorId, string $code, string $correlation): array
+    public function confirmTotpSetup(ControlUserPrincipal $user, string $factorId, string $code, string $correlation, string $locale = 'en'): array
     {
         $this->requireRecentPrimary($user); $this->rateLimiter->consume('auth.mfa.totp_confirm', $user->id(), 10, 3600);
-        return $this->connection->transactional(function (Connection $db) use ($user, $factorId, $code, $correlation): array {
+        return $this->connection->transactional(function (Connection $db) use ($user, $factorId, $code, $correlation, $locale): array {
             $db->fetchOne('SELECT id FROM commercial.control_users WHERE id = ? FOR UPDATE', [$user->id()]);
             $factor = $db->fetchAssociative("SELECT f.*, encode(f.secret_ciphertext, 'hex') AS secret_ciphertext_hex FROM commercial.control_user_totp_factors f WHERE id = ? AND control_user_id = ? FOR UPDATE", [$factorId, $user->id()]);
             if ($factor === false || $factor['status'] !== 'pending' || strtotime((string) $factor['expires_at']) <= time()) throw new AuthFailure('totp_setup_invalid');
@@ -138,7 +136,7 @@ final readonly class AuthSecurityService
                 $db->executeStatement("UPDATE commercial.control_user_totp_factors SET status = 'revoked', revoked_at = now() WHERE control_user_id = ? AND status = 'active'", [$user->id()]);
             }
             if ($db->executeStatement("UPDATE commercial.control_user_totp_factors SET status = 'active', confirmed_at = now(), expires_at = NULL, last_accepted_counter = ? WHERE id = ? AND last_accepted_counter < ?", [$counter, $factorId, $counter]) !== 1) throw new AuthFailure('totp_code_replayed');
-            $codes = $this->createRecoveryCodes($db, $user->id(), $factorId); $this->audit($db, $user->id(), 'control_mfa.enabled', 'control_totp_factor', $factorId, $correlation); $this->notify($db, $user->id(), 'control_user.mfa_enabled');
+            $codes = $this->createRecoveryCodes($db, $user->id(), $factorId); $this->audit($db, $user->id(), 'control_mfa.enabled', 'control_totp_factor', $factorId, $correlation); $this->notify($db, $user->id(), 'control_user.mfa_enabled', $locale);
             return $codes;
         });
     }
@@ -220,32 +218,32 @@ final readonly class AuthSecurityService
         $this->audit($this->connection, $user->id(), 'control_session.others_revoked', 'control_user', $user->id(), $correlation);
     }
 
-    public function changePassword(ControlUserPrincipal $user, string $currentPassword, string $newPassword, string $correlation): void
+    public function changePassword(ControlUserPrincipal $user, string $currentPassword, string $newPassword, string $correlation, string $locale = 'en'): void
     {
         $this->requireSensitiveMfa($user); PasswordPolicy::validate($newPassword);
         if (!$this->passwordHasher->isPasswordValid($user, $currentPassword)) throw new AuthFailure('current_password_invalid');
-        $this->connection->transactional(function (Connection $db) use ($user, $newPassword, $correlation): void {
+        $this->connection->transactional(function (Connection $db) use ($user, $newPassword, $correlation, $locale): void {
             $db->executeStatement('UPDATE commercial.control_users SET password_hash=?, password_changed_at=now(), updated_at=now() WHERE id=?', [$this->passwordHasher->hashPassword($user, $newPassword), $user->id()]);
-            $this->revokeSecurityArtifacts($db, $user->id(), 'password_changed'); $this->audit($db, $user->id(), 'control_password.changed', 'control_user', $user->id(), $correlation); $this->notify($db, $user->id(), 'control_user.password_changed');
+            $this->revokeSecurityArtifacts($db, $user->id(), 'password_changed'); $this->audit($db, $user->id(), 'control_password.changed', 'control_user', $user->id(), $correlation); $this->notify($db, $user->id(), 'control_user.password_changed', $locale);
         });
     }
 
     /** @return list<string> */
-    public function regenerateRecoveryCodes(ControlUserPrincipal $user, string $correlation): array
+    public function regenerateRecoveryCodes(ControlUserPrincipal $user, string $correlation, string $locale = 'en'): array
     {
         $this->requireSensitiveMfa($user); $this->rateLimiter->consume('auth.mfa.recovery_regenerate', $user->id(), 10, 3600);
-        return $this->connection->transactional(function (Connection $db) use ($user, $correlation): array {
+        return $this->connection->transactional(function (Connection $db) use ($user, $correlation, $locale): array {
             $factor=$db->fetchAssociative("SELECT id FROM commercial.control_user_totp_factors WHERE control_user_id=? AND status='active' FOR UPDATE",[$user->id()]); if($factor===false)throw new AuthFailure('mfa_not_enabled');
-            $db->executeStatement('UPDATE commercial.control_user_recovery_codes SET revoked_at=now() WHERE factor_id=? AND consumed_at IS NULL AND revoked_at IS NULL',[$factor['id']]); $codes=$this->createRecoveryCodes($db,$user->id(),(string)$factor['id']); $this->audit($db,$user->id(),'control_mfa.recovery_codes_regenerated','control_totp_factor',(string)$factor['id'],$correlation); $this->notify($db,$user->id(),'control_user.recovery_codes_regenerated'); return $codes;
+            $db->executeStatement('UPDATE commercial.control_user_recovery_codes SET revoked_at=now() WHERE factor_id=? AND consumed_at IS NULL AND revoked_at IS NULL',[$factor['id']]); $codes=$this->createRecoveryCodes($db,$user->id(),(string)$factor['id']); $this->audit($db,$user->id(),'control_mfa.recovery_codes_regenerated','control_totp_factor',(string)$factor['id'],$correlation); $this->notify($db,$user->id(),'control_user.recovery_codes_regenerated', $locale); return $codes;
         });
     }
 
-    public function disableMfa(ControlUserPrincipal $user, string $correlation): void
+    public function disableMfa(ControlUserPrincipal $user, string $correlation, string $locale = 'en'): void
     {
         $this->requireSensitiveMfa($user); $this->rateLimiter->consume('auth.mfa.disable', $user->id(), 5, 3600);
-        $this->connection->transactional(function (Connection $db) use ($user, $correlation): void {
+        $this->connection->transactional(function (Connection $db) use ($user, $correlation, $locale): void {
             $factor=$db->fetchAssociative("SELECT id FROM commercial.control_user_totp_factors WHERE control_user_id=? AND status='active' FOR UPDATE",[$user->id()]); if($factor===false)throw new AuthFailure('mfa_not_enabled');
-            $db->executeStatement("UPDATE commercial.control_user_totp_factors SET status='revoked',revoked_at=now() WHERE id=?",[$factor['id']]); $db->executeStatement('UPDATE commercial.control_user_recovery_codes SET revoked_at=now() WHERE factor_id=? AND consumed_at IS NULL AND revoked_at IS NULL',[$factor['id']]); $this->revokeSecurityArtifacts($db,$user->id(),'mfa_disabled'); $this->audit($db,$user->id(),'control_mfa.disabled','control_totp_factor',(string)$factor['id'],$correlation); $this->notify($db,$user->id(),'control_user.mfa_disabled');
+            $db->executeStatement("UPDATE commercial.control_user_totp_factors SET status='revoked',revoked_at=now() WHERE id=?",[$factor['id']]); $db->executeStatement('UPDATE commercial.control_user_recovery_codes SET revoked_at=now() WHERE factor_id=? AND consumed_at IS NULL AND revoked_at IS NULL',[$factor['id']]); $this->revokeSecurityArtifacts($db,$user->id(),'mfa_disabled'); $this->audit($db,$user->id(),'control_mfa.disabled','control_totp_factor',(string)$factor['id'],$correlation); $this->notify($db,$user->id(),'control_user.mfa_disabled', $locale);
         });
     }
 
@@ -264,11 +262,11 @@ final readonly class AuthSecurityService
     }
 
     /** @param 'registered'|'revoked'|'renamed'|'verified' $event */
-    public function recordPasskeyEvent(string $userId, string $id, string $event, string $correlation): void
+    public function recordPasskeyEvent(string $userId, string $id, string $event, string $correlation, string $locale = 'en'): void
     {
         $this->audit($this->connection, $userId, 'control_passkey.'.$event, 'control_passkey', $id, $correlation);
         if ($event === 'registered' || $event === 'revoked') {
-            $this->notify($this->connection, $userId, 'control_user.passkey_'.$event);
+            $this->notify($this->connection, $userId, 'control_user.passkey_'.$event, $locale);
         }
     }
 
@@ -279,5 +277,12 @@ final readonly class AuthSecurityService
     /** @return list<string> */ private function createRecoveryCodes(Connection $db, string $userId, string $factorId): array
     { $codes=[]; for($i=0;$i<10;++$i){$hex=strtoupper(bin2hex(random_bytes(16)));$code=substr($hex,0,8).'-'.substr($hex,8,8).'-'.substr($hex,16,8).'-'.substr($hex,24,8);$codes[]=$code;$db->executeStatement("INSERT INTO commercial.control_user_recovery_codes (control_user_id,factor_id,code_hash) VALUES (?, ?, decode(?, 'hex'))",[$userId,$factorId,$this->tokens->hash($code)]);} return $codes; }
     private function audit(Connection $db,string $user,string $action,string $type,string $resource,string $correlation,string $outcome = 'success'): void { $db->executeStatement("INSERT INTO commercial.audit_events (actor_type,actor_id,action,resource_type,resource_id,correlation_id,outcome) VALUES ('control_user', ?, ?, ?, ?, ?, ?)",[$user,$action,$type,$resource,$correlation,$outcome]); }
-    private function notify(Connection $db,string $user,string $event): void { $db->executeStatement("INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload) VALUES (?, 'control_user', ?, jsonb_build_object('user_id', ?::text))",[$event,$user,$user]); }
+    private function notify(Connection $db, string $user, string $event, string $locale): void
+    {
+        $db->executeStatement(
+            "INSERT INTO commercial.outbox_events (event_type,aggregate_type,aggregate_id,payload)
+             VALUES (?, 'control_user', ?, jsonb_build_object('user_id', ?::text, 'locale', ?::text))",
+            [$event, $user, $user, ControlLocale::normalize($locale)],
+        );
+    }
 }

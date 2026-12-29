@@ -4,18 +4,15 @@ declare(strict_types=1);
 
 namespace ControlPlane\Tests\Unit;
 
+use ControlPlane\Tests\Support\ControlOpenApi;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Yaml\Yaml;
 
 final class OpenApiRouteParityTest extends TestCase
 {
     public function testFinancialMutationContractsUseTypedBodiesAndResults(): void
     {
-        $path = getenv('CONTROL_OPENAPI_FILE') ?: '/contracts/control-plane.yaml';
-        if (!is_file($path)) $path = dirname(__DIR__, 4) . '/contracts/openapi/control-plane.yaml';
-        $contract = Yaml::parseFile($path);
-        self::assertIsArray($contract);
+        $contract = ControlOpenApi::read();
 
         $create = $contract['paths']['/api/control/accounts/{accountId}/subscriptions']['post'];
         self::assertSame('#/components/requestBodies/CreateSubscription', $create['requestBody']['$ref']);
@@ -100,11 +97,34 @@ final class OpenApiRouteParityTest extends TestCase
         }
     }
 
+    public function testDeploymentReportsAndUsageMatchMachineEndpoints(): void
+    {
+        $contract = ControlOpenApi::read();
+        $bodies = $contract['components']['requestBodies'];
+        [$ready, $failed] = $bodies['DeploymentStatus']['content']['application/json']['schema']['oneOf'];
+        self::assertFalse($ready['additionalProperties']);
+        self::assertSame(['status', 'entitlementSequence'], $ready['required']);
+        self::assertSame(1, $ready['properties']['entitlementSequence']['minimum']);
+        self::assertFalse($failed['additionalProperties']);
+        self::assertSame(['status', 'errorCode'], $failed['required']);
+        self::assertSame(120, $failed['properties']['errorCode']['maxLength']);
+        $usage = $bodies['UsageIngest']['content']['application/json']['schema'];
+        self::assertFalse($usage['additionalProperties']);
+        self::assertSame(0, $usage['properties']['delta']['not']['const']);
+        self::assertSame(160, $usage['properties']['featureCode']['maxLength']);
+
+        $paths = $contract['paths'];
+        $status = $paths['/api/m2m/deployment/status']['post']['responses'][200]['content']['application/json']['schema'];
+        self::assertSame(['ready', 'already_ready', 'failed'], $status['properties']['status']['enum']);
+        $quota = $paths['/api/m2m/usage']['post']['responses'][200]['content']['application/json']['schema'];
+        self::assertSame(['featureCode', 'mode', 'used', 'limit', 'remaining', 'exhausted'], $quota['required']);
+        self::assertSame(['counter', 'gauge'], $quota['properties']['mode']['enum']);
+        self::assertSame(['code', 'message'], $contract['components']['schemas']['Error']['properties']['error']['required']);
+    }
+
     public function testSubscriptionSchemaIncludesBillingHealthContract(): void
     {
-        $path = getenv('CONTROL_OPENAPI_FILE') ?: '/contracts/control-plane.yaml';
-        if (!is_file($path)) $path = dirname(__DIR__, 4) . '/contracts/openapi/control-plane.yaml';
-        $contract = Yaml::parseFile($path);
+        $contract = ControlOpenApi::read();
         $schema = $contract['components']['schemas']['Subscription'] ?? null;
         self::assertIsArray($schema);
         self::assertContains('billing_status', $schema['required']);
@@ -119,11 +139,7 @@ final class OpenApiRouteParityTest extends TestCase
 
     public function testEveryApplicationHttpRouteAndContractOperationRemainInParity(): void
     {
-        $contractPath = getenv('CONTROL_OPENAPI_FILE') ?: '/contracts/control-plane.yaml';
-        if (!is_file($contractPath)) $contractPath = dirname(__DIR__, 4) . '/contracts/openapi/control-plane.yaml';
-        self::assertFileExists($contractPath, 'The repository OpenAPI contract must be available to parity tests.');
-        $contract = Yaml::parseFile($contractPath);
-        self::assertIsArray($contract);
+        $contract = ControlOpenApi::read();
         $documented = [];
         foreach (($contract['paths'] ?? []) as $path => $operations) {
             if (!is_array($operations)) continue;

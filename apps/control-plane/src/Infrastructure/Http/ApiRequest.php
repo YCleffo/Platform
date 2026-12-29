@@ -4,10 +4,26 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Http;
 
+use ControlPlane\Shared\Domain\ControlLocale;
+use Symfony\Component\HttpFoundation\AcceptHeader;
 use Symfony\Component\HttpFoundation\Request;
 
 final class ApiRequest
 {
+    public static function locale(Request $request, ?string $explicit = null): string
+    {
+        if ($explicit !== null) {
+            return ControlLocale::normalize($explicit);
+        }
+        foreach (AcceptHeader::fromString($request->headers->get('Accept-Language'))->all() as $item) {
+            $locale = ControlLocale::supported($item->getValue());
+            if ($item->getQuality() > 0 && $locale !== null) {
+                return $locale;
+            }
+        }
+        return 'en';
+    }
+
     /** @return array<string, mixed> */
     public static function json(Request $request, bool $allowEmptyObject = false): array
     {

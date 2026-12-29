@@ -6,6 +6,7 @@ namespace ControlPlane\Privacy;
 
 use Doctrine\DBAL\Connection;
 
+/** @phpstan-import-type SecuritySection from PersonalDataContributor */
 final readonly class SecurityPersonalDataContributor implements PersonalDataContributor
 {
     public function __construct(private Connection $connection)
@@ -17,7 +18,7 @@ final readonly class SecurityPersonalDataContributor implements PersonalDataCont
         return 'control_security';
     }
 
-    /** @return array{sessions:list<array<string,mixed>>,mfa:list<array<string,mixed>>,passkeys:list<array<string,mixed>>} */
+    /** @return SecuritySection */
     public function export(string $controlUserId): array
     {
         return ['sessions' => $this->connection->fetchAllAssociative(<<<'SQL'

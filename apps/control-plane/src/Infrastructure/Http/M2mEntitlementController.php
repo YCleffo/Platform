@@ -23,17 +23,17 @@ final readonly class M2mEntitlementController
         $identity = $this->credentials->authenticate((string) $request->headers->get('Authorization', ''),
             $request->getClientIp() ?? 'unknown');
         if ($identity === null) {
-            return new JsonResponse(['error' => ['code' => 'authentication_required']], Response::HTTP_UNAUTHORIZED);
+            return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'authentication_required', 'service_credential_required');
         }
         try {
             $this->scopes->requireScope($identity, 'entitlements.read');
         } catch (\DomainException) {
-            return new JsonResponse(['error' => ['code' => 'scope_denied']], Response::HTTP_FORBIDDEN);
+            return ApiErrorResponse::create($request, Response::HTTP_FORBIDDEN, 'scope_denied');
         }
         try {
             $issued = $this->issuer->ensureLatest($identity->deploymentId);
         } catch (\DomainException) {
-            return new JsonResponse(['error' => ['code' => 'entitlements_unavailable']], Response::HTTP_CONFLICT);
+            return ApiErrorResponse::create($request, Response::HTTP_CONFLICT, 'entitlements_unavailable');
         }
         $response = new JsonResponse(['documentBase64' => $issued['documentBase64'],
             'signatureBase64' => $issued['signatureBase64'], 'keyId' => $issued['keyId']]);

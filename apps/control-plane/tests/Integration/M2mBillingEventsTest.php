@@ -117,7 +117,11 @@ final class M2mBillingEventsTest extends InvoiceTestCase
 
         self::assertSame(401, $controller->list(Request::create('/api/m2m/billing/events'))->getStatusCode());
         self::assertSame(403, $controller->list($this->request($withoutScope, ['after' => '0']))->getStatusCode());
-        self::assertSame(422, $controller->list($this->request($withScope, ['after' => 'bad']))->getStatusCode());
+        $invalidCursor = $controller->list($this->request($withScope, ['after' => 'bad']));
+        self::assertSame(422, $invalidCursor->getStatusCode());
+        self::assertSame([
+            'code' => 'invalid_cursor', 'message' => 'Check the event cursor and page size.',
+        ], json_decode((string) $invalidCursor->getContent(), true, 8, JSON_THROW_ON_ERROR)['error']);
         $legacy = $controller->list($this->request($withScope, ['recipient_contract' => 'legacy']));
         self::assertSame([], json_decode((string) $legacy->getContent(), true, 32, JSON_THROW_ON_ERROR)['events']);
 

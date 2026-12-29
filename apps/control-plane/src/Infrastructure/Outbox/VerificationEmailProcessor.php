@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ControlPlane\Infrastructure\Outbox;
 
+use ControlPlane\Shared\Domain\ControlLocale;
 use ControlPlane\Identity\Security\TokenCodec;
 use ControlPlane\Privacy\ControlEmailPurpose;
 use Doctrine\DBAL\Connection;
@@ -36,10 +37,22 @@ SQL, [$verificationId, $userId]);
         if (!is_string($recipient) || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidEmailEvent();
         }
-        $locale = self::locale($payload['locale'] ?? null);
+        $locale = ControlLocale::normalize($payload['locale'] ?? null);
         $url = self::tokenQueryUrl($this->linkUrl, $this->tokens->verificationToken($verificationId));
 
-        if ($locale === 'ru') {
+        [$subject, $text, $html] = self::content($locale, $url);
+        return [
+            'recipient' => $recipient,
+            'subject' => $subject,
+            'text' => $text,
+            'html' => ControlEmailLayout::render($subject, $html, $locale),
+        ];
+    }
+
+    /** @return array{string,string,string} */
+    public static function content(string $locale, string $url): array
+    {
+        if (ControlLocale::normalize($locale) === 'ru') {
             $subject = 'Подтверждение адреса электронной почты Platform';
             $text = "Подтвердите ваш адрес электронной почты Platform: $url";
             $html = '<p>Подтвердите ваш адрес электронной почты для завершения настройки аккаунта Platform.</p>'
@@ -53,11 +66,6 @@ SQL, [$verificationId, $userId]);
                 . '<p>If you did not create this account, you can ignore this email.</p>';
         }
 
-        return [
-            'recipient' => $recipient,
-            'subject' => $subject,
-            'text' => $text,
-            'html' => ControlEmailLayout::render($subject, $html, $locale),
-        ];
+        return [$subject, $text, $html];
     }
 }

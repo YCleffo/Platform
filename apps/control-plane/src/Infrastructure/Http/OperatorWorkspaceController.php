@@ -22,11 +22,14 @@ final class OperatorWorkspaceController extends AbstractController
     public function __construct(private readonly Connection $db, private readonly ControlPrivacyOperator $privacy, private readonly OperatorAccess $access) {}
 
     #[Route('/me', name: 'me', methods: ['GET'])]
-    public function me(): JsonResponse
+    public function me(Request $request): JsonResponse
     {
         $user = $this->actor();
         $permissions = $this->access->permissions($user->id());
-        if (!in_array(true, $permissions, true)) return $this->privateResponse(['error' => ['code' => 'operator_authorization_required', 'message' => 'Operator authorization required.']], 403);
+        if (!in_array(true, $permissions, true)) {
+            return ApiErrorResponse::create($request, 403, 'operator_authorization_required',
+                headers: ['Cache-Control' => 'no-store', 'Pragma' => 'no-cache']);
+        }
         return $this->privateResponse(['user' => ['id' => $user->id(), 'email' => $user->getUserIdentifier()], ...$permissions]);
     }
 

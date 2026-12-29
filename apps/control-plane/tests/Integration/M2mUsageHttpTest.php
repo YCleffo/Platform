@@ -23,11 +23,13 @@ final class M2mUsageHttpTest extends TestCase
         $kernel->boot();
         $body = json_encode(['featureCode' => 'm2m.counter', 'delta' => 1], JSON_THROW_ON_ERROR);
         $missing = $kernel->handle(Request::create('/api/m2m/usage', 'POST', [], [], [], [
-            'CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'http-missing',
+            'CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'http-missing', 'HTTP_ACCEPT_LANGUAGE' => 'ru',
         ], $body));
         self::assertSame(401, $missing->getStatusCode());
         $missingContent = $missing->getContent();
         self::assertIsString($missingContent);
+        self::assertSame('ru', $missing->headers->get('Content-Language'));
+        self::assertSame('Нужны действующие сервисные учётные данные.', json_decode($missingContent, true)['error']['message']);
         self::assertSame('authentication_required', json_decode($missingContent, true)['error']['code']);
 
         $bearer = $kernel->handle(Request::create('/api/m2m/usage', 'POST', [], [], [], [

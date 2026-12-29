@@ -29,18 +29,18 @@ final readonly class M2mUsageController
         $identity = $this->credentials->authenticate((string) $request->headers->get('Authorization', ''),
             $request->getClientIp() ?? 'unknown');
         if ($identity === null) {
-            return self::error(Response::HTTP_UNAUTHORIZED, 'authentication_required', 'A valid service credential is required.');
+            return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'authentication_required', 'service_credential_required');
         }
         try {
             $this->scopes->requireScope($identity, 'usage.write');
         } catch (\DomainException) {
-            return self::error(Response::HTTP_FORBIDDEN, 'scope_denied', 'The credential cannot write usage.');
+            return ApiErrorResponse::create($request, Response::HTTP_FORBIDDEN, 'scope_denied', 'usage_scope_denied');
         }
         if (strlen($request->getContent()) > 2048) {
-            return self::error(Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'request_too_large', 'The request body is too large.');
+            return ApiErrorResponse::create($request, Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'request_too_large');
         }
         if (!str_starts_with((string) $request->headers->get('Content-Type', ''), 'application/json')) {
-            return self::error(Response::HTTP_UNPROCESSABLE_ENTITY, 'validation_failed', 'A JSON body is required.');
+            return ApiErrorResponse::create($request, Response::HTTP_UNPROCESSABLE_ENTITY, 'validation_failed', 'json_required');
         }
         try {
             $key = IdentifierPolicy::opaqueKey((string) $request->headers->get('Idempotency-Key', ''));
@@ -54,26 +54,21 @@ final readonly class M2mUsageController
                 throw new \InvalidArgumentException('Usage delta must not be zero.');
             }
         } catch (\InvalidArgumentException|\JsonException) {
-            return self::error(Response::HTTP_UNPROCESSABLE_ENTITY, 'validation_failed', 'The request data is invalid.');
+            return ApiErrorResponse::create($request, Response::HTTP_UNPROCESSABLE_ENTITY, 'validation_failed');
         }
         try {
             $result = $this->usage->apply($identity, $featureCode, $delta, $key);
         } catch (DeploymentUsageForbidden) {
-            return self::error(Response::HTTP_FORBIDDEN, 'deployment_not_allowed', 'The deployment cannot write usage.');
+            return ApiErrorResponse::create($request, Response::HTTP_FORBIDDEN, 'deployment_not_allowed');
         } catch (UsageIdempotencyConflict) {
-            return self::error(Response::HTTP_CONFLICT, 'idempotency_conflict', 'The idempotency key was reused for a different request.');
+            return ApiErrorResponse::create($request, Response::HTTP_CONFLICT, 'idempotency_conflict');
         } catch (\DomainException) {
-            return self::error(Response::HTTP_UNPROCESSABLE_ENTITY, 'usage_rejected', 'The usage change was rejected.');
+            return ApiErrorResponse::create($request, Response::HTTP_UNPROCESSABLE_ENTITY, 'usage_rejected');
         }
         return new JsonResponse([
             'featureCode' => $result['feature_code'], 'mode' => $result['mode'],
             'used' => $result['used'], 'limit' => $result['limit'],
             'remaining' => $result['remaining'], 'exhausted' => $result['exhausted'],
         ]);
-    }
-
-    private static function error(int $status, string $code, string $message): JsonResponse
-    {
-        return new JsonResponse(['error' => ['code' => $code, 'message' => $message]], $status);
     }
 }

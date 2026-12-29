@@ -40,7 +40,7 @@ final class AuthController extends AbstractController
             throw new \InvalidArgumentException('A workspace login code and its binding are required.');
         }
         if ($identity === null) {
-            return new JsonResponse(['error' => ['code' => 'invalid_grant', 'message' => 'Workspace login proof is invalid.']], Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
+            return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'invalid_grant', headers: ['Cache-Control' => 'no-store']);
         }
         return new JsonResponse($identity, headers: ['Cache-Control' => 'no-store']);
     }
@@ -54,7 +54,7 @@ final class AuthController extends AbstractController
         }
         $subject = $login->activeSubject(ApiRequest::string($body, 'reference'));
         if ($subject === null) {
-            return new JsonResponse(['error' => ['code' => 'session_inactive', 'message' => 'Workspace session is inactive.']], Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
+            return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'session_inactive', headers: ['Cache-Control' => 'no-store']);
         }
         return new JsonResponse(['subject' => $subject], headers: ['Cache-Control' => 'no-store']);
     }
@@ -63,7 +63,7 @@ final class AuthController extends AbstractController
     public function register(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $locale = ApiRequest::nullableString($data, 'locale') ?? $request->getPreferredLanguage(['en', 'ru']) ?? 'en';
+        $locale = ApiRequest::locale($request, ApiRequest::nullableString($data, 'locale'));
         try {
             $result = $this->auth->register(ApiRequest::string($data, 'email'), $this->ip($request), ApiRequest::correlationId($request), $locale);
             $reference = $result['user_id'];
@@ -82,7 +82,7 @@ final class AuthController extends AbstractController
     public function resend(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $locale = ApiRequest::nullableString($data, 'locale') ?? $request->getPreferredLanguage(['en', 'ru']) ?? 'en';
+        $locale = ApiRequest::locale($request, ApiRequest::nullableString($data, 'locale'));
         $this->auth->resendVerification(ApiRequest::string($data, 'email'), $this->ip($request), ApiRequest::correlationId($request), $locale);
 
         return new JsonResponse(['status' => 'accepted'], Response::HTTP_ACCEPTED);
@@ -143,7 +143,7 @@ final class AuthController extends AbstractController
         $agent = (string) $request->headers->get('User-Agent');
         $correlation = ApiRequest::correlationId($request);
         if ($request->attributes->get('_route') === 'control_auth_passkey_registration_complete') {
-            $record = $keys->register($this->user(), $origin, $agent, $credential, ApiRequest::nullableString(ApiRequest::json($request), 'label'), $correlation);
+            $record = $keys->register($this->user(), $origin, $agent, $credential, ApiRequest::nullableString(ApiRequest::json($request), 'label'), $correlation, ApiRequest::locale($request));
             return new JsonResponse($record, Response::HTTP_CREATED, ['Cache-Control' => 'no-store']);
         }
         $tokens = $keys->login($origin, $this->ip($request), $agent, $credential, $correlation, $browser);
@@ -164,7 +164,7 @@ final class AuthController extends AbstractController
     #[Route('/passkeys/{passkeyId}', name: 'passkey_revoke', methods: ['DELETE'])]
     public function revokePasskey(string $passkeyId, Request $request, PasskeyService $keys): Response
     {
-        $keys->revoke($this->user(), $passkeyId, ApiRequest::correlationId($request));
+        $keys->revoke($this->user(), $passkeyId, ApiRequest::correlationId($request), ApiRequest::locale($request));
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
@@ -188,7 +188,7 @@ final class AuthController extends AbstractController
             try {
                 $principal = $this->auth->authenticateAccessToken($credential, true);
                 if ($principal->id() !== $expectedUser) {
-                    return new JsonResponse(['error' => ['code' => 'authentication_required', 'message' => 'The browser session has changed.']], Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
+                    return ApiErrorResponse::create($request, Response::HTTP_UNAUTHORIZED, 'authentication_required', 'browser_session_changed', headers: ['Cache-Control' => 'no-store']);
                 }
             } catch (AuthFailure) {
                 // An already invalid session can still be cleared from the browser.
@@ -210,7 +210,7 @@ final class AuthController extends AbstractController
     public function passwordResetRequest(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $locale = ApiRequest::nullableString($data, 'locale') ?? $request->getPreferredLanguage(['en', 'ru']) ?? 'en';
+        $locale = ApiRequest::locale($request, ApiRequest::nullableString($data, 'locale'));
         $this->security->requestPasswordReset(ApiRequest::string($data, 'email'), $this->ip($request), ApiRequest::correlationId($request), $locale);
         return new JsonResponse(['status' => 'accepted'], Response::HTTP_ACCEPTED);
     }
@@ -219,13 +219,13 @@ final class AuthController extends AbstractController
     public function passwordResetConfirm(Request $request): JsonResponse
     {
         $data = ApiRequest::json($request);
-        $this->security->confirmPasswordReset(ApiRequest::string($data, 'token'), ApiRequest::string($data, 'password'), ApiRequest::correlationId($request));
+        $this->security->confirmPasswordReset(ApiRequest::string($data, 'token'), ApiRequest::string($data, 'password'), ApiRequest::correlationId($request), ApiRequest::locale($request));
         return new JsonResponse(['status' => 'password_changed']);
     }
 
     #[Route('/password/change', name: 'password_change', methods: ['POST'])]
     public function passwordChange(Request $request): JsonResponse
-    { $data=ApiRequest::json($request); $this->security->changePassword($this->user(), ApiRequest::string($data,'current_password'), ApiRequest::string($data,'password'), ApiRequest::correlationId($request)); return new JsonResponse(['status'=>'password_changed']); }
+    { $data=ApiRequest::json($request); $this->security->changePassword($this->user(), ApiRequest::string($data,'current_password'), ApiRequest::string($data,'password'), ApiRequest::correlationId($request), ApiRequest::locale($request)); return new JsonResponse(['status'=>'password_changed']); }
 
     #[Route('/reauthenticate', name: 'reauthenticate', methods: ['POST'])]
     public function reauthenticate(Request $request): JsonResponse
@@ -263,15 +263,15 @@ final class AuthController extends AbstractController
 
     #[Route('/mfa/totp/confirm', name: 'mfa_totp_confirm', methods: ['POST'])]
     public function totpConfirm(Request $request): JsonResponse
-    { $data=ApiRequest::json($request); return new JsonResponse(['recovery_codes' => $this->security->confirmTotpSetup($this->user(), ApiRequest::string($data,'factor_id'), ApiRequest::string($data,'code'), ApiRequest::correlationId($request))]); }
+    { $data=ApiRequest::json($request); return new JsonResponse(['recovery_codes' => $this->security->confirmTotpSetup($this->user(), ApiRequest::string($data,'factor_id'), ApiRequest::string($data,'code'), ApiRequest::correlationId($request), ApiRequest::locale($request))]); }
 
     #[Route('/mfa/recovery-codes/regenerate', name: 'mfa_recovery_regenerate', methods: ['POST'])]
     public function recoveryRegenerate(Request $request): JsonResponse
-    { ApiRequest::emptyObject($request); return new JsonResponse(['recovery_codes'=>$this->security->regenerateRecoveryCodes($this->user(),ApiRequest::correlationId($request))]); }
+    { ApiRequest::emptyObject($request); return new JsonResponse(['recovery_codes'=>$this->security->regenerateRecoveryCodes($this->user(),ApiRequest::correlationId($request), ApiRequest::locale($request))]); }
 
     #[Route('/mfa/disable', name: 'mfa_disable', methods: ['POST'])]
     public function mfaDisable(Request $request): Response
-    { ApiRequest::emptyObject($request); $this->security->disableMfa($this->user(),ApiRequest::correlationId($request)); return new Response(status:Response::HTTP_NO_CONTENT); }
+    { ApiRequest::emptyObject($request); $this->security->disableMfa($this->user(),ApiRequest::correlationId($request), ApiRequest::locale($request)); return new Response(status:Response::HTTP_NO_CONTENT); }
 
     #[Route('/sessions', name: 'sessions', methods: ['GET'])]
     public function sessions(): JsonResponse { return new JsonResponse(['items' => $this->security->sessions($this->user())]); }

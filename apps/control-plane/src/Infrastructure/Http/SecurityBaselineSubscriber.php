@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace ControlPlane\Infrastructure\Http;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -25,7 +24,9 @@ final class SecurityBaselineSubscriber implements EventSubscriberInterface
         if (!$this->bodyTooLarge($event->getRequest())) {
             return;
         }
-        $event->setResponse(new JsonResponse(['error' => ['code' => 'request_too_large', 'message' => 'The request body is too large.']], Response::HTTP_REQUEST_ENTITY_TOO_LARGE));
+        $event->setResponse(ApiErrorResponse::create(
+            $event->getRequest(), Response::HTTP_REQUEST_ENTITY_TOO_LARGE, 'request_too_large',
+        ));
     }
 
     private function bodyTooLarge(Request $request): bool

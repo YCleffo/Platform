@@ -366,7 +366,9 @@ final class OperatorWorkspaceTest extends RefundTestCase
 
     public function testCustomerSessionDoesNotImplyOperatorAuthorization(): void
     {
-        $response = $this->controller($this->user())->me();
+        $response = $this->controller($this->user())->me(Request::create('/api/control/operator/me', server: ['HTTP_ACCEPT_LANGUAGE' => 'ru-RU']));
+        self::assertSame('ru', $response->headers->get('Content-Language'));
+        self::assertSame('Требуются права оператора.', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error']['message']);
         self::assertSame(403, $response->getStatusCode());
         self::assertSame('operator_authorization_required', json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['error']['code']);
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
@@ -380,12 +382,12 @@ final class OperatorWorkspaceTest extends RefundTestCase
             [$id, 'urn:test:catalog'],
         );
         $controller = $this->controller($id);
-        $data = json_decode((string) $controller->me()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $data = json_decode((string) $controller->me(Request::create('/api/control/operator/me'))->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertFalse($data['privacy']);
         self::assertFalse($data['finance']);
         self::assertTrue($data['catalog']);
         $this->connection->executeStatement('DELETE FROM commercial.catalog_operators WHERE control_user_id=?', [$id]);
-        $response = $controller->me();
+        $response = $controller->me(Request::create('/api/control/operator/me'));
         self::assertSame(403, $response->getStatusCode());
         $denied = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('operator_authorization_required', $denied['error']['code']);
@@ -398,7 +400,7 @@ final class OperatorWorkspaceTest extends RefundTestCase
         $id = $this->user();
         $this->connection->executeStatement('INSERT INTO commercial.privacy_operators (control_user_id, authorization_reference) VALUES (?, ?)', [$id, 'urn:test:privacy']);
         $controller = $this->controller($id);
-        $response = $controller->me();
+        $response = $controller->me(Request::create('/api/control/operator/me'));
         $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertTrue($data['privacy']);
         self::assertFalse($data['finance']);
@@ -440,7 +442,7 @@ final class OperatorWorkspaceTest extends RefundTestCase
         $id = $this->user();
         $this->connection->executeStatement('INSERT INTO commercial.financial_operators (control_user_id, authorization_reference) VALUES (?, ?)', [$id, 'urn:test:finance']);
         $controller = $this->controller($id);
-        $capabilities = json_decode((string) $controller->me()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        $capabilities = json_decode((string) $controller->me(Request::create('/api/control/operator/me'))->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertTrue($capabilities['finance']);
         self::assertFalse($capabilities['privacy']);
         $response = $controller->compensations(Request::create('/?limit=10&offset=0'));
