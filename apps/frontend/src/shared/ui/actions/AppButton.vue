@@ -62,7 +62,13 @@ const rootTag = computed(() => {
   return !isDisabled.value && props.to !== undefined ? RouterLink : 'a';
 });
 const rootAttrs = computed(() => {
-  if (isLink.value && isDisabled.value) return { role: 'link' };
+  if (isLink.value && isDisabled.value) {
+    return {
+      role: 'link',
+      onClickCapture: blockDisabledLink,
+      onAuxclickCapture: blockDisabledLink,
+    };
+  }
   if (props.to !== undefined) return { to: props.to, target: props.target, rel: props.rel };
   if (props.href !== undefined) {
     return { href: props.href, target: props.target, rel: props.rel };
@@ -70,11 +76,11 @@ const rootAttrs = computed(() => {
   return {};
 });
 
-function onClick(event: MouseEvent): void {
-  if (isLink.value && isDisabled.value) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
+// Enabled buttons must receive even a click in the same tick as their creation.
+// Only disabled links need to intercept events before the caller's handler.
+function blockDisabledLink(event: MouseEvent): void {
+  event.preventDefault();
+  event.stopImmediatePropagation();
 }
 </script>
 
@@ -101,8 +107,6 @@ function onClick(event: MouseEvent): void {
     :tabindex="isLink && isDisabled ? -1 : undefined"
     :aria-label="label"
     :aria-busy="loading ? 'true' : undefined"
-    @click.capture="onClick"
-    @auxclick.capture="onClick"
   >
     <span class="app-button__content">
       <AppIcon

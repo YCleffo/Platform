@@ -42,6 +42,19 @@ describe('AppButton', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('accepts a native click in the same millisecond that a retry button appears', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+      const onClick = vi.fn();
+      const wrapper = mount(AppButton, { attrs: { onClick }, slots: { default: 'Retry' } });
+      wrapper.get('button').element.click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+      wrapper.unmount();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('renders the selected variant and size classes', () => {
     const wrapper = mount(AppButton, { props: { variant: 'danger', size: 'l' } });
     const classes = wrapper.get('button').classes();
