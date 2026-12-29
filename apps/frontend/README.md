@@ -13,7 +13,16 @@ npm ci
 npm run dev
 ```
 
-Vite слушает `http://localhost:5173`. Запросы `/api/control` идут в Commercial на `CONTROL_PORT`, остальные `/api` и `/ws` — в Core на `BACKEND_PORT`. Оба параметра задаются в корневом `.env` и по умолчанию равны `8090` и `8080` соответственно. Для подключения к другим серверам задайте `VITE_COMMERCIAL_PROXY_TARGET` или `VITE_CORE_PROXY_TARGET` в `.env.local`. [Пример конфигурации](.env.example)
+Vite слушает `http://localhost:5173`. В корневом `.env` он читает `BACKEND_PORT` (по умолчанию `8080`), `CONTROL_PORT` (`8090`) и `LIVEKIT_SIGNAL_PORT` (`7880`). Чтобы сменить адреса, задайте переопределения в `apps/frontend/.env.local` и перезапустите Vite. [Пример конфигурации](.env.example)
+
+| Путь | Куда идёт запрос | Переопределение |
+| --- | --- | --- |
+| `/api/control` | Commercial | `VITE_COMMERCIAL_PROXY_TARGET` |
+| Остальные `/api`, проверки `/health/live`, `/health/ready`, `/health/storage` | Core | `VITE_CORE_PROXY_TARGET` |
+| `/ws` | Адрес Core с протоколом `ws` или `wss` | `VITE_REALTIME_PROXY_TARGET` |
+| `/livekit/rtc` и вложенные пути | LiveKit без префикса `/livekit` | `VITE_LIVEKIT_PROXY_TARGET` |
+
+Для HTTPS передайте процессу Vite пути `VITE_HTTPS_KEY` и `VITE_HTTPS_CERT` вместе. Дополнительные имена хостов задаются через запятую в `VITE_ALLOWED_HOSTS`. Эти три значения читаются из окружения процесса. Содержимое ключей, пароли и токены в `VITE_*` не помещайте.
 
 При автономном запуске Commercial задайте `VITE_CORE_BRANDING_ENABLED=0` перед запуском Vite или сборкой SPA. Интерфейс использует имя и значок из комплекта поставки. В совместной установке приложение загружает имя и значок из `/api/branding` в Core.
 
@@ -30,11 +39,13 @@ node --test scripts/*.test.mjs
 npm run build
 ```
 
-Vue форматируется закреплённым в `package-lock.json` Prettier: `npm run format`. В многострочном теге каждый атрибут и закрывающая скобка на отдельных строках. Общая конфигурация консоли/редактора — `.prettierrc.json`. VS Code использует расширение Prettier при сохранении; рекомендация — `.vscode/extensions.json`.
+Vue форматируется закреплённым в `package-lock.json` Prettier: `npm run format`. В многострочном теге каждый атрибут и закрывающая скобка на отдельных строках. Общая конфигурация консоли/редактора — `.prettierrc.json`. VS Code использует расширение Prettier при сохранении; рекомендации перечислены в [`.vscode/extensions.json`](../../.vscode/extensions.json).
 
 Открывайте корень репозитория в VS Code и включайте расширение Vue (Official). Для этого проекта настроен TypeScript из `apps/frontend/node_modules`, а Native Preview отключён. Без расширения Vue обычный TypeScript не видит props компонентов в `.vue`. Команда `npm run typecheck` проверяет компоненты и тесты через `vue-tsc`. Если проект уже открыт с Native Preview, выполните `Developer: Reload Window`. Если редактор использует встроенную версию TypeScript, выберите `TypeScript: Select TypeScript Version → Use Workspace Version`.
 
-Оформление: `/settings`; примеры выпадающих/контекстных меню: `/__dev/components`. Для собранного приложения запустите `npm run preview`, задайте `BASE_URL` его адресом:
+Настройки оформления доступны по `/settings` и `/settings/appearance`. Для сценариев с `/__dev/components` запустите `npm run dev` или сборку в режиме `test`. В обычной production-сборке этого маршрута нет. Для проверок без демонстрационных компонентов можно использовать `npm run preview`. Укажите адрес запущенного сервера в `BASE_URL`.
+
+В production-сборку входят [уведомления о сторонних компонентах](../../THIRD_PARTY_NOTICES.md) по адресу `/third-party-notices.txt` и перечень лицензий включённых пакетов `/licenses/dependencies.json`.
 
 ```bash
 node scripts/verify-appearance.mjs
@@ -64,7 +75,7 @@ npm run test:workbench-contracts
 
 Для личного входа используйте `/login`, для входа с учётной записью организации — `/admin/login`. `platformSession` связывает профиль с рабочим пространством по проверенному идентификатору и сохраняет общий интерфейс при переходах. Каждое API проверяет свою сессию. `npm run test:e2e:platform-session` проверяет единый вход и отзыв доступа на изолированном стенде с обоими API. Сценарий также проверяет [вход без cookies](../../docs/architecture/AUTHENTICATION_AUTHORIZATION.md), общий профиль, однократное использование кода и обновление сессии.
 
-Активация и восстановление доступа в Core доступны по адресам `/activate`, `/password-reset`, `/mfa-recovery`, `/admin/forgot-password`, `/admin/mfa-recovery`. `node scripts/verify-core-auth.mjs` использует HTTP-подстановки. `npm run test:e2e:core-auth` проверяет реальные API/SMTP одноразового стенда с явными `APP_URL`, `CORE_API_URL`, `MAILPIT_URL`, `CORE_TEST_CONTAINER`, признаками изоляции, случайным доказательством и паролем. Доказательство проверяется через Core и прокси интерфейса. Настройка — задача `core-auth-browser` в `ci.yml`.
+Активация и восстановление доступа в Core доступны по адресам `/activate`, `/password-reset`, `/mfa-recovery`, `/admin/forgot-password`, `/admin/mfa-recovery`. `node scripts/verify-core-auth.mjs` использует HTTP-подстановки. `npm run test:e2e:core-auth` проверяет реальные API/SMTP одноразового стенда с явными `APP_URL`, `CORE_API_URL`, `MAILPIT_URL`, `CORE_TEST_CONTAINER`, признаками изоляции, случайным доказательством и паролем. Доказательство проверяется через Core и прокси интерфейса. Настройка — задача `core-auth-browser` в [`ci.yml`](../../.github/workflows/ci.yml).
 
 `/admin/security/mfa`, `/admin/security/sessions`: `npm run verify:core-security` проверяет страницы/диалоги с подстановками в разработке/предпросмотре по `BASE_URL`. Сценарии: узкий экран, русский/английский, светлая/тёмная темы, текст 140%, QR/ручной ключ, неверный код, одноразовые резервные коды, отзыв сессий, явный вход при истечении недавнего подтверждения. Это регрессия интерфейса, не полный реальный жизненный цикл MFA.
 
@@ -78,7 +89,7 @@ npm run test:workbench-contracts
 
 ## Ключи доступа и внешние аккаунты
 
-Страницы: `/admin/security/passkeys`, `/admin/security/identities`; вход ключом — `/admin/login`. Нужны WebAuthn и защищённый контекст. По умолчанию **http://localhost:5173**; `127.0.0.1` — другая доверяющая сторона/источник и не заменяет localhost. Compose передаёт `AUTH_WEBAUTHN_RP_ID`, `AUTH_WEBAUTHN_ORIGINS`, `AUTH_WEBAUTHN_RP_NAME`, TTL. Произвольные источники запрещены. Контракт: `contracts/openapi/auth-passkeys.yaml`.
+Страницы: `/admin/security/passkeys`, `/admin/security/identities`; вход ключом — `/admin/login`. Нужны WebAuthn и защищённый контекст. По умолчанию **http://localhost:5173**; `127.0.0.1` — другая доверяющая сторона/источник и не заменяет localhost. Compose передаёт `AUTH_WEBAUTHN_RP_ID`, `AUTH_WEBAUTHN_ORIGINS`, `AUTH_WEBAUTHN_RP_NAME`, TTL. Произвольные источники запрещены. См. [контракт ключей доступа](../../contracts/openapi/auth-passkeys.yaml).
 
 Google/Telegram привязываются в отдельном окне. Исходная сессия в памяти; окно не получает токены или `opener`. Обратный вызов передаёт одноразовый код через BroadcastChannel того же источника; сервер проверяет аккаунт, сессию, `state` и PKCE. Блокировка окна и отмена дают локализованную ошибку. Почта/имя выводятся текстом; внешние аватары не загружаются. URI возврата: `/auth/callback/google`, `/auth/callback/telegram`.
 
@@ -88,7 +99,7 @@ Google/Telegram привязываются в отдельном окне. Ис�
 
 `/admin/profile/privacy`, `/admin/profile/privacy/:id`: обычный пользователь создаёт запрос о себе или по действующему представительству. Полномочия проверяются на каждом действии. Статусы/сроки приходят из API. Ответ в общем полноэкранном диалоге; скачивается точный JSON без пересериализации. Выдача одноразовая, сетевой сбой не вызывает автоматический повтор GET. Документ в памяти страницы и удаляется при уходе/выходе.
 
-`npm run verify:core-privacy` проверяет подстановки, адаптивность/axe, отказы/тайм-ауты. `npm run test:e2e:core-privacy` — настоящий Core/PostgreSQL/Redis: собственная/представительская подача и выдача, изоляция/отзыв, SHA256/размер БД, 100 авторизованных чтений при конкурентности 20. Нужны защиты изменений, доказательство изоляции и `CORE_TEST_CONTAINER`. Информация об обработке требует `CORE_PRIVACY_BROWSER_FIXTURE=1` только на одноразовом стенде: имя/адрес оператора и два определения раскрытия целей синтетические. Промышленная юридическая конфигурация не создаётся. [Контракт](../../contracts/openapi/core-privacy.yaml).
+`npm run verify:core-privacy` проверяет подстановки, адаптивность/axe, отказы/тайм-ауты. `npm run test:e2e:core-privacy` — настоящий Core/PostgreSQL/Redis: собственная/представительская подача и выдача, изоляция/отзыв, SHA-256 и размер сохранённого файла, 100 авторизованных чтений при конкурентности 20. Нужны защиты изменений, доказательство изоляции и `CORE_TEST_CONTAINER`. Информация об обработке требует `CORE_PRIVACY_BROWSER_FIXTURE=1` только на одноразовом стенде: имя/адрес оператора и два определения раскрытия целей синтетические. Промышленная юридическая конфигурация не создаётся. [Контракт](../../contracts/openapi/core-privacy.yaml).
 
 Операторские `/admin/privacy`, `/admin/privacy/requests/:id` фильтруются/листаются сервером. Офлайн-приём, этапы, доказательства, исправления, продление и ограничения имеют отдельные формы. Контакты только субъекта; цели из серверного реестра. Выдача оператором только проверенному офлайн-поступлению; онлайн получает субъект/представитель. Ручного завершения нет.
 

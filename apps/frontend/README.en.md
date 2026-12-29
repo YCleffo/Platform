@@ -4,7 +4,7 @@
 
 The Vue 3 and TypeScript frontend uses the [shared Platform sign-in, profile and navigation](../../docs/frontend/README.en.md). User permissions determine access to Core administration, Commercial features, the operator console and optional modules such as Education.
 
-Education is off by default. Routes such as `/education/login`, `/today`, `/calendar`, `/people`, `/messages`, and `/more` require `VITE_EDUCATION_ENABLED=1`, server-side `EDUCATION_ENABLED=1`, migrations, module activation, and a teacher assignment. [Education setup](../../docs/architecture/EDUCATION_BACKEND.en.md)
+Education is off by default. Routes such as `/education/login`, `/today`, `/calendar`, `/people`, `/messages`, and `/more` require `VITE_EDUCATION_ENABLED=1`, server-side `EDUCATION_ENABLED=1`, migrations, module activation, and a teacher assignment. See [Education setup](../../docs/architecture/EDUCATION_BACKEND.en.md). `npm run test:e2e:education` requires an isolated disposable Core environment with synthetic data.
 
 ## Development and checks
 
@@ -13,7 +13,16 @@ npm ci
 npm run dev
 ```
 
-Vite listens on `http://localhost:5173`. It proxies `/api/control` to Commercial on `CONTROL_PORT` and other `/api` routes and `/ws` to Core on `BACKEND_PORT`. Set both ports in the root `.env`. They default to `8090` and `8080`, respectively. To use another server, set `VITE_COMMERCIAL_PROXY_TARGET` or `VITE_CORE_PROXY_TARGET` in `.env.local`. [Configuration example](.env.example)
+Vite listens on `http://localhost:5173`. It reads `BACKEND_PORT` (default `8080`), `CONTROL_PORT` (`8090`) and `LIVEKIT_SIGNAL_PORT` (`7880`) from the root `.env`. To point it at other servers, set the overrides in `apps/frontend/.env.local` and restart Vite. [Configuration example](.env.example)
+
+| Path | Destination | Override |
+| --- | --- | --- |
+| `/api/control` | Commercial | `VITE_COMMERCIAL_PROXY_TARGET` |
+| All other `/api` routes and `/health/live`, `/health/ready`, `/health/storage` | Core | `VITE_CORE_PROXY_TARGET` |
+| `/ws` | Core address with the `ws` or `wss` scheme | `VITE_REALTIME_PROXY_TARGET` |
+| `/livekit/rtc` and its subpaths | LiveKit with the `/livekit` prefix removed | `VITE_LIVEKIT_PROXY_TARGET` |
+
+For HTTPS, supply both `VITE_HTTPS_KEY` and `VITE_HTTPS_CERT` as file paths. Use `VITE_ALLOWED_HOSTS` for a comma-separated list of additional host names. Vite reads these three variables directly from its process environment. Keep private key contents, passwords and tokens out of `VITE_*` variables.
 
 For a standalone Commercial deployment, set `VITE_CORE_BRANDING_ENABLED=0` before running Vite or building. The app uses the bundled name and mark. A combined deployment loads these from Core's `/api/branding` route.
 
@@ -30,11 +39,13 @@ node --test scripts/*.test.mjs
 npm run build
 ```
 
-Use the pinned Prettier version through `npm run format`. Multiline Vue tags put each attribute and the closing bracket on separate lines. The shared configuration is `.prettierrc.json` and editor recommendations are in [extensions.json](../../.vscode/extensions.json).
+Use the Prettier version pinned in `package-lock.json` through `npm run format`. Multiline Vue tags put each attribute and the closing bracket on separate lines. The shared configuration is `.prettierrc.json` and editor recommendations are in [`.vscode/extensions.json`](../../.vscode/extensions.json).
 
-Open the repository root in VS Code and enable Vue (Official). Use the workspace TypeScript from `apps/frontend/node_modules` with Native Preview off. `npm run typecheck` checks components and tests with `vue-tsc`. To switch an open workspace, run **Developer: Reload Window** and **TypeScript: Select TypeScript Version → Use Workspace Version** if needed.
+Open the repository root in VS Code and enable Vue (Official). Use the workspace TypeScript from `apps/frontend/node_modules` with Native Preview off. `npm run typecheck` checks components and tests with `vue-tsc`. Without Vue support, TypeScript cannot resolve component props in `.vue` files. To switch an open workspace, run `Developer: Reload Window` and `TypeScript: Select TypeScript Version → Use Workspace Version` if needed.
 
-Appearance settings are at `/settings`. Dropdown and context menu examples are at `/__dev/components` in development. To check a built app, run `npm run preview` and point `BASE_URL` to it.
+Appearance settings are available at `/settings` and `/settings/appearance`. Checks that open `/__dev/components` require `npm run dev` or a build in `test` mode. Production builds omit this route. For checks without demo components, you can use `npm run preview`. Point `BASE_URL` at the running server.
+
+The production build includes [third-party notices](../../THIRD_PARTY_NOTICES.en.md) at `/third-party-notices.txt` and licenses for bundled packages at `/licenses/dependencies.json`.
 
 ```bash
 node scripts/verify-appearance.mjs
@@ -64,7 +75,7 @@ Fonts and SVGs are local. `npm run generate:icons` builds the sprite from `src/s
 
 Use `/login` for personal sign-in and `/admin/login` for an organization account. `platformSession` links the profile to its workspace using a verified identifier and keeps the shared interface across routes. Each API validates its own session. `npm run test:e2e:platform-session` exercises single sign-in and revocation against both APIs in an isolated environment. The scenario also checks [cookie-free sign-in](../../docs/architecture/AUTHENTICATION_AUTHORIZATION.en.md), a shared profile, single-use redemption and session refresh.
 
-Core activation and recovery routes include `/activate`, `/password-reset`, `/mfa-recovery`, `/admin/forgot-password`, and `/admin/mfa-recovery`. `node scripts/verify-core-auth.mjs` uses mocked HTTP responses. The real `npm run test:e2e:core-auth` job uses isolated API and SMTP services with `APP_URL`, `CORE_API_URL`, `MAILPIT_URL`, `CORE_TEST_CONTAINER`, a test password, and an isolation proof checked through Core and the frontend proxy. See `core-auth-browser` in [CI](../../.github/workflows/ci.yml).
+Core activation and recovery routes include `/activate`, `/password-reset`, `/mfa-recovery`, `/admin/forgot-password`, and `/admin/mfa-recovery`. `node scripts/verify-core-auth.mjs` uses mocked HTTP responses. The real `npm run test:e2e:core-auth` job uses isolated API and SMTP services with `APP_URL`, `CORE_API_URL`, `MAILPIT_URL`, `CORE_TEST_CONTAINER`, a test password, and an isolation proof checked through Core and the frontend proxy. See `core-auth-browser` in [`ci.yml`](../../.github/workflows/ci.yml).
 
 At `/admin/security/mfa` and `/admin/security/sessions`, `npm run verify:core-security` checks dialogs with stubs at `BASE_URL`. It covers narrow screens, Russian and English, light and dark themes, 140% text, QR and manual secrets, an invalid code, recovery codes, session revocation, and expired recent authentication. It is not a full live MFA test.
 
@@ -108,6 +119,6 @@ Mobile cards have size tokens and fields avoid iOS auto-zoom. `AppDisclosure` is
 
 `npm run test:e2e:paid-billing` and `npm run test:e2e:operators` need a disposable environment, mutation guards, and isolation proof. Browser CI sets `COMPOSE_PROJECT_NAME` to a name other than `platform` and uses `compose.browser.yaml`. HTTP, PostgreSQL, SMTP, MFA, and gateway interactions are real with a synthetic external payment transport. Production images do not contain the test transports or seed commands.
 
-`npm run test:e2e:periodic-billing` covers paid downgrades, renewal after failure, backoff, grace periods, and late payments after access expires. `compose.billing-clock.yaml` and `BILLING_TEST_CLOCK_DIRECTORY` give PHP and PostgreSQL a shared read-only libfaketime clock. Host time, working services, and financial dates are not rewritten. Console handlers and seed commands use `/opt/platform-test/entrypoint`, just like HTTP. `scripts/ci/billing-clock-start.sh` starts the environment for **Billing · renewal and recovery**. It needs no real provider secrets.
+`npm run test:e2e:periodic-billing` covers paid downgrades, renewal after failure, backoff, grace periods, and late payments after access expires. `compose.billing-clock.yaml` and `BILLING_TEST_CLOCK_DIRECTORY` give PHP and PostgreSQL a shared read-only libfaketime clock. Host time, working services, and financial dates are not rewritten. Console handlers and seed commands use `/opt/platform-test/entrypoint`, just like HTTP. `scripts/ci/billing-clock-start.sh` starts the environment for `Billing · renewal and recovery`. It needs no real provider secrets.
 
 `npm run test:security-dependencies` checks bounded glob/minimatch behavior, cancellation, and normal consumers in a restricted subprocess. CI runs it outside Vitest after the dependency audit.
