@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { createWorkspaceSessionFixture, featureFlagsFixture, launchBrowser, navigateClientSide, shellAction, signOutCore, stableScreenshot } from './e2e-support.mjs';
+import { blockDashboardHealthRequests, createWorkspaceSessionFixture, featureFlagsFixture, launchBrowser, navigateClientSide, shellAction, signOutCore, stableScreenshot } from './e2e-support.mjs';
 import {
   coreOperations,
   coreResources,
@@ -18,8 +18,7 @@ const base = process.env.BASE_URL ?? 'http://localhost:5194';
 const browser = await launchBrowser();
 async function newFixturePage() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  // The dashboard also probes public endpoints outside /api. Keep this fixture offline.
-  await context.route('**/health/**', (route) => route.abort('connectionrefused'));
+  await blockDashboardHealthRequests(context);
   await context.addInitScript(() => {
     localStorage.setItem('platform.locale', 'en');
     localStorage.setItem('platform.theme', 'dark');

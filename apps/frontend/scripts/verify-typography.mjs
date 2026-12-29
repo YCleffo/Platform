@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { educationStyleFixtures } from './education-style-fixtures.mjs';
 import {
+  blockDashboardHealthRequests,
   featureFlagsFixture,
   shellAction,
   launchBrowser,
@@ -20,6 +21,7 @@ const base = process.env.BASE_URL ?? 'http://localhost:5173';
 const educationOnly = process.argv.includes('--education-only');
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+await blockDashboardHealthRequests(context);
 await context.addInitScript(() => {
   localStorage.setItem('platform.locale', 'en');
   localStorage.setItem('platform.theme', 'dark');

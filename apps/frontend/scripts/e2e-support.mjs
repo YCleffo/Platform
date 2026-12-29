@@ -46,6 +46,11 @@ export async function mockDefaultBranding(context) {
   );
 }
 
+// Fixture-only dashboards must not probe a running backend outside their /api routes.
+export async function blockDashboardHealthRequests(context) {
+  await context.route('**/health/**', (route) => route.abort('connectionrefused'));
+}
+
 export async function mockCommercialGuest(context) {
   await mockDefaultBranding(context);
   await context.route('**/api/control/site-analytics', (route) =>

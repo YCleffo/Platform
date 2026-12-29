@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import {
+  blockDashboardHealthRequests,
   featureFlagsFixture,
   shellAction,
   launchBrowser,
@@ -13,6 +14,7 @@ import {
 const base = process.env.BASE_URL ?? 'http://localhost:5173';
 const browser = await launchBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+await blockDashboardHealthRequests(context);
 await context.addInitScript(() => {
   localStorage.setItem('platform.locale', 'en');
   localStorage.setItem('platform.theme', 'dark');

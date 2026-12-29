@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { assertPrimaryNavigation, launchBrowser, mockCommercialGuest, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { assertPrimaryNavigation, blockDashboardHealthRequests, launchBrowser, mockCommercialGuest, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const browser = await launchBrowser();
@@ -14,6 +14,7 @@ const tokens = { status: 'authenticated', accessToken: 'fixture-only', refreshTo
 try {
   for (const locale of ['en', 'ru']) {
     const context = await browser.newContext({ viewport: { width: 393, height: 1000 }, reducedMotion: 'reduce' });
+    await blockDashboardHealthRequests(context);
     await context.addInitScript(({ locale }) => {
       localStorage.setItem('platform.locale', locale); localStorage.setItem('platform.theme', locale === 'ru' ? 'light' : 'dark');
     }, { locale });

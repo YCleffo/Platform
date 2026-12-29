@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
+import { blockDashboardHealthRequests, shellAction, launchBrowser, navigateClientSide, stableScreenshot } from './e2e-support.mjs';
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5173';
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const browser = await launchBrowser(); const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+await blockDashboardHealthRequests(context);
 await context.addInitScript(() => {
   localStorage.setItem('platform.locale', 'en'); localStorage.setItem('platform.theme', 'dark');
   Object.defineProperty(navigator, 'clipboard', { value: { async writeText(value) { window.__fixtureClipboard = value; } } });
