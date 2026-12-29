@@ -13203,14 +13203,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 286,
+          "line": 287,
           "action": "role.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 286,
+          "line": 287,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -13439,14 +13439,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 299,
+          "line": 300,
           "action": "role.delete"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 299,
+          "line": 300,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -17911,14 +17911,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 575,
+          "line": 576,
           "action": "accounts"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 575,
+          "line": 576,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -17995,14 +17995,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 233,
+          "line": 234,
           "action": "credential.list"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 233,
+          "line": 234,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18078,14 +18078,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 203,
+          "line": 204,
           "action": "account.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 203,
+          "line": 204,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18161,14 +18161,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 269,
+          "line": 270,
           "action": "account.roles"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 269,
+          "line": 270,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18243,14 +18243,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 619,
+          "line": 620,
           "action": "audit"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 619,
+          "line": 620,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -18928,14 +18928,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 126,
+          "line": 127,
           "action": "organization.members"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 126,
+          "line": 127,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19012,14 +19012,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 546,
+          "line": 547,
           "action": "organizations"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 546,
+          "line": 547,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19095,14 +19095,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 610,
+          "line": 611,
           "action": "permissions"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 610,
+          "line": 611,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19178,7 +19178,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 559,
+          "line": 560,
           "action": "persons"
         },
         {
@@ -19191,7 +19191,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 559,
+          "line": 560,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19279,14 +19279,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 159,
+          "line": 160,
           "action": "person.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 159,
+          "line": 160,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19362,7 +19362,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 178,
+          "line": 179,
           "action": "person.contacts"
         },
         {
@@ -19375,7 +19375,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 178,
+          "line": 179,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19541,14 +19541,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 417,
+          "line": 418,
           "action": "erasure.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 417,
+          "line": 418,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19625,14 +19625,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 442,
+          "line": 443,
           "action": "erasure.evidence"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 442,
+          "line": 443,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19709,14 +19709,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 425,
+          "line": 426,
           "action": "erasure.preflight"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 425,
+          "line": 426,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19793,14 +19793,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 478,
+          "line": 479,
           "action": "incident.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 478,
+          "line": 479,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19877,14 +19877,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 628,
+          "line": 629,
           "action": "legalHolds"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 628,
+          "line": 629,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -19961,14 +19961,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 348,
+          "line": 349,
           "action": "hold.detail"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 348,
+          "line": 349,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20484,14 +20484,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 674,
+          "line": 675,
           "action": "distributionConsents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 674,
+          "line": 675,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20567,14 +20567,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 648,
+          "line": 649,
           "action": "erasureCases"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 648,
+          "line": 649,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20650,14 +20650,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 664,
+          "line": 665,
           "action": "privacyIncidents"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 664,
+          "line": 665,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20733,14 +20733,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 638,
+          "line": 639,
           "action": "representations"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 638,
+          "line": 639,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20816,14 +20816,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 599,
+          "line": 600,
           "action": "roles"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 599,
+          "line": 600,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -20899,7 +20899,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 303,
+          "line": 304,
           "action": "role.permissions"
         },
         {
@@ -20912,7 +20912,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 303,
+          "line": 304,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -23904,14 +23904,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 160,
+          "line": 161,
           "action": "person.update"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 160,
+          "line": 161,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -23987,14 +23987,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 296,
+          "line": 297,
           "action": "role.update"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 296,
+          "line": 297,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29832,14 +29832,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 198,
+          "line": 199,
           "action": "account.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 198,
+          "line": 199,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -29916,14 +29916,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 242,
+          "line": 243,
           "action": "credential.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 242,
+          "line": 243,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30000,14 +30000,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 260,
+          "line": 261,
           "action": "credential.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 260,
+          "line": 261,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30084,14 +30084,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 251,
+          "line": 252,
           "action": "credential.rotate"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 251,
+          "line": 252,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30168,14 +30168,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30252,14 +30252,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30336,14 +30336,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30420,14 +30420,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "action": "account.approve"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 205,
+          "line": 206,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30503,14 +30503,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 225,
+          "line": 226,
           "action": "account.invite"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 225,
+          "line": 226,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30586,14 +30586,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 277,
+          "line": 278,
           "action": "role.assign"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 277,
+          "line": 278,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30822,14 +30822,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 118,
+          "line": 119,
           "action": "organization.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 118,
+          "line": 119,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30906,14 +30906,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 135,
+          "line": 136,
           "action": "organization.add"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 135,
+          "line": 136,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -30990,14 +30990,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 143,
+          "line": 144,
           "action": "organization.leave"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 143,
+          "line": 144,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31073,14 +31073,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 158,
+          "line": 159,
           "action": "person.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 158,
+          "line": 159,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31156,14 +31156,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 169,
+          "line": 170,
           "action": "person.archive"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 169,
+          "line": 170,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31239,14 +31239,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 185,
+          "line": 186,
           "action": "person.contact"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 185,
+          "line": 186,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31468,14 +31468,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 507,
+          "line": 508,
           "action": "distribution.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 507,
+          "line": 508,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31550,14 +31550,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 524,
+          "line": 525,
           "action": "distribution.withdraw"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 524,
+          "line": 525,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31634,14 +31634,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 400,
+          "line": 401,
           "action": "erasure.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 400,
+          "line": 401,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31718,14 +31718,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 450,
+          "line": 451,
           "action": "erasure.attest"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 450,
+          "line": 451,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31802,14 +31802,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 433,
+          "line": 434,
           "action": "erasure.execute"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 433,
+          "line": 434,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31886,14 +31886,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 464,
+          "line": 465,
           "action": "incident.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 464,
+          "line": 465,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -31970,14 +31970,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 499,
+          "line": 500,
           "action": "incident.notification"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 499,
+          "line": 500,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32054,14 +32054,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 486,
+          "line": 487,
           "action": "incident.transition"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 486,
+          "line": 487,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32138,14 +32138,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 327,
+          "line": 328,
           "action": "hold.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 327,
+          "line": 328,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32222,14 +32222,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 355,
+          "line": 356,
           "action": "hold.release"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 355,
+          "line": 356,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32306,14 +32306,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 364,
+          "line": 365,
           "action": "representation.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 364,
+          "line": 365,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32390,14 +32390,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 391,
+          "line": 392,
           "action": "representation.revoke"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 391,
+          "line": 392,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -32474,14 +32474,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 382,
+          "line": 383,
           "action": "representation.verify"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 382,
+          "line": 383,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -33064,14 +33064,14 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 295,
+          "line": 296,
           "action": "role.create"
         }
       ],
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 295,
+          "line": 296,
           "routes": [
             "/admin",
             "admin-accounts",
@@ -36533,7 +36533,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 310,
+          "line": 311,
           "action": "role.replace"
         },
         {
@@ -36546,7 +36546,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/admin/workbench/catalog.ts",
-          "line": 310,
+          "line": 311,
           "routes": [
             "/admin",
             "admin-accounts",
