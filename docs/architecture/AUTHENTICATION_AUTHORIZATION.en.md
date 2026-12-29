@@ -35,7 +35,7 @@ ClientContextMiddleware
 
 Migration `011_core_auth_runtime.sql` adds required `access_expires_at timestamptz` to `core.auth_sessions`. Existing rows were backfilled from the absolute `expires_at` before applying NOT NULL and `access_expires_at <= expires_at`. The migration also creates the minimum permissions for `core.admin`. `core.superadmin` uses a central exception in `PermissionService`.
 
-Migration `014_passkey_runtime.sql` adds `transports text[]`, `backup_eligible boolean NOT NULL DEFAULT false`, and `backup_state boolean NOT NULL DEFAULT false` to `core.auth_passkeys`. Neither migration creates tables. Applied migration files are immutable. The [schema reference](../database/SCHEMA_REFERENCE.en.md) lists the current stored snapshot, including 50 Core and three runtime tables.
+Migration `014_passkey_runtime.sql` adds `transports text[]`, `backup_eligible boolean NOT NULL DEFAULT false`, and `backup_state boolean NOT NULL DEFAULT false` to `core.auth_passkeys`. Neither migration creates tables. Applied migration files are immutable. The [schema reference](../database/SCHEMA_REFERENCE.en.md#inventory) lists the current Core and Runtime tables.
 
 ## Session and token contract
 
@@ -72,9 +72,11 @@ An Android client uses the same personal profile as the browser. Each installati
 
 ## Authorization contract
 
-Route middleware declares required permissions. Handlers do not branch on role names, and repositories do not apply hidden HTTP access checks. Missing or invalid authentication returns `401` with `WWW-Authenticate: Bearer`. A session without the required permission gets `403`. Both use the shared localized error format. Machine codes remain stable; the text and `Content-Language` come from the request locale. Do not expose raw domain exceptions or hardcoded public error strings.
+Route middleware checks authentication and permissions. Protected Bearer routes return `401` with `WWW-Authenticate: Bearer` for missing or invalid authentication and `403` for insufficient permissions. Some handlers also check `core.superadmin`. For example, `ListAuditEventsAction` restricts access to audit records, `OrganizationAction` scopes the result set and `UpdatePersonAction` controls changes to one’s own job title. Both error statuses use the shared localized format. The machine code stays stable while the text and `Content-Language` reflect the request locale. Keep raw exception details and hardcoded messages out of public errors.
 
 Routes for people, contacts, accounts, roles, and permissions are protected. Self-service routes obtain the account only from `AuthenticatedIdentity`. Named operations assign roles to accounts. There is no generic public table editor.
+
+The permission matrix sends the original `expectedPermissions` and the new `permissions` to `PUT /api/core/roles/{id}/permissions`. The server locks the role and compares the sets regardless of order. A mismatch returns `409 rbac.conflict` without writing. On conflict or a lost response the client fetches the permissions again. The API accepts requests without `expectedPermissions`. Omitting it replaces the set without comparing its previous state. See the [RBAC contract](../../contracts/openapi/core-rbac.yaml).
 
 ## First superadmin
 

@@ -22,6 +22,8 @@ After a student or parent invitation is accepted, the client refreshes permissio
 
 `GET /dashboard` returns `roleContext`, `availableModules`, `summary`, `widgets`, `quickActions` and up to 20 recent events in `recentActivity`. A failed optional provider appears in `unavailableProviders`. An access check failure aborts the request. The dashboard, search and trash registries use installed providers. Personal Drive and core Workspace features remain available when Education is disabled.
 
+The server renders widget titles and quick action labels in the [request locale](INTERNATIONALIZATION.en.md). The notification widget and activity feed share the same heading. Each `notifications.unread` item includes that heading in `displayTitle` and keeps the subject the reader can access in `title`. Family mode and loss of access to a resource hide the original text. Device alerts expose the localized status in `badge` and the code in `status`. The client requests the dashboard again on a language switch and discards late responses.
+
 `core.admin`, `core.superadmin` and `workspace.manage` set `roleContext.isOrgAdmin` and allow users to manage their organization’s trash. Each module checks its own permissions separately. Education determines teacher, student and parent roles from current relationships.
 
 | Source | Access and destinations |
@@ -40,6 +42,8 @@ The `view=student` option requires the user’s own student link, `education.stu
 `GET /search` trims leading and trailing spaces, uses the first 200 characters of `q` and returns an empty result for a blank query. `scope=organization` and `current_org` restrict search to the current organization. `global` and `all` cover accessible organizations. The client navigates using the result’s `organizationId` and `route`.
 
 Search runs providers available in the selected organization. It checks the modules required by each source in every organization being searched. Providers apply access checks before counting `facets` and `total`. The combined sort order is `score DESC, updatedAt DESC, id ASC`. Clients can page through the first 200 matches across all providers using `offset` and `limit`. The `total` field counts matches before the cap, while `hasMore` respects that cap.
+
+Search renders system labels in the [request locale](INTERNATIONALIZATION.en.md). Either the Russian or English section name matches regardless of the interface language. File names, messages and authored descriptions retain their original text. When the language changes, the client cancels the previous request and reloads the results.
 
 The `/search?category=documents` filter combines personal Media files and student documents in Storage. Search retains `category=files` for Storage alone. In trash, `category=files` includes both types and `category=documents` selects only `media.asset`.
 
@@ -66,7 +70,9 @@ Undoing a preference change compares the owner, scope, key, identifier, value an
 
 ## Trash
 
-When names collide, Workspace suggests an available name with a suffix in the restoring user’s language. File paths retain the directory and extension. Without a conflict the original name stays intact.
+Trash renders activity, media and homework labels from metadata in the request locale. The client reloads the trash page when the language changes. The stored metadata and operation history stay intact.
+
+When names collide, Workspace suggests an available name with a suffix in the account language of the person restoring the item. File paths retain the directory and extension. Without a conflict the original name stays intact.
 
 `GET /trash` enforces ownership and organization management scope. Supported types are `media.asset`, `storage.file`, `activity.definition` and `education.homework`. Both `activities` and `tests` select activities, and `homework` selects assignments. Reads also accept `activity.item`. The `category` and `entityType` filters apply together. Incompatible values yield an empty page with `total=0` and `hasMore=false`.
 

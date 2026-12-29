@@ -2,7 +2,7 @@
 
 [Русский](ISPDN_SECURITY_MATRIX.md) · English
 
-This is a checklist of evidence for deployment, not the level of protection designation. The actual level and measures require a approved threat model and decision by a responsible person. Machine-readable fields — in [deployment-checklist.json](deployment-checklist.json).
+This deployment checklist records the evidence to collect. The responsible person determines the protection level and measures using the approved threat model. See [deployment-checklist.json](deployment-checklist.json) for the machine-readable fields.
 
 | Domain | Technical hook or required evidence | Deployment reference link |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ This is a checklist of evidence for deployment, not the level of protection desi
 | Security level | Determined from the deployment threat model | Required, not specified |
 | Authentication and authorization | Accounts Core/Control Plane, restricted rights, privileged CLI | Role revision required |
 | Access logging and event recording | Allowed audit events and incidents | Storage and access storage revision required |
-| Reservation and restoration | Recovery, storage, reapplication of erasure after recovery exercises | Proof required |
+| Backup and recovery | Restore drills, retention and replay of erasures after recovery | Evidence required |
 | Vulnerabilities and updates | Scanning, patches, and revisions schedule | Proof required |
 | Incident handling | Recording 24/72, person submission proof, and escalation | A responsible person is required |
 | TLS and encryption | Transport, key management, storage, and backups | Proof required |

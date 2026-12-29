@@ -2,6 +2,6 @@
 
 [Русский](DATA_RESIDENCY.md) · English
 
-Production plant Core readiness requires proof of the host country's main database, backup copies, object storage, log storage, and cache, with time checks and references. The check merely confirms the presence of mandatory configuration fields. Infrastructure owners are required to confirm physical locations, replication, backups for recovery after an accident, and router vendor references with deployment evidence. The absence of proof makes `privacy/compliance/check` unsuccessful.
+A production Core deployment must record the country, verification time and evidence reference for its primary database, backups, object storage, logs and cache. `privacy/compliance/check` checks the required configuration fields and fails when the evidence is missing. Infrastructure owners must separately verify physical locations, replication, disaster recovery copies and vendor routing against deployment records.
 
-The Control Plane has a separate database and payment integrations; the residency of the main database, copies, logs, as well as handler routes are verified independently. No application flag confirms physical location.
+The Control Plane has a separate database and payment integrations. Verify its primary database, backups, logs and processor routes independently. Application flags alone cannot establish physical location.

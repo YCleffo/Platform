@@ -12,21 +12,21 @@ Subject — Person. The acting person is determined through a separate human Acc
 
 `legal_representations` links different Persons: subject and representative. The record contains the type of authority, duration, verifier, reference and proof hash, but not document scans. The declaration itself does not grant any right to act.
 
-`legal_representation_scopes` stores an immutable set of actions. For each operation `RepresentativeAuthorityPolicy` checks the exact subject/representative pair, confirmed status, expiration time, absence of revocation and required authority in the same transaction. The check and revocation are irreversible. A record without authority is merely a witness, but does not permit actions.
+`legal_representation_scopes` stores an immutable set of actions. For each operation, `RepresentativeAuthorityPolicy` checks the subject and representative, verified status, validity period, absence of revocation and scope for the requested action within the transaction. Verification and revocation are idempotent. A record without scopes remains on file as evidence and grants no authority.
 
-Administrative API `/api/core/privacy/representations` requires `core.privacy.representations.manage`. This is authority management, not a way to arbitrarily grant consent for any Person.
+The administrative API at `/api/core/privacy/representations` requires `core.privacy.representations.manage`. Verifying a representative’s authority does not allow the operator to consent on behalf of the data subject. The catalog entries `core.privacy.representations.read` and `core.privacy.manage` do not grant access to this API. Erasure preflight requires a separate `core.privacy.erasure.manage` grant.
 
 ## Objectives and Consent
 
 Installation and modules register objectives, data categories, storage policies, and documents through dependency implementation registries. Definitions contain semantic basis, processing role, consent requirements and representation, storage policy, and cross-border transfer. Duplicates, unknown categories, and contradictory settings are rejected. Production objectives and legal texts are not inserted from test data.
 
-`privacy_consents` stores the subjects acting as Person/Account, confirmed representation if necessary, purpose and server version, and document hash. The competitive output is serialized by subject; a partial unique index allows one active agreement per subject, code, and purpose. Output and rejection are atomic with audit. Repeating output creates a new certificate, preserving history.
+`privacy_consents` records the subject, the acting Person and Account, verified representation where required, the purpose, and the server’s document version and hash. Consent grants are serialized per subject. A partial unique index permits one active consent per subject, code and purpose. Each grant or withdrawal commits with its audit entry. Granting consent again creates new evidence and preserves the previous record.
 
 Self-service uses `GET /api/auth/me/consents`, `POST /api/auth/me/consents/{code}` and `DELETE /api/auth/me/consents/{code}`. The session identifies the subject. Viewing, granting and withdrawing consent require an active person and an account eligible for sign-in. For grants and withdrawals the service rechecks the actor in the transaction after locking the subject record. The client submits the version and SHA-256 of the reviewed text for comparison. The server supplies the recorded document data, purpose and basis. Missing publication or a mismatch returns 409 without granting consent. All grant routes reject empty or partial reviews with 422. Old self_api and representative_service records remain in history without evidence of an explicit review. The profile requests confirmation again. An unresolved basis blocks erasure. Unavailable documents still allow access to the recorded status and any permitted withdrawal. Representative operations require separate `privacy.consent.grant` and `privacy.consent.withdraw` permissions.
 
 The profile submits consent to `POST /api/v2/auth/me/consents/{code}`. Both version and SHA-256 are required. An empty request returns 422. Representatives use `POST` and `DELETE /api/auth/me/privacy/representations/{representationId}/consents/{code}`. The server resolves the subject using the authority and session account. It checks validity, status and scope under lock before writing. Granting consent requires document confirmation.
 
-`legacy_record=true` means an old certificate without a complete set of subject and objective; it is not considered a current consent for the objective. Ordinary modification or deletion of certificates blocks SQL protection restrictions. Rejecting consent does not delete the Account or cancel other applicable processing bases.
+`legacy_record=true` identifies historical evidence with incomplete subject or purpose details. It cannot establish current consent for a purpose. SQL constraints block ordinary updates and deletions of evidence. Withdrawing consent leaves the account and any other applicable grounds for processing in place.
 
 For child consent, the profile calls `GET /api/auth/me/privacy/representations?purpose=child-consent`. An operator with `core.privacy.representations.manage` verifies an authority in the existing registry. The supported types are `parent`, `adoptive_parent`, `legal_guardian` and `trustee`. The evidence type and a reference or hash suffice. The profile does not request scans. A family link in Education alone grants no authority.
 
@@ -44,52 +44,52 @@ For a person without an unarchived human account, staff with both `core.persons.
 
 ## Subject requests
 
-`data_subject_requests` stores the subject separately from the issuer. Events, deadlines, and execution certificates are located in separate tables. Request types: `access`, `processing_information`, `correction`, `restriction`, `processing_termination`, `erasure`, `export`, `consent_withdrawal`.
+`data_subject_requests` records the subject separately from the person submitting the request. Separate tables hold events, deadlines and execution evidence. The supported types are `access`, `processing_information`, `correction`, `restriction`, `processing_termination`, `erasure`, `export` and `consent_withdrawal`.
 
-Your own request retrieves the Person from the session. The representative presents a valid authority with a specific type of authority. Viewing the representative request additionally requires `privacy.request.view`; revoking the authority terminates access and to previously created requests. Administrative permits provide control over the matter, but do not grant unlimited access to personal data exports.
+For self-service, Core resolves the person from the session. A representative must have a valid authorization with the scope required for that request type. Viewing the request also requires `privacy.request.view`. Revocation ends access even to earlier requests. Administrative permissions allow case management without granting unrestricted access to personal data exports.
 
-The automatic status states separate registration, identity verification, consideration, execution, and result. Terminal completion requires an accessible operation and evidence of execution or response; a status change does not replace actual execution.
+The state machine separates submission, identity checks, review, execution and outcome. Completing a request requires a supported operation and evidence of execution or issuance. A status change alone cannot satisfy that requirement.
 
-Duration stores the start event time, calendar type and original duration, allowable extension, and fulfillment time. The original event and duration are immutable. Working days are counted by the explicitly configured `ConfiguredBusinessCalendar`; lack of coverage for the desired period blocks the calculation. The test calendar does not become a production calendar.
+Each deadline records its triggering event and time, calendar type, original due date, permitted extension and completion time. The trigger and original due date are immutable. `ConfiguredBusinessCalendar` counts working days and rejects dates outside its configured coverage. Configure a separate calendar for production.
 
-## unloading
+## Data export
 
-Self-service route: `GET /api/auth/me/privacy/requests/{id}/data`. Representative: `GET /api/auth/me/privacy/representations/{representationId}/requests/{id}/data`. The request must be `in_progress`; subject and authority `privacy.data.access` or `privacy.data.export` are verified.
+A user requests their own data with `GET /api/auth/me/privacy/requests/{id}/data`. A representative uses `GET /api/auth/me/privacy/representations/{representationId}/requests/{id}/data`. The request must be `in_progress`. The server checks the subject and, for representatives, `privacy.data.access` or `privacy.data.export`.
 
-`PersonalDataContributor` receives a limited context and returns a typed section. The export has a stable order, canonical keys, version 1 of the schema, SHA-256, and exact JSON size. Limits: 32 sections, 1000 entries per section, 1 MiB, depth 8, string up to 8192 bytes. A supplier information error or size overflow causes the entire export to be rejected.
+Each `PersonalDataContributor` receives a limited context and returns a typed section. The export has stable ordering, canonical keys, schema version 1, a SHA-256 digest and an exact byte count for the JSON. Limits are 32 sections, 1000 records per section, 1 MiB overall, a nesting depth of 8 and 8192 bytes per string. A contributor error or a limit violation rejects the whole export.
 
-Core provides permitted data of the subject, contacts, human Account metadata, saved settings, consent, collection notices, representation, own requests and blocks. Authentication provides permitted metadata of identifiers, factors, and sessions. Passwords and their hashes, MFA secrets, hash recovery, key material, tokens, tokens, provider assertions, audit dumps, and outbound queue content are excluded.
+Core supplies allowed data for the person, contacts, human account, settings, memberships, consents, collection notices, representation, requests and processing blocks. Authentication supplies limited metadata for identifiers, factors and sessions. The export excludes password hashes, passwords, MFA secrets, recovery code hashes, passkey material, tokens, provider claims, audit dumps and outbox contents.
 
 The `core.collection_notices` section includes the source, purpose, categories, basis, collection time, notice requirement or exemption code, document version and digest, and notice date. Missing historical versions and bases remain null. Operator identifiers and internal evidence references are excluded.
 
-The transaction records the delivery of a response, hash, size, executor, and deadlines until the HTTP body is sent. `response_issued` indicates server delivery, not client confirmation of receipt. The export body is not saved as evidence. A large response returns controlled 413; failure does not close the execution deadline.
+The transaction records issuance, digest, size, actor and deadlines before sending the HTTP response body. `response_issued` records server issuance and cannot prove delivery to the client. The execution record excludes the export body. An oversized response returns 413 and leaves the deadline open.
 
 ## Data correction
 
-For a correction request, management shifts the case to `in_progress` and confirms the evidence via `POST /api/core/privacy/requests/{id}/correction-evidence`. This operation incrementally starts the corresponding deadline. `POST /api/core/privacy/requests/{id}/corrections` accepts the information provider code, resource ID, and permitted change set.
+An operator moves a correction request to `in_progress` and confirms the evidence via `POST /api/core/privacy/requests/{id}/correction-evidence`. This starts the correction deadline once. Repeating the confirmation preserves the original deadline. `POST /api/core/privacy/requests/{id}/corrections` accepts the contributor code, resource ID and `changes`. The server accepts 1–10 fields and limits the serialized `changes` object to 16384 bytes.
 
-`core.person` only changes names, display name, and birth date through the existing `UpdatePerson`. `core.person_contact` uses the domain `UpdatePersonContact`, verifies subject ownership, and removes confirmation upon value change. No separate SQL editor in the personal data module.
+The `core.person` handler uses [PersonInput](../../apps/backend/src/Core/Person/Api/PersonInput.php) and `UpdatePerson`. The [operator dialog](../../apps/frontend/src/modules/admin/privacy/PrivacyOperationDialog.vue) offers given, family, middle and display names and birth date. The API also accepts `jobTitle`. Avatars use a separate self-service flow. `core.person_contact` checks ownership and uses `UpdatePersonContact` for `value`, `label` and `isPrimary`. A value change clears verification.
 
-Changes, execution evidence, deadline satisfaction, and request completion are executed atomically. Evidence and audit include ID, codes, paths of changed fields, and time; old and new values are not copied.
+The change, execution evidence, deadline satisfaction and request completion commit together. The evidence and audit store identifiers, codes, changed paths and timestamps. They omit the previous and replacement values.
 
-## Blocks, termination, and destruction
+## Processing restrictions, termination and erasure
 
-Blocking processing restricts processing, a legal prohibition independently prohibits destruction. Blockings can act simultaneously. Terminating processing creates blockings in the target area and triggers limit enforcement; it does not disable the Account or remove the Person.
+A processing block restricts use of the data. A legal hold prevents erasure independently. Both may apply at once. Termination creates blocks for the affected purpose and invokes restriction handlers. The account and person record remain in place.
 
-Evaluation of storage duration and physical destruction — different operations. Before action, the executor reviews all applicable targets, reasons, destruction prohibitions, dependencies, and registered processor again. An unknown state preserves data. The detailed procedure and anonymization are described in [storage and destruction](RETENTION_ERASURE.en.md).
+Retention assessment alone does not remove data. Before acting, the executor rechecks all applicable purposes, grounds, holds, dependencies and the registered handler. It preserves the data when a decision is uncertain. See [retention and erasure](RETENTION_ERASURE.en.md).
 
 ## Incidents and minimization
 
-`PrivacyIncidentService` stores states `detected` — detected, `investigating` — under investigation, `contained` — localized, `resolved` — approved, category codes and subject area. Implemented fields report the initial and investigation periods from detection; a record of notification appears after a message from an authorized employee. The service does not notify external agency itself.
+`PrivacyIncidentService` records categories and affected subjects. It enforces the sequence `detected` → `investigating` → `contained` → `resolved`. The initial and investigation notification deadlines are 24 and 72 hours after detection. An authorized operator records external notifications. The service itself sends none.
 
-The incident does not store leaked content, passwords, tokens, or contact lists. Exporting the incident is a structured evidence for the responsible party, not a confirmation of external transmission.
+The incident record excludes leaked contents, passwords, tokens and contact lists. The structured export supports the responsible person’s review. It cannot establish that an external notification was sent.
 
-Audit uses a permitted list of typed fields and size/layout limits. Arbitrary snapshots of entities, settings, device raw data, and secrets are not recorded. Presence is stored in Redis with a limited TTL; access keys contain open account details, not biometric patterns.
+Audit metadata uses allowlisted typed fields with size and nesting limits. It excludes arbitrary entity snapshots, raw settings, raw device data and secrets. Redis presence entries expire by TTL. Core stores the passkey identifier and public key without biometric templates.
 
 ## Installation configuration
 
-`privacy/compliance/check` checks the technical configuration: goals, information providers, deadlines, residency, decisions on processors/recipients and security evidence. For destructive actions, a specific subject, supported resources, approved evidence policy and executor authority are required. A green technical check does not imply legal approval of the policy.
+`privacy/compliance/check` checks processing purposes, contributors, deadlines, residency, processor and recipient decisions and security evidence. Destructive operations require a specific subject, supported resources, an approved evidence policy and an authorized actor. A technical check cannot establish legal approval of the deployment policy.
 
 Before deployment, check all registered categories, including installed modules with no records. The diagnostic `missingContributor: <resource>:retention_policy` means that no purpose maps the resource to a suitable retention action. Declare the category in `dataCategoryDefinitions` and assign it to a purpose in `processingPurposeDefinitions`. A module can declare a category code without classification. The approved configuration supplies the classification. Conflicting explicit definitions prevent loading. Individual erasure cases continue to check the data actually held for the subject.
 
-[Core inventory](../privacy/CORE_DATA_INVENTORY.en.md) · [Installation policy](../privacy/PRODUCTION_PROCESSING_POLICY.en.md) · [Receivers and transmission](../privacy/PROCESSORS_AND_TRANSFERS.en.md)
+[Core inventory](../privacy/CORE_DATA_INVENTORY.en.md) · [Deployment policy](../privacy/PRODUCTION_PROCESSING_POLICY.en.md) · [Processors and transfers](../privacy/PROCESSORS_AND_TRANSFERS.en.md)

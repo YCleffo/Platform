@@ -2,11 +2,11 @@
 
 [Русский](MODULARITY.md) · English
 
-These are mandatory project rules, not recommendations.
+These rules apply to every module.
 
-1. **Core is universal.** There are no entities such as education, games, chat, files, devices, or specific products.
-2. **Dependencies are directed toward Core:** `Education -> Core`, `Games -> Core`, etc. Direction `Core -> Games` is not allowed.
-3. Module possesses its own data, business rules, and infrastructure adapters.
+1. **The kernel is shared.** `App\Core` owns common platform services. Chat, Storage, Activity and Device Management run in the same backend application as separate modules. These modules and optional Education each own their domain entities.
+2. **Modules depend on the kernel.** For example, `Education -> Core`. The kernel must work with Education disabled.
+3. Each module owns its data, business rules and infrastructure adapters.
 4. Access another module’s data through its public API, an application port or an event. Direct reads and writes to another module’s internal tables are prohibited.
 5. Interaction between modules occurs through API/application ports or domain/integration events.
 6. Replaceable external technologies are hidden behind provider interfaces or application ports if replacement is practically possible.

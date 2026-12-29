@@ -8,11 +8,13 @@ Parents sign in with their own Core account. Education stores no passwords and c
 
 Existing `education.student_guardians` are preserved. The `013_parent_family.sql` migration converts previous records into `pending`: the presence of a Core Person, contact, or old family record does not prove access rights.
 
-Teacher with access to a specific student and `education.family.manage` adds an existing active organization participant, changes the relationship, issues or cancels an invitation, and cancels a connection. Confirmation requires a separate `education.family.confirm`; it belongs to an additional role `education.family_verifier` that does not provide access to students. A regular teacher does not receive this permission.
+Teachers need access to the student and `education.people.manage` to work with a family relationship. With `education.family.manage` they can add an active organization member, change the relationship type, issue or revoke an invitation and revoke the relationship. Confirmation requires `education.family.confirm`, granted by the additional `education.family_verifier` role. That role alone grants no access to students.
 
-Connection states: `pending`, `confirmed`, `revoked`. Relationships: `mother`, `father`, `guardian`. Changes are recorded in immutable `family_history` and Core Audit. Re-issuing the invitation cancels the previous code. Only the SHA-256 code, the expiration time, the account used to generate it, and usage/revocation marks remain in the DB. The code is displayed to a authorized employee once and passed on to the representative outside the general logs.
+Each relationship has a state (`pending`, `confirmed`, `revoked`) and a type (`mother`, `father`, `guardian`). Changes appear in `family_history` and Core audit. Only a confirmed relationship allows an invitation. A one-time code is valid for 72 hours. Reissuing the invitation revokes the previous unused code. An authorized staff member sees the code once and passes it to the guardian outside shared logs.
 
-Existing account holders sign in through Core before calling `POST /api/education/parent/activate`. The account’s Person must match the invited Person. The server verifies that the `education.parent` assignment is active and that the account has both `education.access` and `education.parent.use`. Activation never renews an expired assignment. If access is denied, the invitation remains unused.
+The `education.parent_invites` row stores the SHA-256 digest of the code. It links the organization, student and guardian to the issuing account, issue and expiry times, any revocation or use timestamps and the account that accepted the invitation.
+
+Existing account holders sign in through Core and call `POST /api/education/parent/activate`. The account's Person must match the invited Person. Activation assigns the `education.parent` role and verifies that it is active and the account has both `education.access` and `education.parent.use`. It never renews an expired assignment. If access is denied, the invitation remains unused.
 
 For new accounts, `POST /api/education/parent/register` uses `CreateAccount` and Core’s activation and password services. An invitation cannot replace an existing account’s credentials. Registration is rate-limited by IP address and identifier. Staff verify the guardian’s authority separately from the invitation check.
 
@@ -38,8 +40,8 @@ First activation records the accepted invitation and the confirmed relationship 
 
 After a relationship is revoked, the portal may show only the revocation event for that relationship. The `notices` list contains the notification ID, event kind, creation time, and read time. Leaving the organization or a processing restriction hides the affected events.
 
-`PersonalDataContributor` contains its own family records, activations, invitation metadata, and history; source codes and their hashes are not included in the export. The presence of a parent role does not convert the parent's export into a child's study record export. Family data is included in the existing workspace retention and uses the Core goal and duration configuration. Processing restrictions are checked by the server, no separate privacy framework exists.
+`PersonalDataContributor` exports the subject’s family relationships, activations, invitation metadata and history. It excludes invitation codes and their hashes. A parent’s personal export does not include their child’s learning records. Family data follows workspace retention rules and uses the processing purposes and retention periods configured in Core. The server enforces processing restrictions.
 
-`FamilyPrivacy` operates within authorized workspace deletion until related study records are removed. It removes its own invitations, activations, family history, and notifications. When parent data is deleted, the child's study records are not selected for deletion. The technical permission to delete the immutable family history is only valid during the processor execution.
+During authorized workspace erasure, `FamilyPrivacy` removes the subject’s invitations, activations, family history and notifications before the caller removes the relevant learning records. Erasing a parent’s data leaves the child’s learning records intact. The handler enables deletion of otherwise immutable family history only while deleting those rows and restores the previous setting afterwards.
 
 Schema: [database catalog](../database/README.en.md).

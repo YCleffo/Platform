@@ -2,9 +2,9 @@
 
 [Русский](AUTHENTICATION_AND_MFA.md) · English
 
-## Single session creation boundary
+## How Core issues a session
 
-Password, Google, and Telegram prove the first factor and do not issue Platform tokens directly. `AuthenticationFlowService` checks account rules and the presence of an active verified TOTP. Only `SessionIssuer` creates `auth_sessions` and provides a pair of opaque tokens.
+A password, a passkey or a linked Google or Telegram identity can prove the first factor. `AuthenticationFlowService` checks the account policy and looks for an active, verified TOTP factor. `SessionIssuer` creates the `auth_sessions` record and issues opaque access and refresh tokens.
 
 For [personal Platform sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), the server verifies the user through a one-time exchange with the cabinet. Drive, chat, notifications and settings share a profile. Standalone organization accounts retain their own factors and permissions. Creating a personal profile never merges accounts by email.
 
@@ -14,150 +14,150 @@ With MFA: first factor → account policy → MFA challenge → verification →
 Recovery: first factor → MFA challenge → recovery code verification → session
 ```
 
-When the active TOTP is active, the first factor returns `status=mfa_required` and a one-time verification request without access/token updates. The verification is related to the account, the first factor method, assignment, client, and duration. After the second factor, the session contains `mfa_verified_at`; `authentication_method` uses controlled values, such as `password+totp`.
+When TOTP is active, a successful first factor returns `status=mfa_required` and a one-time challenge. No access or refresh token is issued yet. The challenge is bound to the account, first-factor method, purpose, client and expiry time. After successful second-factor verification the session includes `mfa_verified_at` and a controlled `authentication_method` value such as `password+totp`.
 
 ## Google and Telegram OIDC
 
-Public `GET /api/auth/providers` shows the code, display name, and accessibility. Google and modern Telegram Login use PKCE S256 for code authentication. Provider addresses are fixed by the server and use HTTPS; client URLs are not accepted. The HTTP client prohibits redirection, limits connection and request time, without creating SSRF opportunities. Google verifies the token request via `client_secret_post`, Telegram via `client_secret_basic`. The secret is only transmitted between servers and does not reach the browser.
+Public `GET /api/auth/providers` lists the code, display name and sign-in availability of each enabled provider except those using the `workspace` protocol. Google and Telegram Login use the authorization code flow with PKCE S256. The server configures the HTTPS endpoints. Its HTTP client disables redirects and limits connection and request times. Google uses `client_secret_post` and Telegram uses `client_secret_basic` at the token endpoint. The client secret stays on the server.
 
-For each login, the server creates cryptographic `state`, `nonce` and the PKCE verification secret. In the database — only the hash `state`; `nonce` and the verification secret are located in a encrypted container XChaCha20-Poly1305. The reverse call verifies `state`, purpose, provider, account/session binding upon connection, client binding, token signature, `iss`, `aud`/`azp`, `exp`, reasonable `iat`, `nonce`, mandatory `sub`. JWKS is loaded only from a fixed HTTPS address and cached in Redis by `Cache-Control: max-age` within safe limits.
+For each sign-in, Core generates `state`, `nonce` and a PKCE verifier. The database stores a digest of `state` and encrypts the nonce and verifier using XChaCha20-Poly1305. The callback validates the state, purpose, provider, client binding and the account and session when linking. It verifies the token signature, `iss`, `aud`/`azp`, `exp`, `iat`, `nonce` and a required `sub`. Core fetches JWKS from the configured HTTPS endpoint and caches the keys in Redis using a bounded `Cache-Control: max-age`.
 
-The interface transfers the non-secret `X-Client-Instance-ID` through full-page redirection of login/recovery via a one-time marker `sessionStorage` together with the hash `state`, provider, assignment, and duration. After successful verification of the marker, the reverse call restores the ID and removes the marker; client server binding is required. The ID is not restored in the pop-up binding window: completion terminates the original tab. Tokens, original `state`, code, and verification secret are not written into the marker. A normal restart without an OAuth marker creates a new ID.
+For a full-page sign-in or recovery redirect, the client stores a one-time marker in `sessionStorage` with the non-secret `X-Client-Instance-ID`, a hash of `state`, the provider, purpose and expiry. The callback verifies the marker, restores the ID and removes the marker. Server-side client binding still applies. When linking in a popup, the original tab completes the request. The marker excludes tokens, the original `state`, the authorization code and the PKCE verifier. A normal reload without an OAuth marker generates a new client ID.
 
-Google `sub` and Telegram account — the only keys for external records. Email is only a snapshot: matching local email does not link the records or create an Account automatically. Registration via social login has been disabled by the DB policy `allow_registration=false`.
+Core identifies a Google or Telegram user by provider and `sub`. The email address is a profile snapshot. A matching local address does not link identities or create an account. The default Google and Telegram records have `allow_registration=false`. The `platform` provider used for personal sign-in follows a separate policy.
 
-## Explicit binding and unbinding
+## Linking and unlinking identities
 
-`/api/auth/me/identities/*` only works with the current Account. The binding uses a separate assignment `external_link`, associated with the account/session, and requires recent identity confirmation. Unique indices and atomic insertion prevent the external entity from belonging to two accounts and two entries from the same provider on one account. Only the permitted profile snapshot is saved; the authentication code, tokens, original response, and client secret are not saved.
+`/api/auth/me/identities/*` applies to the signed-in account. Linking uses a separate `external_link` purpose bound to the account and session and requires recent authentication. Unique indexes and an atomic insert enforce one account per external identity and one identity per provider on an account. Core stores the permitted profile fields. It discards the authorization code, tokens, raw response and client secret.
 
-Unbinding requires recent verification and is disabled if no password, other external record, or active access key remains. Both actions log an audit and email notification without provider secrets.
+Unlinking requires recent authentication and at least one other usable sign-in method. Linking and unlinking record an audit event and queue an email notification. Neither includes provider secrets.
 
-## TOTP and backup codes
+## TOTP and recovery codes
 
-TOTP follows RFC 6238: SHA-1, 6 digits, 30-second interval, ±1 step window. The connection start creates a waiting factor and outputs the Base32 secret and URI `otpauth://` only during connection. The factor is inactive until successful verification. The secret is stored only as libsodium XChaCha20-Poly1305 ciphertext; the versioned key 32 bytes comes from `AUTH_TOTP_ENCRYPTION_KEY` and is outside the DB.
+Core uses TOTP with SHA-1, six digits, a 30-second step and a one-step window on either side (RFC 6238). Setup creates a pending factor and returns a Base32 secret and `otpauth://` URI during enrollment. Verification activates the factor. Core encrypts the secret with libsodium XChaCha20-Poly1305. The versioned 32-byte key comes from `AUTH_TOTP_ENCRYPTION_KEY` outside the database.
 
-A partial unique index allows one active verified TOTP per Account. `last_used_counter` is incremented atomically: a code cannot be accepted again at the same time step.
+A partial unique index allows one verified active TOTP factor per account. The atomic update of `last_used_counter` prevents reuse of a code from the same time step.
 
-Verification generates 10 random backup codes. Opened codes are shown once; PostgreSQL receives SHA-256. Usage is a single atomic `UPDATE ... WHERE used_at IS NULL AND revoked_at IS NULL`. Code updates require recent MFA and new TOTP, cancels previous ones and shows the new set once.
+Enrollment generates 10 random recovery codes and displays them once. PostgreSQL stores SHA-256 digests. A single `UPDATE ... WHERE used_at IS NULL AND revoked_at IS NULL` consumes a code. Regenerating the set requires recent MFA and a fresh TOTP code. It revokes the old set and shows the new codes once.
 
-Disabling TOTP requires a session with recent MFA, active TOTP, and the current password if it exists. The factor and backup codes are invalidated, the security tag changes, and other sessions are closed; the clearly verified current session is saved with a new tag.
+Disabling TOTP requires a session with recent MFA, a valid TOTP code and the current password if one exists. Core revokes the factor and recovery codes, rotates the security stamp and closes other sessions. The verified current session receives the new stamp.
 
 ## Resetting MFA via email
 
-Zapytanie zawsze odpowiada w ten sam sposób. Kanał — tylko potwierdzony `auth_identifiers` typ `email` z `verified_at IS NOT NULL` i `can_recover=true`; zdjęcie e-mail od dostawcy usług internetowych nie pasuje. Token is used once and has a short duration and is stored as a hash. If a password is present, confirmation requires the current password.
+The request returns the same response regardless of account existence. Core sends recovery email only when TOTP is active and the address is an `email` row in `auth_identifiers` with `verified_at IS NOT NULL` and `can_recover=true`. A provider profile email does not qualify. The short-lived token is single use and stored as a digest. If the account has a password, confirmation requires the current password.
 
-Success atomically cancels TOTP and backup codes, changes the security tag, closes all sessions, cancels pending checks, writes a high-priority audit, and adds a transaction notification to the queue. No new TOTP is created. Password reset does not disable MFA.
+A successful reset atomically revokes TOTP and recovery codes, rotates `security_stamp`, revokes all sessions, cancels remaining challenges, writes a high-severity audit event and queues a notification. The user must enroll a new factor separately. Resetting the password leaves MFA enabled.
 
-Interactive MFA messages use a specific language of the current `ClientContext`. The background notification uses `accounts.locale`, otherwise `APP_DEFAULT_LOCALE`. The language is recorded in the outgoing event before transaction settlement, and is not recalculated by the processor.
+Interactive MFA email uses the request locale from `ClientContext`. Background notifications use `accounts.locale` or `APP_DEFAULT_LOCALE` when unset. The transaction records the language in the outbox event. The worker keeps that language on delivery and retry.
 
-## Level of MFA confirmation during restoration
+## Proof required for MFA recovery
 
-### 1. Account with password
+### 1. Account with a password
 
 ```text
 Verified recovery email + current password → MFA reset
 ```
 
-It is necessary to confirm the one-time token from the email on a verified email and enter the active password.
+Enter the current password and confirm the one-time token sent to the verified recovery address.
 
-### 2. Only external access
+### 2. Account with a linked sign-in provider and no password
 
 ```text
 Verified email → email token → reauthenticate with the linked provider → MFA reset
 ```
 
-For accounts without a password, accessing email **does not allow** disabling TOTP due to available bound external record. After email confirmation, the `external_reauth_required` state requires re-entry via `POST /api/auth/mfa/recovery/external/{provider}/start` and reverse call.
+After email confirmation, `external_reauth_required` means the user must sign in again with an existing Google or Telegram identity. Start with `POST /api/auth/mfa/recovery/external/{provider}/start` and finish through the provider callback.
 
-- `sub` provider must belong to the restored account: `auth_external_identities.account_id == recovery_account_id`.
-- Strange Google/Telegram and automatic email binding are prohibited.
-- A second check **does not create a session or issue tokens**; it only proves the right to complete the reset.
+- The provider subject `sub` must map to the account being recovered (`auth_external_identities.account_id == recovery_account_id`).
+- Core rejects an unrelated Google or Telegram identity. Email matching cannot create a new link during recovery.
+- Successful reauthentication authorizes the reset without issuing a session or tokens.
 
-### 3. No ways to log in remaining
+### 3. No password or eligible linked provider
 
 ```text
 Manual or additional recovery is required
 ```
 
-Without a password and available external email provider, it is insufficient. The `additional_recovery_required` is returned to the anonymous client without revealing details.
+If neither a password nor an enabled linked Google or Telegram sign-in is available, the response is `additional_recovery_required`. The email token alone cannot complete the reset. A passkey or personal Platform sign-in is not a recovery proof for this endpoint.
 
 ## Threat model and secrets
 
-- **Email compromise:** additionally, the current password or bound Google/Telegram.
-- **Account provider binding:** the reverse call compares the valid `sub` with `core.auth_external_identities`; strange accounts, new bindings upon restoration, and transferring external records are prohibited.
-- **Email binding:** matching the provider and recovery email addresses does not prove identity.
-- **Bypassing MFA via restoration:** reset immediately cancels factors/codes, removes checks and sessions by replacing `security_stamp`, sends a mandatory notification to the verified email address.
-- **Repeat of reverse call:** email tokens, `state` and authentication code are one-time; repetition is prohibited.
-- **Session provisioning:** restoration is separate from login; assigning `mfa_recovery_reauth` does not trigger `SessionIssuer`.
-- **Accumulation of old data:** periodic cleanup removes outdated checks, codes, and unverified TOTP connections without deleting active data.
-- **Transport:** TLS does not hide content from browser and DevTools owner; self-encrypted JSON over HTTPS is prohibited.
-- **OAuth:** `state` protects against CSRF, `nonce` — against token token repetition, PKCE — against code interception.
-- **Addresses and provider publisher:** not taken from request, excluding SSRF and replacement of provider detection.
-- **Audit, logs, API:** passwords, secret tokens, TOTP secrets, backup key hashes, ID tokens and client secrets are not logged or copied into audit metadata.
-- **Frequency:** independent restrictions on external login, start of restoration, reverse call, connection verification, access keys and IP prohibit action when protection is unavailable.
+- **Compromised mailbox.** Recovery requires the current password or reauthentication with an eligible linked provider.
+- **Provider binding.** The callback matches the verified `sub` against `core.auth_external_identities`. It cannot create a link or move an identity to a different account.
+- **Email matching.** A provider email matching the recovery address does not prove account ownership.
+- **MFA reset.** Core revokes factors, recovery codes and sessions, cancels challenges, rotates `security_stamp` and queues a notification to the verified email address.
+- **Replay.** Email tokens, `state` and authorization codes are single use.
+- **Session issuance.** The `mfa_recovery_reauth` purpose never calls `SessionIssuer`.
+- **Retention.** Scheduled cleanup removes stale challenges, expired codes and unconfirmed TOTP enrollments while keeping active data.
+- **Transport.** The browser and its developer tools can see data sent over HTTPS. The application does not implement a custom JSON encryption layer.
+- **OAuth.** Core checks `state` against cross-site request forgery, `nonce` against ID token replay and PKCE against authorization code interception.
+- **Provider configuration.** Endpoints and issuer come from server configuration. The request cannot replace them.
+- **Audit and logs.** Passwords, raw tokens, TOTP secrets, recovery code hashes, ID tokens and client secrets stay out of logs and audit metadata.
+- **Rate limits.** External sign-in, recovery initiation, callbacks, linking and passkey operations have separate limits. When required protection is unavailable, the operation fails closed.
 
-## Implementation of WebAuthn Level 3 access keys
+## WebAuthn Level 3 passkeys in Core
 
 ### 1. Architecture and library
 
-Integration uses `web-auth/webauthn-lib:5.3.9` directly in Yii3, without integration packages for Symfony. The table `core.auth_passkeys` has been extended `014_passkey_runtime.sql`: `transports`, `backup_eligible`, `backup_state`. This table migration does not add; [catalog](../database/README.en.md) contains 50 tables Core and 3 Runtime.
+Core uses `web-auth/webauthn-lib` directly in Yii3. The exact version is pinned in the [Core composer.lock](../../apps/backend/composer.lock). Commercial has a separate [composer.lock](../../apps/control-plane/composer.lock). Migration `014_passkey_runtime.sql` extended `core.auth_passkeys` with `transports`, `backup_eligible` and `backup_state`. See the [schema reference](../database/SCHEMA_REFERENCE.en.md#inventory) for current fields and table counts.
 
-### 2. Detected data and user privacy
+### 2. Discoverable credentials and user privacy
 
-`residentKey: required` allows entry without a prior login or email. `userHandle` is deterministically calculated as the first 32 bytes of `HMAC-SHA256(account.id, identifier_hmac_key)`, excluding the transmission of actual UUIDs, emails, or PD authenticators and client context.
+With `residentKey: required` a user can select a passkey without first entering a username or email address. `WebAuthnPolicy::makeUserHandle()` uses `IdentifierDigestService` to generate an opaque 32-byte `userHandle`. Core sends a stable alias and a generic `displayName` in the request language. Changing the language leaves the handle and alias unchanged. The registration options omit the raw account UUID, personal name and email address.
 
-### 3. Trusted party and source
+### 3. Relying party and origin
 
-`AUTH_WEBAUTHN_RP_ID` and allowed sources `AUTH_WEBAUTHN_ORIGINS` are strictly verified by the server. Inter-source requests and mismatched RP ID are rejected.
+Core verifies the relying party ID (`AUTH_WEBAUTHN_RP_ID`) and origin (`AUTH_WEBAUTHN_ORIGINS`). A mismatched relying party or a cross-origin ceremony is rejected.
 
-### 4. Counter for synchronized and hardware keys
+### 4. Signature counters
 
-- For synchronized keys with `backupEligible = true`, such as Apple iCloud Keychain, Google Password Manager, 1Password, the counter may remain 0 at WebAuthn Level 3.
-- For hardware FIDO2 keys, such as YubiKey, `backupEligible = false` requires `counter > last_sign_count`. Overwrite or reduction is recorded as `SecurityAction::PASSKEY_COUNTER_ANOMALY` and blocks access.
+- For `backupEligible = true`, Core accepts a zero counter and records usage without requiring a monotonic counter.
+- For `backupEligible = false`, Core compares the counters when both the stored and incoming values are positive. A repeated or lower positive value triggers `SecurityAction::PASSKEY_COUNTER_ANOMALY` and blocks sign-in. The usage update also checks the previous stored value.
 
-### 5. Presence and user verification
+### 5. User presence and verification
 
-User presence (UP) is mandatory. User verification (UV) by biometrics or PIN is required during both registration and every sign-in: `userVerification: required`. Do not downgrade to `preferred`. A response without the UV flag is rejected.
+User presence (UP) and user verification (UV) are required at registration and sign-in. Core requests `userVerification: required`, rejects responses without the UV flag and never downgrades the requirement to `preferred`.
 
 ### 6. MFA
 
-Access key proves the **first factor**. When configured as a confirmed TOTP, it **does not bypass MFA**: `status: mfa_required` and the verification token require a six-digit TOTP code or a backup code. The session is issued after the second factor.
+A passkey proves the first factor. With an active verified TOTP factor, Core returns `status: mfa_required` and a challenge token. The user must supply a six-digit TOTP code or a recovery code before Core issues a session.
 
-### 7. The last method of login
+### 7. Preserving the last sign-in method
 
-`AccountAuthenticationMethodsPolicy` and `CredentialMutationGuard` consider keys along with passwords and external records. `DELETE /api/auth/me/passkeys/{id}` provides `409 Conflict`, `auth.identity.last_method`, if no password remains, Google/Telegram or another active key.
+`AccountAuthenticationMethodsPolicy` and `CredentialMutationGuard` count the password, active passkeys and linked identities whose provider is enabled for sign-in. If removing a passkey would leave no usable method, `DELETE /api/auth/me/passkeys/{id}` returns `409 Conflict` with `auth.identity.last_method`.
 
 ### 8. Transactional notifications
 
-Registration and cancellation create `auth.passkey.registered`, `auth.passkey.revoked`. `ru-RU`/`en-US` templates contain HTML with `viewport`/`charset` and regular text; the transactional `core.outbox_events` sends them to confirmed email.
+Registration and revocation queue `auth.passkey.registered` and `auth.passkey.revoked` through `core.outbox_events`. The worker delivers HTML and plain text to the verified email address. The `ru-RU` and `en-US` HTML templates specify `viewport` and `charset`.
 
 ### 9. Audit and secrets
 
-Security events go through `SecurityAuditService` in `core.audit_events`; `core.security_audit_logs` is absent. Constants: `PASSKEY_REGISTRATION_STARTED`, `PASSKEY_REGISTRATION_COMPLETED`, `PASSKEY_REGISTRATION_FAILED`, `PASSKEY_AUTHENTICATION_SUCCEEDED`, `PASSKEY_AUTHENTICATION_FAILED`, `PASSKEY_COUNTER_ANOMALY`, `PASSKEY_RENAMED`, `PASSKEY_REVOKED`. Audits do not include original data, open keys, signatures, `clientDataJSON`, verification tokens, and closed material.
+`SecurityAuditService` records security events in `core.audit_events`. There is no separate `core.security_audit_logs` table. Event constants include `PASSKEY_REGISTRATION_STARTED`, `PASSKEY_REGISTRATION_COMPLETED`, `PASSKEY_REGISTRATION_FAILED`, `PASSKEY_AUTHENTICATION_SUCCEEDED`, `PASSKEY_AUTHENTICATION_FAILED`, `PASSKEY_COUNTER_ANOMALY`, `PASSKEY_RENAMED` and `PASSKEY_REVOKED`. Audit metadata excludes raw credentials, public keys, signatures, `clientDataJSON`, challenge tokens and private key material.
 
-### 10. Frequency limit
+### 10. Rate limits
 
-When Redis is unavailable, actions are prohibited. `passkeyAuthStartLimit` limits the start of login by IP; `passkeyAuthCompleteLimit` limits the end by IP; `passkeyRegisterCompleteLimit` limits the registration and account termination by IP and account.
+If the Redis-backed rate limiter is unavailable, protected operations fail closed. `passkeyAuthStartLimit` and `passkeyAuthCompleteLimit` limit sign-in starts and completions per IP address. `passkeyRegisterCompleteLimit` applies to registration completion by IP address and by account.
 
-### 11. Competition and atomic checks
+### 11. Concurrency and atomic updates
 
-- Verification consumption — the first step of the transaction: `UPDATE core.auth_challenges SET consumed_at = now() WHERE id = :id AND consumed_at IS NULL`. Only one from the competing requests changes the line, the others receive a refusal.
-- Registration is linked to `sessionId` and `clientBinding: hash(clientInstanceId + clientType + userAgent)`; unauthorized sessions/client are blocked.
-- The hardware counter changes at `WHERE sign_count = :expected_counter`; an outdated competitor response does not overwrite it.
-- The key feedback and external record are protected by `SELECT id FROM core.accounts WHERE id = :id FOR UPDATE NOWAIT` and re-counting of methods. This eliminates TOCTOU race for removing the last login methods simultaneously.
-- The WebAuthn JSON response is limited to 32 KiB in API handlers and service, protecting against large structures and DoS.
-- Only transports `internal`, `usb`, `nfc`, `ble`, `hybrid`, `smart-card` are allowed; unsupported and harmful values are discarded.
+- Within the transaction, Core updates `core.auth_challenges` only if `consumed_at IS NULL`, `cancelled_at IS NULL`, `expires_at > now()` and `attempts < max_attempts`. A single request can consume a given challenge.
+- Registration checks `sessionId` and `clientBinding`. `AuthenticationFlowService::clientBinding()` uses the client instance ID, client type and user agent.
+- For a credential without backup eligibility, `WHERE sign_count = :expected_count` prevents a late response from overwriting a concurrent change.
+- Revoking a passkey and unlinking an identity both lock the account with `FOR UPDATE NOWAIT` and count the remaining sign-in methods under that lock.
+- The WebAuthn JSON response limit is 32 KiB. Core checks the size before deserialization.
+- Core keeps only the `internal`, `usb`, `nfc`, `ble`, `hybrid` and `smart-card` transports.
 
 ## API
 
 - `POST /api/auth/login`, `POST /api/auth/mfa/verify`.
 - Personal sign-in through `POST /api/control/me/workspace-login` and `POST /api/auth/workspace-login`. For [clients without cookies](../architecture/AUTHENTICATION_AUTHORIZATION.en.md) both paths end in `/native`.
-- `GET /api/auth/providers`, `POST /api/auth/external/{provider}/start` and reverse call.
-- `GET /api/auth/me/identities`, start/end of linking and dislinking.
-- `GET /api/auth/mfa`, start/confirmation/off TOTP, updating backup codes.
+- `GET /api/auth/providers`, `POST /api/auth/external/{provider}/start`, `GET /api/auth/external/{provider}/callback`.
+- `GET /api/auth/me/identities`, `POST /api/auth/me/identities/{provider}/link/start`, `GET /api/auth/me/identities/{provider}/link/callback`, `DELETE /api/auth/me/identities/{provider}`.
+- `GET /api/auth/mfa`, `POST /api/auth/mfa/totp/setup`, `POST /api/auth/mfa/totp/confirm`, `DELETE /api/auth/mfa/totp`, `POST /api/auth/mfa/recovery-codes/regenerate`.
 - `POST /api/auth/mfa/recovery/request`, `POST /api/auth/mfa/recovery/confirm`.
 - `POST /api/auth/mfa/recovery/external/{provider}/start`, `GET /api/auth/mfa/recovery/external/{provider}/callback`.
 - `POST /api/auth/passkeys/authentication/start`, `POST /api/auth/passkeys/authentication/complete`.
 - `POST /api/auth/passkeys/registration/start`, `POST /api/auth/passkeys/registration/complete`.
 - `GET /api/auth/me/passkeys`, `PATCH /api/auth/me/passkeys/{id}`, `DELETE /api/auth/me/passkeys/{id}`.
 
-All self-service routes receive Account only from `AuthenticatedIdentity` and do not require RBAC administrative roles.
+Authenticated self-service routes take the account from `AuthenticatedIdentity`. They require no administrative RBAC role.

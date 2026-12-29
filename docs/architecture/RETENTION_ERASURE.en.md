@@ -1,26 +1,26 @@
-# Storage, processing limitations and destruction
+# Retention, processing restrictions and erasure
 
 [Русский](RETENTION_ERASURE.md) · English
 
-The storage assessment determines the feasibility of the action; the destruction executor executes it after re-checking. The previous `eligible_delete` is not a permanent permission for subsequent deletion.
+Retention evaluation determines which action, if any, is currently allowed. Before carrying out a new erasure, the executor checks eligibility again. A previous `eligible_delete` decision does not grant permanent authorization.
 
 ## Policies and candidates
 
-`RetentionCandidateContributor` lists the resources of the entity and all applicable goals. The candidate contains the resource/entity ID, goal codes and policies, the start event and time. The delivery provider does not replace the storage candidate source.
+A `RetentionCandidateContributor` lists the subject’s resources and applicable processing purposes. Each candidate identifies the subject, resource, purpose, policy, trigger event and timestamp. Export contributors have a separate role.
 
-Policy defines an action and a explicit unit `calendar_days`, `working_days`, `hours` or `event_only`. The absence of the required duration or start event makes the policy incomplete. Production deadlines are not excluded from test values.
+A policy specifies an action and one of `calendar_days`, `working_days`, `hours` or `event_only`. The last option takes no duration. A missing trigger or a missing required duration prevents erasure. Configure production periods independently of test fixtures.
 
-`RetentionEvaluator` checks the goal, policy, counting event, duration, destruction prohibition, basis, dependencies and action. Consent is granted based on the current statement without a sign of previous record; other bases require the provider to provide up-to-date evidence. An unknown state blocks destruction. If at least one applicable goal requires storage, the physical resource remains intact.
+`RetentionEvaluator` checks the purpose, policy, trigger event, elapsed time, legal holds, lawful basis, dependencies and action. Consent requires a current record with review evidence, `legacy_record=false` and no withdrawal. For self-service and representative reviews the document version and digest must match the current definition. Other bases need a contributor that can determine their current status. An unknown basis blocks erasure. If any purpose still requires retention, the physical resource is kept.
 
 `RetentionDecisionService` serializes decisions for each resource and records only changes. The scheduler and `privacy/retention/evaluate --limit=100` share a transactional position in `core.privacy_retention_scan`. A run inspects at most the specified number of subjects and evaluates at most that many candidates. The command prints counters and `Pass complete`. An empty page with `no` means there are still subjects to inspect. No resources are deleted.
 
 A pass has an upper subject UUID bound. Continuation within a subject uses contributor code, resource UUID and purpose code. UUIDs order the scan, not commits. After `yes`, the next run starts from the beginning to include late commits and policy changes. A failed transaction does not advance the position. Case planning always checks the subject independently of this scan.
 
-## Processing blockings and destruction prohibitions
+## Processing restrictions and legal holds
 
-`privacy_processing_blocks` limits processing by subject, goal or semantic resource. `privacy_legal_holds` separately prohibits destruction. Creating a active logical restriction or destruction prohibition is idempotent; removal is repeatable. Deadlines are checked via the common `ClockInterface`.
+`privacy_processing_blocks` restricts processing for a subject, purpose or resource. `privacy_legal_holds` prevents erasure independently. Reapplying the same active restriction or hold and repeating its release are idempotent. Expiry checks use the shared `ClockInterface`.
 
-Blocking is checked in domain paths of contacts, settings and organizations. The information provider does not store a parallel copy of the state. Turning off Account, archiving Person and rejecting consent do not constitute destruction.
+Contacts, settings and organizations check restrictions in their domain operations. Contributors rely on the state held by Core. Disabling an account, archiving a person or withdrawing consent does not erase the data.
 
 For each purpose based on `consent`, specify the approved `consentRequiredCategories` in `processingPurposeDefinitions`. Include only categories from the purpose’s `dataCategories` whose use through `PrivacyResourceUsePolicy` requires current consent. An empty list is valid only when the approved scope includes no such operations. Deployment readiness reports a missing decision or a missing reviewable document for the selected scope.
 
@@ -28,15 +28,15 @@ Each covered access checks the subject, purpose, version and digest of the revie
 
 ## Termination of processing
 
-`POST /api/core/privacy/requests/{id}/processing-termination/execute` accepts request `in_progress`. The service collects goals, evaluates bases and creates blockings for goals where processing can be stopped. Constraint implementers must repeatedly apply the constraint by ID of the block.
+`POST /api/core/privacy/requests/{id}/processing-termination/execute` handles requests in `in_progress`. The service requires complete coverage, 1 to 1,000 candidates and at most 100 distinct purposes. If any candidate for a purpose has an active basis, processing for that purpose continues. For all other resolved purposes the service creates blocks. Restriction contributors must be able to reapply each block by ID.
 
-Activating reason is recorded as a persistent target and may yield partial results. An unknown reason, missing information provider or technical error leaves the request open. The service does not delete data nor replace verification of execution with a different status.
+The request becomes `completed` when no purposes remain active, or `partially_completed` when at least one does. A retry returns the recorded execution ID. An unknown basis, missing contributor or technical failure leaves the request open. Terminating processing does not erase records.
 
-## Deletion planning
+## Planning erasure
 
-The case belongs to Person and may be related to the subject request. Deletion planning gathers resources for all registered targets and creates one element per physical resource. No candidates, incomplete coverage of targets or more than 1000 candidates block deletion planning. Elements store IDs and codes rather than copies of deleted values.
+An erasure case belongs to one person and may link to a data subject request. The planner collects candidates for all registered purposes and creates one item per physical resource. It requires complete contributor coverage for this subject and 1 to 1,000 candidates. Items store identifiers and codes without copying the values to be erased.
 
-Change in the candidate set after planning provides `candidate_set_changed`. Blocked and unsupported resources remain visible; they do not disappear from the result for the purpose of successful status.
+During ordinary execution a new resource outside the plan triggers `candidate_set_changed`. If no candidate remains for the current item, the result is `candidate_missing`. A change to an already planned action or its policy can block the item with `plan_changed`. Blocked and unsupported items remain visible.
 
 ### Checking obstacles before execution
 
@@ -49,31 +49,31 @@ The check changes nothing and does not authorize erasure. An empty list covers o
 
 The preview cannot see the session or its start command before the assignment transaction commits. During execution the handler waits for the student record lock and checks references again. If erasure has already removed the record, a stale assignment fails without creating a session or command. For a teacher with access through a group, assignment locks both the student and teacher links to that group until commit. If either link is revoked before locking, access must be rechecked.
 
-## Execution and processors
+## Execution and handlers
 
-Recommendation blocking serializes performers. Processing is limited to batches of up to 100 elements. For each element, the transaction blocks the subject and task, re-collects goals, checks policy, basis, destruction prohibitions, dependencies, ownership, and compliance with the processor.
+A PostgreSQL advisory lock serializes batches for each case. The default batch contains up to 25 items, with a configurable limit of 1 to 100. Each item runs in its own transaction with locks on the subject, case and item. The executor first checks for a previously completed operation. For a new erasure it reassesses the purposes, policy, lawful basis, legal holds, dependencies, ownership and handler support.
 
-Core supports `delete` for own contacts, account settings, and organization memberships under acceptable policy. Active membership blocks actions. For Person and human Account, `anonymize` is supported: operational identifiers and credentials are destroyed, while UUID remains a neutral reference for external keys. Service and system Accounts do not fall into this category.
+Core supports `delete` for the subject’s contacts, account settings and organization memberships. Ordinary processing requires membership status `left`. For people and human accounts, `anonymize` removes identifying fields and credentials while preserving UUIDs used as foreign keys. This path excludes service and system accounts.
 
-Processing order: child contacts, settings, membership, human Account, then Person. The Person processor refuses to work when there are remaining contacts, memberships, or active associated accounts. Repeating an already performed deidentification creates a neutral record and does not produce a second effect. Ordinary APIs do not restore the deidentified account.
+Child resources and module data take precedence over human accounts, with the person processed last. Within the same priority, the executor sorts by attempt count, handler dependency order and item ID. Human accounts require cleared settings. A person requires cleared contacts and memberships and no remaining linked accounts except fully anonymized human accounts. A retry recognizes an already anonymized record. Regular APIs cannot restore the erased identity.
 
-There is no general destructive processor for consents, representation, subject requests, and legal documents. `delete`, `anonymize`, `pseudonymize` are different; the processor cannot arbitrarily replace an action.
+There is no general erasure handler for consents, representation records, data subject requests or legal documents. Each handler must support the requested action. `delete`, `anonymize` and `pseudonymize` are distinct.
 
-Physical change of the Core, audit, proof of destruction, and completion of the element are atomic in nature. An error reverses the change and makes the element available for repetition. The external module must coordinate external actions outside this transaction by ID of the element.
+The database change, audit event, evidence and item completion commit together. A failure rolls them back and leaves the item available for another attempt. Chat, Activity, Device Management, Media and Realtime handlers based on `SubjectErasureHandler` use `core.privacy_erasure_items.subject_deleted_at` to recognize a completed operation. The `activity.mafia` handler checks `activity.privacy_receipts`. Workspace and Storage check `workspace.privacy_receipts` and `storage.privacy_receipts` respectively. Storage queues physical deletion separately.
 
-### Work area Education
+### Education workspace
 
-`education.workspace` — a resource belonging to an entity with ID of the entity. The information provider submits candidates for each configured goal in category `education`; the basis for selection besides consent is determined by the active account or membership in Core, and the unknown status retains data. The goal restriction declares coverage, but the main lock remains in Core; legal prohibitions against destruction are checked before the processor.
+`education.workspace` identifies one subject’s workspace by the person’s UUID. The contributor returns one candidate per configured purpose in the `education` category. For purposes that do not require consent, an active human Core account or active membership supplies the basis. An unknown basis preserves the data. Core owns the processing block and checks legal holds. Before erasing a teacher’s roster, the handler also checks the affected learners’ holds, retention decisions and device dependencies.
 
-Processor `education.workspace_erasure` removes the Education metadata in the order of external keys, deletes only the bytes belonging to the file subject, unlinks external files from the deleted sessions, and writes `education.privacy_receipts(item_id, result)` last. Confirmation is stored in the module database; file bytes are outside the Core transaction, therefore a retry after partial failure is mandatory. A retry with the same ID of the element recognizes by confirmation; a new ID of the element after successful deletion is idempotently confirms completion. [Coverage Education](../education-database-coverage.en.md).
+`education.workspace_erasure` deletes metadata in foreign key order and detaches other owners’ files from removed lessons. It queues object keys in `education.object_cleanup` and writes `education.privacy_receipts(item_id, result)` last in the same transaction. A retry for the same item returns the recorded result. The receipt confirms the database operation. To remove unreferenced objects from S3, run `php yii education:cleanup-objects` separately. The command rechecks references under the backup and object locks. Referenced objects and failed deletions remain queued. See [Education coverage](../education-database-coverage.en.md) and [Storage operations](../operations/STORAGE_02.en.md).
 
-## Result and Evidence
+## Outcomes and evidence
 
-The evidence of destruction contains ID, machine codes, HMAC reference to the resource, action, time, performer, and retention period. Values of the destroyed fields are not copied into it. The evidence policy is configured separately; the code rejects values older than three years.
+The technical evidence contains IDs, machine codes, an HMAC reference to the resource, the action, timestamp, executor and retention deadline. It omits the erased field values. `privacyDestructionEvidence` requires at least 1,096 calendar or working days, or 26,304 hours, and an `hmacKey` of at least 32 bytes. The [separate legal package](../privacy/PERSONAL_DATA_DESTRUCTION_EVIDENCE.en.md) includes personal names.
 
-The technical error does not cover the deadline for the entity’s request. The unsuccessful elements remain repetitive; a partial result confirms the obvious limitations and reasons. The completion of the request requires evidence of execution, not just a change in status. Technical export of evidence does not replace the signed organizational agreement.
+A technical failure leaves the data subject request open and failed items available for another attempt. Partial outcomes record the limitations and reasons. Closing the request requires evidence of execution. The technical export is separate from the organization’s signed certificate.
 
-`privacy/cleanup` processes limited categories per policy: audits, outbound/inbound queues, request history, expired restrictions/banes, storage solutions, old sessions, and destruction evidence. By default, a check without deletion is used. Active destruction bans and unapproved categories are retained. Financial history is not included in the general cleanup.
+`php yii privacy/cleanup --category=<category>` previews eligible rows. The default limit is 100 and `--limit` accepts 1 to 1,000. Deletion requires `--execute`. Separate policies cover audit events, outbox and inbox records, request history, expired processing restrictions and holds, retention decisions, old sessions and destruction evidence. Active legal holds and categories without approved periods are preserved. Financial history is outside this command’s scope.
 
 ### Consent events in the audit log
 
@@ -93,12 +93,12 @@ New records use `hmacKey` in the protected `privacyDestructionEvidence` configur
 
 Lifecycle cleanup verifies the reference and marks the original case item in the same transaction that removes the evidence. The marker stores no text, key or reference digest. Missing evidence without this marker requires investigation. Historical cases are never reclassified automatically. Restore snapshots predating migration 042 in isolation and upgrade the schema before replaying erasures.
 
-## Backup copies and access
+## Backups and access
 
-Remove from main DB does not delete old immutable backup copies immediately. Before servicing the restored copy, it is necessary to compare the deletion log and repeat the data deletion that was performed after creating the copy. If this is not possible, the restored system remains isolated.
+Erasure from the primary database leaves older immutable backups intact. Keep a restored instance isolated until the erasure journal has been checked and subsequent erasures have been replayed.
 
-`privacy/erasure/journal export` produces an encrypted snapshot of completed items and purpose references without erased values. The snapshot is bound to the installation and evidence policy. `verify` authenticates the journal and checks coverage against the current database. `replay` sends only missing actions to the standard executor using their original item IDs. The executor reassesses restrictions, policy and resource ownership. Neither timestamps nor ID order exclude events. Missing evidence, unavailable configuration, a legal hold or a resource mismatch require resolution before traffic resumes.
+`privacy/erasure/journal export` seals an encrypted snapshot of cases with completed items, including the purposes and any unfinished items. It excludes erased values and is bound to the installation and evidence policy. `verify` checks authenticity and coverage against the connected database. `replay` restores unfinished items without executing them. For missing completed actions, it uses the original item IDs and checks active legal holds, dependencies and resource ownership. The source already made the erasure decision. Replay does not recalculate retention periods or lawful bases from the older snapshot. Missing resources are counted separately. Resolve every outstanding case before restoring traffic. See [backup and recovery](../operations/BACKUP_RESTORE.en.md).
 
-Console deletion requires explicit command, executor, and authority. The DB application role and access to lifecycle commands must be restricted separately; having a controlled session configuration does not make the superuser a secure production role.
+`php yii privacy/erasure/execute --case=<UUID> --executor-account=<UUID>` runs one batch. The command uses the supplied executor ID for accountability. It does not authenticate an HTTP session or look up the operator’s RBAC grants. Restrict shell access and database permissions separately. Check `status`, `completed`, `blocked`, `failed` and `pending` even when the command exits successfully.
 
-[Personal data Core](PRIVACY_COMPLIANCE_CORE.en.md) · [Provider contracts](PRIVACY_MODULE_CONTRIBUTORS.en.md) · [Reservation](../operations/BACKUP_RESTORE.en.md)
+[Core privacy](PRIVACY_COMPLIANCE_CORE.en.md) · [Contributor contracts](PRIVACY_MODULE_CONTRIBUTORS.en.md) · [Backup and recovery](../operations/BACKUP_RESTORE.en.md)

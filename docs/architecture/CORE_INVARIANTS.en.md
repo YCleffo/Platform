@@ -2,42 +2,42 @@
 
 [Русский](CORE_INVARIANTS.md) · English
 
-This document is mandatory when changes to Core, Commercial Control Plane, their API, migrations, background processors, and deployment contracts occur. It fixes the rules that must be preserved after release. It does not guarantee that all production reliability requirements have been met. Requirement identifiers refer to the production version specification: CORE-01, COMM-01, PAY-03, etc.
+These invariants apply to changes in Core, Commercial Control Plane, their APIs, migrations, background workers and deployment contracts. Each release must preserve them. Production reliability still requires operational evidence. Identifiers such as CORE-01, COMM-01 and PAY-03 refer to the production specification.
 
 ## Sources of Truth and Compatibility
 
 - [MigrationTimeline](../../apps/backend/src/Shared/Database/MigrationTimeline.php) orders the SQL files under `apps/backend/migrations/` for Core and its modules. Commercial uses Doctrine migrations in `apps/control-plane/migrations/`. After a schema change, verify the affected tables and regenerate the [catalogs and DBML](../database/README.en.md), including catalogs with foreign keys into the changed tables.
-- Keep existing public routes, event schemas, authentication methods, and data connections. Add compatible fields or a new contract version if the previous consumer does not understand the new format. Extensions, data migration, and deletion of the old structure are performed as separate releases; the old application must function during the update.
-- `contracts/openapi/` describes HTTP contracts, `contracts/events/` — inter-process events. Any change to a boundary involves updating the contract and compatibility tests for that change.
+- Preserve public routes, event schemas, authentication methods and data relationships. Use additive fields when existing consumers can read the new format. Otherwise publish a new contract version. Ship schema expansion, data migration and removal of the old structure in separate releases so the previous application can run during the upgrade.
+- `contracts/openapi/` defines HTTP contracts and `contracts/events/` defines events exchanged between processes. Update the contract and compatibility tests in the same change as the boundary.
 
 ## Database identities and ownership — CORE-01/02, COMM-01/02
 
-- `Person != Account`: Person — a record of a person, Account — an account with its authentication lifecycle and status. A person's contacts do not automatically become login identifiers. Access connections and checks must be explicit.
+- `Person != Account`. A Person represents a human being. An Account has its own authentication lifecycle and status. A person’s contact details never become sign-in identifiers automatically. Make account links and access checks explicit.
 - Control User and Core Account are different accounts. Commercial Account and Core Organization are different entities. Their equivalence cannot be inferred from the same email, name, or UUID. The system connections must be explicit and authenticated.
 - Core stores a unique link between the `platform` provider and the verified Control User identifier. First registration creates a personal organization and grants `core.member`. Later sign-ins respect current permissions and memberships, including revocation. The [authentication contract](AUTHENTICATION_AUTHORIZATION.en.md) describes the parent session check.
 - In the Yii PostgreSQL database, Core owns the `core` and `platform_runtime` schemas. [Individual modules](DATABASE.en.md) own the other schemas in this database. Symfony Control Plane owns a separate database `platform_commercial` and schema `commercial`. Processes do not receive credentials from another DB, and they do not perform interdatabase operations or transactions. Interaction occurs through versioned authenticated APIs or event contracts.
-- PostgreSQL is a transactional source of truth. Redis stores temporary cache, frequency counters, presence, and blocking; loss of Redis does not mean loss of permanent business history.
-- The latest active `core.superadmin` — an active human Account, associated with an active Person and a current role assignment. Service accounts, system accounts, disabled accounts, and archived users do not meet this security rule.
+- PostgreSQL holds the transactional record. Redis holds temporary cache entries, rate counters, presence and locks. Losing Redis must leave permanent business history intact.
+- At least one active human Account must hold a current `core.superadmin` assignment and link to an active Person. Service and system accounts, disabled accounts and archived people do not count.
 
-## Financial status — CAT-01/02, SUB-01, BILL-01/02/04, PAY-01/02/07/08, REF-02/04, FISC-01/02
+## Financial state — CAT-01/02, SUB-01, BILL-01/02/04, PAY-01/02/07/08, REF-02/04, FISC-01/02
 
-- Published versions of tariffs, prices, and features, signature lines, and issued accounts — historical records. A new price or version creates new records and does not overwrite previous charges. Changing the payment status does not recalculate the issued account.
-- Amounts and currency are taken from the blocked local contract or issued account. Use whole minimum units or exact decimal arithmetic; binary floating-point arithmetic for money is not allowed. Refunds do not exceed the confirmed amount, including competitive requests.
-- The payment core defines the meaning of payment confirmation. YooKassa — adapter and external observation source. Confirmed payment is not reversed due to old notification. The delivery of checks has a separate life cycle; an error in the check does not cancel the paid account.
-- Transfers of signatures, accounts, payments, refunds, and rights are serialized where competitive participants may cause double deduction or effect. When expanding state automatons, maintain the locking order and reliable verification with the provider.
+- Published plan versions, prices, features, subscription line snapshots and issued invoices are historical records. A new price or version creates new records. Previous charges stay intact. Payment status changes leave the issued invoice amount unchanged.
+- Read the amount and currency from the locked local contract or the issued invoice. Use integer minor units or exact decimal arithmetic. Never use binary floating point for money. Even under concurrent requests, total refunds must stay within the confirmed payment amount.
+- The payment domain defines when a payment is confirmed. The YooKassa adapter supplies provider observations. An older notification cannot reverse a confirmed payment. Receipt delivery has a separate lifecycle. A receipt failure leaves the invoice paid.
+- Serialize subscription, invoice, payment, refund and entitlement transitions wherever concurrent processing could cause duplicate charges or other repeated effects. Preserve lock order and authoritative provider reconciliation when extending state machines.
 
-## Indepency and asynchronous actions — CORE-12, PAY-03/04/05/06, SUB-06/07, REF-03, PROV-03
+## Idempotency and asynchronous processing — CORE-12, PAY-03/04/05/06, SUB-06/07, REF-03, PROV-03
 
-- Financial change has a stable application key for independence and atomically saves the result along with business change. An identical repeat returns the previous result; other content cannot use the same key.
-- The request key is saved for the provider upon each attempt. An uncertain result after a timeout remains uncertain until reliable reading or verification is done; no new entries or returns can be created blindly.
-- Provider's incoming notifications – messages about events. Remove duplicates in the incoming queue, verify the status with the provider via a reliable request, and allow rearrangements and repetitions without any secondary business effect. The outgoing queue ensures delivery at least once; the consumer removes duplicates based on the event and their identifier. The audit event does not become integrated automatically.
-- Background processors and deployment operations continue to work after a downtime from a persistent state. Do not keep the database transaction open during a provider's network call.
+- Each financial operation has a stable application idempotency key. Commit its result and the business change atomically. An identical retry returns the saved result. Reject reuse of the key with a different payload.
+- Reuse the provider request key for retries of the same attempt. After a timeout, resolve the unknown outcome by an authoritative read or reconciliation before starting a new charge or refund.
+- Deduplicate provider notifications in the inbox and verify state with the provider. Reordered and repeated deliveries must preserve the business outcome. The outbox delivers at least once. Consumers deduplicate by event and consumer ID. Publishing an audit event as an integration event requires an explicit decision.
+- Background workers and deployment operations resume from durable state after a failure. Close the database transaction before a network call to the provider.
 
-## Rights and state uniformity — CORE-13, ENT-01/02/03
+## Entitlements and consistency — CORE-13, ENT-01/02/03
 
-- Actionable commercial rights are calculated from the current subscription and immutable features of the tariff. They do not become an independent variable source of truth in Core.
-- Control Plane generates signed, immutable installation documents. Before applying Core verifies precise bytes, trusted key, signature, installation, expiration date, and incremental sequence. An old, expired, or revoked document does not restore access.
-- Core only stores verified local snapshots of rights and trusted public keys; it has no signed closed commercial key signature. In case of temporary synchronization error, the last active document is saved with its expiration date and rules of operation.
+- The current subscription and immutable plan features determine commercial entitlements. Core cannot change these grants independently.
+- Control Plane issues immutable signed deployment documents. Before applying one, Core checks the exact bytes, trusted key, signature, installation, expiry and increasing sequence number. Stale, expired or revoked documents cannot restore access.
+- Core keeps verified entitlement snapshots and trusted public keys. The private signing key stays in Commercial. On a temporary synchronization failure, the last valid document retains its original expiry and enforcement rules.
 
 ### Installation limits and optional features
 
@@ -53,8 +53,8 @@ Before an upgrade, review saved flags in Core console Settings. With `core.featu
 
 ## Mandatory verification of each change
 
-Before editing, identify the affected requirements and data owners. Check compatibility of APIs and events, the coexistence of version numbers for migrations, authentication, immutability, idempotency, retries, and recovery after failure. Also, ensure logging of sensitive data and that current regression tests are in place.
+Identify affected requirements and data owners before editing. Check API and event compatibility, coexistence of application versions during migrations, authorization, idempotency, races, failure recovery and regression coverage. Verify that logs exclude sensitive data.
 
-Changes to money, identities, or rights require verification of invariants, not just a successful response. Production high availability, recovery at any time, target quality metrics, and deployment readiness demand operational evidence beyond local tests.
+For changes affecting money, identities or access, verify the invariants behind successful responses. Production high availability, point-in-time recovery, service objectives and deployment readiness require operational evidence beyond local tests.
 
-Detailed information: [Data model Core](../core-data-model.en.md), [database boundaries](DATABASE.en.md), [commercial life cycle](COMMERCIAL_CONTROL_PLANE.en.md), [event contracts](EVENT_CONTRACTS.en.md), [M2M rights delivery](M2M_SERVICE_AUTHENTICATION.en.md).
+See the [Core data model](../core-data-model.en.md), [database boundaries](DATABASE.en.md), [commercial lifecycle](COMMERCIAL_CONTROL_PLANE.en.md), [event contracts](EVENT_CONTRACTS.en.md) and [M2M entitlement delivery](M2M_SERVICE_AUTHENTICATION.en.md).

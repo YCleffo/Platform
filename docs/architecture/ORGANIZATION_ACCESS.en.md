@@ -1,11 +1,19 @@
-# Basics of organization access
+# Organization access
 
 [Русский](ORGANIZATION_ACCESS.md) · English
 
-`Person != Account`: a person can belong to multiple organizations without an account. An authenticated account is associated with its Person for membership checks in organizations. `Organization != Commercial Account`: the last one belongs to Control Plane, without cross-base external keys and source of truth duplication. Association during setup preparation — outside this phase.
+A person (`Person`) can belong to several organizations before they have a login (`Account`). Core resolves the person from the authenticated account. A membership records the relationship and its status (`active` or `left`). Student, teacher, guardian and administrator roles are assigned separately. Core owns the organization, and the Control Plane owns the customer's commercial account. There are no foreign keys between the two databases.
 
-`Membership != доменная роль`: membership only fixes active or completed relationships between people. It does not assign roles such as student, teacher, parent, or administrator. `RBAC != область организации`: organization operations require both appropriate permission and active membership in an active organization. `core.superadmin` preserves platform access; any `organizationId` from the API never gives authority.
+## Access checks
 
-Existing `/api/core/persons` and contact routes — platform administration. Education APIs must implement their own organization and domain relationship checks before issuing records for students, teachers, or parents; they must not reuse the global Person list as a domain endpoint.
+Reading members requires `core.organization_memberships.read`. Adding a member or ending a membership requires `core.organization_memberships.manage`. In both cases, `OrganizationContext` checks that the organization and the person are active. It then checks for an active membership. Only this last check is waived for `core.superadmin`. Supplying an `organizationId` alone never grants access.
 
-Exporting membership uses the existing contract of the data provider. Explicit deletion uses a own processor with ownership verification; the database limits the removal of Person and does not affect membership. The existing data processing process checks legal prohibitions on destruction and the need for storage before calling the processor. Fixes to the connection status are made through the endpoint of the membership lifecycle; no automatic storage policies or background cleanup are implemented.
+Workspace, Chat, Activity and Notifications operations that call `assertModuleMember` require active membership even for administrators. Education also checks permissions and relationships to student, teacher and guardian records. The `/api/core/persons` list and contact routes are for platform-wide administration.
+
+Passing either `limit` or `offset` to `GET /api/core/organizations/{id}/members` selects a paginated response. Without either parameter the client gets an array of up to 1000 entries, the total in `X-Total-Count` and a `Link` header if there are more results. See the [organization and account contract](../../contracts/openapi/core-organizations-accounts.yaml).
+
+## Ending a membership and erasing data
+
+The `leave` operation ends the relationship and keeps the record. The `core.organization_membership` export includes IDs, organization code, status and timestamps. When the applicable retention policy uses the `relationship_end` trigger, the retention period starts at `left_at`. Leaving an organization does not erase the data.
+
+Deleting a person cannot cascade to membership records. The [shared erasure process](RETENTION_ERASURE.en.md) checks retention periods, dependencies and legal holds. The `core.organization_membership.delete` handler locks the record, rechecks that it belongs to the data subject and calls the relevant modules' identity guards before deletion.

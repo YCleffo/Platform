@@ -2,11 +2,6 @@
 
 [Русский](MEDIA_ARCHITECTURE.md) · English
 
-**Status:** implemented in PLATFORM_26_R6
-**Depends on:** Core identity and organizations, Storage (`StorageFileAdapter`), SeaweedFS S3, PostgreSQL, the Realtime outbox, the Docker runtime
-
----
-
 ## Responsibilities
 
 The Media module owns metadata and derivatives for uploaded digital assets. The original bytes and every derivative live in the same private SeaweedFS bucket that Storage uses. PostgreSQL stores only metadata, ownership, references and processing state.
@@ -132,7 +127,7 @@ The original is never overwritten. Variants are immutable S3 objects; replacing 
 
 FFprobe provides structured JSON metadata: container, duration, bitrate, video/audio codecs, dimensions, frame rate, pixel format, sample rate, channels, rotation and subtitle streams. The probe is stored in `media.assets.probe` and normalized columns.
 
-FFmpeg is installed in the backend Docker image (`docker/Dockerfile`, Debian package from the pinned FrankenPHP base) and is available to API and worker containers. `php yii media:check` verifies FFmpeg, FFprobe and the required `libx264`, `aac` and `libwebp` encoders.
+FFmpeg is installed in the backend Docker image (`apps/backend/docker/Dockerfile`, Debian package in the pinned FrankenPHP image) and is available to API and worker containers. `php yii media:check` verifies FFmpeg, FFprobe and the required `libx264`, `aac` and `libwebp` encoders.
 
 Safety properties:
 
@@ -189,7 +184,7 @@ Formats outside this table are not claimed as previewable. `application/octet-st
 
 ## Quotas
 
-Media currently enforces per-kind single-file limits and upload-session expiry. Organization/user storage quotas are not integrated into the Media API yet; the Storage module has its own quota model for student document spaces. A commercial entitlement key for Media quota has not been defined, so no artificial Media tariff was introduced.
+Media limits individual files by kind and enforces upload session expiry. On managed installations the shared `limit.storage_bytes` entitlement is checked through `StorageBudget` on reservation, publication, copying and restoration from trash. An object already counted incurs no extra charge. There is no separate per-user or per-organization Media entitlement. Storage enforces an additional quota for student document spaces. See [storage accounting](CORE_INVARIANTS.en.md).
 
 ## Maintenance and Recovery
 
@@ -214,7 +209,6 @@ In local Compose, `MEDIA_WORKER_ENABLED=false` disables processing. The `media:p
 ## Known Gaps
 
 - Media upload uses the canonical backend-proxied stream; presigned browser-to-S3 upload is not implemented for Media assets.
-- Media quota enforcement is not connected to Commercial entitlements.
 - HEIC/HEIF, AVIF, BMP and TIFF image kinds are not accepted yet, although FFmpeg can decode several of them.
 - HLS is not implemented; progressive MP4 with HTTP Range is the canonical video streaming path.
 - Office documents are not converted server-side; the document viewer supports native/text/PDF/ZIP-based previews and falls back to download.

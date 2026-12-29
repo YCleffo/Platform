@@ -97,13 +97,13 @@ An erased message keeps its place in the thread with `senderPersonId=null`. Pers
 - `useChatAttachments.ts` — loading of nested structures and cancellation;
 - `useChatRoomList.ts` — list of rooms, tabs, server search, debounce, cancellation of outdated requests, and pagination of rooms/search;
 - `useChatMessagePresentation.ts` and `useChatMessageMenu.ts` — message presentation, metadata, and actions;
-- `chatLabels.ts` — unified signatures of status, room types, and nested structures.
+- `chatLabels.ts` supplies shared labels for statuses, room types and attachments.
 
 Presentation boundaries: `ChatConversationList.vue`, `ChatRoomHeader.vue`, `ChatComposer.vue`, `ChatMessageItem.vue`, `ChatMessageSearchResults.vue`, `ChatNewChatDialog.vue`, `ChatRoomMembersDialog.vue`, `ChatForwardDialog.vue`. `timelineScroll.ts` defines the bottom of the banner and visual anchor, `chatMedia.ts` converts the message into a global Media/player element.
 
 Drafts are stored on the server, restored when opening a room, and undergo switching and leaving from the page. Typing is sent no more than once every 2 seconds, stops immediately upon clearing the composer or sending, lasts no more than 6 seconds on the server and is not saved as a message.
 
-`ChatNewChatDialog` only stores temporary creation states: selected participants, search query, name, first message, room type, errors, and contact pages. Closing or canceling resets this state and cancels unfinished requests; organization change clears participants and reloads available contacts, context change rechecks the list, type change removes the unavailable option. Server-side locking of the pair of participants and the uniqueness key and immutability guarantee a single direct room during competitive creation.
+`ChatNewChatDialog` holds temporary creation state including the selected participants, search query, name, first message, room type, errors and contact pages. Closing or cancelling clears this state and cancels pending requests. Switching organizations clears participants and reloads available contacts. A context change revalidates the selection. Switching the room type removes unavailable choices. A server-side lock on the pair of participants and a unique idempotency key prevent concurrent requests from creating duplicate direct rooms.
 
 The Chat API contract is automatically compared with routes and actual query parameters in `scripts/ci/control-config-lint.php`: CI detects documented endpoints without routes, routes without contract, and differences in the set of query parameters.
 

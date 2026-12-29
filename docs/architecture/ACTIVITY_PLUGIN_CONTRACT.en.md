@@ -24,7 +24,9 @@ Initial grading and regrading receive the attempt configuration and the stored e
 2. Define supported settings and defaults. Do not add aliases for retired codes or a parallel client-side final grader.
 3. Test seed reproducibility, config validation, server grading, masking of answer keys, and replay of attempt completion.
 4. Add the entry to `activity.plugins` in a new Activity migration. The organization switch uses this code through `ActivityPluginAvailability`. Test disabling and re-enabling the module in one organization while another organization continues to use it.
-5. Register the exercise in `activityRunnerPlugins.ts`, add its localized name to `activityI18n.ts`, and document its settings in the catalog. Assessment preview uses the runner plugin. The shared results panel displays saved attempts for review.
+5. Register the exercise in `activityRunnerPlugins.ts`, add its name in both languages to `activityI18n.ts` and document its settings in the catalog. Assessment preview uses the runner plugin. The shared results panel displays saved attempts for review.
+6. For built-in exercises that create a default item, add `activity.description.<code>` to both Core catalogs. `ActivityCatalogText` translates recognized default descriptions on authorless items in the catalog and search. `QuizActivityPlugin` requires an authored board and has no default item.
+7. If the plugin produces result text, register it in `ActivityFeedback` and add RU/EN translations. Score summaries use `activity.feedback.<code>` with `score`, `max` and `percent`. Typing also accounts for whether speed was measured. Preserve the reviewer’s own words and check that translation cannot reveal unpublished results.
 
 The multiplayer `platform-mafia` module uses the same catalog and a dedicated [room contract](ACTIVITY_ENGINE_V3.en.md#mafia). The API returns a personal snapshot for the host and each player. WebSocket events signal state changes.
 

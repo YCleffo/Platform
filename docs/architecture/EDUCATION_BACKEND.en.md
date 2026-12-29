@@ -1,4 +1,4 @@
-# Education: server section and installation
+# Education backend and installation
 
 [Русский](EDUCATION_BACKEND.md) · English
 
@@ -6,27 +6,27 @@ Education operates as a Yii module with its own PostgreSQL schema and Core accou
 
 ## Boundaries and owners
 
-Core owns Account, Person, Organization, memberships, RBAC, and authentication. Education uses their public application interfaces. The domain of Core is independent of Education; the connection handles the dependency base. Commercial does not contain educational tables and does not provide Education accounts.
+Core owns Account, Person, Organization, memberships, RBAC and authentication. Education uses their public application interfaces. The composition root wires the modules together so the Core domain can run independently. Commercial holds no learning tables and does not issue Education accounts.
 
 `EducationAccess` checks the active account, its owner, permissions, and membership in the selected organization through Core. Account locks also apply to previously resolved scopes. Teachers need an Education assignment. Group and lesson access depends on ownership, teacher assignment, and permission for the operation. Student portal selection requires `education.student.use`, an active student link, and permitted data processing. Each [family relationship](EDUCATION_PARENT.en.md) is verified separately.
 
 | Data | Owner and behavior |
 | --- | --- |
-| Learning profile | Education; own name, otherwise Core Person name; avatar is optional |
-| Groups and students | Education; student is selected from the active list of people in Core organization |
-| Classes and attendance | Education; participants are recorded upon creation, new enrollments are added to future classes |
-| Classifications and class results | Education; one class report (topic, completed, comment) and a separate result for each student. Performance is not mixed with attendance, the scale is non-numerical and extended |
-| Group journal and student card | Projections of saved classes, attendance and results. The journal is filtered on server based on period, student, program, image capture and result status. The table totals belong to the displayed page and use attendance facts rather than class results |
-| Student accounts | Education refers to Core Account: activation via one-time invitation, feedback does not remove the learning history. Passwords and sessions remain in Core |
+| Learning profile | Education uses the local profile name when set and otherwise displays the name from Core Person. The avatar is optional. |
+| Groups and students | Education selects students from active people in the Core organization. |
+| Lessons and attendance | Education records each lesson’s participants when it creates the lesson. New enrollments update the rosters of future lessons. |
+| Lesson reports and results | Education stores one report per lesson with the topic, material covered and a comment. Each student has a separate result on an extensible, non-numeric scale. Attendance is recorded separately. |
+| Group journal and student record | Both views use recorded lessons, attendance and results. The server filters by date range, student, curriculum in the snapshot and result status. Totals cover the displayed page and count attendance records. |
+| Student accounts | An invitation links a student to a Core account. Revoking the link preserves learning history. Core manages passwords and sessions. |
 | Activities and attempts | [Activity](ACTIVITY_ENGINE_V3.en.md) owns activities, versions, assignments, attempts, and grading. Education checks the learning context and owns journal projections, homework results, and achievements |
-| Schedule and chronology | Projections of actual classes and events, sorted by time and ID |
-| Requires attention | Classes of previous local day with retained absences; empty list hides the block |
+| Schedule and timeline | Saved lessons and events ordered by time and ID. |
+| Needs attention | Lessons with recorded absences on the preceding local day. The section is hidden if there are none. |
 | Messaging and notifications | [Chat](CHAT_ARCHITECTURE.en.md) owns conversations, messages, and read positions. [Notifications](NOTIFICATIONS.en.md) owns the shared inbox and delivery. Education supplies the learning or family context |
-| Materials and avatar | Education; database metadata, closed file adapter outside the web server root |
-| Computers and sessions | DeviceManagement (`device_management`); devices with own keys, one-time registration codes, strictly ordered session transitions, one active session per device |
-| Student documents | Storage (`storage`); versions, manifests, conflicts, and short-token tickets; binary data outside PostgreSQL |
+| Materials and avatars | Education stores metadata in PostgreSQL and files in private storage outside the web root. |
+| Computers and sessions | DeviceManagement (`device_management`) manages per-device keys, single-use enrollment codes, ordered session transitions and one active session per device. |
+| Student documents | Storage (`storage`) manages versions, manifests, conflicts and short-lived tickets. File contents live outside PostgreSQL. |
 
-The absence of organizations, classes, materials, and events has its empty state. Errors do not turn into a successful empty response. The working environment does not create demonstration data. Test accounts and Core lists are created only after checking the disposable environment.
+Organizations, lessons, materials and events have separate empty states. Errors remain visible. Production never creates demo data. The test tools create synthetic accounts and Core rosters only after verifying that the environment is disposable.
 
 ## Application Services
 
@@ -34,7 +34,7 @@ The absence of organizations, classes, materials, and events has its empty state
 
 ## HTTP and Interface
 
-Family relationships, invitations and separate parent scope are described in [parent room architecture](EDUCATION_PARENT.en.md).
+The [parent workspace architecture](EDUCATION_PARENT.en.md) describes family relationships, invitations and the separate parent access scope.
 
 [Education](../../contracts/openapi/education.yaml), [Homework](../../contracts/openapi/homework.yaml), and the [parent workspace](../../contracts/openapi/education-parent.yaml) define the active APIs. For organization-scoped requests the client passes the UUID in `X-Platform-Organization`. The server also accepts `X-Education-Organization` for compatibility. Conflicting IDs across headers, query or body return `400`. The `organizationId` parameter alone cannot replace a required header. The server rechecks access and returns personal responses with `Cache-Control: no-store`. Collections with `nextOffset` return up to 50 records per page. The teacher schedule accepts up to 93 inclusive local calendar days and rejects a query if it matches more than 500 lessons or 500 events. Student and parent schedules accept up to 31 inclusive days and return up to 100 lessons. The parent API reports truncation with `truncated`. Day boundaries follow the IANA time zone and daylight saving transitions.
 
@@ -52,62 +52,68 @@ The teacher profile opens with data already loaded for the header. When the resu
 
 `GET /api/workspace/dashboard?view=student` confirms the current student binding and returns the learning blocks for its current organization. The completed session journal includes accepted checks related to associated homework. The check record remains in Homework, while the journal shows its allowed projection. The parent receives the result through his verified child context.
 
-Teacher interface requests `/api/education/today/header?includeUnread=0`. The counter operates on a common notification center, so a failure in this module does not block the loading of the header and learning sections. Session checks, organization, and learning roles are preserved on the path.
+The teacher workspace requests `/api/education/today/header?includeUnread=0`. The shared notification center provides the unread count, so a notification failure leaves the header and learning sections usable. The route still checks the session, organization and teaching role.
 
-#### Attempt, result, and learning consequences
+#### Attempts, results and updates to learning records
 
 Education gets results, summaries and attempt counts through [ActivityOverview](../../apps/backend/src/Activity/Application/ActivityOverview.php). For history, assignments, journal, homework and achievements that require joins to learning data, [ActivityReadProjection](../../apps/backend/src/Activity/Application/ActivityReadProjection.php) provides parameterized subqueries with a mandatory organization. Activity controls the projected fields and result visibility. Education applies student, group and teacher access checks in the same statement before sorting and limiting the page. The subqueries exclude the `answers` field.
 
 The group history endpoint `GET /groups/{id}/activity-results` accepts the `activity` code, optional `from` and `to` dates, a `studentId` filter and an `offset`. The server scopes results to an authorized group in the current organization and filters before paging, returning up to 50 attempts. A student outside the group yields an empty list. An inaccessible group returns 404. Both dates are inclusive in the teacher's time zone. Selecting a student for analytics and history leaves the recipient of a new assignment unchanged.
 
-- Activity possesses designation, launch, draft, deadline, automatic and manual evaluation, publication, and review. Completion by deadline occurs on the server and only uses already saved responses. The old Education route normalizes input and triggers the same Activity command.
+- Activity owns assignment, start, draft, deadlines, automatic and manual grading, publication and revocation. At the deadline the server uses only saved answers. [Education attempt routes](../../contracts/openapi/education-activities.yaml) verify learning access and delegate to the same Activity service. Send the current `stateVersion` as `version` to edit the draft. A stale version returns `409 state_conflict`. Editing a finished attempt returns `409 attempt_finished`.
 - When publishing homework exercises or adding recipients, Education sends Activity only students who lack an assignment. Activity checks access to all recipients and pins the same exercise version for everyone. Denied access to any student rolls back publication. Education links the recipients to the assignments and sends notifications in the same transaction.
-- Education synchronously applies educational consequences under the lock of the attempt in the same PostgreSQL transaction. Inapplicable consequences of skipping are explicitly ignored: no educational attachment, no class for the result, assignment closed, or result not yet published. The DZ attachment does not replace a separate homework submission. The grade appears in the completed class journal, and the reward requires a truly published result. An expired attempt does not award a reward. Attached notifications are registered in the existing notification center, and are not sent via external channels from the transaction.
-- The marker `activity_journal_sync.delivery_key` stores the attempt ID and its revision only after mandatory changes. The DZ attachment is attached to the response number and does not use the attempt started before the assignment return. One proof of attempt achievement is updated from the current confirmed grade. Upon feedback, it stops affecting rewards. The old revision and grade of an earlier attempt do not replace the new result of a completed class. If the mandatory entry fails, a repeat submission starts the operation again, and a repeat after a lost successful response returns the existing state.
+- Education updates learning records under the attempt lock in the same PostgreSQL transaction. Each update requires the relevant student link, lesson, open assignment or published result. Linking an attempt still leaves a separate homework submission step. Marks appear in the journal for a completed lesson. Awards require a valid published result. Expired attempts earn no award. The transaction records notifications in the shared notification center. External delivery runs separately.
+- `activity_journal_sync.delivery_key` records the attempt ID and revision only after the required changes succeed. Each homework link belongs to an answer revision. After a return for revision, the student must start a new attempt. The current verified grade updates one achievement record per attempt. Revocation removes its contribution. An earlier attempt or revision cannot replace a newer lesson result. If a required write fails, a retry starts the operation again. If the response was lost after commit, a retry returns the saved state.
 - For homework, `submission.activityResult` shows the selected attempt's result. Before submission, the server selects a passing attempt for the current answer according to `attemptPolicy`. For `first` and `latest`, submission time determines the order, with the attempt ID breaking ties. Regrading preserves that order. If no attempt qualifies, a student can preview a failed attempt but cannot submit it. When `speedMeasured=false`, the answer and its history label the speed as unconfirmed and omit its numeric value from the display.
 - Each submission keeps its own attempt and files. Earlier versions remain in the history after a return for revision. Students see only the files currently attached to their draft. Teachers receive files from submitted versions. A student's `assignment.studentIds` contains only their own ID.
 - Recipient lists, including earlier assignment revisions, journal entries, review queues and counts respect the teacher's current access and the student's data processing restrictions. Replaying a submission or review with the same key rechecks access to the assignment and student, result visibility and permission to display the reviewer's name. Assignments in Trash are unavailable, including in the parent workspace.
 - In the client, `PENDING_REVIEW` means the work is awaiting grading. The student and parent can see scores for `EVALUATED`, `COMPLETED` and `EXPIRED` attempts only after publication (`resultsPublished=true`). Answer disclosure also depends on the exercise version's reveal policy.
-- Expired attempts count towards student progress and appear in recent results for parents after grading and publication. Award rules for expired attempts remain unchanged.
+- Graded and published `EXPIRED` attempts count towards progress and recent results on the parent home page. The separate typing history and the `activities` list in the parent progress response include only published `EVALUATED` and `COMPLETED` attempts. The student attempt history also lists expired attempts as `expired` without a grade on that row. History represents `rawScore` and `maxScore` as numeric strings or `null`.
 
-For the analysis of old records, use the restored copy and [only for reading check of projections](../../scripts/database/check-education-activity-projections.sql) with explicit organization (`psql -X … -v organization=<uuid> -f scripts/database/check-education-activity-projections.sql`). Compare the found IDs and revisions with the student’s current access, class readiness, and DZ answer version. The old marker alone does not prove all entries. Do not correct assessments, answers, or rewards directly: only a separate, verified re-play of exact IDs through the same projector under the lock of the current revision is allowed. Do not send external notifications from the copy.
+To inspect historical records, use a restored copy and the [read-only projection check](../../scripts/database/check-education-activity-projections.sql) for a specific organization (`psql -X … -v organization=<uuid> -f scripts/database/check-education-activity-projections.sql`). Compare the IDs and revisions with current student access, lesson completion and the homework answer revision. An old marker alone cannot prove all writes succeeded. To repair grades, answers or awards, replay the verified IDs through the same projector while holding the current revision lock. Disable external delivery on the copy.
 
-| Content | Allowed changes |
+| Record | Allowed changes |
 | --- | --- |
-| Group | Renaming and changing composition are only allowed until archiving; archiving preserves the group, composition, and history. Archiving is prohibited while there are scheduled classes. |
-| Group connections | Bidirectional navigation. One row per pair within the organization. To create or break connections, access must be required to both groups. Reading shows only available neighbors. Archived groups do not participate in new connections, but are visible in previously created connections for transition to history. |
-| Participant | Addition is idempotent and preserves other groups. Deletion removes only one membership. A transfer within the owner’s scope atomically transfers membership and future attendance records, without creating a second entry in the target group. |
-| Class `scheduled` | Complete editing of the name, group, time, and place; relocation and cancellation; completion after initiation. Intersection with another scheduled activity is prohibited; adjacent intervals and events are allowed. |
-| > Lesson `completed` | Schedule, group, title, and location only for reading; attendance can be adjusted; materials can be added; deletion from history is prohibited. Results of the lesson and each student's score can be saved and corrected; correction adds a revision without deleting the history. |
-| Lesson `cancelled` | Schedule and attendance are only for reading; materials can be removed; it is not possible to finish a canceled class. It is prohibited to change the results and outcomes — `409 lesson_cancelled`. |
-| Student's result | Line is associated with the class and student, not with group membership: exceptions, translation, and archiving preserve history. Statuses `pending`, `mastered`, `developing`, `needs_support` can be extended via migration; a numerical scale is not provided. |
+| Group | Rename the group or change its membership before archiving. Archiving preserves the group, roster and history. Resolve scheduled lessons before archiving. |
+| Group links | One link per pair within the organization supports navigation in both directions. Creating or removing a link requires access to both groups. Only accessible neighbors appear. An archived group can still be reached through existing links to view its history. New links require active groups. |
+| Member | Adding a member is idempotent and preserves other memberships. Removal affects only the selected group. A transfer within one owner’s scope moves membership and future attendance snapshots atomically without creating a duplicate in the destination group. |
+| Lesson `scheduled` | Edit the title, group, time and location. Reschedule or cancel the lesson, or complete it once it has started. Two scheduled lessons of the same owner cannot overlap. Adjacent intervals and overlapping events are allowed. |
+| Lesson `completed` | Schedule, group, title and location are read-only. Teachers can correct attendance and add materials. Existing materials remain in history. Corrections to the lesson report or student results add a revision and preserve earlier versions. |
+| Lesson `cancelled` | Schedule and attendance are read-only. Materials may be removed. A cancelled lesson cannot be completed. Attempts to change the report or student results return `409 lesson_cancelled`. |
+| Student result | Each row belongs to the lesson and student. Removal from a group, transfer and archiving preserve history. The non-numeric statuses `pending`, `mastered`, `developing` and `needs_support` can be extended by migration. |
 
-Repeated completion and re-removal are idempotent. Repeating the editing of a completed or removed session with the same values returns the current state, while with changed values it returns `409 lesson_locked`. Changing the group of the session is allowed only when there is no marked attendance; otherwise it returns `409 attendance_recorded`. Changing the organization, role, or permission, as well as other users' IDs, does not reveal the teacher's resources.
+Completion and cancellation are idempotent. Saving a completed or cancelled lesson unchanged returns its current state. Changed values produce `409 lesson_locked`. A lesson can move to another group only before attendance is recorded. Later moves return `409 attendance_recorded`. Switching organizations, revoking roles or permissions and supplying another teacher’s IDs do not expose that teacher’s resources.
 
-The selection of an active group uses search and pagination `GET /api/education/groups`. The exact filter by ID preserves the pre-selection regardless of page. For translation and addition from student card, the selection is limited by the record owner's Education. Different IDs for the same names. If no result is found, you can check by client ID and safely repeat the same request.
+Active group selection uses search and pagination through `GET /api/education/groups`. An exact ID filter preserves a preselection across pages. When adding or transferring a student from their record, the available groups are scoped to the Education record owner. Groups with identical names have distinct IDs. If a create response is lost, look up the client-generated ID before retrying the same request.
 
-Weekly attendance is calculated through `GET /api/education/groups/{id}/attendance`. The request is limited to seven local calendar days and is divided into class pages. The list of participants for each class is taken from the saved photo. Both editors use the same `PUT /api/education/lessons/{id}/participants/{studentId}` and require `education.schedule.manage`. The boundary for starting and updating future participations is determined by a single server time. Completed classes remain in the diaries after the student leaves the group, but previous participation does not restore access to materials, meeting place, or group chat.
+`GET /api/education/groups/{id}/attendance` returns up to seven local calendar days, paginated by lesson. The roster comes from each lesson’s saved snapshot. Both editors use `PUT /api/education/lessons/{id}/participants/{studentId}` and require `education.schedule.manage`. One server timestamp determines which lessons have started and which future rosters to update. Completed lessons stay in the diary after a student leaves the group. Previous participation alone gives no access to materials, meeting details or the group chat.
 
-Materials are stored in a closed bucket called Education through `FileStore`. For materials, PDF, `text/plain`, PNG, JPEG, and WebP up to 10 MiB are supported. The avatar is limited to 2 MiB and 20 million pixels. When uploading, the content, length, and SHA-256 are verified. Bytes are sent via a temporary transfer object or through a server. Before physically deleting the object, background cleanup checks for active links and backup locking. Materials from completed sessions are protected from deletion through the interface.
+Materials and avatars are stored in the private Education bucket through `FileStore`. Clients transfer bytes via a temporary object or the server. At publication, the server checks size and content, computes SHA-256 and compares it with the digest declared for the transfer. `S3FileStore` detects MIME from the first 256 KiB and checks the extension for some formats.
+
+- Lesson materials, assignment files and answer attachments must be between 1 byte and 10 MiB. Supported formats include PNG, JPEG, WebP, GIF, PDF, DOCX, XLSX, PPTX, JSON, CSV, Markdown, text, MP3, WAV, Ogg and M4A audio, and MP4 and WebM video. Office documents accept their corresponding MIME type or ZIP with the appropriate extension. Other `text/*` types, XML, JavaScript and YAML are stored as `text/plain`.
+- Avatars must be PNG, JPEG or WebP images up to 2 MiB and 20 million pixels.
+- Homework allows up to 20 materials per assignment and 20 attachments in each recipient's current draft. Exceeding either limit returns `422 attachment_limit`. Independently, one account may have up to 20 unexpired `pending` uploads across Education. The next one returns `429 upload_limit`.
+
+Before physical deletion, background cleanup checks for active references and the backup lock. The interface prevents deletion of materials from completed lessons.
 
 Teachers, students, and parents use the shared Messenger. Education checks the account’s current teaching assignment, student enrollment or family relationship and the corresponding permissions. Students see teachers in their active groups. Teachers retain access to their own archived group history. A conversation with a guardian requires a specific child’s context. [Chat architecture](CHAT_ARCHITECTURE.en.md) covers reading, delivery, and access revocation.
 
-In the trainer, each completed attempt by the student is saved separately, even if there are multiple attempts per day. After a period of time, the trainer evaluates the last saved draft. The history shows the date and time of completion, speed, and accumulated learning points. The balance takes into account all available history, even if only the last 30 results are displayed on the graph.
+The typing trainer stores every completed attempt separately, including multiple attempts on the same day. When time runs out, the server grades the last saved draft. History shows the completion date and time, speed and accumulated practice points. The balance covers all available history even when the chart displays only the latest 30 results.
 
-In the control panel, open "Modules", then "Activity Settings" and the "Reward for Printing" item. By default, one unit is awarded for a successful attempt with no less than 20 correctly typed characters in words or quotes, including via timer. You can select between 0 to 100 units, where 0 disables awarding. The setting applies to new results. Repeating submissions and score recalculation do not re-assign currency. These are educational points that cannot be bought, withdrawn, or transferred.
+In Core admin, open **Modules → Activity → Typing incentive**. The `typing.incentive` setting controls practice points per attempt. The default is one point and the range is 0–100. Zero disables awards. The [award rule](../../apps/backend/src/Activity/Application/TypingIncentive.php) requires a passing attempt, verified speed and at least 20 correctly typed characters. Eligible `mode` values are `words` and `quote`, with `submode` set to `time`, `words` or `quote`. The setting applies to new results. Replays and regrading do not award points again. Points cannot be purchased, withdrawn or transferred.
 
-## Installation without automatic access grant
+## Installation and explicit access grants
 
-By default `EDUCATION_ENABLED=0`, `VITE_EDUCATION_ENABLED=0`: HTTP routes and pages are absent. Adoption of the architecture is not included in the module itself.
+Both `EDUCATION_ENABLED=0` and `VITE_EDUCATION_ENABLED=0` are the defaults. Education HTTP routes and pages are absent in this configuration.
 
 1. Set `EDUCATION_ENABLED=1` when starting `php yii runtime:migrations:apply` through a separate migrator connection. The command applies the full Core and Education plan, checks the SHA-256 hashes of module migrations, and registers the disabled Education module.
-2. [database role assignment](../../scripts/operations/provision-db-role.sh) with `SCHEMAS=core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace,education,device_management` and previous separate secrets of the owner, application and service roles. The application role reads migration logs and serves HTTP.
-3. Set `EDUCATION_ENABLED=1` in Yii, execute `composer yii-config-rebuild` and restart the environment. Configure the closed Education bucket and [S3 instructions](../operations/STORAGE_02.en.md) connection parameters.
-4. Through Core administration, enable `education`, assign role `education.teacher` to a specific Account. Required are an active Person and membership in the required organization.
-5. Separately perform `php yii education:teacher:assign --actor <admin-account-uuid> --account <teacher-account-uuid> --organization <organization-uuid>`. Verify the current admin with `core.rbac.manage` and the target participant. No mass assignment to existing users is allowed.
-6. `VITE_EDUCATION_ENABLED=1` interface, place it with a working proxy Core API, and open `/education/login`. The root directory Commercial `/` is saved.
+2. Repeat [database role provisioning](../../scripts/operations/provision-db-role.sh) with `SCHEMAS=core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace,education,device_management`. Reuse the distinct secrets for the owner, application and service roles. The application role reads the migration ledgers and serves HTTP requests.
+3. Set `EDUCATION_ENABLED=1` for Yii, run `composer yii-config-rebuild` and restart the service. Configure the private Education bucket and [S3 connection](../operations/STORAGE_02.en.md).
+4. In Core admin, enable `education` and grant the `education.teacher` role to the chosen account. The person must be active and a member of the organization.
+5. Run `php yii education:teacher:assign --actor <admin-account-uuid> --account <teacher-account-uuid> --organization <organization-uuid>`. The command verifies the active administrator’s `core.rbac.manage` permission and the target membership. It assigns only the selected teacher.
+6. Build the frontend with `VITE_EDUCATION_ENABLED=1`, deploy it with a working Core API proxy and open `/education/login`. Commercial continues to serve the root route `/`.
 
-Disabling the Core module immediately blocks the API. To completely remove the routes, disable both environment flags and rebuild/restart the relevant components.
+Disabling `education` in Core immediately blocks access to the module API. To remove the routes, turn off both environment flags, rebuild the frontend and server configuration and restart the affected services.
 
 ## Verification and processing of personal data
 
@@ -115,9 +121,9 @@ Disabling the Core module immediately blocks the API. To completely remove the r
 
 Core interfaces connect export, correction, retention candidates, grounds other than consent, purpose restrictions and erasure. For `education.workspace` the handler locks the case item ID in the Core transaction and checks `education.privacy_receipts`. A completed item returns its recorded result and leaves later work untouched. For a new item, `WorkspaceErasureScope` identifies linked accounts, student records, family data and assignments. After checking the applicable grounds and dependencies the handler removes authorized records and queues S3 objects for cleanup. It records the result by `item_id` last in the same transaction. Physical cleanup runs separately.
 
-Synthetic tests verify candidates, bases, constraints, destruction, and files. Production goals, policies, and evidence of bases are defined by the installation configuration; they are not extracted from tests. Public posting, multiple replicas, and production credentials are not confirmed by this change.
+Each installation defines its processing purposes, retention policies and evidence of legal grounds. Synthetic test data cannot establish a legal basis for processing.
 
-## Education operation
+## Operating Education
 
 Before starting a session, DeviceManagement checks the teacher’s access to the student through Education and the student’s processing restrictions for the `device` category and `device.account` resource. Session history, notifications and Realtime also respect restrictions on individual `classroom.session` resources. History is filtered before pagination. After the student leaves the organization, their name and session history are hidden. The device owner can still end or recover the session with current permissions. Notifications and Realtime share only technical identifiers and state with the owner when processing is allowed for the student and the session.
 
@@ -125,15 +131,15 @@ Each heartbeat from an enrolled computer updates `last_seen_at`. The `device_man
 
 While details are open, updates for other computers refresh the list on close. Editing or confirming an action defers the next read. After 90 seconds since last contact, the client rechecks availability with the server. With Realtime disconnected, the visible page falls back to a check every 30 seconds while online.
 
-1. The candidates from the working area, conditions other than consent, restrictions on purpose, destruction of metadata/files, and confirmation by ID of the element are implemented in the code. Production purposes, policies, legal evidence, and file copies remain as conditions for release.
-2. The schema and log are included in separately formed catalogs, DBML, coverage, and hash verification of migrations: [catalog](../database/README.en.md), [coverage](../education-database-coverage.en.md). The main slice Core/Runtime does not contain them.
-3. Configure a permanent closed repository and its reservation with the DB. For replication, select a common repository or adapter `FileStore`, check the loading/downloading by different replicas, and restoration with SHA-256/size.
-4. Test large lists, schedules, communications, files, and export limits. A large export uses the Core `exportToStream` stream path; Education contributor still limits its own section to 1000 entries and rejects any exceeding without partial result.
+1. The workspace supports retention candidates, legal grounds beyond consent, purpose restrictions, metadata and file erasure and acknowledgement by case item ID. Configure production purposes, policies, evidence and file backups before release.
+2. Education has a separate [catalog and diagram](../database/README.en.md), [reference](../education-database-coverage.en.md) and migration hash check. The combined [Platform Core diagram](../database/Platform_Core.dbml) includes Education and its cross-schema references. The Core/Runtime diagram shows only its own module and external references.
+3. Configure persistent private storage and back it up with the database. Use shared storage through `FileStore` for multiple replicas. Test uploading and downloading across replicas. After restoring, verify each file’s SHA-256 digest and size.
+4. Exercise large lists, schedules, messaging, files and export limits. Large exports use Core’s `exportToStream` path. The Education contributor caps its section at 1,000 records and rejects larger sections without returning partial data.
 
-Personal data: [information providers](PRIVACY_MODULE_CONTRIBUTORS.en.md), [storage and destruction](RETENTION_ERASURE.en.md). Restoration: [reservation](../operations/BACKUP_RESTORE.en.md).
+See [privacy contributors](PRIVACY_MODULE_CONTRIBUTORS.en.md), [retention and erasure](RETENTION_ERASURE.en.md) and [backup and recovery](../operations/BACKUP_RESTORE.en.md).
 
 ## Object storage
 
 For `multipart/form-data` uploads of materials, avatars and homework, the HTTP request limit is 12 MiB including form fields and framing. `FileStore` enforces the separate file size limit while reading the upload.
 
-The Education adapter uses the common S3 factory and connects direct transmission with the current user. Confirmed objects are stored separately from temporary uploads. A backup should include both PostgreSQL and object bytes. [S3 configuration and maintenance](../operations/STORAGE_02.en.md).
+Education uses the shared S3 factory. Direct transfers are bound to the current user. Confirmed objects are stored separately from temporary uploads. Back up PostgreSQL and object data together. See [S3 configuration and maintenance](../operations/STORAGE_02.en.md).

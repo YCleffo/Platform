@@ -34,19 +34,14 @@ HTTPS :443
     ↓
 Обратный TLS-прокси / Caddy
     ↓
-общая с прокси непубличная сеть caddy_public
+127.0.0.1 на хосте
     ↓
-приложение :80
+Core :8080 / Commercial :8090 / Realtime :8084
 ```
 
-Отдельная промышленная конфигурация развёртывания `compose.prod.yaml` закрывает серверное приложение,
-PostgreSQL, Redis и S3 от прямого публичного доступа, снимает development-порты и задаёт ограничения
-CPU/RAM/pids для backend, workers, Realtime, control plane и баз данных.
-`infra/proxy/Caddyfile.example` описывает целевой обратный прокси: SPA, API, WebSocket, TLS и
-безопасные заголовки. `infra/s3/Caddyfile.example` публикует объектное хранилище только через HTTPS.
-Внутренний HTTP не должен становиться публичной точкой входа.
-Внешний Caddy обязан перенаправлять HTTP на HTTPS (оставляя порт 80 только для перенаправления и ACME),
-получать и автоматически обновлять валидный сертификат и разрешать только TLS 1.2/1.3.
+[Промышленная конфигурация](../../compose.prod.yaml) снимает публикацию портов PostgreSQL и Redis, относит Mailpit к профилю `dev-only` и ограничивает CPU, память и число процессов. [Пример Caddy на хосте](../../infra/proxy/Caddyfile.example) раздаёт SPA и использует порты loopback из [основной конфигурации](../../compose.yaml). `/api/control*` направляется в Commercial, `/ws*` — в Realtime, остальные `/api*` и `/health*` — в Core. Для `/metrics`, `/health/isolation` и `/api/health/isolation` возвращается 404. Путь `/livekit/rtc*` используется для сигнализации на порту `LIVEKIT_SIGNAL_PORT` (по умолчанию 7880). [Пример для S3](../../infra/s3/Caddyfile.example) использует отдельный HTTPS-хост и `127.0.0.1:8333`.
+
+Согласуйте адреса прокси при смене портов. Внутренний HTTP не должен быть доступен извне. Оставляйте порт 80 для переадресации на HTTPS и ACME. На внешнем прокси настройте действующий сертификат с продлением и TLS 1.2/1.3.
 
 На промышленном узле Caddy должен добавлять:
 
@@ -56,39 +51,25 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 HSTS не применяется к localhost. Локальная разработка продолжает работать по `http://localhost:8080`.
 
-SPA получает `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
-`Permissions-Policy` с `camera=(self)` и `microphone=(self)` для записи голосовых и видеосообщений,
-`X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin` и CSP с `default-src 'self'`,
-`script-src 'self'` (плюс `wasm-unsafe-eval` для PDF.js), `object-src 'none'`, `frame-ancestors 'none'`,
-`base-uri 'self'` и явными `img-src`/`media-src`/`connect-src` для приложения и публичного S3 origin.
-`style-src 'unsafe-inline'` оставлен только потому, что Vue применяет связанные inline-стили;
-inline-скрипты не разрешены. Caddy ограничивает JSON-тела запросов 6 MB, multipart-файлы Education 12 MB, а потоковые upload
-endpoints имеют отдельный лимит `MAX_UPLOAD_SIZE` и проверяют фактический размер в приложении.
-Хешированные файлы `/assets/*` кешируются на год как immutable, SPA document — `no-cache`.
+Пример Caddy задаёт для SPA `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin` и `Cross-Origin-Resource-Policy: same-origin`. `Permissions-Policy` разрешает камеру, микрофон, захват экрана и выбор динамика для своего источника. CSP разрешает скрипты своего источника и `wasm-unsafe-eval` для PDF.js, встроенные стили Vue и указанный публичный S3 origin для изображений, медиаданных и сетевых запросов. Встроенные скрипты запрещены. Документ статистики `/metrics-frame.html` имеет отдельную политику с разрешёнными источниками счётчиков.
+
+В примере лимит тела запроса на прокси равен `6MB`, для путей загрузки Education — `12MB`, для потоковых загрузок — `MAX_UPLOAD_SIZE` с исходным значением `10GB`. Ниже действуют ограничения приложения. Файлы `/assets/*` кешируются на год как `immutable`, документ SPA отдаётся с `no-cache`.
 
 ## Проверка производственной конфигурации
 
-При `APP_ENV=prod` backend отклоняет запуск, если отсутствуют обязательные секреты
-(`AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY`,
-`REDIS_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), не заданы
-`REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` или `DB_PASSWORD`
-(либо `DB_PASSWORD_FILE`), включён Web Push без полного набора VAPID-ключей, либо включён `APP_DEBUG`.
-Значения с маркерами `CHANGE_ME`, `REPLACE_ME`, `TODO` и `EXAMPLE_ONLY` считаются небезопасными.
-Сообщение об ошибке называет только переменную и не раскрывает её значение.
+В режиме `APP_ENV=prod` [ProductionConfigGuard](../../apps/backend/src/Shared/Application/ProductionConfigGuard.php) отклоняет включённый `APP_DEBUG` и требует `AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY` и пароль БД через `DB_PASSWORD` или `DB_PASSWORD_FILE`. Для проверяемых секретов отклоняются маркеры `CHANGE_ME`, `REPLACE_ME`, `TODO` и `EXAMPLE_ONLY`. Ошибка называет переменную без значения.
+
+При `CALLS_MEDIA_PROVIDER=livekit` нужны `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET`. При `WEB_PUSH_ENABLED=1` нужны `WEB_PUSH_VAPID_SUBJECT`, `WEB_PUSH_VAPID_PUBLIC_KEY` и `WEB_PUSH_VAPID_PRIVATE_KEY`. При наличии Media [загрузка конфигурации Core](../../apps/backend/config/common/params.php) проверяет отдельный `MEDIA_PLAYBACK_KEY` в Base64 длиной 32 байта после декодирования. Он должен отличаться от ключа TOTP.
+
+Отдельно проверьте `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` и доступ к S3 через `S3_ACCESS_KEY_ID` и `S3_SECRET_ACCESS_KEY`. Эти параметры не входят в безусловные проверки запуска PHP. Пароль Redis требует промышленная конфигурация Compose. См. [окружение](../operations/ENVIRONMENT.md).
 
 ## Заголовки API и кеширование
 
-Единый промежуточный обработчик добавляет `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
-`X-Frame-Options: DENY` и ограничивающий CSP. Для `/api/auth/*` и `/api/core/*` он также добавляет
-`Cache-Control: no-store` и `Pragma: no-cache`. Обработчики запросов не должны дублировать эту политику.
-Лимит тела 5 MB применяется к JSON/form-запросам; chunked-тело без `Content-Length` буферизуется
-только до лимита и затем отклоняется. Потоковые endpoints `PUT /api/storage/files`,
-`PUT /api/device-agent/storage/file` и `POST /api/media/upload/*` не буферизуются: они проверяют
-собственный лимит файла во время потокового чтения.
+[Общий обработчик Core](../../apps/backend/src/Api/Shared/SecurityHeadersMiddleware.php) добавляет `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` и ограничивающий CSP. На путях `/api/auth` и `/api/core`, включая вложенные маршруты, он также задаёт `Cache-Control: no-store` и `Pragma: no-cache`.
 
-`/health/live` не обращается к зависимостям. `/health/ready` проверяет схему БД, Redis и свежесть
-heartbeat включённых workers, но не выполняет S3-запросы. Доступность S3 отражается отдельным
-`/health/storage`, чтобы недоступность объектного хранилища не перезапускала весь backend.
+[Ограничитель тела запроса](../../apps/backend/src/Api/Shared/RequestSizeLimitMiddleware.php) по умолчанию допускает 5 МиБ. Для multipart POST на `/api/education/files` и загрузку файлов домашней работы преподавателем или учеником действует лимит 12 МиБ на всю форму. Когда размер потока неизвестен, обработчик читает не больше лимита плюс один байт и при превышении возвращает 413. Потоковые `PUT /api/storage/files`, `PUT /api/device-agent/storage/file` и `POST /api/media/upload/*` проверяют размер во время чтения без общей буферизации.
+
+`/health/live` не обращается к зависимостям. `/health/ready` проверяет схему БД, Redis и свежесть сигналов включённых обработчиков. S3 проверяется отдельно через `/health/storage`. Отказ хранилища сам по себе не приводит к перезапуску всего Core.
 
 ## Ошибки и журналирование
 
@@ -112,11 +93,9 @@ IP, User-Agent и стандартизированным кодом ошибки
 Учётные данные Bearer запрещено хранить в `localStorage`, `sessionStorage`, IndexedDB, постоянных хранилищах Redux/Vue/Pinia, кэше служебного обработчика браузера, URL, строке запроса или фрагменте. Токен доступа при Bearer-аутентификации
 может находиться только в оперативной памяти процесса страницы.
 
-Один вход в Platform объединяет доступ к кабинету и рабочему пространству. Токен Core остаётся в памяти, cookie обновления привязана к вкладке. Для `/api/control` браузер использует непрозрачную `HttpOnly`, `Secure`, `SameSite=Strict` cookie, запросы с того же источника и `X-Platform-Commercial-Session`. Сервер отклоняет несовпадение пользователя вкладки и сессии. Для MFA и одноразового входа в рабочее пространство действуют разные краткоживущие cookie. Веб-хранилище не содержит учётных данных. [Commercial](COMMERCIAL_SECURITY.md) проверяет назначения оператора перед выдачей ограниченного токена и при каждом обращении к операторским данным.
-Одноразовый маркер OAuth переносит только несекретный ID клиента и хеш состояния, а не токены.
-Настольные и мобильные клиенты могут обновлять непрозрачные Bearer-токены по отдельному контракту
-с токеном в теле запроса. Прикладные маршруты Core не принимают cookie обновления вместо Bearer-токена. См.
-[контракт сессии Core](AUTHENTICATION_AUTHORIZATION.md#контракт-сессий-и-токенов).
+Core держит токены доступа и обновления в памяти страницы. Для запросов с того же источника с корректным UUID v4 в `X-Platform-Browser-Tab` сервер также ставит cookie с токеном обновления для `/api/auth/refresh`. Это позволяет восстановить сессию после перезагрузки вкладки. Прикладные маршруты Core требуют Bearer-токен. При обычном обновлении клиент передаёт токен в теле запроса. Подробности в [контракте сессии Core](AUTHENTICATION_AUTHORIZATION.md#контракт-сессий-и-токенов).
+
+Для `/api/control` браузер использует непрозрачную cookie с атрибутами `HttpOnly`, `Secure`, `SameSite=Strict`, запросы с того же источника и `X-Platform-Commercial-Session`. Сервер отклоняет несовпадение ожидаемого пользователя и сессии. Для MFA и одноразового входа в рабочее пространство действуют разные краткоживущие cookie. [Commercial](COMMERCIAL_SECURITY.md) проверяет назначения оператора перед выдачей ограниченного токена и при каждом обращении к операторским данным. Одноразовый маркер OAuth содержит несекретный ID клиента, хеш состояния, провайдера, назначение и срок действия. Токены и код авторизации в веб-хранилище не записываются.
 
 Предпочтительная промышленная топология — интерфейс и API одного источника (`https://platform.example.com/`
 и `/api/*`). API не выставляет разрешающий произвольные источники CORS, не возвращает `Access-Control-Allow-Origin: *` и не
@@ -147,10 +126,7 @@ HMAC и используется как сигнал риска, а не иде�
 
 GeoIP — приблизительное местоположение по IP. Частные, зарезервированные, локальные, неверные адреса и отсутствие базы дают неизвестное местоположение. Адаптер читает локальную базу MaxMind GeoLite2 по конфигурации; бинарная
 база не коммитится. Отсутствие базы или ошибка поиска не ломают запрос, внешний HTTP-вызов не требуется.
-Redis не является источником истины для сессий или GeoIP. В production Redis запускается с
-`REDIS_PASSWORD`; runtime-клиент отправляет пароль из окружения, а отсутствие пароля отклоняется
-проверкой production-конфигурации. Redis публикуется только в непубличную Docker-сеть и на loopback,
-без доступа из интернета.
+Базовая конфигурация Compose привязывает Redis к loopback. `compose.prod.yaml` требует `REDIS_PASSWORD`, передаёт пароль Redis и убирает публикацию порта на хосте. Клиент Core читает пароль из окружения. Core хранит сессии в PostgreSQL, а GeoIP получает из локальной базы.
 
 Срок хранения аудита — политика установки. IP, User-Agent, приблизительное местоположение, ID экземпляра клиента
 и HMAC отпечатка устройства относятся к данным безопасности и персональным данным. Пароли, хеши, токены сессии/обновления, секреты TOTP, резервные коды, секреты проверок, учётные данные SMTP и исходные отпечатки не попадают в метаданные аудита или произвольные логи. GeoIP, часовой пояс, заголовки перенаправления и сигналы отпечатка не являются

@@ -16,9 +16,11 @@ Catalog changes create a revision. Editing, reordering or archiving a catalog it
 
 Existing `owner_account_id` fields and foreign keys are retained for compatibility. `group_teachers` adds collaboration without making every group visible to all organization members. Queries check the selected organization and the actual group assignment. For existing owner-keyed writes, the application resolves the record owner after checking the authenticated teacher's access. Audit events and result revisions retain the actual authenticated actor separately.
 
-Only a group owner can change its teacher assignments, and only active members with an Education teacher assignment from that organization are eligible. Removing an assignment removes access to the group's API. Cross-owner group moves remain explicitly rejected by the existing ownership contract; no learning history is moved silently between owners.
+Only the group owner can assign teachers. A candidate must be an active member of the organization with an Education teacher assignment. Revoking the assignment removes group access. Assigning a colleague leaves ownership unchanged.
 
-Related groups are navigation links, not delegated access. An actor with access to two groups in the same organization may link them even if they have different owners. Links never merge groups, expand permissions or copy student, schedule or curriculum records.
+An existing student record can join or transfer to another group with the same owner. A different owner results in HTTP 409 with `group_owner_mismatch`. Enrollment keeps other memberships intact. A transfer changes both rosters in one transaction. Removing or transferring a student revokes access to the source group's chat. Roster changes affect attendance only for sessions with status `scheduled` that have yet to start. Sessions already underway, results and history remain intact.
+
+A teacher with access to two groups in the same organization can link them for navigation even if they have different owners. A link leaves permissions, rosters, schedules and curricula unchanged.
 
 `POST /students/new` checks `education.students.create`, active organization membership, teacher assignment and access to a mutable group. It calls Core `CreatePerson` and `OrganizationRepository.addMember`, then enrolls the new person within one transaction. It does not grant general Core administrator rights or create another identity system. Existing Core people can still be selected. Co-teachers use the same group-owned Education student records.
 

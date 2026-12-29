@@ -91,7 +91,4 @@ canonical attempt.
 
 ## Results and homework
 
-Results are read from `/api/activity/attempts/{id}` and the results workspace. The Education journal
-adapter consumes the same canonical attempt evaluation, so teacher, student and parent views share one
-result representation. When an assessment is started from homework, `HomeworkAttemptLinker` matches the
-attempt to its assignment and records completion without duplicating assessment logic.
+`/api/activity/attempts/{id}`, the results workspace and the Education journal use the same evaluation. `HomeworkAttemptLinker` checks the assignment and links the attempt to the student’s answer. The student submits the homework separately. The teacher confirms completion by accepting the work.

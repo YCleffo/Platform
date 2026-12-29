@@ -2,22 +2,28 @@
 
 [Русский](EVENT_CONTRACTS.md) · English
 
-`contracts/events/envelope.v1.schema.json` sets the event ID, type, and version, time, provider, aggregate, connection to the common chain, and cause, content. Versioned schemas and valid test data exist for `control_user.email_verification_requested`, `deployment.provision_requested`, and `entitlement.issued`.
+`contracts/events/envelope.v1.schema.json` defines the event ID, type, version, time, producer, aggregate, correlation and causation IDs, and payload. The repository includes versioned schemas and fixtures for `control_user.email_verification_requested`, `deployment.provision_requested` and `entitlement.issued`.
 
-Change of mandatory structure requires a new version and compatible consumer. Test data is verified by the Core module set. The internal audit event or outgoing queue does not automatically become an integration contract.
+Changing required fields requires a new version and a compatible consumer. Core unit tests validate the fixtures. Integration contracts and internal audit or outbox events can have different payloads.
 
 ## Delivery
 
-The Commercial outgoing queue stores `schema_version`, lease duration, number of attempts, and completed status or impossibility of further processing. The mail handler processes registered mail events. Delivery allows duplicates; the consumer is responsible for duplicate prevention by event identity. Core has an incoming queue with uniqueness `(event_id, consumer)` for supported incoming operations.
+The Commercial outbox records the `schema_version`, lease, attempt count and final status of each event. The mail worker handles registered email events. Delivery can repeat, so consumers must deduplicate by event ID. The Core inbox enforces uniqueness of `(event_id, consumer)` for supported operations.
 
-Universal publishing transport between Commercial and Core is not implemented. The existence of a JSON schema and a outbound queue table does not imply the presence of such transport.
+There is no general transport that publishes all Commercial events to Core. An outbox entry or a JSON schema alone does not provide delivery.
 
-## Permissions documents
+## Email verification
 
-The issuance of a new signed version records `entitlement.issued` in the same transaction. The content includes `entitlement_document_id`, `installation_id`, `document_sha256`. The bytes of the document, signature, and private keys are not copied to the outbound queue. The unchanging source does not create a new version or event.
+The [v1 integration schema](../../contracts/events/control_user.email_verification_requested.v1.schema.json) for `control_user.email_verification_requested` requires `recipient`. Registration does not publish this document. The internal `commercial.outbox_events` entry with the same name and `schema_version = 1` contains only `user_id`, `verification_id` and the [email language](INTERNATIONALIZATION.en.md) `locale`. Neither the address nor the token enters the queue.
 
-Core receives the document via authenticated M2M acquisition and checks the signature, trusted key, installation, expiration, and increasing sequence. The outbound queue event does not replace the receipt and verification of the document.
+`VerificationEmailProcessor` resolves the address before sending. The user must still be in `pending_verification`. The verification must belong to this user and remain valid and unused. A resend invalidates the earlier verification. If the earlier job is still pending, the worker marks it `dead` with `invalid_event`. On successful delivery, the worker sets the status to `published` and clears `payload` to `{}`.
 
-`subscription.activated`, `subscription.cancelled`, `subscription.auto_renew_disabled` are internal Commercial events. They have no client installation consumer. Installation permissions are resolved through receipt of the last signed document, including repeated or delayed synchronization.
+## Entitlement documents
 
-[Signed delivery](M2M_SERVICE_AUTHENTICATION.en.md) · [Background processes](BACKGROUND_JOBS.en.md)
+Issuing a new signed version records `entitlement.issued` in the same transaction. The payload includes `entitlement_document_id`, `installation_id` and `document_sha256`. The document bytes, signature and private keys stay out of the outbox. If the source is unchanged, no new version or event is created.
+
+Core retrieves the document over authenticated M2M and verifies the signature, trusted key, installation, expiry and increasing sequence number. Core must still retrieve and verify the document even if the outbox event exists.
+
+`subscription.activated`, `subscription.cancelled` and `subscription.auto_renew_disabled` are internal Commercial events. Customer installations do not consume them. Each installation synchronizes its entitlements by retrieving the latest signed document, including after delayed or repeated synchronization.
+
+[Signed delivery](M2M_SERVICE_AUTHENTICATION.en.md) · [Background jobs](BACKGROUND_JOBS.en.md)

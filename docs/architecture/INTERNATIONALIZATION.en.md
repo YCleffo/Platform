@@ -1,108 +1,90 @@
-# Core internationalization and API localization
+# Interface, API and email language
 
 [Русский](INTERNATIONALIZATION.md) · English
 
-## Responsibility area and dependency direction
+## Vue interface
 
-Core localization — a single execution environment for API localization and system messages. It is responsible for normalizing locales, supporting supported locales, defining local requests, maintaining the unchanging locale context, translation, response headers, and basic message catalogs. Communication uses the same localization foundation, but stores email templates in separate resources.
+On startup, `apps/frontend/src/shared/i18n/index.ts` selects the language in the following order.
 
-Non-optional and domain modules can define their own message identifiers or catalog categories, but use the common localization environment Core. It should not depend on non-optional modules. Education, Storage, Devices, Chat, and Games should not create their own localization determination methods or change the global localization translator.
+1. An explicit `platform.locale` setting in browser `localStorage`. Values `ru` and `en` pin the language. The value `system` follows the device language.
+2. With no stored key, the Core account language takes effect after sign-in. If the account has no preference, the current Education context can provide a locale.
+3. The first supported language from `navigator.language` and `navigator.languages`. The interface defaults to English if neither source provides a supported language.
 
-## Localization contract
+The interface switch updates the browser preference. Selecting the current device language stores `system`. Changes from another tab or the device update the interface and the document's `lang` attribute. If local storage is unavailable, the selection lasts for the current page. Signing out clears session preferences and keeps the browser setting.
 
-Supported localization values are BCP 47 canonical tags defined through `SupportedLocales`. The current setup supports `ru-RU` and `en-US`. Obsolete versions `ru`, `ru_RU`, `en`, and `en_US` are normalized by the existing `LocaleNormalizer`; arbitrary localization strings are not considered trusted.
+Saving the **account** language and time zone is a separate operation via `PATCH /api/auth/me/preferences`. The `locale` in `GET /api/auth/me` represents the account preference. The language of a specific response appears in `Content-Language` and can differ. See [user settings](USER_SETTINGS_PRIVACY.en.md).
 
-Localization is determined separately for each request. The interface passes the explicitly selected language via a single header `X-Client-Locale`; query string parameters are not used for this purpose.
+The Core and Commercial clients send the active language in `Accept-Language`. When the browser preference is explicit, including `system`, the Core client also sends `X-Client-Locale`. Without an explicit selection the header is absent, allowing the saved account language to take effect on session restoration. Changing language refreshes an open search and discards late results in the previous language.
 
-1. Anonymous request: `X-Client-Locale`, then `Accept-Language`, then `APP_DEFAULT_LOCALE`.
-2. Authenticated request: `X-Client-Locale`, saved user settings `accounts.locale`, then `Accept-Language`, then `APP_DEFAULT_LOCALE`.
+## Core request locale
 
-Manual selection is saved via `PATCH /api/auth/me/preferences`. Therefore, the overall browser settings do not override previously saved account choices. The actual locale is recorded in `auth_sessions.client_locale` when creating a session; the new `ClientContext` remains authoritative for subsequent requests.
+`LocaleResolver` considers these sources in order. URL parameters and GeoIP play no part in language selection.
 
-Current family language policy:
+| Priority | Source |
+| --- | --- |
+| 1 | Explicit `X-Client-Locale` |
+| 2 | `core.accounts.locale` on an authenticated request |
+| 3 | `Accept-Language` by weight, preserving source order for ties |
+| 4 | `APP_DEFAULT_LOCALE`, which defaults to `ru-RU` |
 
-```text
-ru, ru-RU, ru-KZ, ru-BY -> ru-RU
-any other supported language signal -> en-US
-no usable language signal -> APP_DEFAULT_LOCALE (ru-RU)
-```
+`LocaleNormalizer` and `SupportedLocales` map `ru`, `ru_RU`, `ru-KZ` and other Russian variants to `ru-RU` and English variants to `en-US`. Another valid tag such as `de-DE` selects English. Empty or malformed values are skipped. In `Accept-Language`, a range with `q=0` or an invalid weight is skipped and `*` selects the configured default.
 
-Thus, `de-DE` or `fr-FR` is a foreign language signal and receives English, not the default value. GeoIP does not participate in language selection and can only be used for time zone and risk context.
+The session records its initial locale in `auth_sessions.client_locale`. Core builds an immutable `ClientContext` for each request and refines it after authentication. Modules use this context without mutating the translator's global locale. Core runs independently of Education.
 
-`Accept-Language` weight values, original order, language, mask, incorrect values, and `q=0` are centrally processed by `LocaleResolver`. After authentication, the immutable `ClientContext` request is replaced by a new context considering the account locale; the global translator never changes globally.
+## Core responses
 
-## HTTP representation contract
-
-Each localized API response contains a canonical locale:
-
-```http
-Content-Language: ru-RU
-Vary: Accept-Language, X-Client-Locale
-```
-
-Existing `Vary` values are preserved, and both language headers are added once. The API for sensitive data uses `Cache-Control: no-store` simultaneously, so responses from different user contexts do not enter the global cache. Machine-readable data does not depend on locale: status codes and messages, UUIDs, enumeration values, permission codes, timestamps, pagination metadata, and user content are not translated.
-
-Errors have a uniform structure:
+`ResponseFactory` sets `Content-Language` and adds `Accept-Language` and `X-Client-Locale` to `Vary`, preserving existing entries. Routes under `/api/auth/*` and `/api/core/*` also use `Cache-Control: no-store`.
 
 ```json
 {
   "error": {
     "code": "auth.invalid_credentials",
-    "message": "Неверное имя пользователя или пароль.",
+    "message": "The username or password is invalid.",
     "requestId": "..."
   }
 }
 ```
 
-Inside `error` may exist `details`, `fields`, and `meta`. `validation.failed` is used for validation; errors in fields are grouped as `{code, message}`. The JSON code and structure do not depend on language, only the human-readable text changes.
+Errors require `code` and `message`. The factory includes `requestId` when a request context is available and `fields` and `meta` when supplied. For `validation.failed`, the HTTP 422 response groups lists of `{code, message}` by field path. Unknown users and incorrect passwords produce the same error.
 
-HTTP headers provide mappings to the catalog for codes 400, 401, 403, 404, 405, 409, 413, 415, 422, 429, 500, and 503. Framework responses, such as for incorrect JSON or prohibited methods, are normalized there too. Unprocessed exceptions are logged only with secure code and class name, without `Throwable` object and its message; the client receives only localized `http.internal_error`; exception classes, trace, SQL, paths, secrets, tokens, and internal messages do not appear in the response.
+The API boundary maps domain errors to statuses and message identifiers. Normalization covers framework errors and statuses 400, 401, 403, 404, 405, 409, 413, 415, 422, 429, 500 and 503. An unhandled exception produces `http.internal_error`. Responses exclude `Throwable::getMessage()`, exception classes, traces, SQL, paths and secrets.
 
-## Catalogs and message identifiers
+## Catalogs and formatting
 
-Basic catalogs are PHP arrays by the following paths:
+- Core catalogs live in `apps/backend/resources/messages/ru-RU/app.php` and `apps/backend/resources/messages/en-US/app.php`. Use ICU parameters and `IntlMessageFormatter` for dynamic values. Keep identifiers such as `http.*`, `validation.*`, `auth.*`, `account.*`, `person.*`, `rbac.*` and `session.*` stable across translations.
+- Development and test environments expose an unresolved identifier. In production `TranslationService` substitutes a localized `http.internal_error`. If that key is also unavailable, it returns `An error occurred.`.
+- Shared Vue labels, placeholders, errors and accessible names live in `apps/frontend/src/shared/i18n/messages/ru.ts` and `apps/frontend/src/shared/i18n/messages/en.ts`. Education, Activity, Mafia, Chat and Notifications own additional dictionaries. The shared shell and notifications work without loading Education dictionaries.
+- Use `apps/frontend/src/shared/formatting/` for dates, times, durations, sizes, currency and numbers. Respect the account time zone. Billing notifications use the UTC calendar date for the billing period.
+- Names, authored text, file metadata, UUIDs, timestamps, enum values, permission codes and pagination parameters retain their original values. The interface translates system labels and formats the presentation of data.
 
-```text
-resources/messages/en-US/app.php
-resources/messages/ru-RU/app.php
-```
+System labels in the [Workspace](WORKSPACE_ARCHITECTURE.en.md) dashboard, search and trash, default catalog descriptions and [Activity](ACTIVITY_ENGINE_V3.en.md) result messages use the request locale. Stored values remain intact.
 
-Message identifiers are semantic and stable (`http.*`, `validation.*`, `auth.*`, `account.*`, `person.*`, `rbac.*`, `session.*`). One identifier must exist in both directories and match a non-empty UTF-8 string. For numbers and dynamic values, ICU parameters are used via `IntlMessageFormatter`; localized sentences are not concatenated.
+On the first [personal sign-in](AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), Core names the organization “Personal workspace” or “Личное пространство” using the request locale. Switching languages keeps the existing organization name.
 
-In development and testing, missing translations are explicitly marked with their identifier, and directory compliance tests fail with an error. In production environment, `TranslationService` replaces the missing public translation with a safe localized message `http.internal_error`.
+The `language` setting in Typing and Logic selects the language of the exercise content. Switching the interface language preserves the exercise in an ongoing attempt. Typing uses the English keyboard layout in programming modes.
 
-## Domain boundary and user content boundary
+## Core email and notifications
 
-Domain/application exceptions describe semantic errors and are independent of HTTP and locale. Request handlers map exception types to semantic message and status codes; they never display `Throwable::getMessage()` to the client. Only the response factory converts the message identifier into a public text.
+Communication uses separate `<code>.subject.txt`, `<code>.html` and `<code>.txt` files in each `apps/backend/resources/email/<locale>/` directory. API translations and email templates have separate roles.
 
-Only system text and interface text is translated. User names, marks, contact details, arbitrary text, metadata of uploaded files, DB content, enum values, role/permission codes, and machine fields are passed unchanged.
+| Scenario | Language selection |
+| --- | --- |
+| Interactive activation, password reset and change, external identity, MFA and security | Request language from `ClientContext` |
+| Background event or product email | Recipient account language, then `APP_DEFAULT_LOCALE` |
+| Administrator inviting a user | Invited account language, then `APP_DEFAULT_LOCALE` |
 
-## Integration with authentication
+`EmailService` records the resulting tag in the outbox event. A subsequent change of preference does not affect delivery or retries of that message. For Web Push, `generic` leaves the generic message to the browser. Modes `title` and `full` use the account language at delivery. See [notifications](NOTIFICATIONS.en.md).
 
-Authentication and authorization use the same response factory and request context localization. For unknown users and incorrect passwords, identical code `auth.invalid_credentials` and text are always returned, preventing account enumeration. Session errors, token updates, activation, password reset, permission issues, frequency limit restrictions, and service availability issues are specified by directory identifiers, not by string codes in the code.
+## Commercial and Windows
 
-## Integration with email
+For responses with `error.message`, Commercial selects `ru` or `en` using the weights in `Accept-Language`. If neither is acceptable, it defaults to English. `ApiErrorResponse` selects a public message from the error catalog, sets `Content-Language` and adds `Accept-Language` to `Vary`. Clients map `error.code` to their own translations. Changing the language preserves the code and HTTP status. M2M errors follow the same rules. Successful service payloads, signed documents and machine codes are language-independent.
 
-Communication receives canonical values of localization from the Core localization environment and forms emails from `resources/email/<locale>/...`. Topics, HTML, and regular email text are separated from API catalogs, but use the same normalization, supported locales, and language family policies. API translations are not used as email templates.
+Commercial selects email language independently of Core. Registration, verification resend and password reset requests give precedence to an explicit `locale` field. Otherwise `ApiRequest::locale` chooses the first supported language with positive weight from `Accept-Language` in preference order. Invitations, password changes, MFA, recovery codes and passkey changes use the same header. An invitation uses the sender's request language.
 
-The transaction email language is determined by the source context:
+`ControlLocale` accepts Russian and English tags with optional script and region. Events store `ru` or `en`. An unsupported explicit value or no suitable language produces `en`. The operator refund review email contains both languages. See [email previews](../operations/EMAIL_PREVIEW.en.md).
 
-```text
-Interactive request → locale resolved for the current ClientContext
-Background or system event → stored accounts.locale → APP_DEFAULT_LOCALE
-Administrator invitation → invited account locale → APP_DEFAULT_LOCALE
-```
+The [Windows agent](../../apps/agent/README.en.md) and Credential Provider use the Windows interface language. Russian language variants select Russian. Other languages select English. Protocol codes remain stable.
 
-The initiator administrator locale does not become the invited person's locale. Reset and password change emails, self-activation, external account, MFA, and security settings from active HTTP interaction use the interaction's locale. `EmailService` writes the final `ru-RU` or `en-US` directly into the Communication queue. The handler does not read `accounts.locale` again: changing the preference after creating an event does not change the language of an already sent email.
+## Checks
 
-For each production template, `subject.txt`, `html`, and `txt` are required simultaneously in `ru-RU` and `en-US`. The application does not hide the absence of a mandatory translation by using a silent substitution with another language.
-
-## Automatic checks
-
-Tests cover required locales, catalog structure, UTF-8 strings, matching ru-RU/en-US keys, exactly three matching files per email template, and every `ApiMessage` constant. Regressions cover language families, `Accept-Language` weights, explicit locale headers, the stored preference, password-reset email language, the worker default, and event locale stability. Architecture checks reject obsolete `fail()` and `error_message` responses, raw exception text, string validator messages, and hardcoded errors at the API/HTTP boundary. Independent checks cover responses, exceptions, locales, parameter formatting, headers, and HTTP behavior for ru/en.
-
-## Interface Vue
-
-General texts are located in `apps/frontend/src/shared/i18n/messages/ru.ts` and `en.ts`. Education, Activity, and Chat contain dictionaries for their modules. Add labels, placeholders, messages, and available element names in both languages immediately. Store Cyrillic text in UTF-8 normal text. Use the selected locale for formatting dates and numbers.
-
-`apps/frontend` from the catalog `npm run check:i18n` to verify dictionaries and source code encoding.
+Run `npm run check:i18n` from `apps/frontend`. It checks keys, parameters, module dictionaries, system notifications and text in templates. For Core run `tests/Unit/Core/Internationalization`, `tests/Unit/Notifications` and `InternationalizationCest` in an isolated environment. Commercial checks request language and email content in `ControlLocaleTest`, `HttpErrorResponsesTest`, `SecurityEmailContextTest` and `OutboxEmailTest`. Store text in UTF-8.

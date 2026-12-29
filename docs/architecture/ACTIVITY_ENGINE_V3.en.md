@@ -16,14 +16,7 @@ Disabling a module hides its activities, assignments, attempts, results and rela
 
 ## Plugin contract
 
-Each exercise implements `App\Activity\Application\ActivityPluginInterface` with these methods.
-
-- `code()`, `version()`, `title()`, `category()`, `capabilities()`.
-- `configSchema()` - canonical config keys, types, ranges and defaults.
-- `defaultConfig()` and `safeParticipantConfigKeys()`.
-- `generateExercise(config, seed, content)` - deterministic, server-side exercise generation.
-- `evaluate(config, exercise, submission, telemetry, content)` - server-side grading returning
-  score, breakdown, metrics, manual-review flag and feedback.
+Each exercise implements [ActivityPluginInterface](ACTIVITY_PLUGIN_CONTRACT.en.md) from `App\Activity\Application`. The plugin defines its code, version, title, category, capabilities, configuration schema and allowed practice settings. `generateExercise(config, seed, content)` builds the exercise on the server. `evaluate(config, exercise, submission, telemetry, content)` computes the result, metrics, breakdown and need for manual review.
 
 `ActivityPluginRegistry` registers exactly one plugin per canonical code:
 
@@ -37,23 +30,19 @@ Each exercise implements `App\Activity\Application\ActivityPluginInterface` with
 | `platform-memory` | `MemoryActivityPlugin` | memory |
 | `platform-assessment` | `AssessmentActivityPlugin` | assessment |
 
-There are no aliases for these identifiers. Installation data that used the former brand-prefixed
-identifiers was renamed by `education/016_platform_brand.sql`.
+The registry uses the codes above. Migration `education/016_platform_brand.sql` updates earlier identifiers. Plugin schemas define practice settings. For Typing, `mode` selects the content and `submode` selects the exercise format. A timer uses `timeLimitSeconds` from 10 to 600. Untimed exercises return 0 for the timer. Logic accepts 3–20 rounds. Both plugins support `language`, `difficulty` and `minAccuracy`. Education also validates `maxAttempts` from 1 to 20 for assignments. Free practice uses only participant settings allowed by the plugin.
 
-Configuration uses the plugin schema only. For example, typing uses `timeLimitSeconds`, `language`,
-`mode`, `difficulty` and `maxAttempts`; logic uses `rounds`, `difficulty`, `language` and
-`maxAttempts`. Stored homework and activity configs were normalized by
-`activity/005_activity_config_canonical.sql` and `education/030_activity_config_canonical.sql`.
-The Education adapter rejects outdated settings with `422 invalid_input`. Activity's open practice
-applies participant settings allowed by the plugin schema.
+Migrations `activity/005_activity_config_canonical.sql` and `education/030_activity_config_canonical.sql` normalized stored settings. The [Education adapter](../../contracts/openapi/education-activities.yaml) rejects outdated fields such as `durationSeconds` and `roundCount` in the configuration with `422 invalid_input`. When finishing a Typing attempt through Education, send `typedText` or `typed`. If supplied, `elapsedSeconds` must match the exercise timer. Read `durationSeconds` from the result. For Logic, the options are strings. Send `answers` keyed by round ID or a list of `roundId` and `optionId` pairs. An omitted answer counts as incorrect.
 
 The catalog calls `POST /api/activity/plugins/{id}/bootstrap` on demand for typing and CPS. CPS measures clicks over a fixed interval or time to a fixed click count. The client sends `clicks` and `elapsedMs`. The server validates the goal and calculates the rate. Results carry `telemetryVerified=false`. Analytics for `platform-cps` returns personal bests by goal over the entire authorized history. A quiz requires a published board. See [quiz authoring and play](ASSESSMENT_ARCHITECTURE.en.md).
 
-Each plugin has one built-in catalogue entry per organization, and that entry has no author (`author_person_id IS NULL`). Opening it first grants no rights over the entry or over other people's attempts. Only an organization administrator can edit, close or delete it. [Migration 008](../../apps/backend/migrations/activity/008_built_in_activities.sql) removed the accidental author from earlier built-in entries that nobody had edited.
+For an enabled quiz plugin, `bootstrap` returns `422 quiz_requires_questions`. For other registered and enabled plugins, the server serializes concurrent requests per organization and plugin. It looks for a published entry with no author (`author_person_id IS NULL`), an active version and `public_catalog` or `organization` visibility, excluding trashed entries. It selects the first match by `created_at`, then `id`, and creates a built-in entry if none qualifies. Opening it first grants no right to edit the entry or view other people's attempts. [Migration 008](../../apps/backend/migrations/activity/008_built_in_activities.sql) removed the accidental author from earlier built-in entries that nobody had edited.
+
+Editing or closing an item requires active membership, `activity.use`, `activity.create` and either authorship or a `core.admin` or `core.superadmin` role. A built-in entry has no author. The `core.organizations.manage` grant allows module switches and grants no access to other authors' work by itself. [Workspace](WORKSPACE_ARCHITECTURE.en.md) checks trash operations. Moving a built-in entry to the trash requires `workspace.use` plus one of those roles or `workspace.manage`. Active assignments block the operation with `409 activity_active_cannot_trash`.
 
 ## Memory
 
-Grid mode shows all cells together. Sequence mode previews them one at a time in server order during `previewMs`. Both modes grade the set of selected cells. In sequence mode the server numbers rounds within each attempt starting at 1. All rounds and their numbers are stored together with the attempt in one transaction. Retrying a start with the same `idempotencyKey` returns the saved attempt. Gaps are preserved. The client submits answers by round ID. Older snapshots without numbers still show all cells together.
+In `grid` mode all cells appear together. In `sequence` mode they appear one at a time in server order during `previewMs`. Both modes grade the set of selected cells. For `sequence`, the server numbers rounds within each attempt starting at 1. It stores all rounds and their numbers with the attempt in one transaction. Retrying a start with the same `idempotencyKey` returns the saved attempt. Gaps in the numbering are preserved. The client submits answers by round ID. Older snapshots without round numbers still show all cells together.
 
 ## Mafia
 
@@ -81,12 +70,11 @@ Attempt creation, draft saving and submission run through the Activity Engine wi
 optimistic revisions, idempotency and assignment limits. Participants never receive answer keys
 before results are published.
 
-Assignments and attempts reference a specific version. New records use the `activity` schema.
-Assignments, attempt history, progress and achievements read from Activity. Both `assessment:` and `activity:` Realtime channels use `ActivityAccess::canSubscribe`, which denies subscriptions to trashed items. Historical Education tables remain for reconciliation and personal-data operations.
-Migrations [002](../../apps/backend/migrations/activity/002_activity_consolidation.sql) and
-[004](../../apps/backend/migrations/activity/004_activity_final_consolidation.sql) import older
-records by identifier. The shared [migration timeline](../../apps/backend/src/Shared/Database/MigrationTimeline.php)
-orders the phases and rechecks selected imports.
+Assignments and attempts reference a specific version. New records use the `activity` schema. Assignments, attempt history, progress and achievements read from Activity. Both `assessment:` and `activity:` Realtime channels use `ActivityAccess::canSubscribe`, which denies subscriptions to trashed items.
+
+[Education](EDUCATION_BACKEND.en.md) uses `education.activity_definitions` to list and validate the exercises available to an organization. The journal uses `education.activity_journal_sync.delivery_key` to ignore repeated or older revisions of an attempt.
+
+Migrations [002](../../apps/backend/migrations/activity/002_activity_consolidation.sql) and [004](../../apps/backend/migrations/activity/004_activity_final_consolidation.sql) import earlier records by identifier. When Education is enabled and its ledger does not yet contain `025_workspace_and_homework_integrity.sql`, the [migration timeline](../../apps/backend/src/Shared/Database/MigrationTimeline.php) checks assessment, version, assignment and attempt IDs and fills gaps in the question bank before Activity 004. During student erasure, [ActivityPrivacy](../../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) removes historical results before deleting the student's attempts. When an assignment is removed, retained attempts by other participants have their `assignment_id` cleared.
 
 [Education migration 034](../../apps/backend/migrations/education/034_activity_privacy_history.sql) verifies the source, participant, organization, version and result ownership. It fills missing typing and logic metrics, corrects revocation timestamps and removes account links that do not belong to the participant. Original snapshots remain available for reconciliation. Inconsistent ownership stops the migration.
 
@@ -105,11 +93,11 @@ Editors send the last `updatedAt` as `expectedUpdatedAt`. A mismatch returns HTT
 The review, regrade and publication actions send `revision`. The server compares it while holding the attempt lock and returns HTTP 409 on a mismatch. A result has one version. A reviewer must withdraw a published result before saving a private draft with `publish: false`. Participants see the current grade and comments allowed by the reveal policy after publication. Review history metadata stays with reviewers. The participant events `activity.attempt.results_published` and `activity.attempt.results_unpublished` carry only `attemptId` for a fresh read.
 
 The question bank and reviewable attempts accept `offset` and `limit` for up to 200 records per page.
-The server applies filters and permissions before calculating `nextOffset`, which is null on the last page.
+The server applies filters and permissions before calculating `nextOffset`, which is `null` on the last page.
 Manual and imported questions use the same validation. Catalog and question searches treat `%` and `_` literally.
 
 `GET /api/activity/items` counts only items the caller can access. Use `offset` and `limit`
-(1–100, default 100) and follow `nextOffset` until it is null. Items in the trash are excluded
+(1–100, default 100) and follow `nextOffset` until it is `null`. Items in the trash are excluded
 from the catalog and cannot be edited, assigned or started until restored.
 
 Submitted work remains in the review queue even after the trash is emptied. If the definition is unavailable,
@@ -139,6 +127,10 @@ Review of saved attempts uses `UnifiedAttemptResultPanel`.
 
 `/api/activity` serves plugins, items, versions, assignments, attempts, results, analytics and the question bank. The catalog, editor and runner use the shared organization context from `/api/workspace/context` without requiring `chat.use`. The client ignores late responses after an organization switch.
 
+The catalog and [Workspace search](WORKSPACE_ARCHITECTURE.en.md) show default built-in descriptions in the [request locale](INTERNATIONALIZATION.en.md). The `q` filter matches the title and displayed description before pagination. Translation applies only to recognized default text on authorless items. Item details return the saved description for editing. Duplicating an item saves the title suffix and any built-in default description in the request locale. Authored descriptions are copied as written.
+
+The API returns a system message in the request locale or the teacher’s original comment in `evaluation.feedback`. The server first checks access and removes undisclosed results. Until publication the participant sees a pending notice and has no access to scores or comments. Changing language leaves attempt history intact.
+
 The client sends `X-Platform-Organization`. Exercise endpoints also accept `X-Education-Organization` and `organizationId` in the query or JSON body. Conflicting identifiers return `400 conflicting_organization_context`.
 
 [Activity permissions](../../apps/backend/migrations/activity/001_activity_engine.sql) govern browsing and running activities (`activity.use`), creation (`activity.create`), assignment (`activity.assign`) and review (`activity.review`). Only the author or an organization administrator with `activity.create` can edit an activity.
@@ -149,7 +141,7 @@ When the `activity` module is disabled, its API returns `404 module_unavailable`
 
 Assigning to `targetType=room` requires `activity.assign` and current access to the chat. `ChatRoomVisibility` selects participants with `activity.use` for their actual account, organization and room context. Leaving the room ends access through that assignment.
 
-`ActivityDomainPolicyInterface::assignmentAccess` checks assignment access. `GET /api/activity/assignments` applies `offset` and `limit` (1–100, default 100) after checking access and module availability. Assignments are ordered newest first. Pass `nextOffset` as `offset` with the same filters until it is null.
+`ActivityDomainPolicyInterface::assignmentAccess` checks assignment access. `GET /api/activity/assignments` applies `offset` and `limit` (1–100, default 100) after checking access and module availability. Assignments are ordered newest first. Pass `nextOffset` as `offset` with the same filters until it is `null`.
 
 Authors, reviewers and parents need a separate participant grant to run an assignment. For Education targets, `EducationActivityDomainPolicy` checks the student's current account link, group enrollment and processing restrictions. Parents can view a child's data only through a confirmed family link. Attempts restricted for the family are excluded from history and aggregate calculations.
 
