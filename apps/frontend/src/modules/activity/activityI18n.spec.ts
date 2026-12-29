@@ -8,7 +8,7 @@ import {
   attemptReasonLabel,
   attemptStateLabel,
   questionTypeLabel,
-  typingSubmodeLabel,
+  typingPracticeModeLabel,
 } from './activityI18n';
 
 const initial = i18n.global.locale.value;
@@ -17,6 +17,23 @@ afterEach(() => {
 });
 
 describe('activity labels', () => {
+  it.each([
+    ['ru', 'Дзен', 'Предложения', 'Цифры и знаки', 'Точность', 'Время', 'Слова'],
+    ['en', 'Zen', 'Sentences', 'Numbers and punctuation', 'Accuracy', 'Time', 'Words'],
+  ] as const)(
+    'distinguishes typing exercises from their timer in %s',
+    (locale, zen, sentences, numbers, accuracy, time, words) => {
+      i18n.global.locale.value = locale;
+      expect(typingPracticeModeLabel('zen', 'time')).toBe(zen);
+      expect(typingPracticeModeLabel('words', 'zen')).toBe(zen);
+      expect(typingPracticeModeLabel('sentences', 'time')).toBe(sentences);
+      expect(typingPracticeModeLabel('numbers', 'time')).toBe(numbers);
+      expect(typingPracticeModeLabel('accuracy', 'time')).toBe(accuracy);
+      expect(typingPracticeModeLabel('words', 'time')).toBe(time);
+      expect(typingPracticeModeLabel('words', 'words')).toBe(words);
+    },
+  );
+
   it('uses the account locale for plural endings and decimal points', () => {
     i18n.global.locale.value = 'ru';
     expect(activityCount('points', 1)).toBe('1 балл');
@@ -34,14 +51,14 @@ describe('activity labels', () => {
     expect(activityStatusLabel('PUBLISHED')).toBe(actT('statusPUBLISHED'));
     expect(activityCategoryLabel('typing')).toBe(actT('category_typing'));
     expect(questionTypeLabel('true_false')).toBe(actT('questionType_true_false'));
-    expect(typingSubmodeLabel('custom')).toBe(actT('typingSubmodeCustom'));
+    expect(typingPracticeModeLabel('custom')).toBe(actT('typingSubmodeCustom'));
     expect(attemptStateLabel('IN_PROGRESS')).toBe(actT('inProgressState'));
     expect(attemptReasonLabel('attempt_started')).toBe(actT('attemptStarted'));
     for (const label of [
       activityStatusLabel,
       activityCategoryLabel,
       questionTypeLabel,
-      typingSubmodeLabel,
+      typingPracticeModeLabel,
       attemptStateLabel,
       attemptReasonLabel,
     ]) {

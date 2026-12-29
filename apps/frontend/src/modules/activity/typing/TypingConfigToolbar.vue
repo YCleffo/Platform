@@ -8,12 +8,8 @@ import AppTabs from '@/shared/ui/navigation/AppTabs.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import { useMediaQuery } from '@/shared/composables/useMediaQuery';
 import { actT, typingPracticeModeLabel } from '../activityI18n';
-import type {
-  TypingArenaConfig,
-  TypingLanguage,
-  TypingPracticeMode,
-  TypingSubmode,
-} from './typingEngine';
+import { isTypingSubmode, typingPracticeModes, type TypingPracticeMode } from '../typingModes';
+import type { TypingArenaConfig, TypingLanguage } from './typingEngine';
 
 const props = defineProps<{
   config: TypingArenaConfig;
@@ -36,20 +32,11 @@ const practiceMode = computed<TypingPracticeMode>(() =>
 const isCode = computed(() => ['python', 'js', 'code'].includes(practiceMode.value));
 const wordPractice = computed(() => ['time', 'words'].includes(practiceMode.value));
 const modes = computed(() => {
-  const options: TypingPracticeMode[] = [
-    'time',
-    'words',
-    'quote',
-    'zen',
-    'keys',
-    'python',
-    'js',
-    'custom',
-  ];
-  if (practiceMode.value === 'code') options.splice(7, 0, 'code');
+  const options: TypingPracticeMode[] = [...typingPracticeModes];
+  if (practiceMode.value === 'code') options.splice(options.indexOf('custom'), 0, 'code');
   return options.map((value) => ({
     value,
-    label: typingPracticeModeLabel(value, value),
+    label: typingPracticeModeLabel(value),
   }));
 });
 const timeLimits = computed(() =>
@@ -78,9 +65,8 @@ function selectMode(value: string): void {
       submode: 'words',
       language: value === 'keys' ? props.config.language : 'en',
     });
-  } else {
-    const submode = value as TypingSubmode;
-    emit('update-config', { submode, mode: submode === 'time' ? 'words' : submode });
+  } else if (isTypingSubmode(value)) {
+    emit('update-config', { submode: value, mode: value === 'time' ? 'words' : value });
   }
 }
 </script>

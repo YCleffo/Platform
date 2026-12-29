@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
-import { actT, activityCount } from '@/modules/activity/activityI18n';
+import { actT, activityCount, typingPracticeModeLabel } from '@/modules/activity/activityI18n';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { ApiError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
@@ -131,7 +131,7 @@ const difficultyOptions = computed(() => [
 const typingModeOptions = computed(() =>
   ['words', 'sentences', 'numbers', 'code', 'accuracy', 'keys', 'python', 'js'].map((mode) => ({
     value: mode,
-    label: t(`education.typingMode_${mode}`),
+    label: typingPracticeModeLabel(mode),
   })),
 );
 const durationOptions = computed(() =>

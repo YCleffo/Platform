@@ -2,7 +2,9 @@
 import ActivityHistoryNotice from '../ActivityHistoryNotice.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { useEducationFeedback } from '../resources';
-import { actT } from '@/modules/activity/activityI18n';
+import { actT, typingPracticeModeLabel } from '@/modules/activity/activityI18n';
+import { typingPracticeModes } from '@/modules/activity/typingModes';
+import { computed } from 'vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
@@ -16,6 +18,9 @@ import { formatNumber, formatPercent } from '@/shared/formatting/number';
 const { stateError } = useEducationFeedback();
 
 const { t, locale } = useEducationI18n();
+const practiceLabels = computed(() =>
+  typingPracticeModes.map((mode) => typingPracticeModeLabel(mode)).join(' · '),
+);
 const organization = () => studentSession.organizationId;
 const {
   items,
@@ -103,11 +108,7 @@ function latest(code: string): string {
         <template #meta>
           <p class="app-caption">
             {{ t('education.activityLanguages') }} ·
-            {{
-              activity.code === 'platform-logic'
-                ? t('education.logicModes')
-                : t('education.typingModes')
-            }}
+            {{ activity.code === 'platform-logic' ? t('education.logicModes') : practiceLabels }}
           </p>
           <p>
             {{

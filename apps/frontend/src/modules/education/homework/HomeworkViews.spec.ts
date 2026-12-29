@@ -589,6 +589,10 @@ describe('Homework teacher form', () => {
       const wrapper = open(HomeworkForm);
       await flushPromises();
       await wrapper.get('select:has(option[value="activity"])').setValue('activity');
+      await wrapper.get('select:has(option[value="platform-typing"])').setValue('platform-typing');
+      const modes = wrapper.get('#activity-config-typing-mode');
+      expect(modes.get('option[value="numbers"]').text()).toBe(actT('typingNumbersAndPunctuation'));
+      expect(modes.get('option[value="python"]').text()).toBe(actT('typingPython'));
       await wrapper
         .get('select:has(option[value="platform-typing"])')
         .setValue('platform-math-sprint');

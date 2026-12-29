@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreAdminSession } from '@/core/admin/session';
+import { ApiResponseError } from '@/shared/api/errors';
 import { activityApi as canonicalActivityApi } from '@/modules/activity/activityApi';
 import { educationApi } from './api';
 import { parentApi } from './parent/api';
@@ -17,6 +20,89 @@ afterEach(() => {
   vi.unstubAllGlobals();
   coreAdminSession.clear();
 });
+
+it.each([
+  ['platform-typing', 'TypingConfig', 'typing'],
+  ['platform-logic', 'LogicConfig', 'web-game'],
+] as const)(
+  'accepts the documented defaults, choices and limits for %s assignments',
+  async (code, schema, kind) => {
+    const contract = JSON.parse(
+      readFileSync(resolve('../../contracts/openapi/education-activities.yaml'), 'utf8'),
+    );
+    const fields: Record<
+      string,
+      { default?: unknown; enum?: string[]; minimum?: number; maximum?: number }
+    > = contract.components.schemas[schema].properties;
+    const defaults = Object.fromEntries(
+      Object.entries(fields).map(([name, rule]) => [
+        name,
+        name === 'maxAttempts' ? 1 : rule.default,
+      ]),
+    );
+    const definition = (config: Record<string, unknown>) => ({
+      id: logicActivity,
+      code,
+      name: code,
+      kind,
+      contractVersion: 1,
+      enabled: true,
+      config: {},
+      metrics: [],
+      requiredPermission: 'education.activities.use',
+      assignments: [
+        {
+          id: assignment,
+          activityId: logicActivity,
+          activityCode: code,
+          activityName: code,
+          studentId: student,
+          groupId: null,
+          config,
+          effectiveConfig: { ...defaults, ...config },
+          opensAt: null,
+          dueAt: null,
+          completion: null,
+        },
+      ],
+    });
+    const request = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal('fetch', request);
+    coreAdminSession.set({
+      accessToken: 'token',
+      refreshToken: 'refresh',
+      accessExpiresAt: '',
+      sessionExpiresAt: '',
+      sessionId: person,
+    });
+    async function check(config: Record<string, unknown>, valid: boolean) {
+      const data = definition(config);
+      request.mockResolvedValueOnce(success(data));
+      const response = expect(studentPortalApi.activityConfig(org, code), JSON.stringify(config));
+      if (valid) await response.resolves.toEqual(data);
+      else await response.rejects.toBeInstanceOf(ApiResponseError);
+    }
+    await check({}, true);
+    for (const [name, { enum: choices, minimum, maximum }] of Object.entries(fields)) {
+      if (choices) {
+        for (const value of choices) await check({ [name]: value }, true);
+        await check({ [name]: 'unknown' }, false);
+      }
+      if (minimum !== undefined && maximum !== undefined) {
+        for (const value of [minimum, maximum]) await check({ [name]: value }, true);
+        for (const value of [minimum - 1, minimum + 0.5, maximum + 1])
+          await check({ [name]: value }, false);
+      }
+    }
+    if (code === 'platform-typing') {
+      await check({ mode: 'time' }, false);
+      await check({ numbers: 1 }, false);
+      await check({ punctuation: 'false' }, false);
+      await check({ customText: '𝟙'.repeat(4000) }, true);
+      await check({ customText: 'a'.repeat(4001) }, false);
+    }
+  },
+);
 
 it('reads the updated assignment page immediately after a revocation through Activity', async () => {
   const createdAt = '2026-12-21T10:15:00Z';

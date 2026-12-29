@@ -1,3 +1,4 @@
+import { isTypingMode, isTypingSubmode } from '@/modules/activity/typingModes';
 import {
   hasValidActivityScores,
   isAttemptStatus,
@@ -137,19 +138,23 @@ const definitionGuard: Guard<StudentActivityDefinition> = (v): v is StudentActiv
   record(v.config) &&
   Array.isArray(v.metrics) &&
   text(v.requiredPermission);
+const optionalInteger = (value: unknown, min: number, max: number): boolean =>
+  value === undefined || (integer(value) && value >= min && value <= max);
 const activityConfigGuard: Guard<ActivityConfig> = (v): v is ActivityConfig =>
   record(v) &&
   (v.language === 'ru' || v.language === 'en') &&
-  (v.timeLimitSeconds === undefined || integer(v.timeLimitSeconds)) &&
-  (v.mode === undefined ||
-    ['words', 'sentences', 'numbers', 'code', 'accuracy', 'keys', 'python', 'js'].some(
-      (value) => value === v.mode,
-    )) &&
-  (v.difficulty === undefined || [1, 2, 3].some((value) => value === v.difficulty)) &&
-  (v.rounds === undefined || v.rounds === 5 || v.rounds === 10) &&
-  (v.minAccuracy === undefined || number(v.minAccuracy)) &&
-  (v.targetWpm === undefined || number(v.targetWpm)) &&
-  (v.maxAttempts === undefined || integer(v.maxAttempts));
+  (v.mode === undefined || isTypingMode(v.mode)) &&
+  (v.submode === undefined || isTypingSubmode(v.submode)) &&
+  optionalInteger(v.timeLimitSeconds, 10, 600) &&
+  optionalInteger(v.wordCount, 5, 250) &&
+  optionalInteger(v.difficulty, 1, 3) &&
+  optionalInteger(v.rounds, 3, 20) &&
+  optionalInteger(v.minAccuracy, 0, 100) &&
+  optionalInteger(v.targetWpm, 0, 300) &&
+  optionalInteger(v.maxAttempts, 1, 20) &&
+  (v.punctuation === undefined || typeof v.punctuation === 'boolean') &&
+  (v.numbers === undefined || typeof v.numbers === 'boolean') &&
+  (v.customText === undefined || (text(v.customText) && [...v.customText].length <= 4000));
 const assignmentGuard: Guard<StudentAssignment> = (v): v is StudentAssignment =>
   record(v) &&
   uuid(v.id) &&

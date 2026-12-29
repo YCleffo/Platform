@@ -22633,7 +22633,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 277,
+          "line": 282,
           "routes": [
             "/education",
             "/parent",
@@ -44040,7 +44040,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 303,
+          "line": 308,
           "action": "activities",
           "owner": "studentPortalApi"
         }
@@ -44132,7 +44132,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 311,
+          "line": 316,
           "action": "activityConfig",
           "owner": "studentPortalApi"
         }
@@ -44263,7 +44263,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/student/StudentActivitiesView.vue",
-          "line": 28,
+          "line": 33,
           "routes": [
             "education-student-activities"
           ]
@@ -44337,7 +44337,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 313,
+          "line": 318,
           "action": "attempts",
           "owner": "studentPortalApi"
         }
@@ -44583,7 +44583,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 275,
+          "line": 280,
           "action": "home",
           "owner": "studentPortalApi"
         }
@@ -44986,7 +44986,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 287,
+          "line": 292,
           "action": "diary",
           "owner": "studentPortalApi"
         }
@@ -45073,7 +45073,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 301,
+          "line": 306,
           "action": "lesson",
           "owner": "studentPortalApi"
         }
@@ -45155,7 +45155,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 289,
+          "line": 294,
           "action": "schedule",
           "owner": "studentPortalApi"
         }
@@ -45259,7 +45259,7 @@
       "frontendApi": [
         {
           "file": "apps/frontend/src/modules/education/student/api.ts",
-          "line": 320,
+          "line": 325,
           "action": "typingHistory",
           "owner": "studentPortalApi"
         }

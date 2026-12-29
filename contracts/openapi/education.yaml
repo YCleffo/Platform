@@ -9264,7 +9264,15 @@
           },
           "effectiveConfig": {
             "type": "object",
-            "description": "Проверенные настройки Typing или Logic с заполненными значениями по умолчанию в сведениях об активности ученика.\n\nValidated Typing or Logic settings with defaults filled, returned in the student's activity detail."
+            "anyOf": [
+              {
+                "$ref": "./education-activities.yaml#/components/schemas/TypingConfig"
+              },
+              {
+                "$ref": "./education-activities.yaml#/components/schemas/LogicConfig"
+              }
+            ],
+            "description": "В сведениях об активности ученика сервер дополняет config значениями по умолчанию из схемы Typing или Logic. Если лимит не задан, maxAttempts равен 1.\n\nIn the student's activity detail, the server fills in missing config fields from the Typing or Logic schema. If no attempt limit is set, maxAttempts is 1."
           },
           "groupName": {
             "type": "string",

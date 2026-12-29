@@ -16,6 +16,34 @@ describe('TypingArenaPlugin', () => {
     vi.useRealTimers();
   });
 
+  it('updates the assigned exercise and free practice labels when the language changes', async () => {
+    const original = i18n.global.locale.value;
+    const wrapper = mount(TypingArenaPlugin, {
+      global,
+      props: {
+        assigned: true,
+        exercise: { promptText: '123', mode: 'numbers', submode: 'time', timeLimitSeconds: 30 },
+      },
+    });
+    try {
+      for (const [locale, title, zen, focus] of [
+        ['ru', 'Цифры и знаки', 'Дзен', 'Фокус'],
+        ['en', 'Numbers and punctuation', 'Zen', 'Focus'],
+      ] as const) {
+        i18n.global.locale.value = locale;
+        await wrapper.setProps({ assigned: true });
+        expect(wrapper.get('.uact-arena__assigned-banner').text()).toContain(title);
+        await wrapper.setProps({ assigned: false });
+        const toolbar = wrapper.get('.uact-arena__toolbar');
+        expect(toolbar.text()).toContain(zen);
+        expect(toolbar.findAll('button').some((button) => button.text() === focus)).toBe(true);
+      }
+    } finally {
+      wrapper.unmount();
+      i18n.global.locale.value = original;
+    }
+  });
+
   it('highlights errors per character, handles backspace, and auto-submits in words mode', async () => {
     const wrapper = mount(TypingArenaPlugin, {
       global,

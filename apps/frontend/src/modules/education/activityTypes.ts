@@ -1,4 +1,5 @@
 import type { ActivityScore } from '@/modules/activity/activityApi';
+import type { TypingMode } from '@/modules/activity/typingModes';
 import type { Page } from './educationTypes';
 
 export type ActivityLanguage = 'ru' | 'en';
@@ -49,20 +50,6 @@ export function homeworkActivityCode(assignment: { type: string; activityCode: s
   if (assignment.type === 'typing') return 'platform-typing';
   return assignment.type === 'activity' ? assignment.activityCode : null;
 }
-
-export type TypingMode =
-  | 'words'
-  | 'sentences'
-  | 'numbers'
-  | 'code'
-  | 'accuracy'
-  | 'zen'
-  | 'quote'
-  | 'custom'
-  | 'time'
-  | 'keys'
-  | 'python'
-  | 'js';
 
 export interface ActivityConfig {
   language?: ActivityLanguage;

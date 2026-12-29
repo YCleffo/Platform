@@ -2,7 +2,7 @@ import { formatNumber } from '@/shared/formatting/number';
 import { i18n } from '@/shared/i18n';
 import { codeLabel } from '@/shared/i18n/codeLabel';
 import type { ActivityAttempt } from './activityApi';
-import type { TypingSubmode } from './typing/typingEngine';
+import type { TypingMode, TypingSubmode } from './typingModes';
 
 const dict = {
   ru: {
@@ -132,15 +132,15 @@ const dict = {
     typingCorrections: 'Исправления',
     typingTime: 'Время',
     typingWords: 'Слова',
-    typingSubmodeTime: 'Время',
-    typingSubmodeWords: 'Слова',
-    typingSubmodeQuote: 'Текст',
-    typingSubmodeZen: 'Zen',
+    typingSentences: 'Предложения',
+    typingNumbersAndPunctuation: 'Цифры и знаки',
+    typingSubmodeQuote: 'Цитата',
+    typingSubmodeZen: 'Дзен',
     typingSubmodeCustom: 'Свой текст',
     typingKeys: 'Клавиши',
     typingPython: 'Код Python',
     typingJavaScript: 'Код JavaScript',
-    typingCode: 'Код',
+    typingCode: 'Простой код',
     typingPracticeTab: 'Печать',
     typingRecordsTab: 'Рекорды и статистика',
     typingRecordsLabel: 'Разделы тренажёра печати',
@@ -186,7 +186,7 @@ const dict = {
     typingPracticeMode: 'Режим тренировки',
     typingPracticeLanguage: 'Язык текста',
     typingLevelNumber: 'Уровень {level}',
-    typingFocusMode: 'Zen-фокус',
+    typingFocusMode: 'Фокус',
     typingCustomTextPlaceholder: 'Вставьте или введите свой текст для тренировки...',
     typingApplyCustomText: 'Применить текст',
     typingClickToFocus: 'Нажмите на область текста или перейдите к ней клавишей Tab',
@@ -194,7 +194,7 @@ const dict = {
     typingRestart: 'Заново',
     typingRepeatSame: 'Повторить текст',
     typingNewTest: 'Новая тренировка',
-    typingZenHint: 'Свободный режим: печатайте в своём ритме и нажмите «Завершить»',
+    typingZenHint: 'Печатайте в своём темпе. Когда закончите, нажмите «Завершить».',
     typingResultTitle: 'Результаты тренировки',
     typingSpeedGraph: 'Скорость печати и ошибки',
     typingHistoryTitle: 'История результатов',
@@ -576,15 +576,15 @@ const dict = {
     typingCorrections: 'Corrections',
     typingTime: 'Time',
     typingWords: 'Words',
-    typingSubmodeTime: 'Time',
-    typingSubmodeWords: 'Words',
+    typingSentences: 'Sentences',
+    typingNumbersAndPunctuation: 'Numbers and punctuation',
     typingSubmodeQuote: 'Quote',
     typingSubmodeZen: 'Zen',
     typingSubmodeCustom: 'Custom',
     typingKeys: 'Keys',
     typingPython: 'Python',
     typingJavaScript: 'JavaScript',
-    typingCode: 'Code',
+    typingCode: 'Simple code',
     typingPracticeTab: 'Practice',
     typingRecordsTab: 'Records and statistics',
     typingRecordsLabel: 'Typing trainer sections',
@@ -630,7 +630,7 @@ const dict = {
     typingPracticeMode: 'Practice mode',
     typingPracticeLanguage: 'Text language',
     typingLevelNumber: 'Level {level}',
-    typingFocusMode: 'Zen Focus',
+    typingFocusMode: 'Focus',
     typingCustomTextPlaceholder: 'Paste or type your custom practice text here...',
     typingApplyCustomText: 'Use text',
     typingClickToFocus: 'Click the text area or focus it with Tab',
@@ -638,7 +638,7 @@ const dict = {
     typingRestart: 'Restart',
     typingRepeatSame: 'Repeat same text',
     typingNewTest: 'New test',
-    typingZenHint: 'Zen mode: type freely at your own pace and click Submit when done',
+    typingZenHint: 'Type at your own pace. Select Submit when you finish.',
     typingResultTitle: 'Training Results',
     typingSpeedGraph: 'Typing speed and errors',
     typingHistoryTitle: 'Recent Results',
@@ -993,22 +993,23 @@ export function attemptTransitionLabel(previous: string | null, next: string): s
     : attemptStateLabel(next);
 }
 
-export const typingSubmodeKeys = {
-  time: 'typingSubmodeTime',
-  words: 'typingSubmodeWords',
+const typingModeKeys = {
+  time: 'typingTime',
+  words: 'typingWords',
+  sentences: 'typingSentences',
+  numbers: 'typingNumbersAndPunctuation',
+  accuracy: 'typingAccuracy',
+  keys: 'typingKeys',
+  python: 'typingPython',
+  js: 'typingJavaScript',
+  code: 'typingCode',
   quote: 'typingSubmodeQuote',
   zen: 'typingSubmodeZen',
   custom: 'typingSubmodeCustom',
-} as const satisfies Record<TypingSubmode, keyof (typeof dict)['en']>;
+} as const satisfies Record<TypingMode | TypingSubmode, ActivityMessage>;
 
-export function typingSubmodeLabel(value: string): string {
-  return activityLabel(typingSubmodeKeys, value, 'activity.otherTypingMode');
-}
-
-export function typingPracticeModeLabel(mode: string, submode: string): string {
-  if (mode === 'keys') return actT('typingKeys');
-  if (mode === 'python') return actT('typingPython');
-  if (mode === 'js') return actT('typingJavaScript');
-  if (mode === 'code') return actT('typingCode');
-  return typingSubmodeLabel(submode);
+export function typingPracticeModeLabel(mode: string, submode = mode): string {
+  // The plugin accepts Zen in either field. A timed exercise retains its content type.
+  const key = submode === 'zen' || mode === 'words' ? submode : mode;
+  return activityLabel(typingModeKeys, key, 'activity.otherTypingMode');
 }

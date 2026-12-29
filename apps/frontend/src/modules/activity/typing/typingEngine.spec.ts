@@ -178,6 +178,9 @@ describe('typingEngine', () => {
       isZen: true,
     });
     expect(resolveTypingContext({ promptText: '' }, config).isZen).toBe(true);
+    const freeText = defaultTypingArenaConfig({ mode: 'quote', submode: 'zen' });
+    expect(freeText.submode).toBe('zen');
+    expect(resolveTypingContext({}, freeText, true).isZen).toBe(true);
   });
 
   it('maps history rows and appends deduplicated telemetry samples', () => {

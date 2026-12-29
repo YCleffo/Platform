@@ -1,20 +1,7 @@
 import { LOCALE_TAGS } from '@/shared/i18n/locales';
 import type { ActivityAttempt } from '../activityApi';
+import { isTypingMode, isTypingSubmode, type TypingMode, type TypingSubmode } from '../typingModes';
 
-export type TypingSubmode = 'time' | 'words' | 'quote' | 'zen' | 'custom';
-export type TypingMode =
-  | 'words'
-  | 'sentences'
-  | 'numbers'
-  | 'code'
-  | 'quote'
-  | 'zen'
-  | 'accuracy'
-  | 'custom'
-  | 'keys'
-  | 'python'
-  | 'js';
-export type TypingPracticeMode = TypingSubmode | 'keys' | 'python' | 'js' | 'code';
 export type TypingLanguage = 'en' | 'ru';
 
 export interface TypingArenaConfig {
@@ -341,15 +328,9 @@ export function resolveTypingContext(
   readonly = false,
 ): TypingEffectiveContext {
   const promptText = String(exercise.promptText ?? '');
-  const rawSubmode = String(exercise.submode ?? config.submode ?? 'time');
-  let submode: TypingSubmode;
-  if (rawSubmode === 'zen' || exercise.mode === 'zen') {
-    submode = 'zen';
-  } else if (rawSubmode === 'words' || rawSubmode === 'quote' || rawSubmode === 'custom') {
-    submode = rawSubmode;
-  } else {
-    submode = 'time';
-  }
+  const rawSubmode = exercise.submode ?? config.submode;
+  const submode =
+    exercise.mode === 'zen' ? 'zen' : isTypingSubmode(rawSubmode) ? rawSubmode : 'time';
   return {
     promptText,
     submode,
@@ -420,30 +401,12 @@ export function buildTypingTelemetry(params: {
 }
 
 export function defaultTypingArenaConfig(partial?: Record<string, unknown>): TypingArenaConfig {
-  const rawSub = String(partial?.submode ?? 'time');
-  const submode: TypingSubmode = ['time', 'words', 'quote', 'zen', 'custom'].includes(rawSub)
-    ? (rawSub as TypingSubmode)
-    : 'time';
-  const rawMode = String(partial?.mode ?? 'words');
-  const mode: TypingMode = [
-    'words',
-    'sentences',
-    'numbers',
-    'code',
-    'quote',
-    'zen',
-    'accuracy',
-    'custom',
-    'keys',
-    'python',
-    'js',
-  ].includes(rawMode)
-    ? (rawMode as TypingMode)
-    : 'words';
+  const submode = isTypingSubmode(partial?.submode) ? partial.submode : 'time';
+  const mode = isTypingMode(partial?.mode) ? partial.mode : 'words';
   const diff = Number(partial?.difficulty ?? 1);
   return {
     language: partial?.language === 'ru' ? 'ru' : 'en',
-    submode: mode === 'zen' ? 'zen' : mode === 'quote' ? 'quote' : submode,
+    submode: mode === 'zen' || submode === 'zen' ? 'zen' : mode === 'quote' ? 'quote' : submode,
     mode,
     timeLimitSeconds: Math.max(10, Math.min(600, Number(partial?.timeLimitSeconds) || 60)),
     wordCount: Number(partial?.wordCount ?? 30),
