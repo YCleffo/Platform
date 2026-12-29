@@ -1,7 +1,9 @@
 import { i18n } from '@/shared/i18n';
 import { createPinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
+import { provideHeaderSearch } from '@/shared/navigation/headerSearch';
+import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import UniversalMessenger from './UniversalMessenger.vue';
 import ChatRoomMembersDialog from './ChatRoomMembersDialog.vue';
@@ -427,8 +429,7 @@ describe('UniversalMessenger', () => {
     wrapper.unmount();
   });
 
-  it('moves the one search field and message results between mobile chats and an open room', async () => {
-    const resetPlayer = vi.spyOn(mediaController, 'reset');
+  function setupMobileSearch() {
     vi.stubGlobal('matchMedia', (media: string) => ({
       media,
       matches: true,
@@ -438,7 +439,7 @@ describe('UniversalMessenger', () => {
     vi.mocked(chatApi.searchMessages).mockResolvedValue({
       items: [
         {
-          id: 'message-result',
+          id: 'msg-1',
           roomId: 'room-1',
           roomTitle: 'Math Group',
           senderName: 'Teacher One',
@@ -449,6 +450,63 @@ describe('UniversalMessenger', () => {
       hasMore: false,
       offset: 0,
     });
+  }
+
+  it('closes the shared mobile search panel when a hit is in the current room', async () => {
+    setupMobileSearch();
+    let panel!: ReturnType<typeof provideHeaderSearch>;
+    const wrapper = mount(
+      {
+        setup() {
+          panel = provideHeaderSearch(
+            { name: 'chat', path: '/chat/room-1' },
+            () => true,
+            () => true,
+          );
+          return () =>
+            h('div', [
+              h('header', [
+                h('button', { 'data-header-search-trigger': '' }, chatT('search')),
+                h('div', { ref: panel.target }),
+              ]),
+              h(UniversalMessenger, {
+                organizationId: 'org-1',
+                currentPersonId: 'person-1',
+                initialRoomId: 'room-1',
+              }),
+            ]);
+        },
+      },
+      {
+        attachTo: document.body,
+        global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
+      },
+    );
+    try {
+      await flushPromises();
+      const trigger = wrapper.get<HTMLButtonElement>('[data-header-search-trigger]').element;
+      wrapper.getComponent(AppSearchField).vm.focus();
+      await nextTick();
+      const field = wrapper.get<HTMLInputElement>('#uchat-search');
+      expect(panel.opened.value).toBe(true);
+      await field.setValue('message');
+      await vi.waitFor(() =>
+        expect(wrapper.get('.uchat__main').text()).toContain('Message from shared search'),
+      );
+      await wrapper.get('.uchat__main .chat-message-search-results button').trigger('click');
+      await flushPromises();
+      expect(panel.opened.value).toBe(false);
+      expect(field.element.value).toBe('');
+      expect(document.activeElement).toBe(trigger);
+      expect(wrapper.get('.uchat__msg--highlighted').text()).toContain('Hello teacher');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('moves the one search field and message results between mobile chats and an open room', async () => {
+    const resetPlayer = vi.spyOn(mediaController, 'reset');
+    setupMobileSearch();
     const wrapper = mount(UniversalMessenger, {
       attachTo: document.body,
       props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },

@@ -25,6 +25,7 @@ export interface HeaderSearch {
   usesPanel: (mode: HeaderSearchField['mode']) => boolean;
   register: (field: HeaderSearchField) => () => void;
   open: (trigger?: HTMLElement) => void;
+  close: () => void;
 }
 
 export const headerSearchKey: InjectionKey<HeaderSearch> = Symbol('header-search');
@@ -95,6 +96,7 @@ export function provideHeaderSearch(
       };
     },
     open,
+    close,
   });
 
   watch(

@@ -17,7 +17,7 @@ export function useChatMessagePresentation(options: {
   organizationId: Ref<string>;
   currentPersonId: Ref<string>;
   messages: Ref<ChatMessage[]>;
-  timezone: Ref<string>;
+  timezone: Readonly<Ref<string | undefined>>;
 }) {
   const { locale } = useI18n();
 

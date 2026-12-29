@@ -169,7 +169,7 @@ export function createZonedTimeFormatter(locale: string, timezone?: string): Int
   });
 }
 
-export function formatZonedTime(instant: string, locale: string, timezone: string): string {
+export function formatZonedTime(instant: string, locale: string, timezone?: string): string {
   return createZonedTimeFormatter(locale, timezone).format(new Date(instant));
 }
 

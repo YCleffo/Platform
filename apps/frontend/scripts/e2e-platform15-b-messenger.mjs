@@ -457,7 +457,14 @@ async function main() {
       .locator('.uchat__msg--highlighted .uchat__msg-body')
       .getByText(query, { exact: true })
       .waitFor({ timeout: 10_000 });
-    if (!mobileSearch) {
+    if (mobileSearch) {
+      assert.equal(await searchInput.inputValue(), '', 'Opening a message must clear mobile search');
+      assert.ok(
+        await teacherCtx.page.getByTestId('header-search-trigger').evaluate(button =>
+          button === document.activeElement && !button.closest('[inert]')),
+        'Opening a result in the current room must close search and restore header focus',
+      );
+    } else {
       await searchInput.fill('');
     }
 

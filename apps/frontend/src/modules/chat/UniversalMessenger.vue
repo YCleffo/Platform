@@ -55,7 +55,6 @@ const props = withDefaults(
     initialRoomId: '',
     contextType: '',
     contextId: '',
-    timezone: 'UTC',
     headingLevel: 2,
   },
 );
@@ -291,7 +290,8 @@ async function onForwardTo(targetRoomId: string): Promise<void> {
 
 function onSearchJump(roomId: string, messageId: string): void {
   showMobileSearch.value = false;
-  searchQuery.value = '';
+  if (shellSearch) shellSearch.close();
+  else searchQuery.value = '';
   void jumpToMessage(roomId, messageId);
 }
 

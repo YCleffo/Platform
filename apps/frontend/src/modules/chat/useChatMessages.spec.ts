@@ -37,7 +37,7 @@ describe('useChatMessages', () => {
   it('groups messages by the account day, including after a timezone change', () => {
     const before = message({ id: 'before', createdAt: '2026-11-20T18:59:00Z' });
     const after = message({ id: 'after', createdAt: '2026-11-20T19:01:00Z' });
-    const timezone = ref('UTC');
+    const timezone = ref<string | undefined>('UTC');
     let presentation!: ReturnType<typeof useChatMessagePresentation>;
     const wrapper = mount(
       {
@@ -58,7 +58,11 @@ describe('useChatMessages', () => {
       timezone.value = 'Asia/Yekaterinburg';
       expect(presentation.metaFor(after).dayLabel).not.toBe('');
       expect(presentation.metaFor(after).showSender).toBe(true);
+      timezone.value = undefined;
+      const browserTime = presentation.formatRoomTime(before.createdAt);
+      expect(browserTime).not.toBe('');
       timezone.value = 'Invalid/Timezone';
+      expect(presentation.formatRoomTime(before.createdAt)).toBe(browserTime);
       expect(presentation.formatRoomTime(before.createdAt)).not.toBe('');
       expect(presentation.formatRoomTime('bad-date')).toBe('');
     } finally {
