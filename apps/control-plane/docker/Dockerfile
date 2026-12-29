@@ -73,6 +73,10 @@ COPY src /app/src
 
 RUN COMPOSER_CACHE_DIR=/tmp/cache composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 
+# Compose and CI provide --build-context server-notices=infra/licenses.
+# Reserve the name locally so a missing context cannot trigger a registry pull.
+FROM scratch AS server-notices
+
 # ---------------------------------------------------------------------
 # Production image
 # ---------------------------------------------------------------------
@@ -98,6 +102,7 @@ RUN mkdir -p /app/var/cache /app/var/log \
     && chown -R www-data:www-data /data /config
 
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+COPY --from=server-notices /frankenphp.txt /usr/local/share/licenses/frankenphp.txt
 
 USER www-data
 

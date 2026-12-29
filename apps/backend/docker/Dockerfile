@@ -128,6 +128,10 @@ RUN --mount=type=cache,target=/tmp/cache \
     && rm composer.lock composer.json
 
 
+# Compose and CI provide --build-context server-notices=infra/licenses.
+# Reserve the name locally so a missing context cannot trigger a registry pull.
+FROM scratch AS server-notices
+
 # ---------------------------------------------------------------------
 # Production image
 # ---------------------------------------------------------------------
@@ -151,5 +155,7 @@ RUN mkdir -p /data/caddy /config/caddy /app/runtime/cache/ro /app/runtime/logs \
 
 # The dev target still compiles Xdebug; remove compiler headers only from prod.
 RUN apt-get purge -y linux-libc-dev
+
+COPY --from=server-notices /frankenphp.txt /usr/local/share/licenses/frankenphp.txt
 
 USER www-data

@@ -1,4 +1,19 @@
-Platform Frontend - Third-Party Notices
+Platform • Сторонние компоненты / Third-party notices
+
+Пакеты браузера и их лицензии / Browser packages and licenses
+В сборке / In the production build: licenses/dependencies.json
+Включены версии, обозначения лицензий и оригинальные тексты.
+The file includes versions, license identifiers and original license texts.
+
+Ресурсы PDF.js / PDF.js resources
+
+Таблицы символов Adobe, шрифты Foxit и Liberation, обработчики JBIG2
+и OpenJPEG поставляются с дополнительными уведомлениями в сборке.
+Adobe character maps, Foxit and Liberation fonts, and JBIG2 and OpenJPEG
+decoders have additional notices in the production build.
+licenses/pdfjs-dist.txt
+
+Локальные шрифты / Local fonts
 
 Inter. Copyright 2020 The Inter Project Authors.
 SIL Open Font License 1.1, licenses/Inter-OFL.txt.
@@ -9,15 +24,43 @@ SIL Open Font License 1.1, licenses/Roboto-OFL.txt.
 Space Mono. Copyright 2016 The Space Mono Project Authors.
 SIL Open Font License 1.1, licenses/SpaceMono-OFL.txt.
 
+Значки / Icons
+
 Solar Linear by 480 Design (Damir Tuarshe).
-Source: https://github.com/480-Design/Solar-Icon-Set
+https://github.com/480-Design/Solar-Icon-Set
 CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
-The icons are compiled into a sprite and recolored by Platform.
+Значки собраны в спрайт и окрашиваются темой. На основе Solar созданы
+знак приложения и значки сайта.
+Platform combines the icons into a sprite and applies theme colors.
+The application mark and site icons are adapted from Solar.
 
-QR Code Generator by Project Nayuki, MIT.
-https://www.nayuki.io/page/qr-code-generator-library
-The source copy retains the copyright and license notice.
+Цветовые темы / Color themes
 
-Some theme names and seed colors are based on Monkeytype's public catalog.
+Часть имён и исходных цветов для тем взята из каталога Monkeytype.
+Platform рассчитывает дополнительные оттенки для интерфейса.
+Some theme names and seed colors come from the Monkeytype catalog.
+Platform calculates additional shades for the interface.
 https://github.com/monkeytypegame/monkeytype/tree/master/frontend/static/themes
-The Monkeytype project uses the GNU General Public License 3.0.
+Monkeytype • GPL-3.0 • https://github.com/monkeytypegame/monkeytype/blob/master/LICENSE
+licenses/Monkeytype-GPL-3.0.txt
+
+Генератор QR-кодов / QR Code Generator
+
+Copyright (c) Project Nayuki. (MIT License)
+https://www.nayuki.io/page/qr-code-generator-library
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+- The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+- The Software is provided "as is", without warranty of any kind, express or
+  implied, including but not limited to the warranties of merchantability,
+  fitness for a particular purpose and noninfringement. In no event shall the
+  authors or copyright holders be liable for any claim, damages or other
+  liability, whether in an action of contract, tort or otherwise, arising from,
+  out of or in connection with the Software or the use or other dealings in the
+  Software.

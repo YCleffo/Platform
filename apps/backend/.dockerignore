@@ -26,3 +26,4 @@
 !/bin/storage-backup-bridge.php
 !composer.json
 !composer.lock
+!YII-LICENSE.txt

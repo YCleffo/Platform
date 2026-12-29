@@ -1,8 +1,55 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from 'vite';
 import vue from '@vitejs/plugin-vue';
+
+const licenseFile = 'licenses/dependencies.json';
+
+const bundledLicenses: Plugin = {
+  name: 'platform-bundled-licenses',
+  apply: 'build',
+  generateBundle: {
+    order: 'post',
+    handler(_, bundle) {
+      const asset = bundle[licenseFile];
+      if (asset?.type !== 'asset' || typeof asset.source !== 'string')
+        this.error('Vite did not emit the dependency licenses');
+      const entries: { name: string; version: string; identifier?: string; text?: string }[] =
+        JSON.parse(asset.source);
+      // These npm archives declare a license but omit its text.
+      const supplements = new Map([
+        ['@vue/devtools-api@6.6.4', 'vue-devtools-api-6.6.4.txt'],
+        ['@bufbuild/protobuf@1.10.1', 'bufbuild-protobuf-1.10.1.txt'],
+      ]);
+      for (const entry of entries) {
+        const key = `${entry.name}@${entry.version}`;
+        const file = supplements.get(key);
+        if (file && !entry.text)
+          entry.text = readFileSync(new URL(`./licenses/${file}`, import.meta.url), 'utf8').trim();
+        if (!entry.identifier || !entry.text?.trim()) this.error(`Missing license for ${key}`);
+      }
+      asset.source = JSON.stringify(entries, null, 2);
+
+      // PDF.js ships separate terms alongside its character maps, fonts and decoder assets.
+      const pdfNotices = ['cmaps', 'standard_fonts', 'wasm'].flatMap((folder) => {
+        const directory = new URL(`./node_modules/pdfjs-dist/${folder}/`, import.meta.url);
+        const files = readdirSync(directory).filter((file) => file.startsWith('LICENSE')).sort();
+        if (!files.length) this.error(`Missing PDF.js notices for ${folder}`);
+        return files.map((file) => {
+          const text = readFileSync(new URL(file, directory), 'utf8');
+          if (!text.trim()) this.error(`Empty PDF.js notice: ${folder}/${file}`);
+          return `pdfjs-dist/${folder}/${file}\n\n${text}`;
+        });
+      });
+      this.emitFile({
+        type: 'asset',
+        fileName: 'licenses/pdfjs-dist.txt',
+        source: pdfNotices.join('\n\n'),
+      });
+    },
+  },
+};
 
 // DevTools Kit 7 reads its timeline while Pinia is imported, before Vue can mount.
 // Scope access to the kit itself. The app must still see the browser's actual policy.
@@ -74,7 +121,7 @@ export default defineConfig(({ mode, command }) => {
   };
 
   return {
-    plugins: [vue()],
+    plugins: [vue(), bundledLicenses],
     optimizeDeps: {
       esbuildOptions: {
         plugins: [
@@ -91,6 +138,7 @@ export default defineConfig(({ mode, command }) => {
       },
     },
     build: {
+      license: { fileName: licenseFile },
       rollupOptions: {
         output: {
           onlyExplicitManualChunks: true,

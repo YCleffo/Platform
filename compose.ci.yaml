@@ -309,6 +309,8 @@ services:
     build:
       context: ./apps/control-plane
       dockerfile: docker/Dockerfile
+      additional_contexts:
+        server-notices: ./infra/licenses
       target: app
     restart: "no"
     environment:

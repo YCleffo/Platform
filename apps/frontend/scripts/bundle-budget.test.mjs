@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -87,7 +87,38 @@ async function checkBuild(education) {
         },
       ],
     });
+    await checkNotices(outDir);
   } finally {
     await rm(outDir, { recursive: true, force: true });
+  }
+}
+
+async function checkNotices(outDir) {
+  const built = (file) => readFile(join(outDir, file), 'utf8');
+  assert.match(await built('index.html'), /rel="license"[^>]+href="\/third-party-notices\.txt"/);
+  const notices = await built('third-party-notices.txt');
+  const linked = [...notices.matchAll(/^.*?\b(licenses\/[\w.-]+\.(?:txt|json))\b/gm)].map((match) => match[1]);
+  for (const file of linked) assert.ok((await built(file)).trim(), file);
+  assert.ok(linked.includes('licenses/Monkeytype-GPL-3.0.txt'));
+  for (const font of ['Inter', 'Roboto', 'SpaceMono']) assert.ok(linked.includes('licenses/' + font + '-OFL.txt'));
+
+  assert.ok(linked.includes('licenses/dependencies.json'));
+  const packages = JSON.parse(await built('licenses/dependencies.json'));
+  const { dependencies } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  for (const name of Object.keys(dependencies)) {
+    assert.ok(packages.some((entry) => entry.name === name), 'Missing runtime dependency: ' + name);
+  }
+  for (const entry of packages) {
+    assert.ok(entry.name && entry.version && entry.identifier && entry.text?.trim(), entry.name);
+  }
+
+  assert.ok(linked.includes('licenses/pdfjs-dist.txt'));
+  const pdfNotices = await built('licenses/pdfjs-dist.txt');
+  for (const source of [
+    'cmaps/LICENSE', 'standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION',
+    'wasm/LICENSE_JBIG2', 'wasm/LICENSE_PDFJS_JBIG2', 'wasm/LICENSE_OPENJPEG', 'wasm/LICENSE_PDFJS_OPENJPEG',
+  ]) {
+    const original = await readFile(join(root, 'node_modules/pdfjs-dist', source), 'utf8');
+    assert.ok(pdfNotices.includes(original), 'Missing PDF.js license: ' + source);
   }
 }

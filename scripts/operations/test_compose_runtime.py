@@ -7,6 +7,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TypedDict
 
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = dict(
@@ -18,9 +19,16 @@ SETTINGS = dict(
 )
 
 
-def environments(
-    overrides: dict[str, str], overlay: str | None = None
-) -> dict[str, dict[str, str]]:
+class Build(TypedDict, total=False):
+    additional_contexts: dict[str, str]
+
+
+class Service(TypedDict, total=False):
+    build: Build
+    environment: dict[str, str]
+
+
+def compose_services(overrides: dict[str, str], overlay: str | None = None) -> dict[str, Service]:
     files = ["compose.yaml", *([overlay] if overlay else [])]
     required = {
         key: "synthetic-" + key.lower()
@@ -48,11 +56,34 @@ def environments(
             capture_output=True,
             check=True,
         )
-    services = json.loads(result.stdout)["services"]
+    return json.loads(result.stdout)["services"]
+
+
+def environments(
+    overrides: dict[str, str], overlay: str | None = None
+) -> dict[str, dict[str, str]]:
+    services = compose_services(overrides, overlay)
     return {name: service.get("environment", {}) for name, service in services.items()}
 
 
 class RuntimeComposeTest(unittest.TestCase):
+    def test_production_builds_share_the_server_notices(self) -> None:
+        core = ("backend", "backend-email-worker", "backend-media-worker", "backend-realtime", "backend-scheduler")
+        commercial = ("control-plane", "control-scheduler", "control-outbox-worker")
+        for overlay, expected in (
+            (None, commercial),
+            ("compose.ci.yaml", ("control-migrate",)),
+            ("compose.prod.yaml", core + commercial),
+        ):
+            services = compose_services({}, overlay)
+            for name in expected:
+                with self.subTest(overlay=overlay, name=name):
+                    build = services[name].get("build")
+                    if not build:
+                        self.fail(f"Missing build for {name}")
+                    contexts = build.get("additional_contexts", {})
+                    self.assertEqual(ROOT / "infra/licenses", Path(contexts["server-notices"]))
+
     def assert_runtime(self, services: dict[str, dict[str, str]], settings: dict[str, str]) -> None:
         for key, expected in settings.items():
             service = "backend-scheduler" if key.startswith("MEDIA_CLEANUP_") else "backend"
@@ -92,13 +123,17 @@ class RuntimeComposeTest(unittest.TestCase):
 
     def test_explicit_settings_reach_their_owners_only_in_runtime(self) -> None:
         overrides = {
-            key: str(int(value) + 1) if value.isdigit() else "false"
+            key: str(int(value) + 1) if value.isdigit() else str(value != "true").lower()
             for key, value in SETTINGS.items()
         }
         services = environments(overrides, "compose.ci.yaml")
         self.assert_runtime(services, overrides)
+        # Core CI explicitly disables pre-v4 playback tickets even during a production upgrade.
+        fixed = {"MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS": "false"}
+        self.assertEqual("true", overrides["MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS"])
         for isolated in ("backend-test", "backend-production-smoke", "control-plane-test"):
-            self.assertFalse(overrides.keys() & services[isolated].keys(), isolated)
+            actual = {key: services[isolated][key] for key in overrides.keys() & services[isolated].keys()}
+            self.assertEqual({} if isolated == "control-plane-test" else fixed, actual, isolated)
 
     def test_production_requires_the_worker_even_with_local_overrides(self) -> None:
         services = environments(

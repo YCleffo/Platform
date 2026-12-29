@@ -14,11 +14,46 @@ case "${1:-}" in
 esac
 
 docker image inspect "$smoke_image" >/dev/null
-docker compose --profile "$smoke_profile" run --rm --pull never --no-deps -T --entrypoint sh "$smoke_service" -se <<'SH'
+docker compose --profile "$smoke_profile" run --rm --pull never --no-deps -T -e "SMOKE_PRODUCT=$1" --entrypoint sh "$smoke_service" -se <<'SH'
 test "$(id -u)" -ne 0
 test ! -e /app/tests
 test ! -e /app/.env
 test ! -e /app/vendor/bin/phpunit
+test -s /usr/local/share/licenses/frankenphp.txt
+test -s /usr/src/php.tar.xz
+if [ "$SMOKE_PRODUCT" = core ]; then
+  test -s /app/YII-LICENSE.txt
+  test -s /usr/share/doc/ffmpeg/copyright
+  test -s /usr/share/common-licenses/GPL-2
+  for tool in ffmpeg ffprobe; do
+    "$tool" -hide_banner -L >"/tmp/$tool-license" 2>&1
+    grep -Fq 'GNU General Public License' "/tmp/$tool-license"
+    grep -Fq 'either version 2' "/tmp/$tool-license"
+    grep -Fq 'any later version' "/tmp/$tool-license"
+  done
+fi
+php <<'PHP'
+<?php
+$vendor = '/app/vendor';
+$installed = json_decode(file_get_contents("$vendor/composer/installed.json"), true, 512, JSON_THROW_ON_ERROR);
+if (empty($installed['packages']) || !is_array($installed['packages'])) {
+    throw new RuntimeException('Missing production Composer inventory.');
+}
+foreach ($installed['packages'] as $package) {
+    $directory = realpath("$vendor/composer/" . $package['install-path']);
+    if (!$directory || !str_starts_with($directory, "$vendor/") || empty($package['license']) || empty($package['version'])) {
+        throw new RuntimeException('Incomplete Composer metadata for ' . $package['name']);
+    }
+    foreach (new DirectoryIterator($directory) as $file) {
+        if (preg_match('/^(?:licen[cs]e|copying)(?:\.[\w-]+)?$/iD', $file->getFilename())
+            && $file->isFile() && $file->isReadable() && $file->getSize() > 0) {
+            continue 2;
+        }
+    }
+    throw new RuntimeException('Missing license text for ' . $package['name'] . '@' . $package['version']);
+}
+echo 'Production Composer licenses PASS: ', count($installed['packages']), PHP_EOL;
+PHP
 frankenphp run --config /etc/frankenphp/Caddyfile >/tmp/production-http.log 2>&1 &
 http_pid=$!
 cleanup() {

@@ -143,6 +143,8 @@ services:
     build: &core_local_build
       context: ./apps/backend
       dockerfile: docker/Dockerfile
+      additional_contexts: &server_notices
+        server-notices: ./infra/licenses
       target: local
     develop: *core_develop
 
@@ -606,6 +608,7 @@ services:
     build: &control_dev_build
       context: ./apps/control-plane
       dockerfile: docker/Dockerfile
+      additional_contexts: *server_notices
       target: dev
     develop: *control_develop
     restart: unless-stopped

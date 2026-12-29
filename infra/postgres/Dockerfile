@@ -17,7 +17,18 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && go mod verify \
     && if [ "$TARGETARCH" = arm ]; then export GOARM="${TARGETVARIANT#v}"; fi \
     && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" GOTOOLCHAIN=local \
-        go build -mod=readonly -trimpath -buildvcs=false -ldflags '-d -w' -o /out/gosu .
+        go build -mod=readonly -trimpath -buildvcs=false -ldflags '-d -w' -o /out/gosu . \
+    && mkdir -p /out/licenses/go \
+    && cp LICENSE go.mod go.sum /out/licenses/ \
+    && cp "$(go env GOROOT)/LICENSE" "$(go env GOROOT)/PATENTS" /out/licenses/go/ \
+    && go list -m -f '{{if not .Main}}{{.Path}}@{{.Version}} {{.Dir}}{{end}}' all > /tmp/gosu-modules \
+    && while read -r module dir; do \
+        test -n "$dir" && test -s "$dir/LICENSE" || exit 1; \
+        mkdir -p "/out/licenses/$module" || exit 1; \
+        for file in LICENSE NOTICE PATENTS; do \
+            if [ -f "$dir/$file" ]; then cp "$dir/$file" "/out/licenses/$module/" || exit 1; fi; \
+        done; \
+    done < /tmp/gosu-modules
 
 FROM postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
 # Keep the PostgreSQL 18 data directory and apply Debian package updates.
@@ -27,5 +38,6 @@ RUN apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=0 -o Acquire::htt
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge '1:1.3.dfsg+really1.3.1-1+deb13u1' \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=gosu-builder --chmod=0755 /out/gosu /usr/local/bin/gosu
+COPY --from=gosu-builder /out/licenses/ /usr/local/share/licenses/gosu/
 RUN test "$(gosu --version | cut -d ' ' -f 1)" = '1.20' \
     && test "$(gosu nobody id -u)" = "$(id -u nobody)"

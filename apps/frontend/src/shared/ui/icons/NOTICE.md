@@ -2,7 +2,7 @@
 
 Русский · [English](NOTICE.en.md)
 
-Значки Solar Linear, автор **480 Design**:
+Значки Solar Linear, автор **480 Design (Damir Tuarshe)**:
 [исходный проект](https://github.com/480-Design/Solar-Icon-Set),
 [исходный файл Figma](https://www.figma.com/community/file/1166831539721848736).
 Лицензия: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

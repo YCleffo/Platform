@@ -40,6 +40,8 @@ jobs:
           python3 -m py_compile infra/observability/alert-sink/server.py
       - name: Verify Compose database credential resolution
         run: python3 -m unittest discover -s scripts/database -p 'test_*.py'
+      - name: Verify Compose runtime settings and shared server notices
+        run: python3 -m unittest scripts.operations.test_compose_runtime
       - name: Validate observability manifests
         env:
           METRICS_TOKEN: ci-metrics-token-0123456789abcdef0123456789abcdef
@@ -421,9 +423,10 @@ jobs:
 
       - name: Build and inspect production Core image
         run: |
-          docker build -f apps/backend/docker/Dockerfile --target prod -t platform-core:ci apps/backend
+          docker build --build-context server-notices=infra/licenses -f apps/backend/docker/Dockerfile --target prod -t platform-core:ci apps/backend
+          python3 scripts/documentation/build-server-notices.py --image platform-core:ci --check
           test "$(docker image inspect platform-core:ci --format '{{.Config.User}}')" = "www-data"
-          docker run --rm --entrypoint sh platform-core:ci -c 'test ! -e /app/tests && test ! -e /app/.env && test ! -e /app/.git && test ! -e /app/vendor/bin/phpunit && test ! -d /app/vendor/phpunit && test ! -e /app/c3.php && test -d /app/resources/email && test -d /app/resources/messages && test -w /app/runtime/cache/ro && test -w /app/runtime/logs && test -w /data/caddy && test -w /config/caddy'
+          docker run --rm --entrypoint sh platform-core:ci -c 'test ! -e /app/tests && test ! -e /app/.env && test ! -e /app/.git && test ! -e /app/vendor/bin/phpunit && test ! -d /app/vendor/phpunit && test ! -e /app/c3.php && test -s /app/YII-LICENSE.txt && test -d /app/resources/email && test -d /app/resources/messages && test -w /app/runtime/cache/ro && test -w /app/runtime/logs && test -w /data/caddy && test -w /config/caddy'
 
       - name: Boot production Core HTTP against the isolated database without checkout mounts
         run: bash ./scripts/ci/production-image-smoke.sh core
@@ -596,7 +599,8 @@ jobs:
 
       - name: Build and inspect production Control Plane image
         run: |
-          docker build -f apps/control-plane/docker/Dockerfile --target app -t platform-control-plane:ci apps/control-plane
+          docker build --build-context server-notices=infra/licenses -f apps/control-plane/docker/Dockerfile --target app -t platform-control-plane:ci apps/control-plane
+          python3 scripts/documentation/build-server-notices.py --image platform-control-plane:ci --check
           test "$(docker image inspect platform-control-plane:ci --format '{{.Config.User}}')" = "www-data"
           docker run --rm --entrypoint sh platform-control-plane:ci -c 'test ! -e /app/tests && test ! -e /app/.env && test ! -e /app/.git && test ! -e /app/vendor/bin/phpunit && test -w /app/var/cache && test -w /app/var/log'
 

@@ -175,31 +175,23 @@ Production infrastructure, DNS/TLS, activation at customer sites, automatic roll
 
 HTTP paths and fields match OpenAPI and contract tests. CI performs modular, integration and intersystem checks independently. Working databases are not used for reset.
 
-### Reserved licensing and release tables
+### Licensing and releases
 
-Five tables in the `commercial` schema remain in the migrations for compatibility with existing installations. Commercial application services neither populate them nor use them to grant access. Purchases, renewals and deployment updates should leave these tables untouched.
+A deployment receives the features and limits of its subscription. The issuer stores the signed snapshot and sequence in `commercial.deployment_entitlement_documents`. Key metadata stays in `commercial.signing_keys`, published releases in `commercial.releases`. The update process uses the release metadata and the verified entitlement snapshot.
 
-| Table | Purpose and lifecycle |
-| --- | --- |
-| `licenses` | Subscription or perpetual account license with a validity period and installation limit. The database prevents deletion and records revocation in `revoked_at`. |
-| `maintenance_contracts` | Support periods for a specific license. Each period has a start and an end. The database prevents deletion. |
-| `license_installations` | Installation bindings for a license. Only bindings without a revocation date count toward the limit. |
-| `issued_entitlement_documents` | Immutable history of signed license documents with a unique sequence per installation. |
-| `release_entitlements` | Feature requirements for each release. Only drafts accept changes. Publishing or retiring the release preserves its requirements. |
-
-The [licensing migration](../../apps/control-plane/migrations/Version20260924000400.php) and [release migration](../../apps/control-plane/migrations/Version20260924000500.php) define these constraints. Retirement requires a separate migration that checks data and dependencies on each installation and preserves history. Rolling back the original migrations would also drop `signing_keys` and `releases`, which the application still uses.
+[Migration Version20261229000100](../../apps/control-plane/migrations/Version20261229000100.php) retires the unused license model and draft release requirements. It checks all five tables under lock. Any existing records stop the upgrade. See [preserving history during upgrades](../operations/SAFE_DATABASE_UPGRADE.en.md#retiring-unused-tables).
 
 ## Invitations for Commercial Account
 
-`commercial.commercial_account_invitations` stores email invitations. Roles — `admin`, `billing`, `technical`; `owner` is not assigned via invitation. Token — domain-divided HMAC `TokenCodec::invitationToken`; re-posting changes version. Only `token_hash` in DB. Statuses: `pending`, `accepted`, `declined`, `revoked`, `expired`. Partial unique index prevents two pending invitations to one email account; expired transactions are transferred to `expired` upon creation.
+`commercial.commercial_account_invitations` stores email invitations for `admin`, `billing` and `technical` roles. The `owner` role cannot be granted by invitation. `TokenCodec::invitationToken` uses an invitation-specific HMAC prefix. Resending increments the version. The database stores the token digest in `token_hash`. An invitation can be `pending`, `accepted`, `declined`, `revoked` or `expired`. A partial unique index allows one pending invitation per account and normalized address. Creating an invitation marks overdue pending invitations as `expired`.
 
 API:
 
-- `POST/GET /api/control/accounts/{id}/invitations` — creation and list; creation requires `Idempotency-Key`, `membership.manage` and MFA sensitive action.
-- `DELETE .../{invitationId}` — rejection; `POST .../{invitationId}/resend` — new token and period, previous is invalid.
-- `POST /api/control/invitations/preview` — public minimum: organization, role, status, period, masked email; state remains unchanged.
-- `POST /api/control/invitations/accept|decline` — only the newly logged-in user with confirmed matching email. Transaction acceptance: account → invitation → membership. Reuse, foreign email, expired/revoked token are rejected. Active membership does not change role; it is not created until acceptance.
+- `POST/GET /api/control/accounts/{id}/invitations` creates or lists invitations. Creation requires `Idempotency-Key`, `membership.manage` and recent MFA for sensitive actions.
+- `DELETE .../{invitationId}` revokes the invitation. `POST .../{invitationId}/resend` issues a new token and expiry and invalidates the previous token.
+- `POST /api/control/invitations/preview` returns the organization, role, status, expiry and masked email address. This public operation leaves the invitation unchanged.
+- `POST /api/control/invitations/accept|decline` requires a signed-in user whose verified email matches the invitation. Acceptance locks the account, invitation and membership in that order within one transaction. Reused, expired and revoked tokens and mismatched addresses are rejected. Acceptance preserves any existing active role and creates membership only when needed.
 
-The letter is put into queue with event `commercial_account.invitation_requested`, without email and token in the content. `InvitationEmailProcessor` restores `/invitation#token=…` from ID/version and sends via SMTP for purpose `control_account_invitation`. Without a confirmed provider decision, sending is prohibited.
+Creating or resending an invitation queues `commercial_account.invitation_requested` with only `invitation_id`, `account_id` and the [email language](INTERNATIONALIZATION.en.md) `locale`. `InvitationEmailProcessor` checks that the invitation belongs to the account, is still `pending` and has not expired. It reads the recipient address from the invitation, reconstructs the `/invitation#token=…` link using the ID and current token version, and sends it via SMTP for the `control_account_invitation` purpose. Sending requires an approved provider decision.
 
-Critical RBAC protection: `MembershipService::add()` checks permissions within the transaction after locking the account, considering current and new roles. Another role of active participant gives 409 — requires PATCH. The same role is idempotent; addition does not lower the owner, the last owner is protected.
+`MembershipService::add()` checks permissions inside the transaction after locking the account, taking both the current and requested roles into account. To change an active member's role, use PATCH. An attempt to add them with a different role returns 409. Adding them with the same role is idempotent. This protects the last owner and prevents accidental owner demotion.
