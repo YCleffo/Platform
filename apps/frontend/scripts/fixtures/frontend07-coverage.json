@@ -3696,7 +3696,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorLayout.vue",
-          "line": 40,
+          "line": 41,
           "routes": [
             "/operator"
           ]
@@ -7546,7 +7546,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorLayout.vue",
-          "line": 40,
+          "line": 41,
           "routes": [
             "/operator"
           ]
@@ -8941,7 +8941,7 @@
         },
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorLayout.vue",
-          "line": 40,
+          "line": 41,
           "routes": [
             "/operator"
           ]
@@ -10700,7 +10700,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorLayout.vue",
-          "line": 42,
+          "line": 43,
           "routes": [
             "/operator"
           ]
@@ -14166,7 +14166,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 214,
+          "line": 215,
           "routes": [
             "education-assessments"
           ]
@@ -14340,7 +14340,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 74,
+          "line": 75,
           "routes": [
             "education-assessments"
           ]
@@ -17387,7 +17387,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalChatPage.vue",
-          "line": 41,
+          "line": 40,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -24507,7 +24507,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 273,
+          "line": 274,
           "routes": [
             "education-assessments"
           ]
@@ -35743,7 +35743,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/assessment/AssessmentListView.vue",
-          "line": 310,
+          "line": 338,
           "routes": [
             "education-assessments"
           ]
@@ -35811,7 +35811,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/activity/ActivityModulesView.vue",
-          "line": 90,
+          "line": 85,
           "routes": [
             "activity-modules"
           ]
@@ -36289,7 +36289,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/chat/UniversalMessenger.vue",
-          "line": 352,
+          "line": 358,
           "routes": [
             "education-create-message",
             "education-messages",
@@ -39092,7 +39092,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/MaterialList.vue",
-          "line": 41,
+          "line": 39,
           "routes": [
             "education-current-lesson",
             "education-lesson",
@@ -39353,7 +39353,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 159,
+          "line": 157,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -40847,7 +40847,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 74,
+          "line": 76,
           "routes": [
             "education-group-journal"
           ]
@@ -41040,7 +41040,7 @@
         },
         {
           "file": "apps/frontend/src/modules/education/JournalView.vue",
-          "line": 78,
+          "line": 80,
           "routes": [
             "education-group-journal"
           ]
@@ -41911,7 +41911,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 50,
+          "line": 48,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -46275,7 +46275,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 235,
+          "line": 249,
           "routes": [
             "education-group-activities"
           ]
@@ -47672,7 +47672,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 116,
+          "line": 114,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -48988,7 +48988,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/homework/HomeworkFiles.vue",
-          "line": 116,
+          "line": 114,
           "routes": [
             "education-homework-detail",
             "education-homework-review",
@@ -49962,7 +49962,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/education/GroupActivitiesView.vue",
-          "line": 213,
+          "line": 227,
           "routes": [
             "education-group-activities"
           ]
