@@ -738,6 +738,31 @@ it('loads an existing assessment once and keeps the original timer, visibility a
   }
 });
 
+it.each([
+  { roles: [], editable: false },
+  { roles: ['core.admin'], editable: true },
+  { roles: ['core.superadmin'], editable: true },
+])(
+  'limits editing another author’s work to administrators ($roles)',
+  async ({ roles, editable }) => {
+    const auth = useAdminAuthStore(pinia);
+    auth.identity!.roles = roles;
+    auth.identity!.permissions.push('core.organizations.manage', 'organizations.manage');
+    vi.spyOn(activityApi, 'getActivity').mockResolvedValue({ ...item, authorPersonId: 'other' });
+    const { wrapper } = await studio(item.id);
+    try {
+      expect(wrapper.find('form').exists()).toBe(editable);
+      if (editable) {
+        auth.identity!.roles = [];
+        await flushPromises();
+        expect(wrapper.find('form').exists()).toBe(false);
+      }
+    } finally {
+      wrapper.unmount();
+    }
+  },
+);
+
 it('does not edit an unauthorized assessment or accept a stale response after changing organizations', async () => {
   let complete!: (item: ActivityItem) => void;
   const get = vi

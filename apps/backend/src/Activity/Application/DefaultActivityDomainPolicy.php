@@ -293,9 +293,6 @@ readonly class DefaultActivityDomainPolicy implements ActivityDomainPolicyInterf
 
     public function isOrgAdmin(string $accountId): bool
     {
-        if ($this->permissions->hasPermission($accountId, 'organizations.manage')) {
-            return true;
-        }
         foreach ($this->permissions->getRoles($accountId) as $role) {
             if (in_array($role->code, ['core.admin', 'core.superadmin'], true)) {
                 return true;

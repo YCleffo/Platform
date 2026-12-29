@@ -24,7 +24,7 @@ export function useActivityAccess() {
     return (
       canCreate.value &&
       (item.authorPersonId === personId.value ||
-        auth.can('organizations.manage') ||
+        auth.roles.includes('core.superadmin') ||
         auth.roles.includes('core.admin'))
     );
   }

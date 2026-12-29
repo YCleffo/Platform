@@ -111,6 +111,32 @@ final class ActivityBuiltInTest extends ActivityEngineFixture
         self::assertNull($this->authors($activity['id'])['author_person_id']);
     }
 
+    public function testModuleManagementDoesNotGrantAccessToOtherAuthorsWork(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $org = $this->teacher->organizationId;
+        $manager = $this->teacherIdentity();
+        $activity = $engine->createActivity($this->teacherIdentity($this->colleague), $org, [
+            'pluginCode' => 'platform-logic', 'title' => 'Practice', 'publish' => true,
+        ]);
+        $role = $this->grantModuleManagement();
+        self::assertTrue($engine->listModules($manager, $org)['canManage']);
+        $edit = fn() => $engine->updateActivity($manager, $org, $activity['id'], ['title' => 'New', 'publish' => true]);
+        $this->assertActivityError(403, 'activity_forbidden', $edit);
+
+        // A custom permission outside the Core catalog cannot confer an administrator role.
+        $this->db->createCommand(
+            "WITH extra AS (
+                INSERT INTO core.permissions(code, name) VALUES ('organizations.manage', 'Custom') RETURNING id
+            )
+            INSERT INTO core.role_permissions(role_id, permission_id) SELECT CAST(:role AS uuid), id FROM extra",
+            [':role' => $role],
+        )->execute();
+        $this->assertActivityError(403, 'activity_forbidden', $edit);
+        $this->grantAdministrator($this->teacher);
+        self::assertSame('New', $edit()['title']);
+    }
+
     /** @return iterable<string, array{bool}> */
     public static function policies(): iterable
     {
