@@ -285,18 +285,7 @@ final readonly class RealtimeService
             }
         }
 
-        if ($succeededSeqs !== []) {
-            $pgArray = '{' . implode(',', array_map('intval', $succeededSeqs)) . '}';
-            $this->db->createCommand(
-                'UPDATE realtime.outbox_events
-                 SET dispatched_at = COALESCE(dispatched_at, clock_timestamp()),
-                     locked_until = NULL,
-                     attempts = attempts + 1,
-                     last_error = NULL
-                 WHERE seq = ANY(CAST(:seqs AS bigint[]))',
-                [':seqs' => $pgArray],
-            )->execute();
-        }
+        $this->recordDispatched($succeededSeqs, claimed: false);
 
         foreach ($failed as $fail) {
             $this->db->createCommand(
@@ -306,7 +295,7 @@ final readonly class RealtimeService
                      next_retry_at = now() + (LEAST(300, POWER(2, LEAST(attempts + 1, 8))) * interval '1 second'),
                      dead_lettered_at = CASE WHEN attempts + 1 >= max_attempts THEN now() ELSE NULL END,
                      last_error = :err
-                 WHERE seq = :seq",
+                 WHERE seq = :seq AND dispatched_at IS NULL",
                 [':err' => $fail['error'], ':seq' => $fail['seq']],
             )->execute();
         }
@@ -396,17 +385,7 @@ final readonly class RealtimeService
             }
         }
 
-        if ($succeededSeqs !== []) {
-            $pgArray = '{' . implode(',', array_map('intval', $succeededSeqs)) . '}';
-            $this->db->createCommand(
-                'UPDATE realtime.outbox_events
-                 SET dispatched_at = clock_timestamp(),
-                     locked_until = NULL,
-                     last_error = NULL
-                 WHERE seq = ANY(CAST(:seqs AS bigint[]))',
-                [':seqs' => $pgArray],
-            )->execute();
-        }
+        $this->recordDispatched($succeededSeqs, claimed: true);
 
         foreach ($failed as $fail) {
             $backoffSeconds = min(300, 1 << min(max(1, $fail['attempts']), 8));
@@ -416,7 +395,7 @@ final readonly class RealtimeService
                      next_retry_at = now() + (:backoff * interval '1 second'),
                      dead_lettered_at = CASE WHEN attempts >= max_attempts THEN now() ELSE NULL END,
                      last_error = :err
-                 WHERE seq = :seq",
+                 WHERE seq = :seq AND dispatched_at IS NULL",
                 [
                     ':backoff' => $backoffSeconds,
                     ':err' => $fail['error'],
@@ -426,6 +405,25 @@ final readonly class RealtimeService
         }
 
         return count($succeededSeqs);
+    }
+
+    /** @param list<int> $seqs */
+    private function recordDispatched(array $seqs, bool $claimed): void
+    {
+        if ($seqs === []) {
+            return;
+        }
+        // Replay uses the first successful dispatch. The relay already counted its attempt at claim time.
+        $this->db->createCommand(
+            'UPDATE realtime.outbox_events
+             SET dispatched_at = clock_timestamp(), attempts = attempts + :increment,
+                 locked_until = NULL, next_retry_at = NULL, dead_lettered_at = NULL, last_error = NULL
+             WHERE seq = ANY(CAST(:seqs AS bigint[])) AND dispatched_at IS NULL',
+            [
+                ':seqs' => '{' . implode(',', $seqs) . '}',
+                ':increment' => $claimed ? 0 : 1,
+            ],
+        )->execute();
     }
 
     /**

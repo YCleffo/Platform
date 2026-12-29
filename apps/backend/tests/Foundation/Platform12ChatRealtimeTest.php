@@ -867,6 +867,60 @@ final class Platform12ChatRealtimeTest extends TestCase
         }
     }
 
+    public function testRelayCompletionCannotOverwriteAnEarlierSuccessfulDispatch(): void
+    {
+        $org = $this->createOrg('overlapping-delivery');
+        $tx = $this->db->beginTransaction();
+        try {
+            $earlier = $this->realtime->publish($org, 'org:' . $org, 'test.duplicate', []);
+            $lostReply = $this->realtime->publish($org, 'org:' . $org, 'test.lost_reply', []);
+            $events = [$earlier->seq => $earlier, $lostReply->seq => $lostReply];
+            $state = fn(int $seq): ?array => $this->db->createCommand(
+                'SELECT dispatched_at, attempts, locked_until, next_retry_at, dead_lettered_at, last_error
+                 FROM realtime.outbox_events WHERE seq = :seq',
+                [':seq' => $seq],
+            )->queryOne();
+            $first = [];
+            // Interleave real Redis publishes after the relay claims the rows and before it records either outcome.
+            $transport = $this->createMock(ClientInterface::class);
+            $transport->method('__call')->willReturnCallback(function (string $method, array $args) use ($events, $lostReply, $state, &$first): mixed {
+                $payload = $args[1] ?? null;
+                if ($method !== 'publish' || !is_string($payload)) {
+                    throw new RuntimeException('Unexpected relay command');
+                }
+                $message = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+                $seq = is_array($message) ? $message['seq'] ?? null : null;
+                if (!is_int($seq)) {
+                    throw new RuntimeException('Missing event sequence');
+                }
+                if (isset($events[$seq]) && !isset($first[$seq])) {
+                    $this->realtime->tryPushEvents([$events[$seq]]);
+                    $first[$seq] = $state($seq);
+                }
+                $result = $this->redis->__call($method, $args);
+                if ($seq === $lostReply->seq) {
+                    throw new RuntimeException('lost_redis_reply');
+                }
+                return $result;
+            });
+            $relay = new RealtimeService($this->db, $transport, $this->authorizer);
+            $relay->relayPending(500);
+            self::assertSame(array_keys($events), array_keys($first));
+            self::assertSame(0, $relay->tryPushEvents([$lostReply]));
+            foreach ($first as $seq => $sent) {
+                self::assertIsArray($sent);
+                self::assertIsString($sent['dispatched_at']);
+                self::assertNull($sent['locked_until']);
+                self::assertNull($sent['next_retry_at']);
+                self::assertNull($sent['dead_lettered_at']);
+                self::assertNull($sent['last_error']);
+                self::assertSame($sent, $state($seq));
+            }
+        } finally {
+            $tx->rollBack();
+        }
+    }
+
     public function testChatUsesTheSamePublicNameForContactsRoomsHistoryAndDelivery(): void
     {
         $org = $this->createOrg('personal-name');

@@ -4,6 +4,8 @@
 
 PostgreSQL stores state and event sequence in `realtime.outbox_events`. Redis Pub/Sub delivers events to WebSocket processes. Modules record changes through their server services and publish events via `RealtimeService`.
 
+A direct Redis publish and the outbox relay can deliver the same event concurrently. The first success recorded in PostgreSQL sets `dispatched_at` and clears the lease, error and retry state. A later result for the same event cannot move its dispatch time or put it back in the queue. Clients identify duplicates by `eventId`.
+
 ## Personal data lookup
 
 For inventory, export and erasure, Realtime looks up people and their linked accounts in events outside `chat.*`. The `realtime.retention_keys` function extracts IDs from the actor, the `user:` channel, recipients, the `presence` aggregate and the `personId`, `senderPersonId`, `accountId` and `targetAccountId` payload fields. UUID matching is case-insensitive. Person and account keys remain distinct even for identical UUIDs. The full inventory reads the same fields across all subjects.
@@ -12,7 +14,7 @@ Realtime migration 004 builds a partial GIN index on this function for existing 
 
 ## Access and Restoration
 
-On resubscription the server returns events after the cursor and checks older channel rows. It includes pending dispatches and any rows sent to Redis at or after the start of the cursor transaction. This covers late commits even when thousands of events have intervened. PostgreSQL supplies both timestamps. If the cursor row is gone, all retained rows are considered. Current access checks apply in every case.
+On resubscription the [server](../../apps/backend/src/Realtime/Application/RealtimeService.php) returns authorized events after the cursor. Among channel rows with `sinceSeq < seq ≤ resumeSeq`, it also includes pending events and those sent to Redis at or after the start of the cursor event’s transaction. PostgreSQL supplies both timestamps. This includes late commits. When the cursor row has been erased, the server finds the closest earlier row by `seq` in the same organization and uses its creation time minus one day as the dispatch threshold. Only if no such row remains does it remove the time threshold. Current access checks apply in every case.
 
 The `replay_required` frame carries the original subscription cursor as `resumeSeq`. Clients retain it across HTTP pages while advancing `sinceSeq` to the last returned row. Delivery may repeat events. Handlers must update state idempotently and reconcile with the data owner if retained history is exhausted.
 
@@ -21,7 +23,8 @@ Live delivery and history replay on a `user:` channel check module availability 
 - `POST /api/realtime/ticket` issues a short-lived ticket for the current session and organization. The ticket contains `jti` and is accepted by the WebSocket Gateway only once: reuse is rejected through Redis `SET NX` with TTL longer than the ticket's lifespan. `GET /api/realtime/events` rechecks the channel permission and returns the event page after `sinceSeq`.
 - Channels `org:`, `user:`, `room:`, `activity:` and `assessment:` check the organization, membership, permissions and resource access. Only intended recipients receive personal events. HTTP and WebSocket use the same Core Auth checks for the session, account lock and person binding.
 - A confirmed denial ends the handshake with `401` or closes an existing connection with `4001`. If authorization is temporarily unavailable, delivery stops and the server returns `503` during the handshake or closes the socket with `1013`. In that case the client keeps the session, requests a fresh single-use ticket with backoff and resumes subscriptions from the last position only for the current organization.
-- `REALTIME_ALLOWED_ORIGINS` separates the list of allowed origins with a comma. An empty value leaves the signed ticket verification unchanged; in production, the list is required and matches the public origin of the application. The signature secret is taken from `REALTIME_TICKET_SECRET` or `AUTH_TOTP_ENCRYPTION_KEY`; there is no default built-in secret, and if the key is missing, ticket issuance ends at `503`, and verification is rejected.
+- `REALTIME_ALLOWED_ORIGINS` lists allowed browser origins separated by commas. Ticket verification still runs with an empty list. In production, configure an explicit list that includes the public application origin.
+- [Core configuration](../../apps/backend/config/common/di/chat-realtime-notifications.php) passes `AUTH_TOTP_ENCRYPTION_KEY` to `RealtimeService` for signing and verifying tickets. If the service receives no key, it checks the process environment for `AUTH_TOTP_ENCRYPTION_KEY` first, then `REALTIME_TICKET_SECRET`. Standard Compose forwards only the first variable. Production Core requires it at startup. A running service without a key returns `503 realtime_configuration_missing` on issue and rejects ticket verification.
 - The application shell client manages connections, subscriptions, and recovery. In supported browsers, Web Locks selects one connection for tabs within a single session and organization. BroadcastChannel transmits status and events in the same context. Other sessions authenticate independently.
 - When the WebSocket Redis subscription closes, it is closed; new connections are rejected until the subscription is restored. The client restores subscriptions from the last position, requests remaining pages, and drops duplicates by `eventId`. The `seq` number does not prove the commit order: an event below the cursor that the client has not seen yet is delivered to subscribers, and the cursor never moves back. The client remembers the last thousand events of each channel. Channel cursors experience reconnection; when a session or organization changes, they are cleared.
 - The client responds to `online`/`offline` and the tab returning from the background: breaking the dead connection, resetting the backoff, and immediately reconnecting when available network is available. Reconnect uses exponential delay with jitter and frequency limit, heartbeat, and reissue of the ticket. After restoration, Messenger receives the last page and missed events without manual restart.
@@ -59,17 +62,20 @@ The `user:<personId>` channel delivers `chat.call.updated` when a call revision 
 
 ## Checks
 
-The target browser scenario Messenger is launched on a isolated Docker stack (PostgreSQL, Redis, Realtime Gateway, S3) with two independent contexts:
+Run the Messenger scenario from the repository root in a disposable CI project with PostgreSQL, Redis, the Realtime Gateway, S3, Mailpit and the frontend. It uses two independent browser contexts. Supply the project name, the running `backend-test` container ID, three origins without paths and a comma-separated hostname allowlist. Provide the test password and a fresh isolation nonce of at least 32 characters from the test environment. Before writing, the scenario verifies container labels, the nonce through both Core and the frontend proxy, and database and storage isolation.
 
 ```bash
 cd apps/frontend
+: "${COMPOSE_PROJECT_NAME:?}" "${CORE_TEST_CONTAINER:?}"
+: "${APP_URL:?}" "${CORE_API_URL:?}" "${MAILPIT_URL:?}" "${E2E_ALLOWED_HOSTS:?}"
+: "${E2E_ISOLATION_PROOF:?}" "${E2E_PASSWORD:?}"
+export COMPOSE_PROJECT_NAME CORE_TEST_CONTAINER APP_URL CORE_API_URL MAILPIT_URL
+export E2E_ALLOWED_HOSTS E2E_ISOLATION_PROOF E2E_PASSWORD
 E2E_RUNTIME=isolated-ci E2E_ISOLATED_DB=1 E2E_ALLOW_MUTATIONS=1 \
-E2E_ISOLATION_PROOF=<nonce> E2E_PASSWORD=<test-password> \
-APP_URL=<frontend-url> CORE_API_URL=<backend-url> \
-node scripts/e2e-platform15-b-messenger.mjs
+  node scripts/e2e-platform15-b-messenger.mjs
 ```
 
-The scenario checks delivery, absence of duplicates, editing/removal, saving position during history loading, button to navigate to latest messages, unread, replay after offline, attachments and ACL, isolation of organization, membership cancellation, re-entry and logout. `E2E_VIEWPORT_WIDTH=390 E2E_VIEWPORT_HEIGHT=844` runs the same scenario for mobile width. The scenario itself closes contexts and browser; test containers and fixtures must be removed after execution.
+The scenario checks delivery without duplicates, edits and deletion, scroll position when loading history, the jump to the latest message, unread counts, replay after reconnecting, attachment access, organization isolation, membership revocation, signing back in and signing out. For a mobile run, set `export E2E_VIEWPORT_WIDTH=390 E2E_VIEWPORT_HEIGHT=844` before the command. Opening a search result in the current conversation closes mobile search and restores focus to the search button. Signing out closes the shared Realtime connection. The scenario closes the browser and removes its fixture. Afterward, remove only the resources of this disposable project.
 
 For calls, enable the `calls` profile and scheduler in the disposable stack. Set `E2E_CALLS_CAMERA` to a synthetic 1280 × 720 Y4M camera file at 30 FPS and `E2E_CALLS_MIC` to a synthetic WAV file. Run `npm run test:e2e:chat-calls`. The test verifies the isolated project and Core nonce before creating actors.
 
