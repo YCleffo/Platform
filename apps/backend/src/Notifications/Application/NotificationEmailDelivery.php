@@ -20,7 +20,7 @@ final readonly class NotificationEmailDelivery
     public function __construct(
         private ConnectionInterface $db,
         private EmailService $email,
-        private NotificationEmailContent $content,
+        private NotificationContent $content,
     ) {}
 
     public function queue(
@@ -77,7 +77,7 @@ final readonly class NotificationEmailDelivery
             if ($row === null) {
                 continue;
             }
-            $locale = (string) ($row['locale'] ?? 'en-US');
+            $locale = (string) ($row['locale'] ?? '');
             try {
                 // Yii creates a savepoint when notification delivery already owns the transaction.
                 $this->db->transaction(fn() => $this->email->queue(new QueueEmailCommand(

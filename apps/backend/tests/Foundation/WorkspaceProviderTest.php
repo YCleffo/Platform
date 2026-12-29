@@ -8,6 +8,7 @@ use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Chat\Application\ChatService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Client\Application\ClientContextResolver;
 use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Organization\Application\OrganizationRepository;
 use App\Education\Application\ParentReadService;
@@ -24,6 +25,7 @@ use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
 use App\Workspace\Domain\WorkspaceAccess;
+use HttpSoft\Message\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/HomeworkFixture.php';
@@ -184,6 +186,21 @@ final class WorkspaceProviderTest extends HomeworkFixture
         };
         $id = $create($original);
         $removed = $trash->moveToTrash($teacher, $this->org, $type, $id);
+        $labels = match ($type) {
+            'activity.definition' => ['en-US' => 'Typing · Published', 'ru-RU' => 'Печать · Опубликовано'],
+            'education.homework' => ['en-US' => 'Homework · Text (Draft)', 'ru-RU' => 'Домашнее задание · Текст (Черновик)'],
+            'media.asset' => ['en-US' => 'Image · image/png', 'ru-RU' => 'Изображение · image/png'],
+        };
+        self::assertSame($labels[$locale], $removed['subtitle']);
+        foreach ($labels as $tag => $subtitle) {
+            $context = $this->container->get(ClientContextResolver::class)
+                ->resolve(new ServerRequest(headers: ['X-Client-Locale' => $tag]))->locale;
+            $page = $trash->listTrash($teacher, $this->org, ['entityType' => $type], $context);
+            $item = array_column($page['items'], null, 'id')[$removed['id']];
+            self::assertSame($subtitle, $item['subtitle']);
+            self::assertSame($original, $item['title']);
+            self::assertEquals($removed['metadata'], $item['metadata']);
+        }
         $existingId = $create(strtoupper($original));
         if (str_contains($expected, '(restored 2)')) {
             $create(str_replace('(restored 2)', '(restored)', $expected));
@@ -281,7 +298,18 @@ final class WorkspaceProviderTest extends HomeworkFixture
         self::assertEqualsCanonicalizing($owned, array_column($devices['items'], 'entityId'));
         foreach ($devices['items'] as $item) {
             self::assertSame('/devices?deviceId=' . $item['entityId'], $item['route']);
-            self::assertStringContainsString('OFFLINE', $item['subtitle']);
+            self::assertSame('Offline', $item['subtitle']);
+        }
+        // A stale device is still OFFLINE in the domain payload, independent of presentation.
+        self::assertSame(['OFFLINE'], array_values(array_unique(array_column($widgets['device_management.alerts']['items'], 'status'))));
+        self::assertSame(['Offline'], array_values(array_unique(array_column($widgets['device_management.alerts']['items'], 'badge'))));
+        $ru = $this->search->search(
+            $admin, $this->org, ['q' => 'WorkspaceTools', 'category' => 'devices', 'limit' => 20],
+            $this->container->get(ClientContextResolver::class)->resolve(new ServerRequest(headers: ['X-Client-Locale' => 'ru-RU']))->locale,
+        );
+        self::assertEqualsCanonicalizing($owned, array_column($ru['items'], 'entityId'));
+        foreach ($ru['items'] as $item) {
+            self::assertSame('Не в сети', $item['subtitle']);
         }
         $groups = $this->search->search($admin, $this->org, ['q' => 'OutsideClassroom', 'category' => 'groups']);
         self::assertSame(0, $groups['total']);
@@ -315,6 +343,39 @@ final class WorkspaceProviderTest extends HomeworkFixture
         $dashboard = $this->dashboard->getDashboard($admin, $this->org);
         $widgets = array_column($dashboard['widgets'], 'data', 'id');
         self::assertSame(1, $widgets['education.overview']['currentGroups'][0]['studentCount']);
+    }
+
+    public function testDashboardLocalizesLabelsAndNotificationsWithoutChangingSourceData(): void
+    {
+        $teacher = $this->teacherIdentity('core.admin');
+        $this->container->get(NotificationsService::class)->notify(
+            $this->org,
+            $teacher->personId,
+            new NotificationRequest('homework', 'homework_published', 'Algebra'),
+        );
+        $ru = $this->container->get(ClientContextResolver::class)
+            ->resolve(new ServerRequest(headers: ['X-Client-Locale' => 'ru-RU']))->locale;
+        $english = $this->dashboard->getDashboard($teacher, $this->org);
+        $russian = $this->dashboard->getDashboard($teacher, $this->org, locale: $ru);
+        self::assertSame($english['summary'], $russian['summary']);
+        self::assertSame(array_column($english['quickActions'], 'route'), array_column($russian['quickActions'], 'route'));
+        foreach ([
+            [$english, 'Notifications', 'New group', 'Homework published — Algebra'],
+            [$russian, 'Уведомления', 'Новая группа', 'Опубликовано домашнее задание — Algebra'],
+        ] as [$dashboard, $title, $label, $subject]) {
+            self::assertSame([], $dashboard['unavailableProviders']);
+            $widgets = array_column($dashboard['widgets'], null, 'id');
+            $actions = array_column($dashboard['quickActions'], 'label', 'key');
+            self::assertSame($label, $actions['education.group.create']);
+            self::assertSame($title, $widgets['notifications.unread']['title']);
+            $item = $widgets['notifications.unread']['data']['items'][0];
+            self::assertSame('Algebra', $item['title']);
+            self::assertSame($subject, $item['displayTitle']);
+            self::assertSame($subject, array_column($dashboard['recentActivity'], 'title', 'id')[$item['id']]);
+            foreach ([...array_column($widgets, 'title'), ...$actions] as $text) {
+                self::assertMatchesRegularExpression($dashboard === $russian ? '/[А-Яа-я]/u' : '/^[A-Z]/', $text);
+            }
+        }
     }
 
     public function testChildSelectionDoesNotMixTeacherOrPersonalData(): void

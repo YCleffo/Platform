@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Api\ActivityFeedback;
 use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\DefaultActivityDomainPolicy;
+use App\Core\Client\Application\ClientContextResolver;
 use App\Education\Application\Scope;
+use App\Tests\Support\OpenApiResponse;
+use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
+use HttpSoft\Message\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Yiisoft\Db\Driver\Pdo\PdoConnectionInterface;
 
@@ -91,6 +96,72 @@ final class ActivityBuiltInTest extends ActivityEngineFixture
 
         self::assertSame(1, $trash->emptyTrash($admin, $org)['purgedCount']);
         self::assertSame([$builtIn['id']], array_column($trash->listTrash($admin, $org)['items'], 'entityId'));
+    }
+
+    public function testLocalizedCatalogUsesTheSameTextForFilteringAndWorkspaceWithoutChangingAuthoredContent(): void
+    {
+        $engine = $this->container->get(ActivityEngineService::class);
+        $search = $this->container->get(WorkspaceSearchService::class);
+        $org = $this->teacher->organizationId;
+        $teacher = $this->teacherIdentity();
+        $builtIn = $engine->bootstrapTypingActivity($teacher, $org);
+        $description = $builtIn['description'];
+        $authored = $engine->createActivity($teacher, $org, [
+            'pluginCode' => 'platform-typing', 'publish' => true,
+            'title' => 'Practice 101', 'description' => $description,
+        ]);
+        foreach ([
+            'ru-RU' => ['точность печати', 'копия'],
+            'en-US' => ['typing accuracy', 'copy'],
+        ] as $tag => [$term, $suffix]) {
+            $locale = $this->container->get(ClientContextResolver::class)
+                ->resolve(new ServerRequest(headers: ['X-Client-Locale' => $tag]))->locale;
+            $catalog = $engine->listActivities($teacher, $org, [], $locale);
+            OpenApiResponse::assertComponent('activity.yaml', 'ActivityList', $catalog);
+            OpenApiResponse::assertComponent('activity.yaml', 'ActivityItem', $builtIn);
+            $items = array_column($catalog['items'], null, 'id');
+            self::assertStringContainsString($term, $items[$builtIn['id']]['description']);
+            self::assertSame($description, $items[$authored['id']]['description']);
+            $filtered = $engine->listActivities($teacher, $org, ['q' => $term, 'limit' => 1], $locale);
+            self::assertSame([$builtIn['id']], array_column($filtered['items'], 'id'));
+            $hits = $search->search($teacher, $org, ['q' => $term, 'category' => 'activities'], $locale);
+            self::assertSame($items[$builtIn['id']]['description'], array_column($hits['items'], 'snippet', 'entityId')[$builtIn['id']]);
+            $copy = $engine->duplicateActivity($teacher, $org, $authored['id'], $locale);
+            self::assertSame("Practice 101 ($suffix)", $copy['title']);
+            self::assertSame($description, $copy['description']);
+            $copyOfDefault = $engine->duplicateActivity($teacher, $org, $builtIn['id'], $locale);
+            self::assertSame($items[$builtIn['id']]['description'], $copyOfDefault['description']);
+            OpenApiResponse::assertComponent('activity.yaml', 'ActivityItem', $copyOfDefault);
+        }
+
+        self::assertSame($description, $engine->getActivity($teacher, $org, $builtIn['id'])['description']);
+        $this->grantAdministrator($this->teacher);
+        $engine->updateActivity($teacher, $org, $builtIn['id'], ['description' => 'Custom instructions', 'publish' => true]);
+        $updated = array_column($engine->listActivities($teacher, $org)['items'], null, 'id');
+        self::assertSame('Custom instructions', $updated[$builtIn['id']]['description']);
+    }
+
+    public function testFeedbackUsesTheRequestLocaleAndLeavesAuthoredAndUnmeasuredResultsIntact(): void
+    {
+        $messages = $this->container->get(ActivityFeedback::class);
+        $resolver = $this->container->get(ClientContextResolver::class);
+        $ru = $resolver->resolve(new ServerRequest(headers: ['X-Client-Locale' => 'ru-RU']))->locale;
+        $en = $resolver->resolve(new ServerRequest(headers: ['X-Client-Locale' => 'en-US']))->locale;
+        $evaluation = [
+            'feedback' => 'Stored text', 'rawScore' => 1.5, 'maxScore' => 2, 'percentage' => 75,
+            'metrics' => ['speedMeasured' => true, 'accuracy' => 96.5, 'wpm' => 20, 'cpm' => 100],
+        ];
+        self::assertSame('Набрано баллов: 1,5 из 2 (75%).', $messages->message('platform-assessment', $evaluation, null, $ru));
+        self::assertSame('Scored 1.5 / 2 (75%).', $messages->message('platform-assessment', $evaluation, null, $en));
+        self::assertSame('Stored text', $messages->message('platform-assessment', $evaluation, 'Stored text', $ru));
+        self::assertSame('Stored text', $messages->message('custom', $evaluation, null, $ru));
+        self::assertSame('', $messages->message('platform-cps', ['feedback' => ''], null, $ru));
+        self::assertSame('Скорость: 20 слов/мин (100 знаков/мин). Точность: 96,5%.', $messages->message('platform-typing', $evaluation, null, $ru));
+        $evaluation['passed'] = true;
+        self::assertSame('Target met: 20 WPM (100 CPM) at 96.5% accuracy.', $messages->message('platform-typing', $evaluation, null, $en));
+        $evaluation['metrics']['speedMeasured'] = false;
+        self::assertSame('Скорость не измерена. Точность: 96,5%.', $messages->message('platform-typing', $evaluation, null, $ru));
+        self::assertSame('Speed not measured. Accuracy: 96.5%.', $messages->message('platform-typing', $evaluation, null, $en));
     }
 
     public function testOnlyAnAdministratorManagesABuiltInActivity(): void

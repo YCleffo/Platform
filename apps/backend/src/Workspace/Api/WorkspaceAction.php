@@ -7,6 +7,7 @@ namespace App\Workspace\Api;
 use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Client\Domain\ClientContext;
 use App\Shared\Application\HttpError;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceOperationService;
@@ -70,8 +71,9 @@ final readonly class WorkspaceAction
                     $orgId,
                     is_string($studentIdParam) ? $studentIdParam : null,
                     ($query['view'] ?? null) === 'student',
+                    ClientContext::fromRequest($request)->locale,
                 ),
-                'search' => $search->search($identity, $orgId, $query),
+                'search' => $search->search($identity, $orgId, $query, ClientContext::fromRequest($request)->locale),
                 'preferences_get' => $preferences->getAll($identity, $orgId === '' ? null : $orgId),
                 'preferences_set' => $preferences->set($identity, $orgId === '' ? null : $orgId, $body),
                 'execute_action' => $operations->execute($identity, $orgId, $body),
@@ -80,12 +82,13 @@ final readonly class WorkspaceAction
                 'undo_operation' => $operations->undo($identity, $orgId, $id),
                 'cancel_operation' => $operations->cancel($identity, $orgId, $id),
                 'retry_operation' => $operations->retry($identity, $orgId, $id),
-                'list_trash' => $trash->listTrash($identity, $orgId, $query),
+                'list_trash' => $trash->listTrash($identity, $orgId, $query, ClientContext::fromRequest($request)->locale),
                 'move_to_trash' => $trash->moveToTrash(
                     $identity,
                     $orgId,
                     (string) ($body['entityType'] ?? ''),
                     (string) ($body['entityId'] ?? ''),
+                    ClientContext::fromRequest($request)->locale,
                 ),
                 'restore_trash' => $trash->restore(
                     $identity,

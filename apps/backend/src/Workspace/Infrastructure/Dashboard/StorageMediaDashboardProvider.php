@@ -81,7 +81,7 @@ final readonly class StorageMediaDashboardProvider implements DashboardProviderI
             'widgets' => [[
                 'id' => 'storage.recent_files',
                 'module' => 'storage',
-                'title' => 'Recent Files & Media',
+                'title' => $context->label('workspace.dashboard.recent_files'),
                 'data' => [
                     'files' => $recentFiles,
                     'media' => $recentMedia,

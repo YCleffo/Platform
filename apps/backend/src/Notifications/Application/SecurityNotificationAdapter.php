@@ -8,23 +8,10 @@ use App\Core\Notification\Application\SecurityNotificationPort;
 
 final readonly class SecurityNotificationAdapter implements SecurityNotificationPort
 {
-    private const TITLES = [
-        'auth.account.created' => 'Account created',
-        'auth.password.changed' => 'Password changed',
-        'auth.password.reset' => 'Password reset completed',
-        'auth.totp.enabled' => 'Two-factor authentication enabled',
-        'auth.totp.disabled' => 'Two-factor authentication disabled',
-        'auth.passkey.registered' => 'Passkey registered',
-        'auth.passkey.revoked' => 'Passkey revoked',
-        'auth.external_identity.linked' => 'External sign-in linked',
-        'auth.external_identity.unlinked' => 'External sign-in unlinked',
-        'auth.mfa.recovery_requested' => 'Account recovery requested',
-        'auth.mfa.recovery_completed' => 'Account recovery completed',
-        'auth.recovery_codes.regenerated' => 'Recovery codes regenerated',
-        'auth.security_change' => 'Account security updated',
-    ];
-
-    public function __construct(private NotificationsService $notifications) {}
+    public function __construct(
+        private NotificationsService $notifications,
+        private NotificationContent $content,
+    ) {}
 
     public function accountSecurityUpdated(
         string $accountId,
@@ -41,7 +28,7 @@ final readonly class SecurityNotificationAdapter implements SecurityNotification
             request: new NotificationRequest(
                 category: 'security',
                 kind: $kind,
-                title: self::TITLES[$eventCode] ?? 'Account security updated',
+                title: $this->content->format($kind, '', '', 'en-US', [])['title'],
                 resourcePath: '/settings/security',
                 priority: 'high',
                 accountId: $accountId,

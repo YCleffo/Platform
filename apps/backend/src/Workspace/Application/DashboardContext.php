@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Workspace\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\TranslationService;
 
 final readonly class DashboardContext
 {
@@ -24,9 +25,16 @@ final readonly class DashboardContext
         public array $enabledModules,
         public array $educationRoles,
         public string $locale,
+        private TranslationService $translations,
         public ?string $studentId = null,
         public bool $studentView = false,
     ) {}
+
+    /** @param array<string, mixed> $parameters */
+    public function label(string $messageId, array $parameters = []): string
+    {
+        return $this->translations->forAccount($messageId, $this->locale, $parameters);
+    }
 
     public function hasPermission(string $code): bool
     {

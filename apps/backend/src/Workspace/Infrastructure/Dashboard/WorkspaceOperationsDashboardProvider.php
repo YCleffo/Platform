@@ -79,7 +79,7 @@ final readonly class WorkspaceOperationsDashboardProvider implements DashboardPr
                 [
                     'id' => 'workspace.operations',
                     'module' => 'workspace',
-                    'title' => 'Recent & Active Operations',
+                    'title' => $context->label('workspace.section.workspace.operations.title'),
                     'data' => [
                         'activeCount' => $activeOpsCount,
                         'items' => $operations,
@@ -88,13 +88,13 @@ final readonly class WorkspaceOperationsDashboardProvider implements DashboardPr
                 [
                     'id' => 'workspace.trash',
                     'module' => 'workspace',
-                    'title' => 'Trash',
+                    'title' => $context->label('workspace.section.workspace.trash.title'),
                     'data' => ['count' => $trashCount],
                 ],
             ],
             'quickActions' => [[
                 'key' => 'workspace.trash',
-                'label' => 'Open Trash',
+                'label' => $context->label('workspace.section.workspace.trash.title'),
                 'route' => '/trash',
                 'module' => 'workspace',
             ]],

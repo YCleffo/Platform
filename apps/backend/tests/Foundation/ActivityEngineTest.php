@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Activity\Api\ActivityAction;
 use App\Activity\Application\ActivityAccess;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityOverview;
 use App\Activity\Application\ActivityPluginAvailability;
 use App\Activity\Application\ActivityResultListenerInterface;
+use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Client\Application\ClientContextResolver;
+use App\Core\Client\Domain\ClientContext;
 use App\Education\Application\Scope;
 use App\Notifications\Application\NotificationsService;
 use App\Shared\Application\HttpError;
+use App\Tests\Support\OpenApiResponse;
 use App\Workspace\Application\WorkspaceDashboardService;
 use App\Workspace\Application\WorkspaceSearchService;
 use App\Workspace\Application\WorkspaceTrashService;
+use HttpSoft\Message\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Yiisoft\DataResponse\DataStream\DataStream;
+use Yiisoft\Router\CurrentRoute;
+use Yiisoft\Router\Route;
 
 require_once __DIR__ . '/ActivityEngineFixture.php';
 
@@ -120,7 +129,9 @@ final class ActivityEngineTest extends ActivityEngineFixture
         ]);
         $engine->assignActivity($teacher, $org, $aid, ['targetType' => 'student', 'targetId' => $this->peer['id']]);
         $filter = ['activityId' => $aid, 'runnableOnly' => '1'];
-        self::assertSame([$assigned['id']], array_column($engine->listAssignments($player, $org, $filter)['items'], 'id'));
+        $assignments = $engine->listAssignments($player, $org, $filter);
+        OpenApiResponse::assertComponent('activity.yaml', 'AssignmentList', $assignments);
+        self::assertSame([$assigned['id']], array_column($assignments['items'], 'id'));
         self::assertSame([], $engine->listAssignments($teacher, $org, $filter)['items']);
         $items = array_column($engine->listActivities($player, $org)['items'], null, 'id');
         self::assertFalse($items[$aid]['canStartOpenPractice']);
@@ -135,6 +146,31 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertNull($reopened['rawScore']);
         self::assertFalse($reopened['canRevealAnswers']);
         $this->assertActivityError(403, 'assignment_forbidden', fn() => $engine->startAttempt($this->peer['identity'], $org, $aid, $input + ['resumeLatestOnLimit' => true]));
+    }
+
+    /** @return array<string, mixed> */
+    private function attemptResponse(string $id, AuthenticatedIdentity $identity, string $locale): array
+    {
+        $route = new CurrentRoute();
+        $route->setRouteWithArguments(Route::get('/api/activity/attempts/{id}'), ['operation' => 'get_attempt', 'id' => $id]);
+        $request = new ServerRequest(headers: [
+            'X-Platform-Organization' => $this->teacher->organizationId,
+            'X-Client-Locale' => $locale,
+        ]);
+        $request = $request->withAttribute(AuthenticatedIdentity::ATTRIBUTE, $identity)
+            ->withAttribute(ClientContext::ATTRIBUTE, $this->container->get(ClientContextResolver::class)->resolve($request));
+        $response = $this->container->get(ActivityAction::class)(
+            $request,
+            $route,
+            $this->container->get(ActivityEngineService::class),
+            $this->container->get(ResponseFactory::class),
+        );
+        self::assertSame(200, $response->getStatusCode());
+        $body = $response->getBody();
+        self::assertInstanceOf(DataStream::class, $body);
+        $attempt = $body->getData()['data'];
+        OpenApiResponse::assertComponent('activity.yaml', 'Attempt', $attempt);
+        return $attempt;
     }
 
     public function testReviewCannotExposeDraftOrPublishAStaleRevision(): void
@@ -154,6 +190,7 @@ final class ActivityEngineTest extends ActivityEngineFixture
         ]);
         $start = $engine->startAttempt($player, $org, $activity['id'], ['assignmentId' => $assigned['id']]);
         $id = $start['id'];
+        OpenApiResponse::assertComponent('activity.yaml', 'Attempt', $start);
         $review = fn(mixed $points, string $text, bool $publish) => $engine->reviewAttempt($teacher, $org, $id, [
             'questionReviews' => [['questionId' => 'essay', 'pointsEarned' => $points, 'comment' => $text]],
             'reviewNotes' => $text, 'publish' => $publish,
@@ -167,6 +204,9 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $this->assertActivityError(409, 'results_already_published', fn() => $review(0, 'Private', false));
         self::assertSame(1.0, (float) $read()['rawScore']);
         self::assertSame('Public', $read()['evaluation']['breakdown'][0]['comment']);
+        self::assertSame('Public', $this->attemptResponse($id, $player, 'ru-RU')['evaluation']['feedback']);
+        OpenApiResponse::assertComponent('activity.yaml', 'ActivityList', $engine->listActivities($player, $org));
+        OpenApiResponse::assertComponent('activity.yaml', 'AssignmentList', $engine->listAssignments($player, $org));
         $hidden = $engine->publishAttemptResults($teacher, $org, $id, false, $published['revision']);
         self::assertFalse($hidden['resultsPublished']);
         $events = $this->db->createCommand(
@@ -178,12 +218,19 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame(['attemptId' => $id], json_decode($events[0], true, flags: JSON_THROW_ON_ERROR));
         $draft = $review(0.5, 'Private', false);
         self::assertSame(0.5, (float) $draft['rawScore']);
+        foreach (['ru-RU' => 'Преподаватель ещё не опубликовал результаты.', 'en-US' => 'Results are pending publication by your teacher.'] as $tag => $message) {
+            $response = $this->attemptResponse($id, $player, $tag);
+            self::assertSame($message, $response['evaluation']['feedback']);
+            self::assertNull($response['rawScore']);
+            self::assertStringNotContainsString('Private', json_encode($response, JSON_THROW_ON_ERROR));
+        }
         self::assertNull($read()['rawScore']);
         self::assertStringNotContainsString('Private', json_encode($read(), JSON_THROW_ON_ERROR));
         $this->assertActivityError(409, 'revision_conflict', fn() => $engine->publishAttemptResults($teacher, $org, $id, true, $hidden['revision']));
         $this->assertActivityError(409, 'revision_conflict', fn() => $engine->regradeAttempt($teacher, $org, $id, ['revision' => $hidden['revision']]));
         $cleared = $review(0, '', false);
         self::assertNull($cleared['evaluation']['breakdown'][0]['comment']);
+        self::assertSame('Работа проверена. Баллы: 0 из 1 (0%).', $this->attemptResponse($id, $teacher, 'ru-RU')['evaluation']['feedback']);
         $engine->publishAttemptResults($teacher, $org, $id, true, $cleared['revision']);
         self::assertSame(0.0, (float) $read()['rawScore']);
         self::assertStringNotContainsString('Private', json_encode($read(), JSON_THROW_ON_ERROR));
@@ -1162,6 +1209,83 @@ final class ActivityEngineTest extends ActivityEngineFixture
         self::assertSame(0, $engine->analytics($this->peer['identity'], $org, ['pluginCode' => 'platform-typing'])['summary']['typingResultCount']);
     }
 
+    public function testEducationRequestAndResponseContractsUseTheEngineExerciseAndPublishedMetrics(): void
+    {
+        $contract = 'education-activities.yaml';
+        $scope = $this->learner['scope'];
+        OpenApiResponse::assertComponent($contract, 'Catalog', $this->education->read('student_activity_catalog', $scope, []));
+
+        $config = ['language' => 'ru', 'mode' => 'quote', 'submode' => 'words', 'wordCount' => 12, 'timeLimitSeconds' => 45];
+        OpenApiResponse::assertComponent($contract, 'TypingStart', $config);
+        $typing = $this->startActivity(config: $config);
+        $id = $typing['attempt']['id'];
+        self::assertSame(0, $typing['exercise']['timeLimitSeconds']);
+        self::assertSame($typing['exercise']['promptText'], $typing['exercise']['text']);
+        OpenApiResponse::assertComponent($contract, 'AttemptExercise', $typing);
+        $text = mb_substr($typing['exercise']['text'], 0, 3);
+        foreach (['durationSeconds' => 45, 'elapsedSeconds' => 45] as $key => $value) {
+            $this->rejection(422, fn() => $this->education->write(
+                'student_finish_attempt', $scope, ['typedText' => $text, $key => $value], $id,
+            ), 'invalid_input');
+        }
+        $input = ['typedText' => $text, 'telemetry' => ['backspaceCount' => 1]];
+        OpenApiResponse::assertComponent($contract, 'TypingFinish', $input);
+        $result = $this->education->write('student_finish_attempt', $scope, $input, $id);
+        self::assertSame(1, $result['corrections']);
+        OpenApiResponse::assertComponent($contract, 'TypingResult', $result);
+        OpenApiResponse::assertComponent($contract, 'AttemptExercise', $this->education->read('student_attempt', $scope, [], $id));
+
+        $config = ['rounds' => 3, 'language' => 'en'];
+        OpenApiResponse::assertComponent($contract, 'LogicStart', $config);
+        $logic = $this->startActivity('platform-logic', $config);
+        $id = $logic['attempt']['id'];
+        self::assertCount(3, $logic['exercise']['rounds']);
+        self::assertIsString($logic['exercise']['rounds'][0]['options'][0]);
+        $this->assertNoSolutions($logic);
+        OpenApiResponse::assertComponent($contract, 'AttemptExercise', $logic);
+        $answers = $this->correctLogicAnswers($id);
+        $first = array_key_first($answers);
+        $partial = [$first => $answers[$first]];
+        $draft = ['version' => 0, 'state' => ['answers' => $partial, 'currentRound' => 1]];
+        OpenApiResponse::assertComponent($contract, 'StateUpdate', $draft);
+        $saved = $this->education->write('student_save_attempt_state', $scope, $draft, $id);
+        OpenApiResponse::assertComponent($contract, 'AttemptExercise', $saved);
+        $this->rejection(409, fn() => $this->education->write('student_save_attempt_state', $scope, $draft, $id), 'state_conflict');
+        $list = ['answers' => [['roundId' => $first, 'optionId' => $answers[$first]]]];
+        OpenApiResponse::assertComponent($contract, 'LogicFinish', $list);
+        $result = $this->education->write('student_finish_attempt', $scope, $list, $id);
+        self::assertSame(1, $result['correctAnswers']);
+        self::assertSame(2, $result['errors']);
+        OpenApiResponse::assertComponent($contract, 'LogicResult', $result);
+        OpenApiResponse::assertComponent($contract, 'LogicFinish', ['answers' => $partial]);
+        $this->sameResponse($result, $this->education->write('student_finish_attempt', $scope, ['answers' => $partial], $id));
+        $this->rejection(409, fn() => $this->education->write('student_save_attempt_state', $scope, $draft, $id), 'attempt_finished');
+        OpenApiResponse::assertComponent($contract, 'AttemptExercise', $this->education->read('student_attempt', $scope, [], $id));
+        OpenApiResponse::assertComponent($contract, 'ActivityProgress', $this->education->read('student_activity_progress', $scope, []));
+        OpenApiResponse::assertComponent('education.yaml', 'AttemptPage', $this->education->read('student_attempt_history', $scope, []));
+        OpenApiResponse::assertComponent('education.yaml', 'TypingHistory', $this->education->read('student_typing_history', $scope, []));
+    }
+
+    public function testMemoryAndMathSprintUseTheirOwnEducationExerciseAndResultShapes(): void
+    {
+        $contract = 'education-activities.yaml';
+        foreach ([
+            'platform-memory' => ['MemoryStart', ['mode' => 'sequence', 'rounds' => 3]],
+            'platform-math-sprint' => ['MathSprintStart', ['questionCount' => 5, 'operations' => ['add']]],
+        ] as $code => [$schema, $config]) {
+            $scope = $this->learner['scope'];
+            OpenApiResponse::assertComponent($contract, $schema, $config);
+            $started = $this->education->write('student_start_attempt', $scope, $config, $code);
+            $this->assertNoSolutions($started);
+            OpenApiResponse::assertComponent($contract, 'AttemptExercise', $started);
+            $input = ['activityCode' => $code, 'answers' => []];
+            OpenApiResponse::assertComponent($contract, 'OtherActivityFinish', $input);
+            $result = $this->education->write('student_finish_attempt', $scope, $input, $started['attempt']['id']);
+            self::assertSame($code, $result['type']);
+            OpenApiResponse::assertComponent($contract, 'OtherActivityResult', $result);
+        }
+    }
+
     public function testLogicAnswersArePrivateUntilServerVerifiedFinishAndStateResumes(): void
     {
         $started = $this->startActivity('platform-logic');
@@ -1247,6 +1371,11 @@ final class ActivityEngineTest extends ActivityEngineFixture
     {
         $group = $this->education->write('activities_assign', $this->teacher, ['groupId' => $this->group['id'], 'config' => ['timeLimitSeconds' => 15, 'language' => 'en']], 'platform-typing');
         $individual = $this->education->write('activities_assign', $this->teacher, ['studentId' => $this->learner['id'], 'config' => ['difficulty' => 2, 'language' => 'ru', 'rounds' => 5]], 'platform-logic');
+        OpenApiResponse::assertComponent('education-activities.yaml', 'ActivityAssignment', $group);
+        OpenApiResponse::assertComponent('education-activities.yaml', 'ActivityAssignment', $individual);
+        OpenApiResponse::assertComponent('education.yaml', 'StudentActivityConfig', $this->education->read(
+            'student_activity_config', $this->learner['scope'], [], 'platform-logic',
+        ));
         $typing = $this->startActivity(config: ['assignmentId' => $group['id']]);
         self::assertSame($group['id'], $typing['attempt']['assignmentId']);
         $logic = $this->startActivity('platform-logic', ['assignmentId' => $individual['id'], 'difficulty' => 2, 'language' => 'ru']);

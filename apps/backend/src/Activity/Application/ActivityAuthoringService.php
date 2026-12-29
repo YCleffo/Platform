@@ -8,6 +8,7 @@ use App\Activity\Infrastructure\Plugins\AssessmentActivityPlugin;
 use App\Activity\Infrastructure\Plugins\QuizActivityPlugin;
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\LocaleContext;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Realtime\Application\RealtimeService;
@@ -25,6 +26,7 @@ final readonly class ActivityAuthoringService
         private ConnectionInterface $db,
         private ActivityAccess $access,
         private ActivityPluginRegistry $plugins,
+        private ActivityCatalogText $text,
         private RealtimeService $realtime,
         private NotificationsService $notifications,
     ) {}
@@ -33,15 +35,24 @@ final readonly class ActivityAuthoringService
      * @param array<string, mixed> $query
      * @return array<string, mixed>
      */
-    public function listActivities(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
-    {
+    public function listActivities(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $query = [],
+        ?LocaleContext $locale = null,
+    ): array {
         $personId = $this->access->assertAccess($identity, $organizationId, 'activity.use');
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
 
         [$offset, $limit] = ActivityPayload::pagination($query, 100);
 
         $where = 'i.organization_id = CAST(:org AS uuid) AND i.deleted_at IS NULL';
-        $params = [':org' => $orgId, ':person' => $personId];
+        $description = ActivityCatalogText::DESCRIPTION;
+        $params = [
+            ':org' => $orgId,
+            ':person' => $personId,
+            ':catalogText' => json_encode($this->text->descriptions($locale?->locale->tag ?? $identity->locale), JSON_THROW_ON_ERROR),
+        ];
         $allowed = $this->access->availability->enabledCodes($orgId);
 
         $rawStatus = $query['status'] ?? null;
@@ -58,14 +69,14 @@ final readonly class ActivityAuthoringService
         }
         $rawSearch = $query['q'] ?? null;
         if (is_string($rawSearch) && trim($rawSearch) !== '') {
-            $where .= " AND (i.title ILIKE :q ESCAPE '!' OR i.description ILIKE :q ESCAPE '!')";
+            $where .= " AND (i.title ILIKE :q ESCAPE '!' OR {$description} ILIKE :q ESCAPE '!')";
             $params[':q'] = SearchSqlHelper::escapeLike(trim($rawSearch));
         }
 
         $select = "SELECT
                 i.id::text, i.plugin_code AS \"pluginCode\", p.title AS \"pluginTitle\", p.category,
                 i.author_person_id::text AS \"authorPersonId\",
-                i.title, i.description, i.status, i.visibility, i.tags::text AS \"tagsJson\",
+                i.title, {$description} AS description, i.status, i.visibility, i.tags::text AS \"tagsJson\",
                 i.active_version_id::text AS \"activeVersionId\",
                 v.version_number AS \"versionNumber\",
                 v.config::text AS \"configJson\",
@@ -453,15 +464,22 @@ final readonly class ActivityAuthoringService
     }
 
     /** @return array<string, mixed> */
-    public function duplicateActivity(AuthenticatedIdentity $identity, string $organizationId, string $activityId): array
-    {
+    public function duplicateActivity(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $activityId,
+        ?LocaleContext $locale = null,
+    ): array {
         $src = $this->getActivity($identity, $organizationId, $activityId);
-        $rawTitle = $src['title'] ?? null;
-        $baseTitle = is_string($rawTitle) ? $rawTitle : 'Activity';
+        $tag = $locale?->locale->tag ?? $identity->locale;
+        $description = (string) $src['description'];
+        if ($src['authorPersonId'] === null) {
+            $description = $this->text->descriptions($tag)[(string) $src['pluginCode']][$description] ?? $description;
+        }
         return $this->createActivity($identity, $organizationId, [
             'pluginCode' => $src['pluginCode'],
-            'title' => $baseTitle . ' (Copy)',
-            'description' => $src['description'],
+            'title' => $this->text->copyTitle((string) $src['title'], $tag),
+            'description' => $description,
             'instructions' => $src['instructions'],
             'visibility' => $src['visibility'] ?? 'organization',
             'config' => $src['config'],

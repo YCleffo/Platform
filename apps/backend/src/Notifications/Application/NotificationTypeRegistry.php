@@ -43,6 +43,7 @@ final readonly class NotificationTypeRegistry
 
     public const KINDS = [
         'message' => 'message',
+        'chat_call_missed' => 'message',
         'homework_published' => 'homework',
         'homework_deadline_changed' => 'homework',
         'homework_submitted' => 'homework',

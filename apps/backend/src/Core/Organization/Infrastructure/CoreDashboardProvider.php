@@ -32,7 +32,7 @@ final readonly class CoreDashboardProvider implements DashboardProviderInterface
         $summary = [];
         $widgets = [];
         $quickActions = [
-            ['key' => 'workspace.search', 'label' => 'Universal Search', 'route' => '/search', 'module' => 'workspace'],
+            ['key' => 'workspace.search', 'label' => $context->label('workspace.dashboard.search'), 'route' => '/search', 'module' => 'workspace'],
         ];
 
         $orgRow = $this->db->createCommand(
@@ -46,7 +46,7 @@ final readonly class CoreDashboardProvider implements DashboardProviderInterface
             $widgets[] = [
                 'id' => 'core.organization',
                 'module' => 'core',
-                'title' => 'Organization Overview',
+                'title' => $context->label('workspace.dashboard.organization_overview'),
                 'data' => [
                     'organization' => is_array($orgRow) ? $orgRow : null,
                     'activeMembers' => $memberCount,
@@ -56,18 +56,18 @@ final readonly class CoreDashboardProvider implements DashboardProviderInterface
             $widgets[] = [
                 'id' => 'core.organization',
                 'module' => 'core',
-                'title' => 'Organization',
+                'title' => $context->label('workspace.dashboard.organization'),
                 'data' => ['organization' => is_array($orgRow) ? $orgRow : null],
             ];
         }
 
         if ($context->hasPermission('core.persons.read')) {
-            $quickActions[] = ['key' => 'core.members', 'label' => 'Directory & Members', 'route' => '/admin/persons', 'module' => 'core'];
+            $quickActions[] = ['key' => 'core.members', 'label' => $context->label('workspace.dashboard.members'), 'route' => '/admin/persons', 'module' => 'core'];
         }
         if ($context->hasPermission('core.privacy.read')) {
-            $quickActions[] = ['key' => 'core.privacy', 'label' => 'Privacy & Compliance', 'route' => '/admin/privacy/registry', 'module' => 'core'];
+            $quickActions[] = ['key' => 'core.privacy', 'label' => $context->label('workspace.section.core.privacy.title'), 'route' => '/admin/privacy/registry', 'module' => 'core'];
         } elseif ($context->hasPermission('core.privacy.requests.read')) {
-            $quickActions[] = ['key' => 'core.privacy', 'label' => 'Privacy Requests', 'route' => '/admin/privacy', 'module' => 'core'];
+            $quickActions[] = ['key' => 'core.privacy', 'label' => $context->label('workspace.dashboard.privacy_requests'), 'route' => '/admin/privacy', 'module' => 'core'];
         }
 
         return [

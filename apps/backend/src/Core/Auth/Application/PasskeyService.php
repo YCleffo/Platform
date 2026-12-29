@@ -6,6 +6,7 @@ namespace App\Core\Auth\Application;
 
 use App\Core\Account\Application\AccountSecurityRepository;
 use App\Core\Client\Domain\ClientContext;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Security\Application\IdentifierDigestService;
 use App\Core\Security\Application\RateLimiterInterface;
 use App\Core\Security\Application\SecurityAction;
@@ -68,7 +69,17 @@ final readonly class PasskeyService
         private WebAuthnPolicy $webAuthnPolicy,
         private CredentialMutationGuard $mutationGuard,
         private AuthenticationFlowService $authFlow,
+        private TranslationService $translations,
     ) {}
+
+    private function registrationUser(string $accountId, ClientContext $context): PublicKeyCredentialUserEntity
+    {
+        return new PublicKeyCredentialUserEntity(
+            name: 'account-' . substr(hash('sha256', $accountId), 0, 16),
+            id: $this->webAuthnPolicy->makeUserHandle($accountId),
+            displayName: $this->translations->translate('auth.passkey.user', $context->locale),
+        );
+    }
 
     /** @return array<string, mixed> */
     public function startRegistration(
@@ -82,8 +93,7 @@ final readonly class PasskeyService
         $challengeBase64Url = self::base64UrlEncode($challengeBytes);
         $secretHashHex = hash('sha256', $challengeBase64Url);
 
-        $userHandleBytes = $this->webAuthnPolicy->makeUserHandle($accountId);
-        $userHandleHex = bin2hex($userHandleBytes);
+        $user = $this->registrationUser($accountId, $context);
 
         // Session and client binding are stored in the challenge payload so that
         // completeRegistration() can verify that the ceremony is completed in the
@@ -95,7 +105,7 @@ final readonly class PasskeyService
             targetNormalized: $accountId,
             payload: [
                 'rpId' => $this->webAuthnPolicy->rpId,
-                'userHandleHex' => $userHandleHex,
+                'userHandleHex' => bin2hex($user->id),
                 'sessionId' => $sessionId,
                 'clientBinding' => AuthenticationFlowService::clientBinding($context),
             ],
@@ -132,9 +142,9 @@ final readonly class PasskeyService
                 'id' => $this->webAuthnPolicy->rpId,
             ],
             'user' => [
-                'id' => self::base64UrlEncode($userHandleBytes),
-                'name' => 'account-' . substr(hash('sha256', $accountId), 0, 16),
-                'displayName' => 'Account User',
+                'id' => self::base64UrlEncode($user->id),
+                'name' => $user->name,
+                'displayName' => $user->displayName,
             ],
             'challenge' => $challengeBase64Url,
             'pubKeyCredParams' => [
@@ -292,13 +302,7 @@ final readonly class PasskeyService
         }
 
         $rpHost = (string) parse_url($clientOrigin, PHP_URL_HOST);
-        $userHandleBytes = $this->webAuthnPolicy->makeUserHandle($accountId);
         $rpEntity = new PublicKeyCredentialRpEntity('', $this->webAuthnPolicy->rpId);
-        $userEntity = new PublicKeyCredentialUserEntity(
-            name: 'account-' . substr(hash('sha256', $accountId), 0, 16),
-            id: $userHandleBytes,
-            displayName: 'Account User',
-        );
         // UV=required: server always reconstructs with required; client cannot downgrade.
         $selection = new AuthenticatorSelectionCriteria(
             authenticatorAttachment: null,
@@ -308,7 +312,7 @@ final readonly class PasskeyService
 
         $creationOptions = new PublicKeyCredentialCreationOptions(
             rp: $rpEntity,
-            user: $userEntity,
+            user: $this->registrationUser($accountId, $context),
             challenge: self::base64UrlDecode($clientChallenge),
             pubKeyCredParams: [
                 new PublicKeyCredentialParameters('public-key', -7),
@@ -670,9 +674,8 @@ final readonly class PasskeyService
             $csmFactory = new CeremonyStepManagerFactory();
             $csmFactory->setAllowedOrigins($this->webAuthnPolicy->origins);
 
-            // WebAuthn Level 3: Synced/backup-eligible passkeys do not use monotonic counters
-            // (counter is always 0). Hardware keys must have a strictly increasing counter.
-            // The server never logs the raw counter anomaly as a secret value.
+            // Compare positive counters on credentials that are not backup eligible.
+            // A zero counter gives no monotonicity signal.
             $csmFactory->setCounterChecker(new class implements CounterChecker {
                 public function check(CredentialRecord $credentialRecord, int $currentCounter): void
                 {
@@ -748,7 +751,7 @@ final readonly class PasskeyService
             }
 
             // Counter compare-and-set for hardware passkeys.
-            // For synced/backup-eligible passkeys the counter stays 0; use unconditional update.
+            // Backup-eligible passkeys can report zero, so their updates do not rely on ordering.
             if ($passkey->backupEligible) {
                 $this->passkeys->recordUsage($passkey->id, $newCounter, $newBackupState);
             } else {

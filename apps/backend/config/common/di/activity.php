@@ -9,6 +9,7 @@ use App\Activity\Application\ActivityAssignmentRevocation;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityAttemptService;
 use App\Activity\Application\ActivityAuthoringService;
+use App\Activity\Application\ActivityCatalogText;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityGradingService;
@@ -75,8 +76,9 @@ return [
         ActivityPluginRegistry $plugins,
         RealtimeService $realtime,
         NotificationsService $notifications,
+        ActivityCatalogText $text,
     ): ActivityAuthoringService {
-        return new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
+        return new ActivityAuthoringService($db, $access, $plugins, $text, $realtime, $notifications);
     },
     ActivityAttemptRows::class => static function (
         ConnectionInterface $db,

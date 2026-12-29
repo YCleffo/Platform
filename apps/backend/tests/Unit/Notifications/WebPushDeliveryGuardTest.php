@@ -54,4 +54,25 @@ final class WebPushDeliveryGuardTest extends Unit
         putenv('WEB_PUSH_PREVIEW');
         assertSame('generic', WebPushDelivery::previewMode());
     }
+
+    public function testOnlyFullPreviewsExposeTheLocalizedBodyAndInternalLink(): void
+    {
+        $payload = new \ReflectionMethod(WebPushDelivery::class, 'payload');
+        $notice = [
+            'id' => 'notice', 'category' => 'billing', 'title' => 'Платёж получен',
+            'body' => 'Сумма 5.00 RUB', 'resourcePath' => '/billing', 'groupKey' => '',
+        ];
+        $base = ['v' => 1, 'id' => 'notice', 'token' => 'token', 'silent' => false, 'vibrate' => false];
+        foreach (['generic', 'unknown', 'title', 'full'] as $mode) {
+            putenv('WEB_PUSH_PREVIEW=' . $mode);
+            $expected = $base;
+            if ($mode === 'title' || $mode === 'full') {
+                $expected['title'] = $notice['title'];
+            }
+            if ($mode === 'full') {
+                $expected += ['body' => $notice['body'], 'category' => 'billing', 'url' => '/billing'];
+            }
+            assertSame($expected, json_decode($payload->invoke(null, $notice, 'token', true, false), true, flags: JSON_THROW_ON_ERROR));
+        }
+    }
 }

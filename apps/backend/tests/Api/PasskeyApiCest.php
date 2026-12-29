@@ -69,8 +69,14 @@ final readonly class PasskeyApiCest
         $fixture = $I->havePasswordAccount();
         $I->amAuthenticatedAccount($fixture['accountId']);
 
-        // 1. Start Registration
+        // 1. Changing the display language keeps the same opaque user identity.
         $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->haveHttpHeader('X-Client-Locale', 'ru-RU');
+        $I->sendPOST('/api/auth/passkeys/registration/start');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $russianUser = $this->response($I)['data']['user'];
+        assertSame('Пользователь Platform', $russianUser['displayName']);
+        $I->haveHttpHeader('X-Client-Locale', 'en-US');
         $I->sendPOST('/api/auth/passkeys/registration/start');
         $I->seeResponseCodeIs(HttpCode::OK);
         $startData = $this->response($I)['data'];
@@ -78,6 +84,9 @@ final readonly class PasskeyApiCest
         assertArrayHasKey('rp', $startData);
         assertArrayHasKey('user', $startData);
         assertEquals('localhost', $startData['rp']['id']);
+        assertSame('Platform user', $startData['user']['displayName']);
+        assertSame($russianUser['id'], $startData['user']['id']);
+        assertSame($russianUser['name'], $startData['user']['name']);
 
         // 2. Complete Registration
         $authenticator = new WebAuthnTestAuthenticator();
@@ -109,9 +118,13 @@ final readonly class PasskeyApiCest
             'label' => 'Duplicate Key',
         ]);
         $I->seeResponseCodeIs(HttpCode::CONFLICT);
-        $I->seeResponseContainsJson(['error' => ['code' => 'auth.passkey.conflict']]);
+        $I->seeResponseContainsJson(['error' => [
+            'code' => 'auth.passkey.conflict',
+            'message' => 'This passkey is already registered.',
+        ]]);
 
-        // Verify Russian localization
+        // Let the browser header select the locale after clearing the explicit choice.
+        $I->deleteHeader('X-Client-Locale');
         $I->haveHttpHeader('Accept-Language', 'ru-RU');
         $I->sendPOST('/api/auth/passkeys/registration/complete', [
             'responseJson' => $dupResponseJson,

@@ -7,7 +7,7 @@ namespace App\Tests\Unit\Notifications;
 use App\Core\Internationalization\Application\LocaleNormalizer;
 use App\Core\Internationalization\Application\SupportedLocales;
 use App\Core\Internationalization\Application\TranslationService;
-use App\Notifications\Application\NotificationEmailContent;
+use App\Notifications\Application\NotificationContent;
 use App\Notifications\Application\NotificationTypeRegistry;
 use PHPUnit\Framework\TestCase;
 use Yiisoft\Translator\CategorySource;
@@ -15,9 +15,9 @@ use Yiisoft\Translator\IntlMessageFormatter;
 use Yiisoft\Translator\Message\Php\MessageSource;
 use Yiisoft\Translator\Translator;
 
-final class NotificationEmailContentTest extends TestCase
+final class NotificationContentTest extends TestCase
 {
-    private function content(): NotificationEmailContent
+    private function content(): NotificationContent
     {
         $formatter = new IntlMessageFormatter();
         $translator = new Translator('en-US', 'en-US', defaultMessageFormatter: $formatter);
@@ -26,7 +26,7 @@ final class NotificationEmailContentTest extends TestCase
             new MessageSource(dirname(__DIR__, 3) . '/resources/messages'),
             $formatter,
         ));
-        return new NotificationEmailContent(new TranslationService(
+        return new NotificationContent(new TranslationService(
             $translator,
             new SupportedLocales(new LocaleNormalizer(), ['en-US', 'ru-RU'], 'en-US'),
         ));
@@ -35,8 +35,8 @@ final class NotificationEmailContentTest extends TestCase
     public function testEveryProductKindHasTranslatedHeadingsAndNoMachineCodes(): void
     {
         $content = $this->content();
-        foreach (NotificationTypeRegistry::KINDS as $kind => $category) {
-            if (!NotificationTypeRegistry::allowsProductEmail($category) || in_array($kind, ['system', 'fixture'], true)) {
+        foreach (array_keys(NotificationTypeRegistry::KINDS) as $kind) {
+            if (in_array($kind, ['message', 'system', 'fixture'], true)) {
                 continue;
             }
             $english = $content->format($kind, 'Algebra', 'raw-code', 'en-US', []);
@@ -46,6 +46,23 @@ final class NotificationEmailContentTest extends TestCase
             self::assertStringNotContainsString('notifications.email.', $english['title']);
             self::assertStringNotContainsString('raw-code', $russian['body']);
         }
+    }
+
+    public function testSecurityAndFamilyPreviewsNeverUseRawDetailsAndChatPreservesUserContent(): void
+    {
+        $content = $this->content();
+        foreach (['parent_homework_recipient_added', 'auth.password.changed', 'auth.unknown'] as $kind) {
+            $preview = $content->format($kind, 'Private', 'raw text', 'ru-RU', ['secret' => 'private']);
+            self::assertMatchesRegularExpression('/[А-Яа-я]/u', $preview['title']);
+            self::assertSame('', $preview['body']);
+        }
+        self::assertSame(['title' => 'Class', 'body' => 'Text'], $content->format('message', 'Class', 'Text', 'ru', []));
+        self::assertSame('Password changed', $content->format('auth.password.changed', '', '', '', [])['title']);
+        self::assertSame('Пропущенный звонок — Class', $content->summary('chat_call_missed', 'Class', 'ru-RU'));
+        self::assertSame('Missed call', $content->summary('chat_call_missed', '', 'en-US'));
+        self::assertSame('Уведомление', $content->summary('message', '', 'ru-RU'));
+        self::assertSame('Password changed', $content->summary('auth.password.changed', 'private', 'en-US'));
+        self::assertSame('Ученику назначено домашнее задание', $content->summary('parent_homework_recipient_added', 'private', 'ru-RU'));
     }
 
     public function testNamesAndAmountsArePreservedAndNoExtraDataReachesEmail(): void

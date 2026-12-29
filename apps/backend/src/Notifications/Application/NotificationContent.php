@@ -6,9 +6,19 @@ namespace App\Notifications\Application;
 
 use App\Core\Internationalization\Application\TranslationService;
 
-final readonly class NotificationEmailContent
+final readonly class NotificationContent
 {
     public function __construct(private TranslationService $translations) {}
+
+    /** Only the subject already cleared for this reader may reach the dashboard. */
+    public function summary(string $kind, string $subject, string $locale): string
+    {
+        $preview = $this->format($kind, $subject, '', $locale, []);
+        if (trim($preview['title']) === '') {
+            return $this->translations->forAccount('notifications.generic', $locale);
+        }
+        return $preview['title'] . ($preview['body'] === '' ? '' : ' — ' . $preview['body']);
+    }
 
     /**
      * @param array<string,mixed> $payload
@@ -17,8 +27,11 @@ final readonly class NotificationEmailContent
     public function format(string $kind, string $title, string $body, string $locale, array $payload): array
     {
         $category = NotificationTypeRegistry::KINDS[$kind] ?? null;
-        if ($category === null || !NotificationTypeRegistry::allowsProductEmail($category)
-            || in_array($kind, ['system', 'fixture'], true)) {
+        if (NotificationTypeRegistry::isSecurityKind($kind)) {
+            $key = $category === 'security' && str_starts_with($kind, 'auth.') ? $kind : 'auth.security_change';
+            return ['title' => $this->translations->forAccount('notifications.' . $key, $locale), 'body' => ''];
+        }
+        if ($category === null || in_array($kind, ['message', 'system', 'fixture'], true)) {
             return ['title' => $title, 'body' => $body];
         }
         $translate = fn(string $key, array $parameters = []): string =>
@@ -26,7 +39,9 @@ final readonly class NotificationEmailContent
         $family = str_starts_with($kind, 'parent_');
         $heading = $translate($family ? substr($kind, 7) : $kind);
         $detail = '';
-        if ($category === 'billing') {
+        if ($kind === 'chat_call_missed') {
+            $detail = $title;
+        } elseif ($category === 'billing') {
             if (in_array($kind, ['billing.subscription.activated', 'billing.subscription.renewed', 'billing.subscription.grace_started'], true)) {
                 $grace = $kind === 'billing.subscription.grace_started';
                 $date = BillingNotificationEvent::period($grace ? ['grace_until' => $payload['grace_until'] ?? null] : $payload);

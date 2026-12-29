@@ -10,6 +10,7 @@ use App\Activity\Application\ActivityAnalyticsService;
 use App\Activity\Application\ActivityAttemptRows;
 use App\Activity\Application\ActivityAttemptService;
 use App\Activity\Application\ActivityAuthoringService;
+use App\Activity\Application\ActivityCatalogText;
 use App\Activity\Application\ActivityDomainPolicyInterface;
 use App\Activity\Application\ActivityEngineService;
 use App\Activity\Application\ActivityGradingService;
@@ -1082,7 +1083,11 @@ final class Platform10And11DomainTest extends TestCase
         $policy ??= new DefaultActivityDomainPolicy($assignments, $orgs, $perms, $chat);
         $availability = new ActivityPluginAvailability($db, $this->enabledModule('activity'));
         $access = new ActivityAccess($db, $orgs, $membership, $perms, $policy, $assignments, $this->activeAccounts(), $availability);
-        $authoring = new ActivityAuthoringService($db, $access, $plugins, $realtime, $notifications);
+        $text = (new \Yiisoft\Yii\Runner\Http\HttpApplicationRunner(
+            rootPath: dirname(__DIR__, 2),
+            environment: \App\Environment::appEnv(),
+        ))->getContainer()->get(ActivityCatalogText::class);
+        $authoring = new ActivityAuthoringService($db, $access, $plugins, $text, $realtime, $notifications);
         $rows = new ActivityAttemptRows($db, $plugins, $availability);
         $attempts = new ActivityAttemptService($db, $access, $plugins, $realtime, $notifications, $rows);
 

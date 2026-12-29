@@ -6,6 +6,8 @@ namespace App\Workspace\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\LocaleContext;
+use App\Core\Internationalization\Application\SupportedLocales;
 use App\Workspace\Domain\WorkspaceAccess;
 
 final readonly class WorkspaceSearchService
@@ -13,6 +15,7 @@ final readonly class WorkspaceSearchService
     public function __construct(
         private WorkspaceAccess $access,
         private SearchProviderRegistry $registry,
+        private SupportedLocales $locales,
     ) {}
 
     /**
@@ -29,7 +32,7 @@ final readonly class WorkspaceSearchService
      *     facets: array<string, int>
      * }
      */
-    public function search(AuthenticatedIdentity $identity, string $organizationId, array $queryParams): array
+    public function search(AuthenticatedIdentity $identity, string $organizationId, array $queryParams, ?LocaleContext $locale = null): array
     {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
@@ -103,7 +106,7 @@ final readonly class WorkspaceSearchService
             isSuperadmin: $this->access->isSuperadmin($identity),
             isOrgAdmin: $this->access->isOrgAdmin($identity),
             modulesByOrganization: $this->access->enabledModulesByOrganization($identity, $permittedOrgIds),
-            locale: $identity->locale ?? 'ru-RU',
+            locale: $locale?->locale->tag ?? $this->locales->resolve($identity->locale ?? '')->tag,
             entityType: $entityFilter,
         );
 

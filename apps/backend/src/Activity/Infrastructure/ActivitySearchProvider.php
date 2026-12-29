@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Activity\Infrastructure;
 
 use App\Activity\Application\ActivityAccess;
+use App\Activity\Application\ActivityCatalogText;
 use App\Activity\Application\ActivityPayload;
 use App\Workspace\Application\SearchProviderInterface;
 use App\Workspace\Application\SearchQuery;
 use App\Workspace\Application\SearchSqlHelper;
+use App\Workspace\Application\WorkspaceItemLabels;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class ActivitySearchProvider implements SearchProviderInterface
@@ -16,6 +18,8 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
     public function __construct(
         private ConnectionInterface $db,
         private ActivityAccess $access,
+        private ActivityCatalogText $text,
+        private WorkspaceItemLabels $labels,
     ) {}
 
     public function categories(): array
@@ -38,14 +42,15 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
 
     public function search(SearchQuery $query): array
     {
-        $expr = "i.title || ' ' || COALESCE(i.description, '')";
+        $description = ActivityCatalogText::DESCRIPTION;
+        $expr = "i.title || ' ' || COALESCE({$description}, '')";
         $matchExpr = SearchSqlHelper::matchExpr($expr);
         $scoreExpr = SearchSqlHelper::scoreExpr($expr);
 
         $rows = $this->db->createCommand(
             "SELECT i.id::text, i.organization_id::text AS \"organizationId\",
                     i.plugin_code AS \"pluginCode\", i.author_person_id::text AS \"authorPersonId\",
-                    i.title, i.description, i.status, i.visibility,
+                    i.title, {$description} AS description, i.status, i.visibility,
                     i.updated_at::text AS \"updatedAt\",
                     v.config::text AS \"configJson\",
                     {$scoreExpr} AS score
@@ -59,6 +64,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
             [
                 ':orgs' => SearchSqlHelper::uuidArrayLiteral($query->organizationIds('activity')),
                 ':q' => $query->query,
+                ':catalogText' => json_encode($this->text->descriptions($query->locale), JSON_THROW_ON_ERROR),
                 ':likeQ' => $query->likePattern,
             ],
         )->query();
@@ -96,7 +102,7 @@ final readonly class ActivitySearchProvider implements SearchProviderInterface
                 entityId: (string) $r['id'],
                 category: 'activities',
                 title: (string) $r['title'],
-                subtitle: sprintf('%s · %s', $r['pluginCode'], (string) $r['status']),
+                subtitle: $this->labels->activity($r['pluginCode'], (string) $r['status'], $query->locale),
                 snippet: SearchSqlHelper::snippet($desc !== '' ? $desc : (string) $r['title'], $query->query),
                 route: $route,
                 module: 'activity',

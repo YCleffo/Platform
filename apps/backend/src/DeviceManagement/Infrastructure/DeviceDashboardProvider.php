@@ -49,8 +49,12 @@ final readonly class DeviceDashboardProvider implements DashboardProviderInterfa
             [':org' => $context->organizationId, ':account' => $context->accountId],
         )->queryAll();
         $total = (int) ($alerts[0]['total'] ?? 0);
-        foreach (array_keys($alerts) as $key) {
+        /** @var array<string, mixed> $alert */
+        foreach ($alerts as $key => $alert) {
             unset($alerts[$key]['total']);
+            $alerts[$key]['displayTitle'] = (string) $alert['name'] !== '' ? (string) $alert['name']
+                : $context->label('device.number', ['number' => (string) $alert['number']]);
+            $alerts[$key]['badge'] = $context->label('device.status.' . (string) $alert['status']);
         }
 
         return [
@@ -58,7 +62,7 @@ final readonly class DeviceDashboardProvider implements DashboardProviderInterfa
             'widgets' => [[
                 'id' => 'device_management.alerts',
                 'module' => 'device_management',
-                'title' => 'Device Alerts',
+                'title' => $context->label('workspace.dashboard.device_alerts'),
                 'data' => [
                     'alertCount' => $total,
                     'items' => $alerts,
@@ -66,7 +70,7 @@ final readonly class DeviceDashboardProvider implements DashboardProviderInterfa
             ]],
             'quickActions' => [[
                 'key' => 'device_management.devices',
-                'label' => 'Classroom Devices',
+                'label' => $context->label('workspace.section.device_management.devices.title'),
                 'route' => '/devices',
                 'module' => 'device_management',
             ]],

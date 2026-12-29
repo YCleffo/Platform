@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Activity\Application;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\LocaleContext;
 
 /**
  * Public application entry point for the Universal Activity Engine (PLATFORM_11 / PLATFORM_12).
@@ -44,9 +45,13 @@ final readonly class ActivityEngineService
     }
 
     /** @param array<string, mixed> $query @return array<string, mixed> */
-    public function listActivities(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
-    {
-        return $this->authoring->listActivities($identity, $organizationId, $query);
+    public function listActivities(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $query = [],
+        ?LocaleContext $locale = null,
+    ): array {
+        return $this->authoring->listActivities($identity, $organizationId, $query, $locale);
     }
     /** @return array<string, mixed> */
     public function getActivity(AuthenticatedIdentity $identity, string $organizationId, string $activityId): array
@@ -64,9 +69,13 @@ final readonly class ActivityEngineService
         return $this->authoring->updateActivity($identity, $organizationId, $activityId, $input);
     }
     /** @return array<string, mixed> */
-    public function duplicateActivity(AuthenticatedIdentity $identity, string $organizationId, string $activityId): array
-    {
-        return $this->authoring->duplicateActivity($identity, $organizationId, $activityId);
+    public function duplicateActivity(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        string $activityId,
+        ?LocaleContext $locale = null,
+    ): array {
+        return $this->authoring->duplicateActivity($identity, $organizationId, $activityId, $locale);
     }
     /** @return list<array<string, mixed>> */
     public function listVersions(AuthenticatedIdentity $identity, string $organizationId, string $activityId): array

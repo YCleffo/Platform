@@ -6,6 +6,9 @@ namespace App\Workspace\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\LocaleContext;
+use App\Core\Internationalization\Application\SupportedLocales;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Notifications\Application\NotificationsAvailability;
 use App\Shared\Application\HttpError;
 use App\Workspace\Domain\WorkspaceAccess;
@@ -18,6 +21,8 @@ final readonly class WorkspaceDashboardService
         private DashboardProviderRegistry $registry,
         private LoggerInterface $logger,
         private NotificationsAvailability $notifications,
+        private SupportedLocales $locales,
+        private TranslationService $translations,
     ) {}
 
     /** @return array{organizations: list<array{id: string, name: string}>, availableModules: list<string>, notificationsAvailable: bool} */
@@ -51,8 +56,13 @@ final readonly class WorkspaceDashboardService
     }
 
     /** @return array<string, mixed> */
-    public function getDashboard(AuthenticatedIdentity $identity, string $organizationId, ?string $studentId = null, bool $studentView = false): array
-    {
+    public function getDashboard(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        ?string $studentId = null,
+        bool $studentView = false,
+        ?LocaleContext $locale = null,
+    ): array {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $cleanStudentId = $studentId !== null && $studentId !== '' ? Uuid::assertAny($studentId, 'studentId') : null;
@@ -75,7 +85,8 @@ final readonly class WorkspaceDashboardService
             isOrgAdmin: $this->access->isOrgAdmin($identity),
             enabledModules: $enabledModulesMap,
             educationRoles: $educationRoles,
-            locale: $identity->locale ?? 'ru-RU',
+            locale: $locale?->locale->tag ?? $this->locales->resolve($identity->locale ?? '')->tag,
+            translations: $this->translations,
             studentId: $cleanStudentId,
             studentView: $studentView,
         );

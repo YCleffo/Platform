@@ -8,6 +8,7 @@ use App\Activity\Application\ActivityEngineService;
 use App\Api\Shared\OrganizationInput;
 use App\Api\Shared\ResponseFactory;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Client\Domain\ClientContext;
 use App\Shared\Application\HttpError;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -16,6 +17,8 @@ use Yiisoft\Router\CurrentRoute;
 
 final readonly class ActivityAction
 {
+    public function __construct(private ActivityFeedback $feedback) {}
+
     public function __invoke(
         ServerRequestInterface $request,
         CurrentRoute $route,
@@ -35,6 +38,7 @@ final readonly class ActivityAction
             $query = $request->getQueryParams();
 
             $orgId = OrganizationInput::Request->resolve($request);
+            $locale = ClientContext::fromRequest($request)->locale;
 
             $publish = true;
             $revision = null;
@@ -53,12 +57,12 @@ final readonly class ActivityAction
                 'modules' => $engine->listModules($identity, $orgId),
                 'set_module' => $engine->setModule($identity, $orgId, $id, $body),
                 'plugins' => $engine->listPlugins($identity, $orgId),
-                'activities' => $engine->listActivities($identity, $orgId, $query),
+                'activities' => $engine->listActivities($identity, $orgId, $query, $locale),
                 'activity' => $engine->getActivity($identity, $orgId, $id),
                 'create_activity' => $engine->createActivity($identity, $orgId, $body),
                 'update_activity' => $engine->updateActivity($identity, $orgId, $id, $body),
                 'activity_versions' => $engine->listVersions($identity, $orgId, $id),
-                'duplicate_activity' => $engine->duplicateActivity($identity, $orgId, $id),
+                'duplicate_activity' => $engine->duplicateActivity($identity, $orgId, $id, $locale),
                 'assign_activity' => $engine->assignActivity($identity, $orgId, $id, $body),
                 'list_assignments' => $engine->listAssignments($identity, $orgId, $query),
                 'revoke_assignment' => $engine->revokeAssignment($identity, $orgId, $id),
@@ -80,6 +84,18 @@ final readonly class ActivityAction
                 default => throw new HttpError(404, 'not_found'),
             };
 
+            $plugin = $result['pluginCode'] ?? null;
+            $evaluation = $result['evaluation'] ?? null;
+            $notes = $result['reviewNotes'] ?? null;
+            if (is_string($plugin) && is_array($evaluation) && is_string($evaluation['feedback'] ?? null)) {
+                $evaluation['feedback'] = $this->feedback->message(
+                    $plugin,
+                    $evaluation,
+                    is_string($notes) ? $notes : null,
+                    $locale,
+                );
+                $result['evaluation'] = $evaluation;
+            }
             $response = $responses->success($result);
             if ($request->getMethod() === 'POST' && in_array($operation, ['create_activity', 'duplicate_activity', 'assign_activity', 'start_attempt', 'question_bank_create'], true)) {
                 return $response->withStatus(Status::CREATED);

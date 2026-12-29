@@ -150,10 +150,13 @@ final readonly class VerifiedExternalIdentityFoundationCest
             $registration = $container->get(RegisterPersonalAccount::class);
             $identity = new VerifiedExternalIdentity('platform', 'workspace-' . bin2hex(random_bytes(12)));
             $reference = bin2hex(random_bytes(32));
-            $context = $container->get(ClientContextResolver::class)->resolve(new ServerRequest(
+            $client = $container->get(ClientContextResolver::class);
+            $request = new ServerRequest(
                 serverParams: ['REMOTE_ADDR' => '127.0.0.1'],
                 headers: ['User-Agent' => 'personal workspace test'],
-            ));
+            );
+            $context = $client->resolve($request, 'en-US');
+            $russian = $client->resolve($request, 'ru-RU');
             $login = static fn(): array => $service->signInOrRegister($identity, $context, $registration, $reference)->toArray();
             $first = $login();
             assertSame('authenticated', $first['status']);
@@ -184,6 +187,19 @@ final readonly class VerifiedExternalIdentityFoundationCest
             )->queryScalar();
             assertSame(['core.member'], $roles());
             assertSame(1, $memberships());
+            $workspaceName = static fn(string $id) => $db->createCommand(
+                'SELECT o.name FROM core.organizations o
+                 JOIN core.organization_memberships m ON m.organization_id = o.id
+                 JOIN core.accounts a ON a.person_id = m.person_id
+                 WHERE a.id = CAST(:account AS uuid)',
+                [':account' => $id],
+            )->queryScalar();
+            assertSame('Personal workspace', $workspaceName($account));
+            $secondIdentity = new VerifiedExternalIdentity('platform', 'workspace-' . bin2hex(random_bytes(12)));
+            $service->signInOrRegister($secondIdentity, $russian, $registration, bin2hex(random_bytes(32)));
+            $secondAccount = $service->findAccountByExternalIdentity($secondIdentity);
+            assertTrue(is_string($secondAccount));
+            assertSame('Личное пространство', $workspaceName($secondAccount));
             $personId = (string) $db->createCommand(
                 'SELECT person_id::text FROM core.accounts WHERE id = CAST(:account AS uuid)',
                 $params,
@@ -215,7 +231,9 @@ final readonly class VerifiedExternalIdentityFoundationCest
                 "SELECT external_session_ref FROM core.auth_sessions WHERE authentication_method = 'workspace' AND id = CAST(:session AS uuid)",
                 [':session' => $first['sessionId']],
             )->queryScalar());
-            assertTrue($first['sessionId'] !== $login()['sessionId']);
+            $next = $service->signInOrRegister($identity, $russian, $registration, $reference)->toArray();
+            assertTrue($first['sessionId'] !== $next['sessionId']);
+            assertSame('Personal workspace', $workspaceName($account));
             assertSame($account, $service->findAccountByExternalIdentity($identity));
             assertSame(1, $memberships());
             assertSame('First Last', $persons->findById($personId)?->publicName);

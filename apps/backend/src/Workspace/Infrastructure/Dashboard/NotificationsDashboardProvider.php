@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure\Dashboard;
 
+use App\Notifications\Application\NotificationContent;
 use App\Notifications\Application\NotificationsAvailability;
 use App\Notifications\Application\NotificationsService;
 use App\Workspace\Application\DashboardContext;
@@ -13,6 +14,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
 {
     public function __construct(
         private NotificationsService $notifications,
+        private NotificationContent $content,
         private NotificationsAvailability $availability,
     ) {}
 
@@ -52,11 +54,13 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
 
         $recentActivity = [];
         /** @var array<string, mixed> $n */
-        foreach ($latest as $n) {
+        foreach ($latest as $index => $n) {
+            $heading = $this->content->summary((string) $n['kind'], (string) $n['title'], $context->locale);
+            $latest[$index]['displayTitle'] = $heading;
             $recentActivity[] = [
                 'type' => 'notification',
                 'id' => (string) $n['id'],
-                'title' => (string) $n['title'],
+                'title' => $heading,
                 'module' => 'notifications',
                 'occurredAt' => (string) $n['createdAt'],
                 'route' => $center,
@@ -68,7 +72,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
             'widgets' => [[
                 'id' => 'notifications.unread',
                 'module' => 'notifications',
-                'title' => 'Notifications',
+                'title' => $context->label('workspace.section.notifications.center.title'),
                 'data' => [
                     'unreadCount' => $unreadCount,
                     'items' => $latest,
@@ -76,7 +80,7 @@ final readonly class NotificationsDashboardProvider implements DashboardProvider
             ]],
             'quickActions' => [[
                 'key' => 'notifications.center',
-                'label' => 'Notifications Center',
+                'label' => $context->label('workspace.section.notifications.center.title'),
                 'route' => $center,
                 'module' => 'notifications',
             ]],

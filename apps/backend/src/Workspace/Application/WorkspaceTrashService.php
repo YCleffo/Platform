@@ -6,6 +6,7 @@ namespace App\Workspace\Application;
 
 use App\Api\Shared\Uuid;
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Internationalization\Application\LocaleContext;
 use App\Core\Internationalization\Application\TranslationService;
 use App\Media\Application\MediaService;
 use App\Realtime\Application\RealtimeService;
@@ -29,6 +30,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         private RealtimeService $realtime,
         private StorageCleanup $cleanup,
         private TranslationService $translations,
+        private WorkspaceItemLabels $labels,
         private ?MediaService $media = null,
     ) {}
 
@@ -109,8 +111,12 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
      * @param array<string, mixed> $query
      * @return array<string, mixed>
      */
-    public function listTrash(AuthenticatedIdentity $identity, string $organizationId, array $query = []): array
-    {
+    public function listTrash(
+        AuthenticatedIdentity $identity,
+        string $organizationId,
+        array $query = [],
+        ?LocaleContext $locale = null,
+    ): array {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
         $limit = max(1, min(100, isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : 50));
@@ -176,6 +182,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         foreach ($rows as $r) {
             $meta = json_decode((string) ($r['metadataJson'] ?? '{}'), true);
             $r['metadata'] = is_array($meta) ? $meta : [];
+            $r['subtitle'] = $this->labels->trashSubtitle($r, $locale?->locale->tag ?? $identity->locale);
             $r['thumbnailAvailable'] = $r['entityType'] === 'media.asset' && isset($thumbnails[(string) $r['entityId']]);
             unset($r['metadataJson']);
             $items[] = $r;
@@ -224,6 +231,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
         string $organizationId,
         string $entityType,
         string $entityId,
+        ?LocaleContext $locale = null,
     ): array {
         $personId = $this->access->assertAccess($identity, $organizationId);
         $orgId = Uuid::assertAny($organizationId, 'organizationId');
@@ -260,6 +268,7 @@ final readonly class WorkspaceTrashService implements WorkspaceStorageTrash
             $this->realtime->tryPushEvents([$event]);
         }
 
+        $row['subtitle'] = $this->labels->trashSubtitle($row, $locale?->locale->tag ?? $identity->locale);
         return $row;
     }
 

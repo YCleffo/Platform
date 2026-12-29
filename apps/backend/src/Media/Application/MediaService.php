@@ -1315,7 +1315,7 @@ final readonly class MediaService
     {
         $newId = \Symfony\Component\Uid\Uuid::v4()->toRfc4122();
         $origName = (string) $row['originalName'];
-        $suffix = ' (' . $this->translations->forAccount('media.file.copy', $scope->identity->locale) . ')';
+        $suffix = ' (' . $this->translations->forAccount('common.copy', $scope->identity->locale) . ')';
         $copyName = FileName::withSuffix($origName, $suffix, 255) ?? $origName;
 
         $rawCopyMeta = $row['metadata'] ?? null;

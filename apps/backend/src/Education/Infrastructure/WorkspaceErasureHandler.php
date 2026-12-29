@@ -15,8 +15,8 @@ use DomainException;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 /**
- * Deletes one subject-owned Education workspace, including external file bytes.
- * The receipt is written last so a retry can prove completion by item ID.
+ * Deletes workspace metadata and queues S3 cleanup in the same transaction.
+ * The final receipt lets retries reconcile the item before any new changes.
  */
 final readonly class WorkspaceErasureHandler implements ReleasesErasureReferences, ErasurePreflight
 {

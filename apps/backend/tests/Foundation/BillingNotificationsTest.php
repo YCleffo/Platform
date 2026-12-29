@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Foundation;
 
+use App\Core\Account\Application\AccountPreferencesRepository;
 use App\Core\Auth\Application\AuthIdentifierNormalizer;
 use App\Core\Auth\Application\IdentifierRepository;
 use App\Core\Auth\Application\AuthenticationPayloadCipher;
@@ -25,6 +26,7 @@ use App\Notifications\Application\BillingNotificationService;
 use App\Notifications\Application\BillingNotificationSynchronizer;
 use App\Notifications\Application\BillingNotificationRecipientPolicy;
 use App\Notifications\Application\NotificationsService;
+use App\Notifications\Application\NotificationContent;
 use App\Notifications\Application\NotificationEmailGuard;
 use App\Notifications\Application\NotificationAccess;
 use App\Notifications\Application\WebPushDelivery;
@@ -337,7 +339,13 @@ SQL, [':id' => $noticeId])->queryColumn();
             self::assertSame(1, $emails->process('billing-recipient-test', 1)->dead);
             self::assertSame(0, $sender->calls);
             self::assertTrue(WebPushDelivery::available());
-            self::assertSame(1, (new WebPushDelivery($this->db, $this->container->get(NotificationAccess::class), $policy))->process(1));
+            self::assertSame(1, (new WebPushDelivery(
+                $this->db,
+                $this->container->get(NotificationAccess::class),
+                $policy,
+                $this->container->get(AccountPreferencesRepository::class),
+                $this->container->get(NotificationContent::class),
+            ))->process(1));
             self::assertSame('skipped', $this->db->createCommand(
                 'SELECT outcome FROM notifications.push_deliveries WHERE notification_id = CAST(:id AS uuid)',
                 [':id' => $noticeId],

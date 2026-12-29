@@ -566,6 +566,24 @@ final class Platform12WorkspaceTest extends TestCase
                 ['q' => 'drive', 'category' => 'sections'],
             )['items'], 'route');
             self::assertContains('/drive', $drive($first));
+            foreach (['ru-RU' => 'Диск', 'en-US' => 'Drive'] as $tag => $expectedTitle) {
+                $locale = $this->clients->resolve(new ServerRequest(headers: ['X-Client-Locale' => $tag]))->locale;
+                $sections = $this->search->search($teacher, $first, ['q' => 'drive', 'category' => 'sections'], $locale);
+                self::assertSame($expectedTitle, array_column($sections['items'], 'title', 'route')['/drive']);
+                $ru = $tag === 'ru-RU';
+                self::assertSame($ru ? 'Хранилище' : 'Storage', array_column($sections['items'], 'subtitle', 'route')['/drive']);
+                foreach ([
+                    'documents' => $ru ? 'Изображение · image/png' : 'Image · image/png',
+                    'devices' => $ru ? 'Ошибка' : 'Error',
+                    'activities' => $ru ? 'Печать · Черновик' : 'Typing · Draft',
+                ] as $category => $subtitle) {
+                    $hits = $this->search->search(
+                        $teacher, $first, ['q' => 'Scoped', 'scope' => 'global', 'category' => $category], $locale,
+                    );
+                    self::assertSame([$subtitle], array_column($hits['items'], 'subtitle'), $category);
+                    self::assertSame([$first], array_column($hits['items'], 'organizationId'));
+                }
+            }
             self::assertNotContains('/drive', $drive($second));
             $dashboard = $this->dashboard->getDashboard($teacher, $second);
             self::assertNotContains('media', $dashboard['availableModules']);
@@ -681,6 +699,17 @@ final class Platform12WorkspaceTest extends TestCase
         self::assertGreaterThanOrEqual(1, $ruRes['total']);
         $titles = array_column($ruRes['items'], 'title');
         self::assertContains('Алгебра 8А Quantum', $titles);
+        foreach (['ru-RU' => 'Группа', 'en-US' => 'Group'] as $tag => $label) {
+            $locale = $this->clients->resolve(new ServerRequest(headers: ['X-Client-Locale' => $tag]))->locale;
+            $groups = $this->search->search($teacher['identity'], $orgA, ['q' => 'Алгебра', 'category' => 'groups'], $locale);
+            self::assertSame($label, array_column($groups['items'], 'subtitle', 'entityId')[$groupId]);
+            $chats = $this->search->search($teacher['identity'], $orgA, ['q' => 'Quantum', 'category' => 'chats'], $locale);
+            $messages = $this->search->search($teacher['identity'], $orgA, ['q' => 'Quantum', 'category' => 'messages'], $locale);
+            self::assertSame($tag === 'ru-RU' ? 'Групповой чат' : 'Group chat', $chats['items'][0]['subtitle']);
+            self::assertSame('Teacher Secret Quantum Room', $chats['items'][0]['title']);
+            self::assertSame($tag === 'ru-RU' ? 'Сообщение' : 'Message', $messages['items'][0]['subtitle']);
+            self::assertSame('Top secret quantum answer key', $messages['items'][0]['snippet']);
+        }
 
         // Typo-tolerant pg_trgm search ('Алгбра' missing 'е')
         $typoRes = $this->search->search($teacher['identity'], $orgA, ['q' => 'Алгбра']);

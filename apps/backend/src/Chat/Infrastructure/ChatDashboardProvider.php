@@ -77,7 +77,8 @@ final readonly class ChatDashboardProvider implements DashboardProviderInterface
             $recentActivity[] = [
                 'type' => 'chat.room',
                 'id' => (string) $room['id'],
-                'title' => (string) $room['title'],
+                'title' => (string) $room['title'] !== '' ? (string) $room['title']
+                    : $context->label('chat.room.' . (string) $room['roomType']),
                 'module' => 'chat',
                 'occurredAt' => (string) $room['lastActivityAt'],
                 'route' => '/chat/' . (string) $room['id'],
@@ -92,7 +93,7 @@ final readonly class ChatDashboardProvider implements DashboardProviderInterface
             'widgets' => [[
                 'id' => 'chat.unread',
                 'module' => 'chat',
-                'title' => 'Recent Conversations',
+                'title' => $context->label('workspace.dashboard.conversations'),
                 'data' => [
                     'unreadCount' => $totalUnread,
                     'rooms' => $rooms,
@@ -100,7 +101,7 @@ final readonly class ChatDashboardProvider implements DashboardProviderInterface
             ]],
             'quickActions' => [[
                 'key' => 'chat.open',
-                'label' => 'Messages',
+                'label' => $context->label('workspace.dashboard.messages'),
                 'route' => '/chat',
                 'module' => 'chat',
             ]],

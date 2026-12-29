@@ -55,6 +55,8 @@ final class NotificationTypeRegistryTest extends Unit
 
     public function testRegisteredTransportKindsHaveCanonicalCategories(): void
     {
+        assertTrue(NotificationTypeRegistry::isKnown('chat_call_missed'));
+        assertSame('message', NotificationTypeRegistry::categoryFor('chat_call_missed'));
         assertSame('storage', NotificationTypeRegistry::categoryFor('storage_file_conflict'));
         assertSame('devices', NotificationTypeRegistry::categoryFor('classroom_session_needs_attention'));
         assertSame('devices', NotificationTypeRegistry::categoryFor('device_revoked'));

@@ -180,11 +180,7 @@ final readonly class ActivityPluginCatalogService
                 ':org' => $orgId,
                 ':code' => $plugin->code(),
                 ':title' => $title,
-                ':descr' => match ($plugin->code()) {
-                    'platform-typing' => 'Universal Monkeytype-grade touch typing trainer',
-                    'platform-cps' => '',
-                    default => 'Canonical ' . $plugin->title() . ' activity',
-                },
+                ':descr' => ActivityCatalogText::storedDescription($plugin),
                 ':tags' => json_encode([$plugin->category(), $plugin->code()], JSON_THROW_ON_ERROR),
             ],
         )->queryScalar();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Account\Application;
 
 use App\Core\Client\Domain\ClientContext;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Organization\Application\OrganizationService;
 use App\Core\Person\Application\CreatePerson;
 use App\Core\Person\Application\CreatePersonCommand;
@@ -19,11 +20,11 @@ final readonly class RegisterPersonalAccount
         private CreateAccount $accounts,
         private RoleRepository $roles,
         private OrganizationService $organizations,
+        private TranslationService $translations,
     ) {}
 
     public function create(ClientContext $context): string
     {
-        $english = $context->locale->locale->language() === 'en';
         $person = $this->persons->execute(new CreatePersonCommand(
             givenName: '',
             familyName: '',
@@ -43,7 +44,7 @@ final readonly class RegisterPersonalAccount
         }
         $organization = $this->organizations->create(
             'personal-' . bin2hex(random_bytes(16)),
-            $english ? 'Personal workspace' : 'Личное пространство',
+            $this->translations->translate('account.personal_workspace', $context->locale),
             $account->id,
         );
         if ($organization === null || $this->organizations->addMember($organization->id, $person->id, $account->id) === null) {

@@ -6,6 +6,7 @@ namespace App\Media\Application;
 
 use App\Workspace\Application\SearchQuery;
 use App\Workspace\Application\SearchSqlHelper;
+use App\Workspace\Application\WorkspaceItemLabels;
 use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class WorkspaceMediaFiles
@@ -14,6 +15,7 @@ final readonly class WorkspaceMediaFiles
         private ConnectionInterface $db,
         private MediaService $media,
         private MediaAccessAuthorizer $authorizer,
+        private WorkspaceItemLabels $labels,
     ) {}
 
     /** @return array{items:list<array<string,mixed>>,total:int} */
@@ -80,7 +82,7 @@ final readonly class WorkspaceMediaFiles
                             entityId: $id,
                             category: 'documents',
                             title: (string) $row['originalName'],
-                            subtitle: sprintf('%s · %s', (string) $row['kind'], (string) $row['originalMime']),
+                            subtitle: $this->labels->media((string) $row['kind'], (string) $row['originalMime'], $query->locale),
                             snippet: (string) $row['originalName'],
                             route: '/drive?assetId=' . $id,
                             module: 'media',

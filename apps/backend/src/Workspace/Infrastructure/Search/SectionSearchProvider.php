@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Workspace\Infrastructure\Search;
 
+use App\Core\Internationalization\Application\SupportedLocales;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Notifications\Application\NotificationsAvailability;
 use App\Workspace\Application\SearchProviderInterface;
 use App\Workspace\Application\SearchQuery;
@@ -15,18 +17,17 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
     public function __construct(
         private WorkspaceAccess $access,
         private NotificationsAvailability $notifications,
+        private TranslationService $translations,
+        private SupportedLocales $locales,
     ) {}
 
-    /** @return list<array{id: string, title: string, titleRu: string, keywords: string, subtitle: string, route: string, module: string, requiredModule: ?string, requiredPermission: ?string}> */
+    /** @return list<array{id: string, keywords: string, route: string, module: string, requiredModule: ?string, requiredPermission: ?string}> */
     private static function catalog(): array
     {
         return [
             [
                 'id' => 'workspace.dashboard',
-                'title' => 'Dashboard',
-                'titleRu' => 'Главная панель',
                 'keywords' => 'dashboard workspace overview главная панель обзор дашборд',
-                'subtitle' => 'Workspace',
                 'route' => '/workspace',
                 'module' => 'workspace',
                 'requiredModule' => 'workspace',
@@ -34,10 +35,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'workspace.trash',
-                'title' => 'Trash',
-                'titleRu' => 'Корзина',
                 'keywords' => 'trash deleted restore bin корзина удаленные восстановить',
-                'subtitle' => 'Workspace Trash',
                 'route' => '/trash',
                 'module' => 'workspace',
                 'requiredModule' => 'workspace',
@@ -45,10 +43,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'workspace.operations',
-                'title' => 'Operations & Undo',
-                'titleRu' => 'Операции и отмена',
-                'keywords' => 'operations undo history actions операции отмена действия',
-                'subtitle' => 'Action Engine',
+                'keywords' => 'operations undo history actions action engine операции отмена действия',
                 'route' => '/workspace?panel=operations',
                 'module' => 'workspace',
                 'requiredModule' => 'workspace',
@@ -56,10 +51,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'notifications.center',
-                'title' => 'Notifications',
-                'titleRu' => 'Уведомления',
                 'keywords' => 'notifications alerts push unread уведомления оповещения',
-                'subtitle' => 'Notifications Center',
                 'route' => '/notifications-center',
                 'module' => 'notifications',
                 'requiredModule' => 'notifications',
@@ -67,10 +59,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'chat.rooms',
-                'title' => 'Messages & Chats',
-                'titleRu' => 'Сообщения и чаты',
-                'keywords' => 'chat messages rooms dialogs чаты сообщения диалоги',
-                'subtitle' => 'Universal Chat',
+                'keywords' => 'chat messages rooms dialogs universal chat чаты сообщения диалоги',
                 'route' => '/chat',
                 'module' => 'chat',
                 'requiredModule' => 'chat',
@@ -78,10 +67,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'activity.studio',
-                'title' => 'Activities & Tests',
-                'titleRu' => 'Активности и тесты',
-                'keywords' => 'activity tests quizzes assessment активности тесты задания тренажер',
-                'subtitle' => 'Activity Engine',
+                'keywords' => 'activity tests quizzes assessment activity engine активности тесты задания тренажер',
                 'route' => '/activities',
                 'module' => 'activity',
                 'requiredModule' => 'activity',
@@ -89,10 +75,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'storage.files',
-                'title' => 'Drive',
-                'titleRu' => 'Диск',
                 'keywords' => 'drive files storage documents media диск файлы документы хранилище',
-                'subtitle' => 'Storage',
                 'route' => '/drive',
                 'module' => 'storage',
                 'requiredModule' => 'media',
@@ -100,10 +83,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'education.schedule',
-                'title' => 'Education Schedule',
-                'titleRu' => 'Расписание и уроки',
                 'keywords' => 'education schedule lessons groups homework расписание уроки группы домашнее задание',
-                'subtitle' => 'Education',
                 'route' => '/calendar',
                 'module' => 'education',
                 'requiredModule' => 'education',
@@ -111,10 +91,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'device_management.devices',
-                'title' => 'Devices & Classrooms',
-                'titleRu' => 'Устройства и классы',
                 'keywords' => 'devices computers classrooms workstations устройства компьютеры классы',
-                'subtitle' => 'Device Management',
                 'route' => '/devices',
                 'module' => 'device_management',
                 'requiredModule' => 'device_management',
@@ -122,10 +99,7 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
             ],
             [
                 'id' => 'core.privacy',
-                'title' => 'Privacy & GDPR',
-                'titleRu' => 'Приватность и ПДн',
-                'keywords' => 'privacy gdpr export erasure consent приватность персональные данные',
-                'subtitle' => 'Core Privacy',
+                'keywords' => 'privacy gdpr export erasure consent core privacy приватность персональные данные',
                 'route' => '/admin/privacy/registry',
                 'module' => 'core',
                 'requiredModule' => null,
@@ -163,7 +137,14 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
                 continue;
             }
 
-            $haystack = mb_strtolower($entry['title'] . ' ' . $entry['titleRu'] . ' ' . $entry['keywords'] . ' ' . $entry['subtitle']);
+            // A user can search in either language, independently of the displayed locale.
+            $key = 'workspace.section.' . $entry['id'];
+            $titles = $subtitles = [];
+            foreach ($this->locales->tags() as $tag) {
+                $titles[$tag] = $this->translations->forAccount($key . '.title', $tag);
+                $subtitles[$tag] = $this->translations->forAccount($key . '.subtitle', $tag);
+            }
+            $haystack = mb_strtolower($entry['keywords'] . ' ' . implode(' ', $titles) . ' ' . implode(' ', $subtitles));
             $score = 0.0;
             if (str_contains($haystack, $needle)) {
                 $score = 0.85;
@@ -198,14 +179,14 @@ final readonly class SectionSearchProvider implements SearchProviderInterface
                 }
                 $entry['route'] = $roles['teacher'] ? '/calendar' : ($roles['student'] ? '/student/schedule' : '/parent/schedule');
             }
-            $title = str_starts_with($query->locale, 'ru') ? $entry['titleRu'] : $entry['title'];
+            $title = $titles[$query->locale];
             ++$total;
             $items[] = SearchSqlHelper::item(
                 entityType: 'workspace.section',
                 entityId: $entry['id'],
                 category: 'sections',
                 title: $title,
-                subtitle: $entry['subtitle'],
+                subtitle: $subtitles[$query->locale],
                 snippet: $title,
                 route: $entry['route'],
                 module: $entry['module'],

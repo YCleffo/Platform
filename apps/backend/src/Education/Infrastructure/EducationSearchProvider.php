@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Education\Infrastructure;
 
+use App\Core\Internationalization\Application\TranslationService;
 use App\Education\Application\EducationAccess;
 use App\Education\Application\ParentScope;
 use App\Education\Application\Scope;
@@ -19,6 +20,7 @@ final readonly class EducationSearchProvider implements SearchProviderInterface
         private EducationAccess $access,
         private WorkspaceEducationRoles $roles,
         private WorkspaceEducationRows $rows,
+        private TranslationService $translations,
     ) {}
 
     public function categories(): array
@@ -77,19 +79,19 @@ final readonly class EducationSearchProvider implements SearchProviderInterface
         if ($education) {
             if ($directory && ($filter === null || $filter === 'education.group')) {
                 foreach ($this->rows->groups($scope, $query) as $row) {
-                    yield self::item($scope, $row, 'group', (string) $row['name']);
+                    yield $this->item($scope, $query->locale, $row, 'group', (string) $row['name']);
                 }
             }
             if ($filter === null || $filter === 'education.lesson') {
                 foreach ($this->rows->lessons($scope, $query) as $row) {
-                    yield self::item($scope, $row, 'lesson', (string) $row['title']);
+                    yield $this->item($scope, $query->locale, $row, 'lesson', (string) $row['title']);
                 }
             }
             if (($scope->studentId !== null || $query->hasPermission('education.homework.manage'))
                 && ($filter === null || $filter === 'education.homework')) {
                 foreach ($this->rows->homework($scope, $query) as $row) {
                     $snippet = SearchSqlHelper::snippet((string) ($row['description'] ?? ''), $query->query);
-                    yield self::item($scope, $row, 'homework', (string) $row['title'], $snippet);
+                    yield $this->item($scope, $query->locale, $row, 'homework', (string) $row['title'], $snippet);
                 }
             }
         }
@@ -100,10 +102,10 @@ final readonly class EducationSearchProvider implements SearchProviderInterface
             $type = (string) $row['type'];
             $name = (string) $row['name'];
             if ($education && $type !== 'guardian') {
-                yield self::item($scope, $row, $type, $name);
+                yield $this->item($scope, $query->locale, $row, $type, $name);
             }
             if ($people && $row['person'] !== $scope->personId) {
-                yield self::item($scope, $row, $type, $name, person: true);
+                yield $this->item($scope, $query->locale, $row, $type, $name, person: true);
             }
         }
     }
@@ -112,8 +114,9 @@ final readonly class EducationSearchProvider implements SearchProviderInterface
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private static function item(
+    private function item(
         Scope|ParentScope $scope,
+        string $locale,
         array $row,
         string $type,
         string $title,
@@ -143,16 +146,12 @@ final readonly class EducationSearchProvider implements SearchProviderInterface
                 default => '/people',
             };
         }
-        $subtitle = str_starts_with($scope->locale, 'ru') ? match ($type) {
-            'lesson' => 'Занятие', 'homework' => 'Домашнее задание', 'group' => 'Группа',
-            'student' => 'Ученик', 'guardian' => 'Родитель', default => 'Преподаватель',
-        } : ucfirst($type);
         return SearchSqlHelper::item(
             entityType: $person ? 'core.person' : 'education.' . $type,
             entityId: $person ? (string) $row['person'] : $id,
             category: $person ? 'people' : 'education',
             title: $title,
-            subtitle: $subtitle,
+            subtitle: $this->translations->forAccount('education.search.' . $type, $locale),
             snippet: $snippet !== '' ? $snippet : $title,
             route: $route,
             module: 'education',

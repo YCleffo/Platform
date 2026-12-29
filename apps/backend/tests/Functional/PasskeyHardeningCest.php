@@ -16,6 +16,7 @@ use App\Core\Auth\Application\RecentAuthenticationPolicy;
 use App\Core\Auth\Application\AccountSecurityNotifier;
 use App\Core\Auth\Application\WebAuthnPolicy;
 use App\Core\Client\Application\ClientContextResolver;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Core\Security\Application\IdentifierDigestService;
 use App\Core\Security\Application\RateLimiterInterface;
 use App\Core\Security\Application\RateLimiterUnavailableException;
@@ -373,13 +374,6 @@ final readonly class PasskeyHardeningCest
             }
         };
 
-        // Construct service with failing limiter
-        $runner = new HttpApplicationRunner(
-            rootPath: dirname(__DIR__, 2),
-            environment: Environment::appEnv(),
-        );
-        $container = $runner->getContainer();
-
         $failingService = new PasskeyService(
             passkeys: $passkeyRepo,
             challenges: $challenges,
@@ -395,6 +389,7 @@ final readonly class PasskeyHardeningCest
             webAuthnPolicy: $policy,
             mutationGuard: $container->get(CredentialMutationGuard::class),
             authFlow: $container->get(AuthenticationFlowService::class),
+            translations: $container->get(TranslationService::class),
         );
 
         // startAuthentication must fail closed

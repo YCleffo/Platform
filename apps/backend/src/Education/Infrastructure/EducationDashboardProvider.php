@@ -54,7 +54,7 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
                 $student = $this->access->studentScope($context->identity, $context->organizationId, 'education.student.use');
                 $home = $this->education->read('student_dashboard', $student, []) ?? [];
                 return ['widgets' => [[
-                    'id' => 'education.student', 'module' => 'education', 'title' => 'Education', 'data' => $home,
+                    'id' => 'education.student', 'module' => 'education', 'title' => $context->label('workspace.section.education.schedule.subtitle'), 'data' => $home,
                 ]]];
             }
             if ($context->studentId !== null) {
@@ -78,12 +78,12 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
         $upcomingAssessments = $activityResults = $quickActions = [];
 
         if ($teacher !== null) {
-            $quickActions[] = ['key' => 'education.schedule', 'label' => 'Schedule & Lessons', 'route' => '/calendar', 'module' => 'education'];
+            $quickActions[] = ['key' => 'education.schedule', 'label' => $context->label('workspace.section.education.schedule.title'), 'route' => '/calendar', 'module' => 'education'];
             if ($context->hasPermission('education.schedule.manage')) {
-                $quickActions[] = ['key' => 'education.lesson.create', 'label' => 'New Lesson', 'route' => '/lessons/new', 'module' => 'education'];
+                $quickActions[] = ['key' => 'education.lesson.create', 'label' => $context->label('workspace.dashboard.new_lesson'), 'route' => '/lessons/new', 'module' => 'education'];
             }
             if ($context->hasPermission('education.people.manage')) {
-                $quickActions[] = ['key' => 'education.group.create', 'label' => 'New Group', 'route' => '/groups/new', 'module' => 'education'];
+                $quickActions[] = ['key' => 'education.group.create', 'label' => $context->label('workspace.dashboard.new_group'), 'route' => '/groups/new', 'module' => 'education'];
                 foreach ($this->rows->groups($teacher) as $group) {
                     $group['studentCount'] = $this->studentCount($teacher, (string) $group['id']);
                     $currentGroups[] = $group;
@@ -93,14 +93,14 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
                 }
             }
             if ($context->hasPermission('education.homework.manage')) {
-                $quickActions[] = ['key' => 'education.homework.create', 'label' => 'New Homework', 'route' => '/homework/new', 'module' => 'education'];
+                $quickActions[] = ['key' => 'education.homework.create', 'label' => $context->label('workspace.dashboard.new_homework'), 'route' => '/homework/new', 'module' => 'education'];
                 if ($context->hasPermission('education.homework.review')) {
                     $pendingReviews = $this->pendingReviews($teacher);
                 }
             }
             if ($context->isModuleEnabled('activity') && $context->hasPermission('activity.use')) {
                 if ($this->activityPlugins->isEnabled($context->organizationId, 'platform-assessment')) {
-                    $quickActions[] = ['key' => 'education.assessments', 'label' => 'Assessments', 'route' => '/assessments', 'module' => 'education'];
+                    $quickActions[] = ['key' => 'education.assessments', 'label' => $context->label('workspace.dashboard.assessments'), 'route' => '/assessments', 'module' => 'education'];
                 }
                 if ($context->hasPermission('activity.review') && $context->hasPermission('education.activities.manage')) {
                     foreach ($this->activities->pending($context->identity, $context->organizationId) as $attempt) {
@@ -119,18 +119,18 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
                 }
             }
             if ($context->hasPermission('chat.use') && $context->isModuleEnabled('chat')) {
-                $quickActions[] = ['key' => 'education.messages', 'label' => 'Messages', 'route' => '/messages', 'module' => 'education'];
+                $quickActions[] = ['key' => 'education.messages', 'label' => $context->label('workspace.dashboard.messages'), 'route' => '/messages', 'module' => 'education'];
             }
         }
         if ($student !== null) {
-            $quickActions[] = ['key' => 'education.student.homework', 'label' => 'My Homework', 'route' => '/student/homework', 'module' => 'education'];
+            $quickActions[] = ['key' => 'education.student.homework', 'label' => $context->label('workspace.dashboard.my_homework'), 'route' => '/student/homework', 'module' => 'education'];
         }
         if ($parents !== []) {
             $route = '/parent/home';
             if ($context->studentId !== null) {
                 $route .= '?' . http_build_query(['child' => $context->studentId, 'organization' => $context->organizationId]);
             }
-            $quickActions[] = ['key' => 'education.parent.children', 'label' => 'Children Progress', 'route' => $route, 'module' => 'education'];
+            $quickActions[] = ['key' => 'education.parent.children', 'label' => $context->label('workspace.dashboard.children'), 'route' => $route, 'module' => 'education'];
         }
 
         foreach (array_filter([$teacher, $student, ...$parents]) as $scope) {
@@ -184,7 +184,7 @@ final readonly class EducationDashboardProvider implements DashboardProviderInte
             'widgets' => [[
                 'id' => 'education.overview',
                 'module' => 'education',
-                'title' => 'Education',
+                'title' => $context->label('workspace.section.education.schedule.subtitle'),
                 'data' => [
                     'upcomingLessons' => $upcomingLessons,
                     'currentGroups' => $currentGroups,

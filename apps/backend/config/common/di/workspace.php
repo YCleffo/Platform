@@ -32,6 +32,7 @@ use App\Workspace\Application\SearchProviderRegistry;
 use App\Workspace\Application\TrashProviderRegistry;
 use App\Workspace\Application\WorkspaceAudit;
 use App\Workspace\Application\WorkspaceDashboardService;
+use App\Workspace\Application\WorkspaceItemLabels;
 use App\Workspace\Application\WorkspaceOperationLog;
 use App\Workspace\Application\WorkspaceOperationService;
 use App\Workspace\Application\WorkspacePreferencesService;
@@ -101,6 +102,7 @@ return [
         MediaService $media,
         StorageCleanup $cleanup,
         TranslationService $translations,
+        WorkspaceItemLabels $labels,
     ): WorkspaceTrashService {
         return new WorkspaceTrashService(
             $db,
@@ -110,6 +112,7 @@ return [
             $realtime,
             $cleanup,
             $translations,
+            $labels,
             $media,
         );
     },

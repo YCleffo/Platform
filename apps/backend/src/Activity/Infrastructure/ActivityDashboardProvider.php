@@ -107,9 +107,9 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
 
         $quickActions = [];
         if ($context->hasPermission('activity.create') && array_diff($allowed, ['platform-mafia']) !== []) {
-            $quickActions[] = ['key' => 'activity.create', 'label' => 'Create Activity', 'route' => '/activities/studio', 'module' => 'activity'];
+            $quickActions[] = ['key' => 'activity.create', 'label' => $context->label('workspace.dashboard.create_activity'), 'route' => '/activities/studio', 'module' => 'activity'];
         } else {
-            $quickActions[] = ['key' => 'activity.list', 'label' => 'Activities', 'route' => '/activities', 'module' => 'activity'];
+            $quickActions[] = ['key' => 'activity.list', 'label' => $context->label('workspace.section.activity.studio.subtitle'), 'route' => '/activities', 'module' => 'activity'];
         }
 
         return [
@@ -120,7 +120,7 @@ final readonly class ActivityDashboardProvider implements DashboardProviderInter
             'widgets' => [[
                 'id' => 'activity.active',
                 'module' => 'activity',
-                'title' => 'Activities & Assignments',
+                'title' => $context->label('workspace.dashboard.activities'),
                 'data' => [
                     'activities' => $visibleActivities,
                     'assignments' => $visibleAssignments,

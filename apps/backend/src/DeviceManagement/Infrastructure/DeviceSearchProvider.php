@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DeviceManagement\Infrastructure;
 
+use App\Core\Internationalization\Application\TranslationService;
 use App\Workspace\Application\SearchProviderInterface;
 use App\Workspace\Application\SearchQuery;
 use App\Workspace\Application\SearchSqlHelper;
@@ -15,6 +16,7 @@ final readonly class DeviceSearchProvider implements SearchProviderInterface
     public function __construct(
         private ConnectionInterface $db,
         private WorkspaceAccess $access,
+        private TranslationService $translations,
     ) {}
 
     public function categories(): array
@@ -77,8 +79,13 @@ final readonly class DeviceSearchProvider implements SearchProviderInterface
                 entityType: 'device_management.device',
                 entityId: (string) $r['id'],
                 category: 'devices',
-                title: (string) $r['name'] !== '' ? (string) $r['name'] : ('Device #' . (string) $r['number']),
-                subtitle: implode(' · ', array_filter([(string) $r['status'], (string) ($r['classroomName'] ?? '')])),
+                title: (string) $r['name'] !== '' ? (string) $r['name'] : $this->translations->forAccount(
+                    'device.number', $query->locale, ['number' => (string) $r['number']],
+                ),
+                subtitle: implode(' · ', array_filter([
+                    $this->translations->forAccount('device.status.' . (string) $r['status'], $query->locale),
+                    (string) ($r['classroomName'] ?? ''),
+                ], static fn(string $part): bool => $part !== '')),
                 snippet: trim((string) $r['name'] . ' #' . (string) $r['number']),
                 route: '/devices?deviceId=' . (string) $r['id'],
                 module: 'device_management',

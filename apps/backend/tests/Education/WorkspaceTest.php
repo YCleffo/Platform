@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Education;
 
 use App\Core\Auth\Application\AuthenticatedIdentity;
+use App\Core\Privacy\Application\CorrectionCommand;
+use App\Core\Privacy\Application\CorrectionContext;
 use App\Core\Privacy\Application\DataCategoryRegistry;
+use App\Core\Privacy\Application\PersonalDataCorrectionContributorRegistry;
 use App\Core\Privacy\Application\PersonalDataErasureHandlerRegistry;
 use App\Core\Privacy\Application\ProcessingPurposeRegistry;
 use App\Core\Privacy\Application\RetentionPolicyRegistry;
@@ -794,15 +797,29 @@ final class WorkspaceTest extends TestCase
         $profiles = array_values(array_filter($section->records, static fn(array $row): bool => $row['type'] === 'profile'));
         self::assertCount(1, $profiles);
         self::assertSame('Own alias', $profiles[0]['displayName']);
-        $correction = new \App\Education\Infrastructure\ProfileCorrection($this->db);
-        $command = new \App\Core\Privacy\Application\CorrectionCommand('education.profile', $profile['id'], ['displayName' => 'Corrected']);
-        $correction->apply(new \App\Core\Privacy\Application\CorrectionContext($this->id(), $this->scope->personId), $command);
+        $registry = $this->container->get(PersonalDataCorrectionContributorRegistry::class);
+        $correction = $registry->get('education.profile');
+        $context = new CorrectionContext($this->id(), $this->scope->personId);
+        $command = new CorrectionCommand('education.profile', $profile['id'], ['displayName' => 'Corrected']);
+        $correction->apply($context, $command);
         self::assertSame('Corrected', $this->service->read('header', $this->scope, [])['displayName']);
         try {
-            $correction->apply(new \App\Core\Privacy\Application\CorrectionContext($this->id(), $otherScope->personId), $command);
+            $correction->apply(new CorrectionContext($this->id(), $otherScope->personId), $command);
             self::fail('Another subject corrected a private profile.');
         } catch (\DomainException) {
             self::assertSame('Corrected', $this->store->profile($this->scope)['displayName']);
+        }
+        foreach ([['displayName' => ' '], ['displayName' => str_repeat('Я', 161)], ['avatarFileId' => null]] as $invalid) {
+            try {
+                $correction->apply($context, new CorrectionCommand('education.profile', $profile['id'], $invalid));
+                self::fail('Invalid profile correction was accepted.');
+            } catch (\DomainException) {
+                self::assertSame('Corrected', $this->store->profile($this->scope)['displayName']);
+            }
+        }
+        foreach ([str_repeat('Я', 160), null] as $name) {
+            $correction->apply($context, new CorrectionCommand('education.profile', $profile['id'], ['displayName' => $name]));
+            self::assertSame($name, $this->store->profile($this->scope)['displayName']);
         }
         $this->db->createCommand(
             "INSERT INTO core.privacy_processing_blocks(subject_person_id,scope_type,resource_type,resource_id,reason_code,created_by_account_id,started_at)

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Chat\Infrastructure;
 
 use App\Chat\Application\ChatRoomVisibility;
+use App\Core\Internationalization\Application\TranslationService;
 use App\Workspace\Application\SearchProviderInterface;
 use App\Workspace\Application\SearchQuery;
 use App\Workspace\Application\SearchSqlHelper;
@@ -12,7 +13,11 @@ use Yiisoft\Db\Connection\ConnectionInterface;
 
 final readonly class ChatSearchProvider implements SearchProviderInterface
 {
-    public function __construct(private ConnectionInterface $db, private ChatRoomVisibility $visibility) {}
+    public function __construct(
+        private ConnectionInterface $db,
+        private ChatRoomVisibility $visibility,
+        private TranslationService $translations,
+    ) {}
 
     public function categories(): array
     {
@@ -91,7 +96,7 @@ final readonly class ChatSearchProvider implements SearchProviderInterface
                     entityId: (string) $r['id'],
                     category: 'chats',
                     title: (string) $r['title'],
-                    subtitle: sprintf('Chat · %s', (string) $r['roomType']),
+                    subtitle: $this->translations->forAccount('chat.room.' . (string) $r['roomType'], $query->locale),
                     snippet: SearchSqlHelper::snippet($desc !== '' ? $desc : (string) $r['title'], $query->query),
                     route: '/chat/' . (string) $r['id'],
                     module: 'chat',
@@ -159,7 +164,7 @@ final readonly class ChatSearchProvider implements SearchProviderInterface
                     entityId: (string) $m['id'],
                     category: 'messages',
                     title: (string) $m['roomTitle'],
-                    subtitle: 'Message',
+                    subtitle: $this->translations->forAccount('chat.message', $query->locale),
                     snippet: SearchSqlHelper::snippet($body, $query->query),
                     route: '/chat/' . (string) $m['roomId'] . '?messageId=' . (string) $m['id'],
                     module: 'chat',

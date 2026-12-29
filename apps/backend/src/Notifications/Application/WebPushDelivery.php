@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications\Application;
 
+use App\Core\Account\Application\AccountPreferencesRepository;
 use GuzzleHttp\Handler\CurlHandler;
 use GuzzleHttp\HandlerStack;
 use Minishlink\WebPush\Subscription;
@@ -17,6 +18,8 @@ final readonly class WebPushDelivery
         private ConnectionInterface $db,
         private NotificationAccess $access,
         private BillingNotificationRecipientPolicy $billing,
+        private AccountPreferencesRepository $preferences,
+        private NotificationContent $content,
     ) {}
 
     public static function publicKey(): string
@@ -75,7 +78,11 @@ final readonly class WebPushDelivery
                 "SELECT s.endpoint, s.p256dh, s.auth_secret AS auth, s.account_id::text AS account,
                         notifications.quiet_until(settings, now())::text AS \"quietUntil\",
                         COALESCE(preference.sound, true) AS sound, COALESCE(settings.vibrate, false) AS vibrate,
-                        n.priority, n.category, n.title, n.body, n.resource_path AS \"resourcePath\",
+                        n.priority, n.category, n.kind,
+                        CASE WHEN :preview <> 'generic' THEN n.title END AS title,
+                        CASE WHEN :preview = 'full' THEN n.body END AS body,
+                        CASE WHEN :preview = 'full' THEN n.payload::text END AS \"payloadJson\",
+                        CASE WHEN :preview = 'full' THEN n.resource_path END AS \"resourcePath\",
                         n.group_key AS \"groupKey\", n.payload->>'billingBindingId' AS \"billingBindingId\",
                         d.click_token::text AS token, n.parent_student_id::text AS student,
                         s.organization_id::text AS organization, s.person_id::text AS person
@@ -96,7 +103,7 @@ final readonly class WebPushDelivery
                    AND n.created_at >= now() - interval '1 day'
                    AND (n.account_id IS NULL OR n.account_id = s.account_id)
                    AND (n.category = 'security' OR COALESCE(preference.web_push, true))",
-                $targets,
+                [...$targets, ':preview' => self::previewMode()],
             )->queryOne();
             $sendable = is_array($subscription) && !$job['exhausted'];
             $billingRetry = false;
@@ -148,8 +155,7 @@ final readonly class WebPushDelivery
                         [
                             'id' => $job['notificationId'],
                             'category' => (string) $subscription['category'],
-                            'title' => (string) $subscription['title'],
-                            'body' => (string) $subscription['body'],
+                            ...$this->preview($subscription),
                             'resourcePath' => (string) ($subscription['resourcePath'] ?? ''),
                             'groupKey' => (string) ($subscription['groupKey'] ?? ''),
                         ],
@@ -163,6 +169,34 @@ final readonly class WebPushDelivery
             $processed++;
         }
         return $processed;
+    }
+
+    /** @param array<array-key, mixed> $subscription
+     *  @return array{title:string,body:string}
+     */
+    private function preview(array $subscription): array
+    {
+        // Only authorized deliveries with an enabled preview need recipient preferences.
+        if (self::previewMode() === 'generic') {
+            return ['title' => '', 'body' => ''];
+        }
+        $locale = $this->preferences->find((string) $subscription['account'])?->locale ?? '';
+        $decoded = is_string($subscription['payloadJson']) ? json_decode($subscription['payloadJson'], true) : null;
+        $payload = [];
+        if (is_array($decoded)) {
+            foreach ($decoded as $key => $value) {
+                if (is_string($key)) {
+                    $payload[$key] = $value;
+                }
+            }
+        }
+        return $this->content->format(
+            (string) $subscription['kind'],
+            (string) $subscription['title'],
+            (string) $subscription['body'],
+            $locale,
+            $payload,
+        );
     }
 
     /** @return array{notificationId: string, subscriptionId: string, leaseToken: string, attempts: int, exhausted: bool}|null */
