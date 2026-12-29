@@ -168,7 +168,7 @@ jobs:
         run: python apps/agent/Service/Tests/ipc_smoke.py
 
   backend-fast:
-    name: Core В· fast feedback
+    name: Core · fast feedback
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -255,7 +255,7 @@ jobs:
         run: bash ./scripts/ci/test-stop.sh
 
   control-fast:
-    name: Commercial В· fast feedback
+    name: Commercial · fast feedback
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -305,7 +305,7 @@ jobs:
         run: node apps/frontend/scripts/frontend07-coverage.mjs --check
 
   backend-qa:
-    name: Core В· quality and tests
+    name: Core · quality and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -477,7 +477,7 @@ jobs:
           bash ./scripts/ci/test-stop.sh
 
   control-plane-qa:
-    name: Commercial В· quality and tests
+    name: Commercial · quality and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -642,7 +642,7 @@ jobs:
         run: bash ./scripts/ci/control-test-stop.sh
 
   infrastructure-images:
-    name: Image security В· ${{ matrix.plane }}
+    name: Image security · ${{ matrix.plane }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -689,7 +689,7 @@ jobs:
           retention-days: 7
 
   cross-plane-e2e:
-    name: Core в†” Commercial В· E2E
+    name: Core ↔ Commercial · E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -776,7 +776,7 @@ jobs:
           npm audit --audit-level=high --prefix scripts/documentation
 
   frontend-qa:
-    name: Frontend В· quality
+    name: Frontend · quality
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -1380,7 +1380,7 @@ jobs:
           bash scripts/ci/test-stop.sh
 
   billing-periodic:
-    name: Billing В· renewal and recovery
+    name: Billing · renewal and recovery
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
