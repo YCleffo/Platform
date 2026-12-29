@@ -64,7 +64,9 @@ docker exec platform-education-local-backend-1 php vendor/bin/phpunit --no-confi
 
 On older local installations, `start` also checks the SHA-256 values in `public.education_local_migrations` against the Core SQL files. The shared ledger retains the migration names and application times. The [rules for retiring the duplicate](../../../docs/operations/SAFE_DATABASE_UPGRADE.en.md#retiring-unused-tables) also cover installations with both ledgers. If verification fails, preserve the volume and review the release files and both histories. Never edit the checksums by hand.
 
-`reconcile-history.sql` returns aggregate counts for each Education dataset with a canonical projection. Run it on a read-only connection to an upgraded Education database. Review missing records and semantic differences independently, since an authorised change after the import can legitimately produce a difference. The report contains no row IDs or personal data.
+After upgrading, run [reconcile-history.sql](reconcile-history.sql) on a read-only Education connection. It compares six historical datasets with Activity. These include assessments, versions, assessment attempts, assignments, activity attempts and the question bank. Check missing rows and differing values separately. Later edits in Activity can explain some differences. The query returns only aggregate counts by record type.
+
+Before migration `028`, [verify-upgrade.php](verify-upgrade.php) saves five temporary snapshots of messages and notifications. It runs both comparisons after the upgrade and after repeating it. [reconcile-messaging-fixture.sql](reconcile-messaging-fixture.sql) reads the temporary tables in that connection only. The migration removes the original Education tables after transfer to Chat and Notifications.
 
 Smoke artifacts and measurements are written to ignored `runtime/education-local/smoke`. The script checks four widths, two themes, real Core login, new learning workflows, private file access and student isolation. It creates new test records only after both direct API and UI proxy prove the same isolated nonce. It is not the repository E2E suite.
 

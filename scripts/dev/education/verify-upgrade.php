@@ -136,12 +136,16 @@ try {
     }
     $db->commit();
 
-    $auditSql = file_get_contents(__DIR__ . '/reconcile-history.sql');
-    if ($auditSql === false) throw new RuntimeException('Missing reconciliation SQL.');
-    $auditSql = preg_replace('/education\.(threads|thread_members|messages|message_reactions|notifications)\b/',
-        'pg_temp.history_$1', $auditSql);
-    if ($auditSql === null) throw new RuntimeException('Invalid reconciliation SQL.');
-    $audit = static fn (): array => $db->query($auditSql)->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+    $audit = static function () use ($db): array {
+        $counts = [];
+        foreach (['reconcile-history.sql', 'reconcile-messaging-fixture.sql'] as $filename) {
+            $sql = file_get_contents(__DIR__ . '/' . $filename);
+            if ($sql === false) throw new RuntimeException('Missing reconciliation SQL: ' . $filename);
+            $counts += $db->query($sql)->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+        }
+        ksort($counts);
+        return $counts;
+    };
 
     $db->exec("INSERT INTO chat.rooms(id,organization_id,title,created_at,last_activity_at,updated_at)
         SELECT id,organization_id,'Conflicting title',created_at + interval '250 milliseconds',
