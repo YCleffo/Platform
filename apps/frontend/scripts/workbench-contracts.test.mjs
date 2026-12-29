@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { runnerImport } from 'vite';
-
-async function load(file) {
-  const { module } = await runnerImport(resolve(file), { configFile: false, envFile: false });
-  return module;
-}
-const { coreOperations, coreResources } = await load('src/modules/admin/workbench/catalog.ts');
+import {
+  coreOperations,
+  coreResources,
+  loadWorkbenchMessages,
+  operatorOperations,
+} from './workbench-sources.mjs';
 
 test('all migrated Core methods, paths and permissions match actual server middleware', () => {
   const source = readFileSync(resolve('../backend/config/common/routes.php'), 'utf8');
@@ -45,9 +44,8 @@ test('all Core actions use a Solar icon from the local sprite', () => {
 });
 
 test('dynamic workflow action, field and choice labels exist in English and Russian', async () => {
-  const { operatorOperations } = await load('src/modules/commercial/operator/operations.ts');
   for (const locale of ['en', 'ru']) {
-    const { default: messages } = await load(`src/shared/i18n/messages/${locale}.ts`);
+    const messages = await loadWorkbenchMessages(locale);
     for (const operation of [...coreOperations, ...operatorOperations]) {
       assert.ok(operation.label.split('.').reduce((value, key) => value?.[key], messages), operation.label);
       for (const field of operation.fields) {

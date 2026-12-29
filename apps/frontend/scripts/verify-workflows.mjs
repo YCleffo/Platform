@@ -1,48 +1,25 @@
 // UI regression with explicit HTTP fixtures. No request reaches a real API.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import ts from 'typescript';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { createWorkspaceSessionFixture, featureFlagsFixture, launchBrowser, navigateClientSide, shellAction, signOutCore, stableScreenshot } from './e2e-support.mjs';
-const source = ts.transpileModule(readFileSync('src/modules/admin/workbench/catalog.ts', 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
-}).outputText;
-const { coreOperations, coreResources } = await import(
-  'data:text/javascript;base64,' + Buffer.from(source).toString('base64')
-);
-const operatorSource = ts.transpileModule(
-  readFileSync('src/modules/commercial/operator/operations.ts', 'utf8'),
-  { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } },
-).outputText;
-const { operatorOperations } = await import(
-  'data:text/javascript;base64,' + Buffer.from(operatorSource).toString('base64')
-);
-const en = (
-  await import(
-    'data:text/javascript;base64,' +
-      Buffer.from(
-        ts.transpileModule(readFileSync('src/shared/i18n/workbench.ts', 'utf8'), {
-          compilerOptions: { module: ts.ModuleKind.ES2022 },
-        }).outputText,
-      ).toString('base64')
-  )
-).workbenchEn;
-const opEn = (
-  await import(
-    'data:text/javascript;base64,' +
-      Buffer.from(
-        ts.transpileModule(readFileSync('src/shared/i18n/operator.ts', 'utf8'), {
-          compilerOptions: { module: ts.ModuleKind.ES2022 },
-        }).outputText,
-      ).toString('base64')
-  )
-).operatorEn;
+import {
+  coreOperations,
+  coreResources,
+  loadWorkbenchMessages,
+  operatorOperations,
+} from './workbench-sources.mjs';
+
+const messages = await loadWorkbenchMessages('en');
+const { workbench: en, operator: opEn } = messages;
 const artifacts = process.env.PLATFORM_VERIFY_OUTPUT ?? 'screenshots';
 const base = process.env.BASE_URL ?? 'http://localhost:5194';
 const browser = await launchBrowser();
 async function newFixturePage() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  // The dashboard also probes public endpoints outside /api. Keep this fixture offline.
+  await context.route('**/health/**', (route) => route.abort('connectionrefused'));
   await context.addInitScript(() => {
     localStorage.setItem('platform.locale', 'en');
     localStorage.setItem('platform.theme', 'dark');
@@ -367,21 +344,17 @@ function installRoutes(target) {
   });
 }
 await installRoutes(page);
-const messagesSource = readFileSync('src/shared/i18n/messages/en.ts', 'utf8')
-  .replace(/^import .*;$/gm, '')
-  .replace(/workbench:\s*workbenchEn/, 'workbench: {}')
-  .replace(/operator:\s*operatorEn/, 'operator: {}');
-const messages = (
-  await import(
-    'data:text/javascript;base64,' +
-      Buffer.from(
-        ts.transpileModule(messagesSource, { compilerOptions: { module: ts.ModuleKind.ES2022 } })
-          .outputText,
-      ).toString('base64')
-  )
-).default;
 function label(key) {
   return key.startsWith('operator.') ? opEn[key.split('.')[1]] : messages.admin[key.split('.')[1]];
+}
+
+function assertObservedRequest(op, start = 0) {
+  const basePath = op.key.startsWith('commercial.') ? '/api/control' : '/api';
+  const path = new RegExp('^' + basePath + op.path.replace(/\{\w+\}/g, '[^/]+') + '$');
+  assert.ok(
+    calls.slice(start).some((call) => call.method === op.method && path.test(call.path)),
+    op.key + ' has no observed request',
+  );
 }
 
 async function select(field, index = 0, expectedRecords) {
@@ -499,7 +472,7 @@ async function fill(op, boundRecord) {
     states.push('operator explicit retry after step-up preserves evidence');
   }
   await page.getByRole('dialog').locator('.app-structured-data').first().waitFor();
-  assert.ok(calls.length > count, op.key + ' sent a request');
+  assertObservedRequest(op, count);
   if (selectable) {
     const target = boundRecord ?? selectable[0];
     const requests = calls.slice(count).filter((call) => call.method === 'POST');
@@ -531,7 +504,15 @@ async function fill(op, boundRecord) {
   states.push(op.key);
 }
 async function navigate(path, selector) {
-  await navigateClientSide(page, path);
+  if (path.startsWith('/admin/')) {
+    const link = `.app-workspace-sidebar__nav a[href="${path}"]`;
+    await page.locator(link).click();
+    await page.locator(link + '[aria-current="page"]').waitFor();
+  } else {
+    // The customer has no operator link. Exercise the direct URL denial.
+    await navigateClientSide(page, path);
+  }
+  await page.waitForURL((url) => url.pathname === path);
   await page.locator(selector).waitFor();
   await page.waitForFunction(() => !document.querySelector('main .app-skeleton'));
 }
@@ -745,15 +726,7 @@ try {
     await fill(op);
   }
   await stableScreenshot(page, join(artifacts, 'workflows-core-desktop.png'));
-  for (const op of coreOperations)
-    assert.ok(
-      calls.some(
-        (call) =>
-          call.method === op.method &&
-          new RegExp('^/api' + op.path.replace(/\{\w+\}/g, '[^/]+') + '$').test(call.path),
-      ),
-      op.key + ' has no observed request',
-    );
+  for (const op of coreOperations) assertObservedRequest(op);
   await navigate('/admin/persons', '.admin-resource');
   await page.locator('.admin-resource tbody tr').first().waitFor();
   restricted = true;
@@ -968,31 +941,27 @@ try {
   assert.equal(new URL(page.url()).pathname, '/accounts/' + id(1) + '/members');
   states.push('operator logout preserves the independent customer session');
   assert.deepEqual(errors, []);
+  const summary = {
+    fixtureOnly: true,
+    passed: true,
+    coreOperations: coreOperations.length + coreResources.length,
+    commercialOperations: ['commercial.direct-membership', ...operatorOperations.map((op) => op.key)]
+      .filter((key) => states.includes(key)).length,
+    violations: 0,
+  };
   writeFileSync(
     join(artifacts, 'workflows-results.json'),
     JSON.stringify(
       {
-        fixtureOnly: true,
-        passed: true,
+        ...summary,
         states,
         calls: calls.map(({ method, path }) => ({ method, path })),
-        coreOperations: coreOperations.length + coreResources.length,
-        commercialOperations: operatorOperations.length + 1,
-        violations: 0,
       },
       null,
       2,
     ),
   );
-  console.log(
-    JSON.stringify({
-      fixtureOnly: true,
-      passed: true,
-      states: states.length,
-      coreOperations: coreOperations.length + coreResources.length,
-      commercialOperations: 10,
-    }),
-  );
+  console.log(JSON.stringify({ ...summary, states: states.length }));
 } catch (error) {
   await page.screenshot({ path: join(artifacts, 'workflows-failure.png') });
   writeFileSync(
