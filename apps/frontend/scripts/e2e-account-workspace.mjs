@@ -316,7 +316,13 @@ async function main() {
     await menuTrigger.press('Enter');
     const accountMenu = page.getByRole('dialog', { name: 'Menu' });
     await accountMenu.waitFor();
-    await accountMenu.locator('a[href="/cabinet"]').waitFor();
+    const cabinetLink = accountMenu.getByRole('navigation', { name: 'Primary navigation', exact: true })
+      .getByRole('link', { name: 'Cabinet', exact: true });
+    await cabinetLink.waitFor();
+    assert.equal(await cabinetLink.getAttribute('href'), '/cabinet');
+    assert.equal(await cabinetLink.getAttribute('aria-current'), 'page');
+    assert.ok(await accountMenu.locator('[data-page-back]').evaluate((link) => Boolean(link.closest('[inert]'))),
+      'The page back link is inactive while the menu is open');
     for (const section of ['Billing', 'Usage', 'Analytics', 'Audit log']) {
       assert.equal(await accountMenu.getByRole('link', { name: section, exact: true }).count(), 0, `Global menu does not duplicate ${section}`);
     }

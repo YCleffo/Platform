@@ -1604,6 +1604,7 @@ try {
   await page.getByRole('menuitem', { name: 'View record' }).click();
   await page.getByRole('dialog', { name: 'Details' }).waitFor();
   const offlineDialog = page.getByRole('dialog', { name: 'Details' });
+  await offlineDialog.getByRole('heading', { name: `Version ${notice.version}`, exact: true }).waitFor();
   await offlineDialog.getByText(notice.text, { exact: true }).waitFor();
   const proof = offlineDialog.getByRole('textbox', { name: 'Delivery evidence reference' });
   const issue = offlineDialog.getByRole('button', { name: 'Record delivery' });
@@ -1940,10 +1941,20 @@ try {
   await page.getByRole('textbox', { name: 'Given name', exact: true }).waitFor();
   assert.match(await page.title(), /^Profile/);
   assert.ok(await profileTabs.evaluate(el => getComputedStyle(el.querySelector('.app-tabs__scroll')).scrollbarWidth === 'none'));
+  const previousScale = await page.evaluate(() => {
+    const style = document.documentElement.style;
+    const previous = style.getPropertyValue('--ui-font-scale');
+    style.setProperty('--ui-font-scale', '1.4');
+    return previous;
+  });
+  const profileScroll = profileTabs.locator('.app-tabs__scroll');
+  await profileTabs.and(page.locator('[data-overflow-right]:not([data-overflow-left])')).waitFor();
+  assert.ok(await profileScroll.evaluate(el => el.scrollWidth > el.clientWidth));
   assert.equal(await profileTabs.getAttribute('data-overflow-right'), 'true');
   assert.equal(await profileTabs.getAttribute('data-overflow-left'), null);
-  await profileTabs.locator('.app-tabs__scroll').evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  await profileScroll.evaluate(el => { el.scrollLeft = el.scrollWidth; });
   await profileTabs.and(page.locator('[data-overflow-left]:not([data-overflow-right])')).waitFor();
+  await page.evaluate(scale => document.documentElement.style.setProperty('--ui-font-scale', scale), previousScale);
 
   await navigate('/admin/organizations');
   await resource.locator('[data-row-key]').first().waitFor();

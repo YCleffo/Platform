@@ -156,7 +156,7 @@ async function verifyOfflineNoticeDelivery() {
   assert.equal(notice.source, 'administrator');
   assert.equal(notice.version, 'test-notice-v1');
   assert.equal(notice.sha256, createHash('sha256').update(notice.text).digest('hex'));
-  await details.getByText(`Notice version ${notice.version}`, { exact: true }).waitFor();
+  await details.getByRole('heading', { name: `Version ${notice.version}`, exact: true }).waitFor();
   await details.getByText(notice.text, { exact: true }).waitFor();
   const submit = details.getByRole('button', { name: 'Record delivery', exact: true });
   const reference = details.getByRole('textbox', { name: 'Delivery evidence reference' });

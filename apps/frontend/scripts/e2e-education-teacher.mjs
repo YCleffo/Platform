@@ -163,7 +163,9 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   const participants = (await api(`${lessonPath}/participants`)).items;
   assert.equal(participants.find(({ id }) => id === student.id)?.status, 'present');
 
-  await page.getByRole('link', { name: 'Открыть занятие', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Открыть занятие', exact: true })
+    .getByRole('link', { name: 'Занятие', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === lessonPath);
   await page.getByRole('button', { name: 'Завершить занятие', exact: true }).click();
   const [completeResponse] = await Promise.all([
     waitForWrite(page, 'POST', `${lessonPath}/complete`),

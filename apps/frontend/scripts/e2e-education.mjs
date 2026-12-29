@@ -370,10 +370,9 @@ try {
   await today(page);
 
   await workspaceLink(page, '/people').click();
-  const pageHeader = page
-    .locator('header')
-    .filter({ has: page.getByRole('heading', { level: 1 }) });
-  const headerLink = (path) => pageHeader.getByRole('link').and(page.locator(`a[href="${path}"]`));
+  const headerLink = (path) =>
+    page.getByRole('link', { name: 'Назад', exact: true })
+      .and(page.locator(`header a[data-page-back][href="${path}"]`));
   for (const [source, destination] of [
     ['/people', '/students/new'],
     ['/people?tab=groups', '/groups/new'],
@@ -383,6 +382,7 @@ try {
     await openTableControls(page);
     await page.getByRole('main').locator(`.app-data-table a[href="${destination}"]`).click();
     await page.waitForURL((url) => url.pathname === destination);
+    await page.getByRole('heading', { level: 1 }).waitFor();
     await headerLink(source).click();
     await page.waitForURL((url) => url.pathname + url.search === source);
     await workspaceLink(page, '/people').and(page.locator('[aria-current="page"]')).waitFor();
@@ -625,7 +625,9 @@ try {
     'lesson form, real participant snapshot, signed upload and completed browser download with matching bytes',
   );
 
-  await page.getByRole('link', { name: 'Открыть занятие', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Открыть занятие', exact: true })
+    .getByRole('link', { name: 'Занятие', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}`);
   await page.getByRole('button', { name: /^Действия для / }).click();
   const editLesson = page.getByRole('menuitem', { name: 'Изменить урок', exact: true });
   assert.equal(await editLesson.getAttribute('href'), `/lessons/${lessonId}/edit`);
@@ -656,7 +658,9 @@ try {
       )?.status === 'present',
     'attendance was not persisted',
   );
-  await page.getByRole('link', { name: 'Открыть занятие', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Открыть занятие', exact: true })
+    .getByRole('link', { name: 'Занятие', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}`);
   await page.getByRole('button', { name: 'Завершить занятие', exact: true }).click();
   await page
     .getByRole('dialog')

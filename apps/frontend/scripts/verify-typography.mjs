@@ -1068,8 +1068,17 @@ await context.route('**/api/**', async (route) => {
   });
 });
 
+async function waitForContentLayout() {
+  // Media queries move controls between the toolbar and the header. The resize
+  // observer then schedules table layout for the following animation frame.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 async function inspect(label) {
-  await page.evaluate(() => document.fonts.ready);
+  await waitForContentLayout();
   const result = await page.evaluate(() => {
     const probe = document.createElement('span');
     probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none';
@@ -2793,10 +2802,7 @@ async function openStyleRoute(path, selector) {
 async function verifyContentReflow() {
   const resize = async (width, height = 900) => {
     await page.setViewportSize({ width, height });
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
+    await waitForContentLayout();
   };
   const layout = await page.evaluate(() => ({
     theme: document.documentElement.dataset.theme,

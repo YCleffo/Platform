@@ -90,7 +90,7 @@ const emit = defineEmits<{ submit: [] }>();
 
 .app-form-shell__form-footer {
   display: grid;
-  gap: var(--space-8);
+  gap: var(--space-4);
   text-align: center;
   font-size: var(--type-body-medium-size);
   letter-spacing: var(--type-body-medium-tracking);
@@ -98,6 +98,13 @@ const emit = defineEmits<{ submit: [] }>();
   font-weight: var(--type-body-medium-weight);
   color: var(--text-2);
   transition: var(--theme-transition);
+}
+
+.app-form-shell__form-footer :slotted(a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--control-size-s);
 }
 
 .app-form-shell__form-footer :slotted(p) {

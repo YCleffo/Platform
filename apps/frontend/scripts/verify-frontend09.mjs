@@ -132,13 +132,13 @@ try {
       await email.fill('frontend09@example.test');
       await email.press('Tab');
       assert.equal(await password.evaluate((element) => document.activeElement === element), true);
-      const authActions = page.locator('.auth-layout__actions');
-      await authActions.locator('button').filter({ hasText: /^(RU|EN)$/ }).click();
+      const localeToggle = page.getByRole('banner').getByTestId('shell-locale-toggle');
+      await localeToggle.click();
       const changedLocale = variant.locale === 'en' ? 'ru' : 'en';
       await page.waitForFunction((locale) => document.documentElement.lang.split('-')[0] === locale, changedLocale);
       assert.equal(await email.inputValue(), 'frontend09@example.test');
       assert.equal(new URL(page.url()).pathname, '/login');
-      await authActions.locator('button').filter({ hasText: /^(RU|EN)$/ }).click();
+      await localeToggle.click();
       await page.waitForFunction((locale) => document.documentElement.lang.split('-')[0] === locale, variant.locale);
       await page.locator('a[href="/forgot-password"]').click();
       await page.waitForURL('**/forgot-password');

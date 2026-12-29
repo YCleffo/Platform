@@ -391,7 +391,8 @@ async function verifyStudent(teacher, first) {
   await page.locator('.app-layout__menu-button').click();
   await page.locator('.mobile-menu a[href="/student/notifications"][aria-current="page"]').waitFor();
   await page.keyboard.press('Escape');
-  await contextualLink('/student/home').click();
+  await page.getByRole('banner').getByRole('link', { name: 'Сегодня', exact: true })
+    .and(page.locator('a[data-page-back][href="/student/home"]')).click();
   await checkPath('/student/home');
   await portalMenu('/student/schedule');
   await checkPath('/student/schedule');
