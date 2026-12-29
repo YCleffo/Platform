@@ -1225,7 +1225,10 @@ final class ActivityEngineTest extends ActivityEngineFixture
         $text = mb_substr($typing['exercise']['text'], 0, 3);
         foreach (['durationSeconds' => 45, 'elapsedSeconds' => 45] as $key => $value) {
             $this->rejection(422, fn() => $this->education->write(
-                'student_finish_attempt', $scope, ['typedText' => $text, $key => $value], $id,
+                'student_finish_attempt',
+                $scope,
+                ['typedText' => $text, $key => $value],
+                $id,
             ), 'invalid_input');
         }
         $input = ['typedText' => $text, 'telemetry' => ['backspaceCount' => 1]];
@@ -1374,7 +1377,10 @@ final class ActivityEngineTest extends ActivityEngineFixture
         OpenApiResponse::assertComponent('education-activities.yaml', 'ActivityAssignment', $group);
         OpenApiResponse::assertComponent('education-activities.yaml', 'ActivityAssignment', $individual);
         OpenApiResponse::assertComponent('education.yaml', 'StudentActivityConfig', $this->education->read(
-            'student_activity_config', $this->learner['scope'], [], 'platform-logic',
+            'student_activity_config',
+            $this->learner['scope'],
+            [],
+            'platform-logic',
         ));
         $typing = $this->startActivity(config: ['assignmentId' => $group['id']]);
         self::assertSame($group['id'], $typing['attempt']['assignmentId']);

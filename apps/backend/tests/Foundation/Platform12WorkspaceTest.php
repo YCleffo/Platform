@@ -578,7 +578,10 @@ final class Platform12WorkspaceTest extends TestCase
                     'activities' => $ru ? 'Печать · Черновик' : 'Typing · Draft',
                 ] as $category => $subtitle) {
                     $hits = $this->search->search(
-                        $teacher, $first, ['q' => 'Scoped', 'scope' => 'global', 'category' => $category], $locale,
+                        $teacher,
+                        $first,
+                        ['q' => 'Scoped', 'scope' => 'global', 'category' => $category],
+                        $locale,
                     );
                     self::assertSame([$subtitle], array_column($hits['items'], 'subtitle'), $category);
                     self::assertSame([$first], array_column($hits['items'], 'organizationId'));

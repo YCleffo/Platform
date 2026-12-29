@@ -304,7 +304,9 @@ final class WorkspaceProviderTest extends HomeworkFixture
         self::assertSame(['OFFLINE'], array_values(array_unique(array_column($widgets['device_management.alerts']['items'], 'status'))));
         self::assertSame(['Offline'], array_values(array_unique(array_column($widgets['device_management.alerts']['items'], 'badge'))));
         $ru = $this->search->search(
-            $admin, $this->org, ['q' => 'WorkspaceTools', 'category' => 'devices', 'limit' => 20],
+            $admin,
+            $this->org,
+            ['q' => 'WorkspaceTools', 'category' => 'devices', 'limit' => 20],
             $this->container->get(ClientContextResolver::class)->resolve(new ServerRequest(headers: ['X-Client-Locale' => 'ru-RU']))->locale,
         );
         self::assertEqualsCanonicalizing($owned, array_column($ru['items'], 'entityId'));
