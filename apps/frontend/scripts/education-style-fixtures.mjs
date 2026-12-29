@@ -31,16 +31,21 @@ export function educationStyleFixtures({
     sizeBytes: 120,
     createdAt: now,
   };
-  const program = {
+  const programSummary = {
     id: programId,
     name: 'Fixture program',
     description: 'Curriculum overview',
+    version: 1,
     archivedAt: null,
+  };
+  const program = {
+    ...programSummary,
     modules: [
       {
         id: moduleId,
         name: 'Fixture module',
         description: 'Module overview',
+        version: 1,
         position: 1,
         archivedAt: null,
         lessons: [
@@ -48,6 +53,7 @@ export function educationStyleFixtures({
             id: uuid(969),
             title: 'Fixture curriculum lesson',
             description: 'Lesson description',
+            version: 1,
             position: 1,
             archivedAt: null,
           },
@@ -578,7 +584,7 @@ export function educationStyleFixtures({
   };
   return {
     read,
-    programId,
+    programSummary,
     completedLessonId,
     moduleId,
     homeworkId,

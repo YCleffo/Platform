@@ -555,9 +555,7 @@ await context.route('**/api/**', async (route) => {
     });
   if (path === '/api/education/programs')
     return core({
-      items: educationCatalogAvailable
-        ? [{ id: uuid(57), name: 'Fixture program', description: '', archivedAt: null }]
-        : [],
+      items: educationCatalogAvailable ? [educationFixture.programSummary] : [],
       limit: 50,
       offset: 0,
       nextOffset: null,
@@ -2395,9 +2393,9 @@ const educationRoutes = [
   ['/education/student-activate', 'main form'],
   ['/homework/' + educationFixture.homeworkId, 'main .app-entity-page'],
   ['/homework/submissions/' + educationFixture.submissionId, 'main .app-entity-page'],
-  ['/programs/' + educationFixture.programId, 'main .app-entity-page'],
+  ['/programs/' + educationFixture.programSummary.id, 'main .app-entity-page'],
   [
-    '/programs/' + educationFixture.programId + '/modules/' + educationFixture.moduleId,
+    '/programs/' + educationFixture.programSummary.id + '/modules/' + educationFixture.moduleId,
     'main .app-entity-page',
   ],
   ['/messages/new', '.uchat-page'],
