@@ -91,7 +91,7 @@ If a question is invalid the entire batch is rejected. Correct the indicated que
 
 ## Typing trainer
 
-Open the typing trainer from **Activities** or from an assigned exercise. In free practice, choose **Zen** to type your own text at your own pace. Select **Submit** when you finish. **Focus** dims the settings bar while you type. In an assigned exercise, the teacher sets the options and you cannot change them during the attempt.
+Open the typing trainer from **Activities** or from an assigned exercise. In free practice, choose **Zen** to type your own text at your own pace. Select **Submit** when you finish. **Focus** turns the settings bar gray while you type. Hover over the bar or use Tab to return to it in full color. In an assigned exercise, the teacher sets the options and you cannot change them during the attempt.
 
 Wait for the result to save to see your speed, accuracy and chart. Each completed attempt is stored separately. Passing a words or quotes exercise with verified speed and at least 20 correctly typed characters can earn practice points. Administrators configure points under **Modules → Activity → Typing incentive**.
 

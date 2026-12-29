@@ -235,13 +235,15 @@ function selectMode(value: string): void {
   background: var(--surface);
   border: var(--control-stroke) solid var(--border);
   align-items: center;
-}
-
-.uact-arena__toolbar--dimmed {
-  opacity: 0.25;
   transition:
     var(--theme-transition),
-    opacity var(--motion-control-duration) var(--motion-ease);
+    filter var(--motion-control-duration) var(--motion-ease);
+}
+
+.uact-arena__toolbar--dimmed:not(:hover):not(:focus-within) {
+  background: var(--bg);
+  border-color: transparent;
+  filter: grayscale(1);
 }
 
 .uact-arena__modes {

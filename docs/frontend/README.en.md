@@ -342,7 +342,7 @@ On wide screens, `AppSettingsPage` keeps the section list on the left. The fixed
 
 `AppSettingsSwitchRow` uses a shared row height and a help button. **Appearance** contains **Ruled lines in notes** and **Reduce transparency**. **Keyboard shortcuts** controls the recording hint. Errors remain visible. In **Navigation and hints**, users can turn off swipes and still switch sections by tapping them. The browser stores these preferences. Workspace restrictions on transparency still apply.
 
-`shared/styles/theme.css` binds components with semantic tokens. Use `--surface`, `--card`, and `--overlay-surface` for fills, `--text-1` for main text, and `--border` for frames. For main buttons, use `--accent`, `--accent-hover`, `--accent-pressed`, and `--on-accent`. Semantic states use their own pairs, such as `--danger-soft` and `--danger-text`.
+`shared/styles/theme.css` connects components to semantic tokens. Use `--surface`, `--card`, and `--overlay-surface` for fills, `--text-1` for body text, and `--border` for borders. Use `--accent-text` for accented labels and icons on these surfaces. The palette adjusts this color for contrast. Primary buttons use `--accent`, `--accent-hover`, and `--accent-pressed` for fills and `--on-accent` for their text. Semantic states use their own pairs, such as `--danger-soft` and `--danger-text`.
 
 `app/theme/palette.ts` sets custom colors on the root element. **Full palette** uses one hue for the interface. **Accent + background** uses two colors and adjusts their lightness for the active theme. Button contrast accounts for normal, hover and pressed states. See the [user guide](../USER_GUIDE.en.md#language-theme-and-colors).
 

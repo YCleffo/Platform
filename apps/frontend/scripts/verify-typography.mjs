@@ -49,6 +49,7 @@ const organizationId = uuid(30);
 const roomId = uuid(31);
 const activityId = uuid(32);
 const attemptId = uuid(33);
+const practiceAttemptId = uuid(945);
 const gameId = uuid(990);
 const educationLessonId = uuid(42);
 const educationGroupId = uuid(43);
@@ -580,14 +581,17 @@ await context.route('**/api/**', async (route) => {
     });
   if (path === '/api/activity/items')
     return core({ items: [activity], offset: 0, limit: 25, nextOffset: null });
-  if (path === `/api/activity/attempts/${attemptId}`)
-    return core({
-      id: attemptId,
+  if (
+    path === `/api/activity/attempts/${attemptId}` ||
+    path === `/api/activity/attempts/${practiceAttemptId}`
+  ) {
+    const practice = path.endsWith(practiceAttemptId);
+    const attempt = {
+      id: practice ? practiceAttemptId : attemptId,
       activityId: uuid(942),
       versionId: uuid(943),
       assignmentId: null,
       participantPersonId: personId,
-      state: 'EVALUATED',
       revision: 2,
       seed: 1,
       pluginCode: 'platform-typing',
@@ -599,8 +603,28 @@ await context.route('**/api/**', async (route) => {
         language: 'en',
         timeLimitSeconds: 15,
       },
-      answers: { typedText: 'hello world' },
       telemetry: {},
+      expiresAt: null,
+      reviewNotes: null,
+    };
+    if (practice)
+      return core({
+        ...attempt,
+        state: 'IN_PROGRESS',
+        answers: { typedText: 'h' },
+        evaluation: null,
+        rawScore: null,
+        maxScore: null,
+        percentage: null,
+        passed: null,
+        startedAt: now,
+        submittedAt: null,
+        evaluatedAt: null,
+      });
+    return core({
+      ...attempt,
+      state: 'EVALUATED',
+      answers: { typedText: 'hello world' },
       evaluation: {
         rawScore: 55,
         maxScore: 55,
@@ -628,11 +652,10 @@ await context.route('**/api/**', async (route) => {
       percentage: 100,
       passed: true,
       startedAt: null,
-      expiresAt: null,
       submittedAt: now,
       evaluatedAt: now,
-      reviewNotes: null,
     });
+  }
   if (
     path === '/api/activity/analytics' &&
     url.searchParams.get('pluginCode') === 'platform-typing'
@@ -662,6 +685,7 @@ await context.route('**/api/**', async (route) => {
             accuracy: 100,
             cpm: 275,
             language: 'en',
+            mode: 'numbers',
             submode: 'time',
             elapsedSeconds: 15,
             incentiveCurrency: 5,
@@ -677,6 +701,7 @@ await context.route('**/api/**', async (route) => {
             accuracy: 95,
             cpm: 200,
             language: 'en',
+            mode: 'sentences',
             submode: 'time',
             elapsedSeconds: 15,
             incentiveCurrency: 2,
@@ -1835,6 +1860,46 @@ async function setAppearance(theme, language, appearance = null) {
   );
 }
 
+async function verifyTypingLabels() {
+  const viewport = page.viewportSize();
+  try {
+    await openStyleRoute(`/activities/attempts/${practiceAttemptId}`, '.uact-arena__toolbar');
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.mouse.move(0, 0);
+    const toolbar = page.locator('.uact-arena__toolbar');
+    for (const [theme, language, zen, focus] of [
+      ['dark', 'en', 'Zen', 'Focus'],
+      ['light', 'ru', 'Дзен', 'Фокус'],
+    ]) {
+      await setAppearance(theme, language, { colorMode: 'default', fontScale: 1.4 });
+      assert.equal(
+        await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim()),
+        '1.4',
+      );
+      const trigger = toolbar.locator('[data-typing-selection="mode"] [data-dropdown-trigger]');
+      await trigger.press('Enter');
+      await page.getByRole('menu').getByText(zen, { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      assert.ok(await trigger.evaluate((node) => node === document.activeElement));
+      const button = toolbar.getByRole('button', { name: focus, exact: true });
+      await button.press('Enter');
+      await page.locator('.uact-arena__input').focus();
+      await page.locator('.uact-arena--zen-focus').waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      const report = await new AxeBuilder({ page }).include('.uact-arena')
+        .withRules(['color-contrast', 'button-name', 'label']).analyze();
+      assert.deepEqual(report.violations.map(({ id }) => id), [], `Typing controls in ${language}`);
+      await button.press('Enter');
+      assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    }
+  } finally {
+    await setAppearance('dark', 'en', { fontScale: 1 });
+    await page.emulateMedia({ reducedMotion: null });
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function verifyDashboardLabels() {
   const viewport = page.viewportSize();
   const dashboard = page.getByTestId('workspace-dashboard');
@@ -2852,6 +2917,7 @@ try {
       if (path === '/search') await verifyGlobalSearchLayout();
       if (path === '/trash') await verifyTrashConfirmationLayout();
       await matrix(path);
+      if (path === '/activities') await verifyTypingLabels();
       if (path === '/admin')
         await stableScreenshot(page, `${artifacts}/typography-dashboard-desktop.png`);
       if (path === `/activities/attempts/${attemptId}`) {
@@ -2867,6 +2933,9 @@ try {
         );
         await page.locator('[data-tab-value="records"]').click();
         await page.locator('[data-typing-stat="best"] strong').waitFor();
+        const history = page.locator('.uact-arena__history');
+        await history.getByText('Numbers and punctuation', { exact: true }).first().waitFor();
+        await history.getByText('Sentences', { exact: true }).first().waitFor();
         assert.equal(await page.locator('[data-typing-stat="best"] strong').innerText(), '93');
         assert.equal(await page.locator('[data-typing-stat="total"] strong').innerText(), '42');
         assert.equal(await page.locator('[data-typing-stat="currency"] strong').innerText(), '25');

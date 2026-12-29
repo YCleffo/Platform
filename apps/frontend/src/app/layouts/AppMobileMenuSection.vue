@@ -132,6 +132,6 @@ const emit = defineEmits<{
 
 .mobile-menu__link:hover .mobile-menu__link-arrow {
   opacity: 1;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 </style>

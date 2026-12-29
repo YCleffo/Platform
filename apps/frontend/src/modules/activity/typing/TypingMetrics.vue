@@ -82,7 +82,7 @@ const { locale } = i18n.global;
   font-size: var(--type-h1-size);
   line-height: var(--type-h1-line);
   font-weight: var(--type-h1-weight);
-  color: var(--accent);
+  color: var(--accent-text);
   min-inline-size: 3ch;
 }
 

@@ -40,6 +40,9 @@ for (const relative of readdirSync(root, { recursive: true })) {
     }
     postcss.parse(css, { from: path }).walkDecls(decl => {
       if (decl.prop.startsWith('--')) definitions.add(decl.prop);
+      if (decl.prop === 'color' && /^var\(\s*--accent\s*\)$/.test(decl.value)) {
+        problems.push(`${relative}: use --accent-text for foreground contrast on interface surfaces: ${decl.toString()}`);
+      }
       if (/\b(?:linear|radial|conic)-gradient\s*\(/i.test(decl.value)) {
         problems.push(`${relative}: use flat UI colors instead of gradients: ${decl.toString()}`);
       }

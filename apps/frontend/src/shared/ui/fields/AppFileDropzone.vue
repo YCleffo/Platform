@@ -389,7 +389,7 @@ function removeFile(index: number): void {
   height: var(--control-size-m);
   border-radius: var(--radius-control-s);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
   transition: var(--theme-transition);
 }
 

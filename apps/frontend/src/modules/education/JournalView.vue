@@ -729,7 +729,7 @@ const gradebook = useJournalExport({
   transition: var(--theme-transition);
 }
 .edu-journal__col-header:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .edu-journal__col-date {
   font-weight: var(--type-body-medium-emphasis-weight);

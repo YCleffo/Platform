@@ -498,7 +498,7 @@ onBeforeUnmount(cancelRequest);
   font-size: var(--type-body-caption-size);
   line-height: var(--type-body-caption-line);
   font-weight: var(--type-body-caption-weight);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--surface-2);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-control-s);
