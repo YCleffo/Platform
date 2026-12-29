@@ -13,7 +13,18 @@
         <Description>Platform Windows classroom desktop agent.</Description>
         <Version>1.1.0</Version>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <Configurations>Debug;Release;Verification</Configurations>
     </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Verification'">
+        <OutputType>Exe</OutputType>
+        <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+        <StartupObject>Platform.Agent.Tests.Localization</StartupObject>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(Configuration)' != 'Verification'">
+        <Compile Remove="Tests\**\*.cs" />
+    </ItemGroup>
 
     <ItemGroup>
         <Compile Include="..\Service\Protocol\*.cs" Link="Protocol\%(Filename)%(Extension)" />

@@ -55,7 +55,9 @@ DeviceManagement и Storage проверяют назначение и квит�
 | `Service` → `Platform.Service.exe` | Служба LocalSystem, журнал и машина состояний, синхронизация, именованные каналы с проверкой в ОС. Для разработки — `--console`              |
 | `Agent` → `Platform.Agent.exe`     | Приложение Windows Forms без повышенных прав и JSON-режим `--console`. Регистрация требует администратора. Ученик может завершить свой сеанс |
 
-## Оформление
+## Язык и оформление
+
+Окно агента и сообщения его консоли используют язык интерфейса Windows при запуске. Для русских локалей доступен русский, для остальных используется английский. Язык плитки входа определяет среда входа Windows. Смена языка учётной записи в веб-приложении не меняет язык Windows. Команды протокола, коды состояний и имена полей JSON одинаковы для обоих языков.
 
 В окне Agent выберите системную, светлую или тёмную тему. Выбор сохраняется для
 текущего пользователя Windows. Базовые цвета берутся из тех же токенов, что и на
@@ -66,6 +68,7 @@ DeviceManagement и Storage проверяют назначение и квит�
 
 ```powershell
 dotnet build .\apps\agent\Platform.Agent.sln -c Release
+dotnet run --project .\apps\agent\Agent -c Verification
 dotnet build .\apps\agent\Service -c Verification
 dotnet run --project .\apps\agent\Service -c Verification --no-build -- protocol
 dotnet run --project .\apps\agent\Service -c Verification --no-build -- recovery

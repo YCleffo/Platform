@@ -24,6 +24,15 @@ using winrt::Windows::Data::Json::JsonObject;
 constexpr wchar_t StatusPipe[] = LR"(\\.\pipe\platform-agent)";
 constexpr wchar_t LogonPipe[] = LR"(\\.\pipe\platform-agent-logon)";
 
+bool RussianUI() noexcept {
+    return PRIMARYLANGID(GetThreadUILanguage()) == LANG_RUSSIAN;
+}
+
+PCWSTR FieldLabel(DWORD id) noexcept {
+    if (id == 0) return L"Platform Classroom";
+    return RussianUI() ? L"Начать назначенный сеанс" : L"Start assigned session";
+}
+
 struct Handle {
     HANDLE value{INVALID_HANDLE_VALUE};
     ~Handle() { if (value != INVALID_HANDLE_VALUE && value != nullptr) CloseHandle(value); }
@@ -208,7 +217,7 @@ public:
         *state = id == 0 ? CPFS_DISPLAY_IN_BOTH : CPFS_DISPLAY_IN_SELECTED_TILE;
         *interactive = CPFIS_NONE; return S_OK;
     }
-    IFACEMETHODIMP GetStringValue(DWORD id, PWSTR* value) override { return id > 1 ? E_INVALIDARG : SHStrDupW(id == 0 ? L"Platform Classroom" : L"Start assigned session", value); }
+    IFACEMETHODIMP GetStringValue(DWORD id, PWSTR* value) override { return id > 1 ? E_INVALIDARG : SHStrDupW(FieldLabel(id), value); }
     IFACEMETHODIMP GetBitmapValue(DWORD, HBITMAP*) override { return E_NOTIMPL; }
     IFACEMETHODIMP GetCheckboxValue(DWORD, BOOL*, PWSTR*) override { return E_NOTIMPL; }
     IFACEMETHODIMP GetSubmitButtonValue(DWORD id, DWORD* adjacent) override { if (id != 1 || !adjacent) return E_INVALIDARG; *adjacent = 0; return S_OK; }
@@ -227,7 +236,8 @@ public:
             *result = CPGSR_RETURN_CREDENTIAL_FINISHED; return S_OK;
         } catch (...) {
             *icon = CPSI_WARNING;
-            SHStrDupW(L"The assigned classroom session is not ready. Contact your teacher.", text);
+            SHStrDupW(RussianUI() ? L"Учебный сеанс ещё не готов. Обратитесь к преподавателю."
+                                   : L"The assigned classroom session is not ready. Contact your teacher.", text);
             return S_OK;
         }
     }
@@ -258,7 +268,7 @@ public:
         *value = static_cast<CREDENTIAL_PROVIDER_FIELD_DESCRIPTOR*>(CoTaskMemAlloc(sizeof(**value)));
         if (!*value) return E_OUTOFMEMORY;
         ZeroMemory(*value, sizeof(**value)); (*value)->dwFieldID = id; (*value)->cpft = id == 0 ? CPFT_LARGE_TEXT : CPFT_SUBMIT_BUTTON;
-        const auto result = SHStrDupW(id == 0 ? L"Platform Classroom" : L"Start assigned session", &(*value)->pszLabel);
+        const auto result = SHStrDupW(FieldLabel(id), &(*value)->pszLabel);
         if (FAILED(result)) { CoTaskMemFree(*value); *value = nullptr; } return result;
     }
     IFACEMETHODIMP GetCredentialCount(DWORD* count, DWORD* selected, BOOL* autoLogon) override {

@@ -143,6 +143,8 @@ jobs:
         run: msbuild apps/agent/Service/Native/CredentialProvider/Platform.CredentialProvider.vcxproj /p:Configuration=Release /p:Platform=x64
       - name: Build Service and Agent
         run: dotnet build apps/agent/Platform.Agent.sln --configuration Release
+      - name: Check desktop localization and service messages
+        run: dotnet run --project apps/agent/Agent --configuration Verification
       - name: Build verification configuration
         run: dotnet build apps/agent/Service --configuration Verification
       - name: Validate agent deployment scripts

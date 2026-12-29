@@ -2,7 +2,7 @@
 
 [Русский](CREDENTIAL_PROVIDER.md) · English
 
-The native source implements the dedicated test-VM path, but its C++ compilation, native execution and prelogin are **NOT_VERIFIED**. A successful .NET build or the test adapter never changes that status.
+The native code targets a dedicated test VM. Check the C++ build separately from the .NET solution. Native execution and Windows sign-in require a dedicated VM test. The test adapter cannot verify those paths.
 
 ## Executed boundary
 
@@ -12,13 +12,13 @@ The native source implements the dedicated test-VM path, but its C++ compilation
 
 The earlier provider used the same CLSID, so an upgrade cannot leave two classroom providers active. `Install-Service.ps1` writes the managed registration when `-EnableNative` and a provider DLL are supplied; otherwise it removes a classroom registration that points into either the earlier or current managed installation. `Uninstall-Service.ps1` removes an earlier provider registration only when its `InprocServer32` path is inside the managed earlier installation. Registrations pointing anywhere else are never changed. The system password and other built-in providers remain available in every case.
 
-The provider first verifies that its pipe server runs as SYSTEM, then reads the current assigned session through `\\.\pipe\platform-agent`. It asks the SYSTEM-only `\\.\pipe\platform-agent-logon` broker for a 30-second DPAPI-protected grant. The broker requires confirmed enrollment, a reachable backend, `SYNCING_IN`, restored Documents, no outstanding retry, no ending request and no outstanding unexpired grant. The binary envelope contains magic `PLG1`, UTC FILETIME expiry and length-prefixed UTF-16 session ID, nonce, SID, account name and password. Session/SID/expiry checks precede Windows Negotiate serialization. A grant is not proof of interactive logon: the service independently inspects WTS token SID before reporting ACTIVE, and rechecks it on subsequent ACTIVE ticks.
+The provider first verifies that its pipe server runs as SYSTEM, then reads the current assigned session through `\\.\pipe\platform-agent`. It asks the SYSTEM-only `\\.\pipe\platform-agent-logon` broker for a 30-second DPAPI-protected grant. The broker requires confirmed enrollment, a reachable backend, `SYNCING_IN`, restored Documents, no outstanding retry, no ending request and no outstanding unexpired grant. The binary envelope contains magic `PLG1`, UTC FILETIME expiry and length-prefixed UTF-16 session ID, nonce, SID, account name and password. Session/SID/expiry checks precede Windows Negotiate serialization. A grant is not proof of interactive logon: the service independently inspects WTS token SID before reporting `ACTIVE` and rechecks it on subsequent `ACTIVE` ticks.
 
 ## Native profile invariants
 
 Native calls require all of: Windows, explicitly enabled native configuration, `PLATFORM_AGENT_DANGEROUS_MODE=true`, a nonexpired HKLM MachineGuid permit, and independent virtual BIOS evidence. These conditions are checked before each native operation. The installer provisions only service-local environment variables; it never enables native operations globally on the development host.
 
-Account names hash the entire DeviceSession identity. Creation intent and protected credentials are journaled before account creation. Existing accounts must have both the exact per-session ownership marker and the Windows-resolved SID. Managed accounts must be standard users. The profile is loaded using Windows APIs; Documents is resolved with the user's token through `SHGetKnownFolderPath(FOLDERID_Documents)`, rather than guessing `C:\Users\name\Documents`. Unsupported redirection and reparse points fail closed.
+Account names hash the entire DeviceSession identity. Creation intent and protected credentials are journaled before account creation. Existing accounts must have both the exact per-session ownership marker and the Windows-resolved SID. Managed accounts must be standard users. The profile is loaded using Windows APIs. Documents is resolved with the user's token through `SHGetKnownFolderPath(FOLDERID_Documents)`. Unsupported redirection and reparse points fail closed.
 
 Program data is rooted at `[Environment]::GetFolderPath(CommonApplicationData)\Platform\Agent`, not a relative current-working-directory path. Journals, account records and device credentials are restricted to SYSTEM/administrators. Installation binaries live under Program Files with read-only user access.
 

@@ -37,7 +37,7 @@ public sealed class MainForm : Form
 
     internal MainForm(AgentTheme? initialTheme)
     {
-        Text = "Platform Agent — Учебный компьютер";
+        Text = AgentText.Title;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(620, 470);
@@ -62,22 +62,22 @@ public sealed class MainForm : Form
         };
         _serviceStatusLabel = new Label
         {
-            Text = "Служба: проверка подключения...",
+            Text = AgentText.CheckingService,
             Font = new Font("Segoe UI", 9f, FontStyle.Regular),
             AutoSize = true,
             Location = new Point(17, 38)
         };
         var themePanel = new Panel { Dock = DockStyle.Right, Width = 152 };
-        _themeLabel = new Label { Text = "Тема", AutoSize = true, Dock = DockStyle.Top };
+        _themeLabel = new Label { Text = AgentText.Theme, AutoSize = true, Dock = DockStyle.Top };
         _themeSelector = new ComboBox
         {
-            AccessibleName = "Цветовая тема",
+            AccessibleName = AgentText.ThemeLabel,
             DropDownStyle = ComboBoxStyle.DropDownList,
             DrawMode = DrawMode.OwnerDrawFixed,
             FlatStyle = FlatStyle.Flat,
             Dock = DockStyle.Bottom
         };
-        _themeSelector.Items.AddRange(["Системная", "Светлая", "Тёмная"]);
+        _themeSelector.Items.AddRange([AgentText.SystemTheme, AgentText.LightTheme, AgentText.DarkTheme]);
         _themeSelector.SelectedIndex = (int)_theme;
         _themeSelector.DrawItem += DrawThemeOption;
         themePanel.Controls.Add(_themeSelector);
@@ -99,13 +99,13 @@ public sealed class MainForm : Form
 
         var deviceGroup = new AgentCard
         {
-            Text = "Параметры компьютера",
+            Text = AgentText.Device,
             Dock = DockStyle.Fill,
             Font = new Font("Segoe UI", 10.5f, FontStyle.Bold)
         };
         _deviceNumberLabel = new Label
         {
-            Text = "Номер: Загрузка...\nКласс: —\nСтатус агента: Ожидание",
+            Text = AgentText.DeviceLoading,
             Font = new Font("Segoe UI", 9f, FontStyle.Regular),
             Location = new Point(16, 37),
             AutoSize = true
@@ -114,27 +114,27 @@ public sealed class MainForm : Form
 
         var sessionGroup = new AgentCard
         {
-            Text = "Учебная сессия",
+            Text = AgentText.Session,
             Dock = DockStyle.Fill,
             Font = new Font("Segoe UI", 10.5f, FontStyle.Bold)
         };
         _sessionStatusLabel = new Label
         {
-            Text = "Состояние: ожидание данных",
+            Text = AgentText.WaitingForStatus,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
             Location = new Point(16, 37),
             AutoSize = true
         };
         _studentLabel = new Label
         {
-            Text = "Ученик: —",
+            Text = AgentText.Student(null),
             Font = new Font("Segoe UI", 9f, FontStyle.Regular),
             Location = new Point(16, 63),
             AutoSize = true
         };
         _syncInfoLabel = new Label
         {
-            Text = "Документы: состояние ещё не получено",
+            Text = AgentText.WaitingForDocuments,
             Font = new Font("Segoe UI", 9f, FontStyle.Regular),
             Location = new Point(16, 87),
             AutoSize = true
@@ -145,7 +145,7 @@ public sealed class MainForm : Form
 
         var actionsGroup = new AgentCard
         {
-            Text = "Действия",
+            Text = AgentText.Actions,
             Dock = DockStyle.Fill,
             Padding = new Padding(12, 24, 12, 8),
             Font = new Font("Segoe UI", 10.5f, FontStyle.Bold)
@@ -157,7 +157,7 @@ public sealed class MainForm : Form
         };
         _enrollButton = new AgentButton
         {
-            Text = "Привязать компьютер",
+            Text = AgentText.Enroll,
             Size = new Size(158, 38),
             Font = new Font("Segoe UI", 9f, FontStyle.Regular),
             Enabled = false
@@ -166,7 +166,7 @@ public sealed class MainForm : Form
 
         _endSessionButton = new AgentButton
         {
-            Text = "Завершить сессию",
+            Text = AgentText.EndSession,
             Size = new Size(154, 38),
             Font = new Font("Segoe UI", 9f, FontStyle.Regular),
             Enabled = false
@@ -175,7 +175,7 @@ public sealed class MainForm : Form
 
         _refreshButton = new AgentButton
         {
-            Text = "Обновить статус",
+            Text = AgentText.Refresh,
             Size = new Size(134, 38),
             Font = new Font("Segoe UI", 9f, FontStyle.Regular)
         };
@@ -191,7 +191,7 @@ public sealed class MainForm : Form
 
         // Footer
         _statusStrip = new StatusStrip();
-        _footerStatus = new ToolStripStatusLabel("Проверка подключения");
+        _footerStatus = new ToolStripStatusLabel(AgentText.CheckingConnection);
         _statusStrip.Items.Add(_footerStatus);
 
         Controls.Add(_layout);
@@ -298,28 +298,28 @@ public sealed class MainForm : Form
         {
             var response = await ServicePipeClient.SendAsync("status", cancellation: query.Token);
             if (query.IsCancellationRequested) return;
-            if (!response.Ok || response.State is null) throw new IOException("Статус недоступен.");
+            if (!response.Ok || response.State is null) throw new IOException(AgentText.ServiceUnavailable);
             ApplyStatus(response.State);
-            _serviceStatusLabel.Text = response.State.ServerConnected ? "Служба работает · сервер доступен" : "Служба работает · нет связи с сервером";
+            _serviceStatusLabel.Text = response.State.ServerConnected ? AgentText.Connected : AgentText.Disconnected;
             _serviceView = response.State.ServerConnected ? ServiceView.Connected : ServiceView.Disconnected;
             ApplyStatusColors();
-            _footerStatus.Text = $"Последнее обновление: {DateTime.Now:HH:mm:ss}";
+            _footerStatus.Text = AgentText.LastUpdate(DateTime.Now);
         }
         catch (Exception failure) when (failure is IOException or OperationCanceledException or JsonException
             or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             if (query.IsCancellationRequested) return;
             _lastStatus = null;
-            _deviceNumberLabel.Text = "Номер ПК: —\nКласс: —\nРегистрация: неизвестна";
-            _studentLabel.Text = "Ученик: —";
-            _sessionStatusLabel.Text = "Состояние: нет связи со службой";
-            _syncInfoLabel.Text = "Документы: состояние неизвестно";
+            _deviceNumberLabel.Text = AgentText.DeviceDetails(null);
+            _studentLabel.Text = AgentText.Student(null);
+            _sessionStatusLabel.Text = AgentText.ServiceDisconnected;
+            _syncInfoLabel.Text = AgentText.DocumentsUnknown;
             _endSessionButton.Enabled = false;
             _enrollButton.Enabled = false;
-            _serviceStatusLabel.Text = "Служба недоступна";
+            _serviceStatusLabel.Text = AgentText.ServiceUnavailable;
             _serviceView = ServiceView.Unavailable;
             ApplyStatusColors();
-            _footerStatus.Text = "Нет ответа от службы Platform Agent";
+            _footerStatus.Text = AgentText.NoResponse;
         }
         finally
         {
@@ -330,52 +330,14 @@ public sealed class MainForm : Form
     private void ApplyStatus(AgentStatus state)
     {
         _lastStatus = state;
-        _deviceNumberLabel.Text = $"Номер ПК: {state.DeviceNumber ?? "—"}\nКласс: {state.ClassroomName ?? "—"}\nРегистрация: {EnrollmentText(state.EnrollmentState)}";
-        _studentLabel.Text = $"Ученик: {state.StudentId ?? "—"}";
-        _sessionStatusLabel.Text = "Состояние: " + StateText(state.SessionStatus) + (state.TestAdapter ? " (тестовый адаптер)" : "");
-        _syncInfoLabel.Text = state.RecoveryPending ? "Документы сохранены локально. Требуется восстановление." :
-            state.Progress is { Stage: "active" } ? "Документы загружены" :
-            state.Progress is { } progress ? $"Документы: {StateText(progress.Stage)} {progress.Completed}/{progress.Total}" :
-            state.SessionStatus == "CLOSED" ? "Учебная сессия отсутствует" : "Документы: ожидание подтверждения";
-        if (state.LastError is { } error) _syncInfoLabel.Text += $"\nОшибка: {ErrorText(error.Code)}";
+        _deviceNumberLabel.Text = AgentText.DeviceDetails(state);
+        _studentLabel.Text = AgentText.Student(state.StudentId);
+        _sessionStatusLabel.Text = AgentText.SessionStatus(state);
+        _syncInfoLabel.Text = AgentText.DocumentStatus(state);
         _endSessionButton.Enabled = !_actionPending && state.CanEndSession;
         _enrollButton.Enabled = !_actionPending && state.CanEnroll;
     }
-    private static string EnrollmentText(string value) => value switch
-    {
-        "confirmed" => "подтверждена",
-        "revoked" => "отозвана",
-        _ => "ожидается привязка администратором",
-    };
-    private static string StateText(string value) => value switch
-    {
-        "CLOSED" => "Свободен",
-        "AUTHORIZED" or "PREPARING" => "Готовится",
-        "WINDOWS_PROFILE_READY" => "Профиль подготовлен",
-        "SYNCING_IN" or "sync_in" => "Загружаются документы",
-        "awaiting_windows_logon" => "Ожидается вход Windows",
-        "ACTIVE" => "Ученик работает",
-        "ENDING" => "Завершается",
-        "SYNCING_OUT" or "sync_out" => "Сохраняются документы",
-        "STORAGE_CONFIRMED" => "Сохранение подтверждено",
-        "CLEANUP" => "Очистка временного профиля",
-        "SYNC_PENDING" or "RECOVERY_REQUIRED" or "FAILED" => "Требуется восстановление",
-        _ => "Ожидание",
-    };
-    private static string ErrorText(string value) => value switch
-    {
-        "forbidden" => "Недостаточно прав. Привязку выполняет администратор компьютера.",
-        "busy" => "Агент занят. Повторите действие через несколько секунд.",
-        "session_mismatch" => "Сессия уже изменилась. Обновите состояние.",
-        "session_not_active" => "Сессия не готова к завершению.",
-        "enrollment_revoked" or "device_revoked" => "Регистрация отозвана. Обратитесь к администратору компьютера.",
-        "invalid_code" or "enrollment_invalid" or "invalid_enrollment" or "enrollment_expired" => "Проверьте одноразовый код регистрации.",
-        "enrollment_blocked" => "Регистрация заблокирована текущей сессией или несохранёнными документами.",
-        "network_error" => "Нет связи с сервером. Документы остаются на компьютере.",
-        "version_conflict" => "Есть другая версия файла. Обратитесь к преподавателю.",
-        "integrity_error" => "Проверка документов не пройдена. Требуется восстановление.",
-        _ => "Операция не подтверждена. Обновите состояние или обратитесь к преподавателю.",
-    };
+
     private async Task PerformAsync(string command, string? code = null, string? sessionId = null)
     {
         if (_actionPending || IsDisposed || Disposing) return;
@@ -388,33 +350,33 @@ public sealed class MainForm : Form
             var response = await ServicePipeClient.SendAsync(command, code, sessionId, _lifetime.Token);
             if (_lifetime.IsCancellationRequested) return;
             if (response.State is { } state) ApplyStatus(state);
-            if (!response.Ok) MessageBox.Show(this, ErrorText(response.Error ?? ""), "Действие не выполнено", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            else _footerStatus.Text = command == "enroll" ? "Регистрация подтверждена сервером" : "Запрос завершения принят сервером";
+            if (!response.Ok) MessageBox.Show(this, AgentText.ErrorText(response.Error ?? ""), AgentText.ActionFailed, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else _footerStatus.Text = command == "enroll" ? AgentText.Enrolled : AgentText.EndRequested;
         }
         catch (Exception failure) when (failure is IOException or OperationCanceledException or JsonException
             or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             if (_lifetime.IsCancellationRequested) return;
-            MessageBox.Show(this, "Служба не подтвердила операцию. Обновите состояние перед повтором.", "Нет связи", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, AgentText.Unconfirmed, AgentText.Offline, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally { _actionPending = false; await QueryServiceStatusAsync(); }
     }
     private async void OnEnrollClicked(object? sender, EventArgs e)
     {
         if (_lastStatus?.CanEnroll != true) return;
-        var code = PromptDialog.Show(this, _appearance, "Привязка компьютера", "Одноразовый код регистрации из панели преподавателя:");
+        var code = PromptDialog.Show(this, _appearance, AgentText.Enrollment, AgentText.CodePrompt);
         if (!string.IsNullOrWhiteSpace(code)) await PerformAsync("enroll", code.Trim());
     }
     private async void OnEndSessionClicked(object? sender, EventArgs e)
     {
         // A modal dialog still pumps the timer. Only end the assignment the user actually saw.
         if (_lastStatus is not { CanEndSession: true, SessionId: { } sessionId }) return;
-        if (MessageBox.Show(this, "Завершить учебную сессию и сохранить документы на сервере?", "Подтверждение",
+        if (MessageBox.Show(this, AgentText.ConfirmEnd, AgentText.Confirmation,
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         if (IsDisposed || Disposing) return;
         if (_lastStatus?.SessionId != sessionId || !_lastStatus.CanEndSession)
         {
-            _footerStatus.Text = ErrorText("session_mismatch");
+            _footerStatus.Text = AgentText.ErrorText("session_mismatch");
             return;
         }
         await PerformAsync("end_session", sessionId: sessionId);
@@ -440,8 +402,6 @@ internal static class PromptDialog
     {
         using var form = new Form
         {
-            Width = 420,
-            Height = 170,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             Text = caption,
             StartPosition = FormStartPosition.CenterParent,
@@ -451,18 +411,20 @@ internal static class PromptDialog
             MaximizeBox = false,
             MinimizeBox = false
         };
-        var label = new Label { Left = 20, Top = 16, Text = prompt, AutoSize = true };
+        var label = new Label { Left = 20, Top = 16, Text = prompt, AutoSize = true, MaximumSize = new Size(360, 0) };
+        form.Controls.Add(label);
         var textBox = new TextBox
         {
-            Left = 20, Top = 44, Width = 360, AccessibleName = prompt,
+            Left = 20, Top = label.Bottom + 8, Width = 360, AccessibleName = prompt,
             BackColor = appearance.Secondary, ForeColor = appearance.Text
         };
-        var okButton = new AgentButton { Text = "ОК", Left = 220, Size = new Size(75, 38), Top = 80, DialogResult = DialogResult.OK };
-        var cancelButton = new AgentButton { Text = "Отмена", Left = 305, Size = new Size(75, 38), Top = 80, DialogResult = DialogResult.Cancel };
+        var buttonTop = textBox.Bottom + 12;
+        var okButton = new AgentButton { Text = AgentText.Ok, Left = 220, Size = new Size(75, 38), Top = buttonTop, DialogResult = DialogResult.OK };
+        var cancelButton = new AgentButton { Text = AgentText.Cancel, Left = 305, Size = new Size(75, 38), Top = buttonTop, DialogResult = DialogResult.Cancel };
+        form.ClientSize = new Size(400, okButton.Bottom + 16);
         okButton.ApplyAppearance(appearance, primary: true);
         cancelButton.ApplyAppearance(appearance);
 
-        form.Controls.Add(label);
         form.Controls.Add(textBox);
         form.Controls.Add(okButton);
         form.Controls.Add(cancelButton);

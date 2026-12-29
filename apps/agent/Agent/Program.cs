@@ -37,7 +37,7 @@ public static class Program
 
     private static async Task<int> RunConsoleLoopAsync()
     {
-        Console.WriteLine("Platform Agent Console");
+        Console.WriteLine(AgentText.ConsoleTitle);
         while (true)
         {
             try
@@ -47,15 +47,15 @@ public static class Program
             }
             catch (OperationCanceledException)
             {
-                Console.WriteLine("Service is not running (no response on the named pipe).");
+                Console.WriteLine(AgentText.PipeTimeout);
             }
             catch (IOException)
             {
-                Console.WriteLine("Service is not running.");
+                Console.WriteLine(AgentText.ServiceStopped);
             }
             catch (Exception failure) when (failure is UnauthorizedAccessException or JsonException or System.ComponentModel.Win32Exception)
             {
-                Console.WriteLine("The service identity or response could not be verified.");
+                Console.WriteLine(AgentText.VerificationFailed);
             }
             await Task.Delay(TimeSpan.FromSeconds(5));
         }

@@ -2,9 +2,13 @@
 
 [Русский](README.md) · English
 
-`Platform.Agent.sln` builds two .NET applications, Service and Agent. The Windows logon library under `Service/Native/CredentialProvider` is built separately with MSVC and does not run as an application.
+The Windows Agent manages classroom sessions and synchronizes the Documents folder through the DeviceManagement and Storage APIs. `Platform.Agent.sln` builds two .NET applications, Service and Agent. The Windows logon library under `Service/Native/CredentialProvider` builds separately with MSVC and does not run as an application.
 
-The installer upgrades an existing `PlatformAgent` service to `Platform.Service.exe` without changing the registered service name, pipe or state. To import data from the earlier agent, use `Install-Service.ps1 -MigrateLegacyState`. The installer disables the earlier service, transfers the matching test VM permit to `Platform\Agent\TestVm` and invokes `--migrate-legacy-state`. It verifies the backup and staged copy, preserving unfinished sessions, Documents, managed account SIDs and protected credentials. Conflicts stop the migration. Earlier files, profiles and binaries are retained for recovery.
+## Upgrades and credentials
+
+The installer upgrades the existing `PlatformAgent` service to `Platform.Service.exe` while preserving the registered service name, pipe and state. To import data from the earlier agent, use `Install-Service.ps1 -MigrateLegacyState`. The installer stops and disables the earlier service, transfers the matching test VM permit to `Platform\Agent\TestVm`, invokes `--migrate-legacy-state` and removes the managed Credential Provider registration unless native mode was requested.
+
+It checks the backup and staged copy before publishing `ProgramData\Platform\Agent`. Unfinished sessions, Documents, managed account SIDs and protected credentials are preserved. Conflicting journals or records without matching accounts stop the migration. The service verifies the migration receipt before opening the new state directory. Earlier files, profiles and binaries are retained for recovery.
 
 The device credential is stored with machine-scope DPAPI and the state directory is restricted to SYSTEM/administrators. Journals written by earlier agent versions are upgraded on load and the plaintext credential property is removed on the next save. A credential rejected by the backend is marked revoked and is not polled again; an administrator may enroll a replacement device credential over the authenticated UI IPC.
 
@@ -12,7 +16,7 @@ The device credential is stored with machine-scope DPAPI and the state directory
 
 The [DeviceManagement contract](../../contracts/openapi/device-management.yaml) defines enrollment, heartbeats, commands and session status. New clients, including the planned Android app, can share these HTTP operations. DPAPI, WTS, the Credential Provider and local IPC belong to Windows. A mobile client needs its own implementation and an agreed way to verify user presence. It must never simulate Windows logon or use `testAdapter` in production.
 
-The Agent sends version, `machineReady`, `hasUnfinishedDocuments`, `testAdapter`, the current `sessionId` and progress in the heartbeat `state`. Assignment requires boolean `true` readiness with no active assignment or unfinished documents. Revocation stops further requests. The current session endpoint returns a session or `null` in `data.session`. The server redelivers unacknowledged commands after 30 seconds. The Agent verifies the command ID in the receipt.
+The Agent sends version, `machineReady`, `hasUnfinishedDocuments`, `testAdapter`, the current `sessionId` and progress in the heartbeat `state`. Assignment requires boolean `true` readiness with no active assignment or unfinished documents. Revocation stops further requests. The current session endpoint returns an assigned session in `data.session` or `data.session: null`. The server redelivers unacknowledged commands after 30 seconds. The Agent verifies the command ID in the receipt.
 
 The service receives `sessionId` and `studentId` in a `start_session` command and only `sessionId` in an `end_session` command. The same rules apply to commands already in the queue. The service checks the assignment against the current device session before acting and acknowledges the specific command.
 
@@ -47,7 +51,9 @@ The targeted lifecycle and IPC regressions use a controlled HTTP implementation.
 - `Service` → `Platform.Service.exe`. LocalSystem host, session state and journal, synchronization, OS-authenticated named pipes, and an explicit `--console` development mode.
 - `Agent` → `Platform.Agent.exe`. Unprivileged Windows Forms app with a JSON `--console` mode. Enrollment requires an administrator. A managed student can request the end of their own session.
 
-## Appearance
+## Language and appearance
+
+The desktop and its console messages use the Windows UI language at startup. Russian UI cultures use Russian, all other cultures use English. The sign-in tile uses the Windows sign-in host’s UI language. Changing the web account language does not change Windows. Protocol commands, status codes and JSON property names are identical in both languages.
 
 Choose System, Light, or Dark in the Agent window. The choice is saved for the
 current Windows user. The desktop app uses the same base color tokens as the
@@ -58,6 +64,7 @@ launch, use `--theme=light`, `--theme=dark`, or `--theme=system`.
 
 ```powershell
 dotnet build .\apps\agent\Platform.Agent.sln -c Release
+dotnet run --project .\apps\agent\Agent -c Verification
 dotnet build .\apps\agent\Service -c Verification
 dotnet run --project .\apps\agent\Service -c Verification --no-build -- protocol
 dotnet run --project .\apps\agent\Service -c Verification --no-build -- recovery
