@@ -15,6 +15,8 @@ defineProps<{ ordered?: boolean; flush?: boolean }>();
 <style>
 .app-item-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   gap: var(--space-10);
   padding: 0;
   margin: var(--space-12) 0;
@@ -36,7 +38,7 @@ defineProps<{ ordered?: boolean; flush?: boolean }>();
 }
 .app-item-list__row > :first-child {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 min(100%, 16em);
 }
 .app-item-list__main {
   display: block;
@@ -70,7 +72,7 @@ defineProps<{ ordered?: boolean; flush?: boolean }>();
 .app-item-list--flush > .app-item-list__row > .app-item-list__main {
   flex-basis: min(100%, 9ch);
 }
-@media (max-width: 767px) {
+@container (max-width: 30rem) {
   .app-item-list__row .app-inline-actions {
     width: 100%;
   }

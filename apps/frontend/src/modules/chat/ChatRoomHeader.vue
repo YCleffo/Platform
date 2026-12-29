@@ -6,6 +6,8 @@ import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
 import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
+import { formatNumber } from '@/shared/formatting/number';
+import { useI18n } from 'vue-i18n';
 import { visiblePresence } from '@/shared/realtime/presence';
 import type { ChatRoomSummary } from './chatApi';
 import { chatT } from './chatI18n';
@@ -21,10 +23,12 @@ const props = defineProps<{
   pinnedMessage: Record<string, unknown> | null;
   membersBusy: boolean;
   hasOtherOwner?: boolean;
+  canRecover?: boolean;
 }>();
 
 const emit = defineEmits<{
   back: [];
+  recover: [];
   'toggle-search': [];
   'open-members': [];
   mute: [];
@@ -36,6 +40,7 @@ const emit = defineEmits<{
   jump: [roomId: string, messageId: string];
 }>();
 
+const { locale } = useI18n();
 const confirmLeave = ref(false);
 const lastOwner = computed(() => props.room.myRole === 'owner' && !props.hasOtherOwner);
 const canDelete = computed(() => lastOwner.value && props.room.memberCount === 1);
@@ -56,7 +61,7 @@ const roomActions = computed<ContextMenuItem[]>(() => {
   const items: ContextMenuItem[] = [
     {
       id: 'members',
-      label: chatT('membersTitle'),
+      label: `${chatT('membersTitle')} · ${formatNumber(props.room.memberCount, locale.value)}`,
       icon: People,
       disabled: props.membersBusy,
     },
@@ -76,6 +81,8 @@ const roomActions = computed<ContextMenuItem[]>(() => {
       icon: Archive,
     },
   ];
+  if (props.canRecover)
+    items.push({ id: 'recover', label: chatT('recoverRoom'), icon: ShieldStar });
   if (props.pinnedMessage) items.push({ id: 'unpin-message', label: chatT('unpin'), icon: Pin });
   if (props.room.roomType !== 'direct') {
     items.push(
@@ -97,6 +104,7 @@ const roomActions = computed<ContextMenuItem[]>(() => {
 function chooseRoomAction(item: MenuItem): void {
   if (!roomActions.value.some((action) => action.id === item.id && !action.disabled)) return;
   if (item.id === 'members' || item.id === 'transfer') emit('open-members');
+  if (item.id === 'recover') emit('recover');
   if (item.id === 'mute') emit('mute');
   if (item.id === 'pin-room') emit('toggle-pin');
   if (item.id === 'archive') emit('archive');
@@ -136,23 +144,15 @@ const pinnedText = computed(() =>
       keep-title-in-page
       title-class="uchat__room-heading"
       :heading-level="headingLevel"
-      size="m"
+      size="s"
     >
-      <template #meta>
+      <template
+        v-if="typingText || peerStatus || wsStatus !== 'connected'"
+        #meta
+      >
         <div class="uchat__header-meta">
           <span v-if="typingText">{{ typingText }}</span>
           <span v-else-if="peerStatus">{{ chatT(peerStatus) }}</span>
-          <span
-            v-else-if="room.roomType !== 'direct' || !room.peerPresence"
-            class="uchat__member-count"
-          >
-            <People
-              size="var(--icon-s)"
-              aria-hidden="true"
-            />
-            <span class="visually-hidden">{{ chatT('membersTitle') }}</span>
-            {{ room.memberCount }}
-          </span>
           <span
             v-if="wsStatus !== 'connected'"
             class="uchat__header-ws"

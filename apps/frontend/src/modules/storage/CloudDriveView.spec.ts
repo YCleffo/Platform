@@ -418,11 +418,11 @@ describe('CloudDriveView (Universal File Manager)', () => {
       await flushPromises();
       i18n.global.locale.value = 'en';
       await wrapper.vm.$nextTick();
-      expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Cloud Drive']);
+      expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Drive']);
       expect(wrapper.get(summary).text()).toBe('Drive total — 2 · 2.5 MB');
       i18n.global.locale.value = 'ru';
       await wrapper.vm.$nextTick();
-      expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Файловый диск']);
+      expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Диск']);
       expect(wrapper.get(summary).text()).toBe('Всего на Диске — 2 · 2,5 MB');
     } finally {
       i18n.global.locale.value = previousLocale;

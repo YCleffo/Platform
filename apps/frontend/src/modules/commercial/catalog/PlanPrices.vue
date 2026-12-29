@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { formatMoney } from '@/shared/formatting/money';
-import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import type { PlanPrice } from '@/shared/types';
 import { billingPeriodLabel } from '../billing/billingPresentation';
 
@@ -10,7 +9,7 @@ const { locale, t, te } = useI18n();
 
 function period(price: PlanPrice): string {
   const label = billingPeriodLabel(price.billing_period, te, t);
-  return price.billing_period === 'one_time' ? label : `/ ${label}`;
+  return price.billing_period === 'one_time' ? label : t('catalog.perPeriod', { period: label });
 }
 </script>
 
@@ -27,16 +26,8 @@ function period(price: PlanPrice): string {
       :key="price.id"
       :class="{ 'plan-prices__primary': featured && index === 0 }"
     >
-      <template v-if="featured && index === 0">
-        <strong>{{ formatMoney(price.amount_minor, price.currency, locale) }}</strong>
-        <span>{{ period(price) }}</span>
-      </template>
-      <AppBadge
-        v-else
-        variant="neutral"
-      >
-        {{ formatMoney(price.amount_minor, price.currency, locale) }} {{ period(price) }}
-      </AppBadge>
+      <strong>{{ formatMoney(price.amount_minor, price.currency, locale) }}</strong>
+      <span class="app-secondary-text">{{ period(price) }}</span>
     </li>
   </ul>
 </template>
@@ -50,18 +41,22 @@ function period(price: PlanPrice): string {
   min-width: 0;
 }
 .plan-prices > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-6);
+  min-width: 0;
+}
+.plan-prices strong {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
   min-width: 0;
 }
 .plan-prices--featured {
   gap: var(--space-8);
 }
 .plan-prices__primary {
-  display: flex;
   flex: 1 0 100%;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-8);
-  color: var(--text-2);
 }
 .plan-prices__primary strong {
   color: var(--text-1);
@@ -69,7 +64,5 @@ function period(price: PlanPrice): string {
   font-weight: var(--type-h1-weight);
   line-height: var(--type-h1-line);
   letter-spacing: var(--type-h1-tracking);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 </style>

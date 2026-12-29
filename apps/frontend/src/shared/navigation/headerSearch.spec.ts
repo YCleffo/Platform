@@ -4,6 +4,51 @@ import { describe, expect, it, vi } from 'vitest';
 import { provideHeaderSearch, useHeaderSearch, type HeaderSearch } from './headerSearch';
 
 describe('header page search', () => {
+  it('focuses a lazy global field only on explicit activation and cancels pending focus on a new route', async () => {
+    const route = ref({ path: '/search', name: 'search' });
+    let scope!: HeaderSearch;
+    const wrapper = mount({
+      setup() {
+        provideHeaderSearch(
+          {
+            get path() {
+              return route.value.path;
+            },
+            get name() {
+              return route.value.name;
+            },
+          },
+          () => true,
+          () => true,
+        );
+        return () =>
+          h({
+            setup() {
+              scope = useHeaderSearch()!;
+              return () => null;
+            },
+          });
+      },
+    });
+    const field = { mode: 'global' as const, query: () => '', focus: vi.fn(), clear: vi.fn() };
+    const unregister = scope.register(field);
+    await nextTick();
+    expect(field.focus).not.toHaveBeenCalled();
+    unregister();
+    scope.open();
+    const remove = scope.register(field);
+    await nextTick();
+    expect(field.focus).toHaveBeenCalledOnce();
+    remove();
+    scope.open();
+    route.value = { path: '/drive', name: 'drive' };
+    route.value = { path: '/search', name: 'search' };
+    scope.register(field);
+    await nextTick();
+    expect(field.focus).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
   it('retires an outgoing field and keeps focus with its replacement', async () => {
     const route = ref({ path: '/items', name: 'items' });
     const authenticated = ref(false);

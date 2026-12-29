@@ -182,9 +182,9 @@ async function main() {
     await stableScreenshot(page, join(outDir, 'frontend04-members-393-light.png'));
 
     await openTableControls(page);
-    const addMember = page.getByRole('button', { name: 'Add by user ID', exact: true });
+    const addMember = page.getByRole('button', { name: 'Add member', exact: true });
     await addMember.click();
-    const memberDialog = page.getByRole('dialog', { name: 'Add by user ID', exact: true });
+    const memberDialog = page.getByRole('dialog', { name: 'Add member', exact: true });
     const directId = memberDialog.locator('#membership-existing-user');
     const directRole = memberDialog.locator('button[aria-haspopup="menu"]');
     const directAck = memberDialog.locator('#membership-direct-ack');
@@ -222,7 +222,7 @@ async function main() {
     const tabs = page.locator('.account-layout > .app-tabs');
     await tabs.getByRole('link', { name: 'Invitations', exact: true }).click();
     await page.waitForURL((url) => url.pathname === invitationsPath);
-    await page.getByText('No invitations yet.', { exact: true }).waitFor();
+    await page.getByText('No invitations', { exact: true }).waitFor();
     await assertAccountNavigation(page, invitationsPath);
     await assertNoOverflow(page, 'invitations 393');
 
@@ -232,7 +232,7 @@ async function main() {
     await page.waitForSelector('#billing-legal-name', { timeout: 20_000 });
     await assertAccountNavigation(page, billingPath);
     await page.goBack();
-    await page.getByText('No invitations yet.', { exact: true }).waitFor();
+    await page.getByText('No invitations', { exact: true }).waitFor();
     await assertAccountNavigation(page, invitationsPath);
     await page.goForward();
     await page.locator('#billing-legal-name').waitFor();
@@ -242,7 +242,7 @@ async function main() {
     await stableScreenshot(page, join(outDir, 'frontend05-billing-393-light.png'));
     await captureAuthenticated(page, { ...accountCapture, screen: 'billing' });
     await page.getByRole('heading', { name: 'Start subscription', exact: true }).waitFor();
-    await page.getByRole('heading', { name: 'Invoices and payment history', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Payments', exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Billing profile', exact: true }).waitFor();
     await inspectBillingPreferences(page, billingPath);
     // Local validation alone never reaches the protected action or offers MFA enrollment.
@@ -331,9 +331,9 @@ async function main() {
 
     await navigateClientSide(page, '/settings/privacy');
     await page.waitForSelector('.privacy__title', { timeout: 20_000 });
-    check(await page.getByText('Privacy', { exact: true }).first().isVisible(), 'privacy page renders');
+    check(await page.getByText('My data', { exact: true }).first().isVisible(), 'privacy page renders');
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download my data' }).click();
+    await page.getByRole('button', { name: 'Download' }).click();
     const download = await downloadPromise;
     check((await download.suggestedFilename()).startsWith('platform-personal-data-'), 'personal data export downloads');
     await stableScreenshot(page, join(outDir, 'frontend05-privacy-393-light.png'));
@@ -419,7 +419,7 @@ async function main() {
       suite: accountCapture.suite,
       targets: [
         { path: `/accounts/${accountA}`, locator: () => tabs.getByRole('link', { name: 'Overview', exact: true }), ready: () => page.locator('.overview') },
-        { path: invitationsPath, locator: () => tabs.getByRole('link', { name: 'Invitations', exact: true }), ready: () => page.getByText('No invitations yet.', { exact: true }) },
+        { path: invitationsPath, locator: () => tabs.getByRole('link', { name: 'Invitations', exact: true }), ready: () => page.getByText('No invitations', { exact: true }) },
         { path: billingPath, locator: () => tabs.getByRole('link', { name: 'Billing', exact: true }), ready: () => page.locator('#billing-legal-name') },
       ],
     });

@@ -224,8 +224,8 @@ if (!navigationOnly) {
   await page.evaluate(() => localStorage.setItem('platform.locale', 'ru'));
   await page.reload({ waitUntil: 'networkidle' });
   const title = (await page.textContent('h1'))?.trim() ?? '';
-  if (title !== 'Вход в Platform') {
-    problems.push(`i18n: RU login title was "${title}", expected "Вход в Platform"`);
+  if (title !== 'Вход') {
+    problems.push(`i18n: RU login title was "${title}", expected "Вход"`);
   }
 
   await context.close();

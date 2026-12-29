@@ -153,7 +153,7 @@ const columns = computed<AppDataTableColumn<HomeworkRow>[]>(() => [
         },
         {
           key: 'returned',
-          label: t('education.homeworkReturned'),
+          label: t('education.homeworkRevisions'),
           value: (row: HomeworkRow) => row.returned ?? 0,
           mobile: 'hidden' as const,
         },

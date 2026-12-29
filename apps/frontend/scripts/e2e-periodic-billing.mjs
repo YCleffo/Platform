@@ -383,12 +383,12 @@ try {
   assert.equal(invoiceHash(expired.invoice), expired.hash);
   await billing(expired.id);
   await page
-    .getByRole('heading', { name: 'Subscription access is inactive', exact: true })
+    .getByRole('heading', { name: 'Subscription inactive', exact: true })
     .waitFor();
   await stableScreenshot(page, 'screenshots/billing-periodic-expired.png');
   await shellAction(page, 'locale', 'EN: Change language');
   await page.setViewportSize({ width: 393, height: 852 });
-  await page.getByRole('heading', { name: 'Доступ по подписке неактивен', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Подписка неактивна', exact: true }).waitFor();
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
     false,

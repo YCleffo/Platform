@@ -292,8 +292,7 @@ onMounted(load);
     :title="$t('operator.catalogEditor.title')"
     width="wide"
     :error-kind="operatorIdentity && !operatorIdentity.catalog ? 'access-denied' : undefined"
-    :empty="!operatorIdentity ? $t('operator.catalogEditor.permissionTitle') : null"
-    :empty-description="$t('operator.catalogEditor.permissionText')"
+    :empty="!operatorIdentity ? $t('operator.signIn') : null"
     :show-pagination="false"
   >
     <template #empty-action>
@@ -302,7 +301,7 @@ onMounted(load);
         variant="secondary"
         :to="{ name: 'operator-console' }"
       >
-        {{ $t('operator.catalogEditor.signIn') }}
+        {{ $t('auth.signIn') }}
       </AppButton>
     </template>
     <AppDataTable

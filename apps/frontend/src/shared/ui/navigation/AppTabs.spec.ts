@@ -151,6 +151,127 @@ describe('AppTabs', () => {
     }
   });
 
+  it.each(['mouse', 'touch'])(
+    'renders the route under the %s before release and respects guards',
+    async (pointerType) => {
+      const sections = ['one', 'two', 'three', 'denied'];
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: sections.map((name) => ({
+          path: '/' + name,
+          name,
+          component: { template: '<p data-content>' + name + '</p>' },
+        })),
+      });
+      const initial = '/one?view=table#lesson';
+      const prior = '/three?prior=1';
+      await router.push(prior);
+      await router.push(initial);
+      router.beforeEach((to) => to.name !== 'denied');
+      const wrapper = mount(
+        {
+          components: { AppTabs },
+          setup: () => ({
+            sections: sections.map((value) => ({ value, label: value, to: { name: value } })),
+          }),
+          template:
+            '<AppTabs :items="sections" :model-value="$route.name" label="Sections" /><RouterView />',
+        },
+        { global: { plugins: [router] }, attachTo: document.body },
+      );
+      try {
+        await router.isReady();
+        const track = wrapper.get<HTMLElement>('.app-tabs__track');
+        const viewport = wrapper.get<HTMLElement>('.app-tabs__scroll');
+        const bounds = new DOMRect(0, 0, 400, 40);
+        vi.spyOn(track.element, 'getBoundingClientRect').mockReturnValue(bounds);
+        vi.spyOn(viewport.element, 'getBoundingClientRect').mockReturnValue(bounds);
+        const tabs = wrapper.findAll('nav a');
+        tabs.forEach(({ element }, index) => {
+          vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(
+            new DOMRect(index * 100, 0, 100, 40),
+          );
+        });
+        const pointer = { pointerId: 9, pointerType, isPrimary: true, clientY: 20 };
+        const move = async (clientX: number, expected: string) => {
+          await track.trigger('pointermove', { ...pointer, clientX });
+          await flushPromises();
+          expect(wrapper.get('[data-content]').text()).toBe(expected);
+          expect(wrapper.get('nav a[aria-current]').text()).toBe(expected);
+          expect(wrapper.get('.app-tabs__tab--active').text()).toBe(expected);
+        };
+        await tabs[0]!.trigger('pointerdown', { ...pointer, clientX: 50 });
+        await move(150, 'two');
+        await move(260, 'three');
+        await move(350, 'three');
+        await move(50, 'one');
+        await move(160, 'two');
+        await track.trigger('pointerup', { ...pointer, clientX: 160 });
+        await flushPromises();
+        expect(document.activeElement).toBe(tabs[1]!.element);
+        router.back();
+        await flushPromises();
+        expect(router.currentRoute.value.fullPath).toBe(initial);
+
+        await tabs[0]!.trigger('pointerdown', { ...pointer, clientX: 50 });
+        await move(145, 'two');
+        await move(50, 'one');
+        expect(router.currentRoute.value.fullPath).toBe(initial);
+        await move(150, 'two');
+        await track.trigger('pointercancel', pointer);
+        await flushPromises();
+        expect(router.currentRoute.value.fullPath).toBe(initial);
+        expect(wrapper.get('[data-content]').text()).toBe('one');
+
+        await tabs[0]!.trigger('pointerdown', { ...pointer, clientX: 50 });
+        await move(150, 'two');
+        await move(50, 'one');
+        await track.trigger('pointerup', { ...pointer, clientX: 50 });
+        await flushPromises();
+        expect(router.currentRoute.value.fullPath).toBe(initial);
+        router.back();
+        await flushPromises();
+        expect(router.currentRoute.value.fullPath).toBe(prior);
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('restores the selected local panel on Escape and ignores vertical scrolling', async () => {
+    const wrapper = mount({
+      components: { AppTabs },
+      setup: () => ({ items }),
+      data: () => ({ selected: 'all' }),
+      template:
+        '<AppTabs v-model="selected" :items="items" label="Sections"><template #panel="{ value }">{{ value }}</template></AppTabs>',
+    });
+    try {
+      const first = wrapper.get('[data-tab-value="all"]');
+      const track = wrapper.get<HTMLElement>('.app-tabs__track');
+      const scroll = wrapper.get<HTMLElement>('.app-tabs__scroll');
+      vi.spyOn(scroll.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 40));
+      vi.spyOn(
+        wrapper.get('[data-tab-value="unread"]').element,
+        'getBoundingClientRect',
+      ).mockReturnValue(new DOMRect(100, 0, 100, 40));
+      const pointer = { pointerId: 1, pointerType: 'touch', isPrimary: true, clientY: 20 };
+      const content = () => wrapper.get('[role="tabpanel"]:not([hidden])').text();
+      await first.trigger('pointerdown', { ...pointer, clientX: 50 });
+      await track.trigger('pointermove', { ...pointer, clientX: 150 });
+      expect(content()).toBe('unread');
+      await first.trigger('keydown', { key: 'Escape' });
+      expect(content()).toBe('all');
+      await first.trigger('pointerdown', { ...pointer, clientX: 50 });
+      await track.trigger('pointermove', { ...pointer, clientX: 54, clientY: 40 });
+      await track.trigger('pointermove', { ...pointer, clientX: 150 });
+      await track.trigger('pointerup', { ...pointer, clientX: 150 });
+      expect(content()).toBe('all');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('moves selection with arrow, Home and End keys while skipping disabled tabs', async () => {
     const wrapper = mountTabs();
     const list = wrapper.get('[role="tablist"]');

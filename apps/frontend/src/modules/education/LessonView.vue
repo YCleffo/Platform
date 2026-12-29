@@ -170,7 +170,7 @@ const currentTab = computed(() =>
 const lessonTabs = computed<AppTabItem[]>(() => {
   const lessonId = data.value?.lesson?.id ?? String(route.params.id ?? '');
   return [
-    { value: 'detail', label: t('education.openLesson'), to: `/lessons/${lessonId}` },
+    { value: 'detail', label: t('education.lesson'), to: `/lessons/${lessonId}` },
     {
       value: 'participants',
       label: t('education.participants'),

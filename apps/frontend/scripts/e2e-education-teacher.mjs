@@ -14,6 +14,38 @@ async function saved(response) {
   return (await response.json()).data;
 }
 
+async function checkJournalResult(page, title, studentName, studentId, comment, status) {
+  const entry = page.locator('.app-page-section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  const result = entry.locator(`[data-row-key="${studentId}"]`);
+  const summary = result.getByRole('button', { name: new RegExp(studentName) });
+  await summary.waitFor();
+  assert.equal(await summary.getAttribute('aria-expanded'), 'false');
+  if (status) await summary.getByText(status, { exact: true }).waitFor();
+  await summary.press('Enter');
+  const details = result.getByRole('region');
+  await details.getByText(comment, { exact: true }).waitFor();
+  assert.ok((await details.getByRole('link').getAttribute('href')).endsWith(`#result-student-${studentId}`));
+  await details.getByRole('link').focus();
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'hidden' });
+  assert.ok(await summary.evaluate((button) => button === document.activeElement));
+
+  const viewport = page.viewportSize();
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const open = result.getByRole('button', { name: new RegExp(`Результат · .*${studentName}`) });
+    await open.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(comment, { exact: true }).waitFor();
+    if (status) await dialog.getByText(status, { exact: true }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.ok(await open.evaluate((button) => button === document.activeElement));
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
+
+
 export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizationId } = {}) {
   const familyName = 'Новикова';
   const givenName = 'Вера';
@@ -149,7 +181,7 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   await resultRow.getByRole('textbox').fill(comment);
   const [resultResponse] = await Promise.all([
     waitForWrite(page, 'PUT', `${lessonPath}/results/${student.id}`),
-    resultRow.getByRole('button', { name: 'Сохранить результат', exact: true }).click(),
+    resultRow.getByRole('button', { name: 'Сохранить', exact: true }).click(),
   ]);
   const result = await saved(resultResponse);
   assert.equal(result.studentId, student.id);
@@ -165,14 +197,7 @@ export async function verifyEnrollmentToJournal({ page, api }, { otherOrganizati
   assert.equal(studentResult?.status, 'mastered');
   assert.equal(studentResult.comment, comment);
   await page.getByRole('link', { name: 'Журнал', exact: true }).click();
-  const journalEntry = page.locator('section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
-  const resultDetail = journalEntry.getByRole('button', { name: new RegExp(`Результат · .*${givenName}`) });
-  await resultDetail.click();
-  const journalDetail = page.getByRole('dialog');
-  await journalDetail.getByText(comment, { exact: true }).waitFor();
-  await journalDetail.getByText('Освоено', { exact: true }).waitFor();
-  await page.keyboard.press('Escape');
-  assert.ok(await resultDetail.evaluate((button) => button === document.activeElement));
+  await checkJournalResult(page, title, givenName, student.id, comment, 'Освоено');
   const journal = (await api(`${groupPath}/journal`)).items;
   const journalResult = journal
     .find(({ id }) => id === lesson.id)?.results.find(({ studentId }) => studentId === student.id);
@@ -381,7 +406,7 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
   const resultRow = page.locator('[data-result-student]').filter({ hasText: studentName });
   await resultRow.getByRole('textbox').fill(comment);
   await write('PUT', `${historicalPath}/results/${student.id}`, () =>
-    resultRow.getByRole('button', { name: 'Сохранить результат' }).click());
+    resultRow.getByRole('button', { name: 'Сохранить' }).click());
   const portals = await openPortals({ ...student, title: historical.title });
 
   await navigateClientSide(page, sourcePath);
@@ -410,18 +435,14 @@ export async function verifyGroupLifecycle(teacher, first, { personId, openTeach
   await navigateClientSide(page, sourcePath);
   await rosterAction(student.id, 'remove');
   await write('DELETE', `${sourcePath}/students/${student.id}`, () =>
-    page.getByRole('dialog').getByRole('button', { name: 'Исключить из группы', exact: true }).click());
+    page.getByRole('dialog').getByRole('button', { name: 'Исключить ученика', exact: true }).click());
   assert.ok(!(await rows(first.group.id)).some(({ id }) => id === student.id));
   assert.equal((await rows(second.id)).filter(({ id }) => id === student.id).length, 1);
   await api(`/lessons/${futureA.id}/cancel`, { method: 'POST', body: {} });
   await groupAction('archive');
   await write('POST', `${sourcePath}/archive`, archive);
   const fresh = await openTeacher(`${sourcePath}/journal`);
-  await fresh.page.locator('section').filter({
-    has: fresh.page.getByRole('heading', { name: historical.title, exact: true }),
-  }).getByRole('button', { name: new RegExp(`Результат · .*${studentName}`) }).click();
-  await fresh.page.getByRole('dialog').getByText(comment, { exact: true }).waitFor();
-  await fresh.page.keyboard.press('Escape');
+  await checkJournalResult(fresh.page, historical.title, studentName, student.id, comment, 'Освоено');
   const archived = await fresh.api(sourcePath);
   assert.ok(archived.archivedAt);
   assert.equal(archived.name, renamed);

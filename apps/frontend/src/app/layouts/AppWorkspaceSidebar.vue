@@ -65,6 +65,7 @@ const navigationId = useId();
           class="app-workspace-sidebar__nav"
           :label="sidebar.label"
           :active-key="activeRoute"
+          marker-size="s"
           hover-preview
         >
           <div
@@ -120,6 +121,7 @@ const navigationId = useId();
   position: sticky;
   inset-block-start: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--app-layout-header-height) minmax(0, 1fr);
   block-size: 100dvh;
   min-inline-size: 0;
@@ -136,6 +138,7 @@ const navigationId = useId();
 .app-workspace-sidebar__heading {
   display: grid;
   grid-template-columns: var(--workspace-sidebar-leading) minmax(0, 1fr);
+  column-gap: clamp(0px, 100% - var(--workspace-sidebar-leading), var(--space-6));
   grid-template-rows: var(--app-header-desktop-min-height);
   align-items: center;
   align-content: start;
@@ -169,9 +172,10 @@ const navigationId = useId();
 .app-workspace-sidebar__link {
   display: grid;
   grid-template-columns: var(--workspace-sidebar-leading) minmax(0, 1fr);
+  column-gap: clamp(0px, 100% - var(--workspace-sidebar-leading), var(--space-6));
   align-items: center;
   min-inline-size: 0;
-  min-block-size: max(var(--action-touch-min), var(--control-size-m));
+  min-block-size: var(--control-size-m);
   border-radius: var(--radius-control-m);
   overflow: hidden;
   color: var(--text-2);
@@ -184,8 +188,8 @@ const navigationId = useId();
   display: grid;
   place-items: center;
   justify-self: center;
-  inline-size: var(--control-size-m);
-  block-size: var(--control-size-m);
+  inline-size: var(--control-h-s);
+  block-size: var(--control-h-s);
   border-radius: var(--radius-control-m);
   transition: var(--theme-transition);
 }
@@ -196,11 +200,13 @@ const navigationId = useId();
   border-radius: inherit;
   background: var(--surface-hover);
   opacity: 0;
+  transform: scale(0.86);
   pointer-events: none;
   content: '';
   transition:
     var(--theme-transition),
-    opacity var(--motion-fast-duration) var(--motion-ease);
+    opacity var(--motion-enter-duration) var(--motion-nav-ease),
+    transform var(--motion-enter-duration) var(--motion-nav-ease);
 }
 .app-workspace-sidebar__link[aria-current='page'] {
   color: var(--accent-text);
@@ -209,6 +215,7 @@ const navigationId = useId();
 .app-workspace-sidebar__link:is([aria-current='page'], :hover, :focus-visible, :active)
   .app-workspace-sidebar__icon::before {
   opacity: 1;
+  transform: none;
 }
 .app-workspace-sidebar__link:active .app-workspace-sidebar__icon::before {
   background: var(--surface-2);
@@ -237,11 +244,9 @@ const navigationId = useId();
   white-space: nowrap;
   text-overflow: ellipsis;
   opacity: 1;
-  translate: 0;
   transition:
     var(--theme-transition),
-    opacity var(--motion-enter-duration) var(--motion-ease),
-    translate var(--motion-control-duration) var(--motion-ease);
+    opacity var(--motion-fast-duration) var(--motion-ease) var(--motion-control-duration);
 }
 .app-workspace-sidebar--collapsed .app-workspace-sidebar__scroll {
   /* The native viewport still handles wheel, touch and keyboard movement. */
@@ -250,7 +255,7 @@ const navigationId = useId();
 .app-workspace-sidebar--collapsed
   :is(.app-workspace-sidebar__brand, .app-workspace-sidebar__label) {
   opacity: 0;
-  translate: calc(-1 * var(--space-8));
+  transition: var(--theme-transition);
   pointer-events: none;
 }
 </style>

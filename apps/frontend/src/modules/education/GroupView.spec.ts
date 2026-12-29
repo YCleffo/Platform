@@ -240,7 +240,7 @@ describe('group roster commands', () => {
         complete = resolve;
       }),
     );
-    const confirm = buttonWithin('[role="dialog"]', 'Remove from group');
+    const confirm = buttonWithin('[role="dialog"]', 'Remove student');
     confirm.click();
     confirm.click();
     expect(mocks.api.removeGroupStudent).toHaveBeenCalledExactlyOnceWith(
@@ -267,11 +267,11 @@ describe('group roster commands', () => {
     get('[data-menu-id="remove"]').click();
     await flushPromises();
     roster.value = [];
-    buttonWithin('[role="dialog"]', 'Remove from group').click();
+    buttonWithin('[role="dialog"]', 'Remove student').click();
     await flushPromises();
     expect(get('[role="dialog"] [role="alert"]').textContent).not.toBe('');
     expect(get('[role="dialog"]').textContent).toContain('Remove Maria from the group?');
-    buttonWithin('[role="dialog"]', 'Remove from group').click();
+    buttonWithin('[role="dialog"]', 'Remove student').click();
     await flushPromises();
     expect(mocks.api.removeGroupStudent.mock.calls).toEqual([
       ['school', 'group', maria.id],

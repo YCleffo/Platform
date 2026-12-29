@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { mockContentWidth } from '@/test/contentWidth';
+import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { i18n } from '@/shared/i18n';
@@ -325,6 +326,38 @@ describe('AppInput', () => {
     await textarea.trigger('input');
     expect((textarea.element as HTMLTextAreaElement).style.height).toBe('32px');
     expect((textarea.element as HTMLTextAreaElement).style.overflowY).toBe('hidden');
+  });
+
+  it('reflows a saved draft on resize without another input event', async () => {
+    const resize = mockContentWidth('#responsive-draft', 240);
+    const wrapper = mount(AppInput, {
+      attachTo: document.body,
+      props: {
+        id: 'responsive-draft',
+        label: 'Draft',
+        multiline: true,
+        autoGrow: true,
+        rows: 1,
+        maxRows: 6,
+        modelValue: 'A draft that wraps at the previous width',
+      },
+    });
+    const field = wrapper.get('textarea').element;
+    let height = 96;
+    Object.defineProperty(field, 'scrollHeight', { get: () => height });
+    try {
+      field.focus();
+      field.setSelectionRange(3, 5);
+      await vi.waitFor(() => expect(field.style.height).toBe('96px'));
+      height = 44;
+      await resize(480);
+      await vi.waitFor(() => expect(field.style.height).toBe('44px'));
+      expect([field.selectionStart, field.selectionEnd]).toEqual([3, 5]);
+      expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('waits for the seventh line before scrolling a six-row field with a fractional line height', async () => {

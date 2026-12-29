@@ -6,23 +6,24 @@ import AppSettingsSection from '@/shared/ui/settings/AppSettingsSection.vue';
 import AppSortableList from '@/shared/ui/fields/AppSortableList.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { RotateCw, X } from '@/shared/ui/icons';
+import { RotateCw } from '@/shared/ui/icons';
 
 const { t } = useI18n();
 const list = ref<InstanceType<typeof AppSortableList>>();
 const { items, names, available, customized, saved, save } = useBottomNavigation();
 const options = computed(() =>
-  available.value.map(({ routeName, label, icon }) => ({ value: routeName, label, icon })),
+  available.value.map(({ routeName, label, icon }) => ({
+    value: routeName,
+    label,
+    icon,
+    disabled: names.value.includes(routeName)
+      ? names.value.length === 1
+      : names.value.length >= maxBottomPages,
+  })),
 );
 const label = (name: string) => items.value.find((page) => page.routeName === name)?.label ?? '';
-function add(value: string | string[]) {
-  if (typeof value !== 'string') return;
-  save([...names.value, value]);
-  list.value?.focusItem(names.value.length - 1);
-}
-function remove(index: number) {
-  save(names.value.filter((_, position) => position !== index));
-  list.value?.focusItem(Math.min(index, names.value.length - 1));
+function updatePages(next: string | string[]) {
+  if (Array.isArray(next)) save(next);
 }
 function reset() {
   save(null);
@@ -31,11 +32,30 @@ function reset() {
 </script>
 
 <template>
-  <AppSettingsSection :title="t('bottomNavigation.title')">
+  <AppSettingsSection
+    padding="tight"
+    :title="t('bottomNavigation.title')"
+    title-visually-hidden
+  >
     <template #actions>
+      <AppDropdown
+        v-if="options.length"
+        id="bottom-navigation-edit"
+        :label="t('bottomNavigation.limit', { limit: maxBottomPages })"
+        :options="options"
+        :model-value="names"
+        size="s"
+        multiple
+        @update:model-value="updatePages"
+      >
+        <template #summary>
+          {{ names.length === 1 ? items[0]?.label : t('bottomNavigation.edit') }}
+        </template>
+      </AppDropdown>
       <AppIconButton
+        v-if="customized"
         :label="t('bottomNavigation.reset')"
-        :disabled="!customized"
+        size="s"
         @click="reset"
       >
         <RotateCw />
@@ -49,51 +69,21 @@ function reset() {
       {{ t('bottomNavigation.empty') }}
     </p>
     <template v-else>
-      <p class="app-secondary-text">{{ t('bottomNavigation.hint', { limit: maxBottomPages }) }}</p>
       <AppSortableList
+        v-if="names.length > 1"
         ref="list"
+        plain
         :model-value="names"
         :item-label="label"
         :aria-label="t('bottomNavigation.title')"
         @update:model-value="save"
-      >
-        <template #leading="{ index }">
-          <component
-            :is="items[index]?.icon"
-            size="var(--icon-m)"
-            aria-hidden="true"
-          />
-        </template>
-        <template #actions="{ item, index }">
-          <AppIconButton
-            :label="t('bottomNavigation.remove', { page: label(item) })"
-            :disabled="names.length === 1"
-            @click="remove(index)"
-          >
-            <X />
-          </AppIconButton>
-        </template>
-      </AppSortableList>
-      <AppDropdown
-        v-if="options.length && names.length < maxBottomPages"
-        id="bottom-navigation-add"
-        :label="t('bottomNavigation.add')"
-        :placeholder="t('bottomNavigation.add')"
-        :options="options"
-        model-value=""
-        @update:model-value="add"
       />
       <p
-        v-else-if="options.length"
-        class="app-secondary-text"
-      >
-        {{ t('bottomNavigation.full') }}
-      </p>
-      <p
+        v-if="!saved"
         class="app-secondary-text"
         role="status"
       >
-        {{ t(saved ? 'appearance.savedLocally' : 'appearance.storageUnavailable') }}
+        {{ t('appearance.storageUnavailable') }}
       </p>
     </template>
   </AppSettingsSection>

@@ -308,7 +308,7 @@ try {
   assert.equal(await spotlightKey.getAttribute('aria-pressed'), 'false');
   await spotlightKey.click();
   await capture.waitFor();
-  await page.getByRole('heading', { name: 'Keyboard shortcuts', level: 2 }).click();
+  await page.getByRole('heading', { name: 'Shortcuts', level: 2 }).click();
   await capture.waitFor({ state: 'detached' });
   assert.equal(await spotlightKey.getAttribute('aria-keyshortcuts'), 'Control+K Meta+K');
   const recordingHint = page.getByRole('switch', { name: 'Show a shortcut recording notice' });
@@ -399,8 +399,8 @@ try {
   await context.close();
 
   for (const [locale, reducedMotion, title, back] of [
-    ['ru', 'no-preference', 'Горячие клавиши', 'Назад'],
-    ['en', 'reduce', 'Keyboard shortcuts', 'Back'],
+    ['ru', 'no-preference', 'Клавиши', 'Назад'],
+    ['en', 'reduce', 'Shortcuts', 'Back'],
   ]) {
     const mobile = await browser.newContext({ viewport: { width: 320, height: 720 }, reducedMotion });
     await mockDefaultBranding(mobile);
@@ -456,8 +456,8 @@ try {
     assert.equal(await settings.locator('#settings-note-rules, #settings-shortcut-recording-hint').count(), 0);
     if (locale === 'en') {
       await settings.setViewportSize({ width: 500, height: 740 });
-      const navLabel = settings.getByRole('switch', { name: 'Label the active section' });
-      const hints = settings.getByRole('switch', { name: 'Show shortcuts in menus' });
+      const navLabel = settings.getByRole('switch', { name: 'Labels' });
+      const hints = settings.getByRole('switch', { name: 'Shortcuts' });
       await settings.locator('.app-bottom-nav__label--visible').waitFor();
       await navLabel.uncheck();
       await hints.uncheck();

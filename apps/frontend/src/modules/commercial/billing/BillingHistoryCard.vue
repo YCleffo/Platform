@@ -129,10 +129,10 @@ function clearSearch(): void {
         <AppButton
           variant="secondary"
           size="s"
+          icon="info"
+          :label="$t('admin.details')"
           @click="emit('open', row)"
-        >
-          {{ $t('admin.details') }}
-        </AppButton>
+        />
       </template>
     </AppDataTable>
   </AppCollectionPage>

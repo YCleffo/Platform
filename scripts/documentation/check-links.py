@@ -192,7 +192,10 @@ def main() -> None:
         other, label = translations(file)
         target = Path(os.path.relpath(other, file.parent)).as_posix()
         if other not in sources:
-            errors.append(f"{relative}: missing language version {other.name}")
+            # The root audit checklist is maintained in Russian only. Its links
+            # and operational examples are checked like those in other files.
+            if relative != "AUDIT.md":
+                errors.append(f"{relative}: missing language version {other.name}")
         elif f"[{label}]({target})" not in "\n".join(content.splitlines()[:8]):
             errors.append(f"{relative}: missing language switch to {other.name}")
 

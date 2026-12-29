@@ -94,7 +94,7 @@ const helperText = computed(() => {
       .join(', ');
     if (shortAccept) return t('fileDropzone.hint', { accept: shortAccept });
   }
-  return t('fileDropzone.hintAny');
+  return '';
 });
 
 defineExpose({ openPicker });
@@ -211,7 +211,12 @@ function removeFile(index: number): void {
         <span class="app-dropzone__title">
           {{ multiple ? t('fileDropzone.titleMultiple') : t('fileDropzone.title') }}
         </span>
-        <span class="app-dropzone__hint">{{ helperText }}</span>
+        <span
+          v-if="helperText"
+          class="app-dropzone__hint"
+        >
+          {{ helperText }}
+        </span>
       </span>
 
       <span

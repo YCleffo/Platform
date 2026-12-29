@@ -1,13 +1,13 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { computed, ref, watch } from 'vue';
-import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useTableLayout } from '@/shared/ui/data/useTableLayout';
+import { lessonColumnLabels } from './lessonColumnLabels';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppTableToolbar from '@/shared/ui/data/AppTableToolbar.vue';
-import { AppIcon } from '@/shared/ui/icons';
 import { useRoute, useRouter } from 'vue-router';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
@@ -39,7 +39,7 @@ const route = useRoute();
 const router = useRouter();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const compact = useMediaQuery('(max-width: 767px)');
+const { measure, compact } = useTableLayout();
 const id = computed(() => String(route.params.id));
 function routeDate(): string {
   return typeof route.query.date === 'string' && validDate(route.query.date)
@@ -113,6 +113,13 @@ const {
   [scopeKey],
 );
 const data = computed(() => (response.value?.key === scopeKey.value ? response.value : null));
+const lessonLabels = computed(() =>
+  lessonColumnLabels(
+    data.value?.page.items.map(({ lesson }) => lesson) ?? [],
+    locale.value,
+    workspace.header!.timezone,
+  ),
+);
 const roster = computed(() =>
   [
     ...new Map(
@@ -237,36 +244,39 @@ function markFromRow(item: MenuItem, person: Participant): void {
 }
 </script>
 <template>
-  <AppPageSection padding="compact">
+  <AppPageSection
+    :ref="measure"
+    padding="compact"
+  >
     <AppToolbar :label="t('education.attendance')">
       <template #filters>
         <div class="edu-week-nav">
-          <AppIconButton
-            :label="t('education.previousWeek')"
-            variant="secondary"
-            @click="moveWeek(-7)"
-          >
-            <AppIcon
-              name="chevron-left"
-              size="var(--icon-control)"
-            />
-          </AppIconButton>
           <AppInput
             id="attendance-week"
             v-model="selected"
             type="date"
             :label="compact ? t('education.date') : t('education.week')"
           />
-          <AppIconButton
-            :label="t('education.nextWeek')"
-            variant="secondary"
-            @click="moveWeek(7)"
-          >
-            <AppIcon
-              name="chevron-right"
-              size="var(--icon-control)"
+          <div class="edu-week-nav__actions">
+            <AppButton
+              icon="chevron-left"
+              :label="t('education.previousWeek')"
+              variant="secondary"
+              @click="moveWeek(-7)"
             />
-          </AppIconButton>
+            <AppButton
+              variant="secondary"
+              @click="resetWeek"
+            >
+              {{ t('education.today') }}
+            </AppButton>
+            <AppButton
+              icon="chevron-right"
+              :label="t('education.nextWeek')"
+              variant="secondary"
+              @click="moveWeek(7)"
+            />
+          </div>
         </div>
         <AppDropdown
           v-if="compact && lessonOptions.length"
@@ -283,20 +293,8 @@ function markFromRow(item: MenuItem, person: Participant): void {
           id="attendance-student-search"
           v-model="studentSearch"
           :label="t('education.students')"
-          :placeholder="$t('dataTable.search')"
+          :placeholder="$t('nav.search')"
         />
-      </template>
-      <template
-        v-if="!compact"
-        #actions
-      >
-        <AppButton
-          type="button"
-          variant="secondary"
-          @click="resetWeek"
-        >
-          {{ t('education.currentWeek') }}
-        </AppButton>
       </template>
     </AppToolbar>
     <AppContentState
@@ -307,6 +305,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
       @retry="refresh"
     />
     <AppTableToolbar
+      :compact="compact"
       v-if="data"
       :pagination="{
         offset,
@@ -386,7 +385,7 @@ function markFromRow(item: MenuItem, person: Participant): void {
               scope="col"
               class="edu-attendance-matrix__person"
             >
-              {{ t('education.students') }}
+              {{ t('education.student') }}
             </th>
             <th
               v-for="column in data.page.items"
@@ -396,10 +395,17 @@ function markFromRow(item: MenuItem, person: Participant): void {
               <RouterLink
                 :to="`/lessons/${column.lesson.id}/participants`"
                 class="app-compact-link"
+                v-tooltip="true"
+                :aria-label="
+                  [
+                    formatCalendarDate(lessonDay(column.lesson), locale, { dateStyle: 'long' }),
+                    lessonTime(column.lesson.startsAt),
+                    column.lesson.title,
+                  ].join(' · ')
+                "
               >
-                {{ date(column.lesson.startsAt) }} · {{ lessonTime(column.lesson.startsAt) }}
+                {{ lessonLabels.get(column.lesson.id) }}
               </RouterLink>
-              <p>{{ column.lesson.title }}</p>
             </th>
           </tr>
         </thead>
@@ -445,11 +451,10 @@ function markFromRow(item: MenuItem, person: Participant): void {
   max-inline-size: 18rem;
 }
 
-.edu-attendance-matrix thead th,
 .edu-attendance-matrix__person {
   vertical-align: top;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .edu-attendance-matrix__person {
@@ -457,16 +462,26 @@ function markFromRow(item: MenuItem, person: Participant): void {
   max-inline-size: 16rem;
 }
 
-.edu-attendance-matrix p {
-  margin: 0;
-}
-
 .edu-week-nav {
   display: grid;
-  flex: 1 1 280px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  flex: 1 1 26rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--space-8);
   min-width: 0;
+}
+
+.edu-week-nav__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+@container (max-width: 40rem) {
+  .edu-week-nav {
+    grid-template-columns: minmax(0, 1fr);
+    flex-basis: 100%;
+  }
 }
 </style>

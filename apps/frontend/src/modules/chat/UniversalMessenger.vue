@@ -16,7 +16,8 @@ import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
 import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
-import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useContentWidth } from '@/shared/composables/useContentWidth';
+import { useAppearance } from '@/app/appearance';
 import { useHeaderSearch } from '@/shared/navigation/headerSearch';
 import ChatConversationList from './ChatConversationList.vue';
 import ChatMessageSearchResults from './ChatMessageSearchResults.vue';
@@ -44,6 +45,7 @@ const props = withDefaults(
     currentPersonId: string;
     initialRoomId?: string;
     startNew?: boolean;
+    canRecover?: boolean;
     initialMessageId?: string;
     initialRecipientId?: string;
     contextType?: string;
@@ -62,6 +64,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'select-room': [roomId: string];
   'close-room': [];
+  recover: [];
 }>();
 
 const organizationId = computed(() => props.organizationId);
@@ -226,7 +229,12 @@ const messageMenu = useChatMessageMenu({
 });
 
 const activeRoom = session.activeRoom;
-const mobile = useMediaQuery('(max-width: 767px)');
+const { measure, width } = useContentWidth();
+const { appearance } = useAppearance();
+// Reserve space for the room list and a usable composer, including both action buttons.
+const mobile = computed(
+  () => width.value > 0 && width.value < 340 + Math.max(360, 300 * appearance.fontScale),
+);
 const searchInRoom = computed(
   () => mobile.value && Boolean(activeRoom.value) && Boolean(roomSearchTarget.value),
 );
@@ -323,9 +331,7 @@ let swipeStart: { x: number; y: number } | null = null;
 function onRoomTouchStart(event: TouchEvent): void {
   const touch = event.touches[0];
   swipeStart =
-    touch && touch.clientX < 40 && window.matchMedia('(max-width: 767px)').matches
-      ? { x: touch.clientX, y: touch.clientY }
-      : null;
+    touch && touch.clientX < 40 && mobile.value ? { x: touch.clientX, y: touch.clientY } : null;
 }
 
 function onRoomTouchEnd(event: TouchEvent): void {
@@ -494,8 +500,9 @@ onBeforeUnmount(() => {
 
 <template>
   <section
+    :ref="measure"
     class="uchat"
-    :class="{ 'uchat--has-active': Boolean(activeRoomId) }"
+    :class="{ 'uchat--has-active': Boolean(activeRoomId), 'uchat--compact': mobile }"
     :data-ws-status="wsStatus"
     :style="{ '--uchat-keyboard-offset': keyboardOffset + 'px' }"
   >
@@ -518,6 +525,24 @@ onBeforeUnmount(() => {
       @load-more-rooms="roomList.loadMoreRooms"
       @retry-rooms="roomList.loadRooms"
     >
+      <template
+        v-if="$slots.organizations"
+        #organizations
+      >
+        <slot name="organizations" />
+      </template>
+      <template
+        v-if="canRecover"
+        #actions
+      >
+        <AppButton
+          icon="shield-star"
+          size="s"
+          :label="chatT('recoverRoom')"
+          variant="ghost"
+          @click="emit('recover')"
+        />
+      </template>
       <template #search>
         <Teleport
           :to="roomSearchTarget ?? 'body'"
@@ -597,6 +622,8 @@ onBeforeUnmount(() => {
           :ws-status="wsStatus"
           :show-mobile-search="showMobileSearch"
           :can-toggle-search="!shellSearch"
+          :can-recover="canRecover && mobile"
+          @recover="emit('recover')"
           :pinned-message="roomDetails?.pinnedMessage ?? null"
           :members-busy="membersBusy || roomDetails?.id !== activeRoom.id"
           @back="closeRoom"

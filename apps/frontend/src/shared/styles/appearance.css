@@ -25,8 +25,12 @@
 
 :root {
   --app-shell-max-width: 2560px;
-  --app-header-mobile-min-height: calc(max(var(--action-touch-min), var(--control-size-m)) + var(--space-16));
-  --app-header-desktop-min-height: calc(max(var(--action-touch-min), var(--control-size-m)) + var(--space-24));
+  --app-header-mobile-min-height: calc(
+    max(var(--action-touch-min), var(--control-size-m)) + var(--space-4)
+  );
+  --app-header-desktop-min-height: calc(
+    max(var(--action-touch-min), var(--control-size-m)) + var(--space-8)
+  );
   --app-shell-gutter: var(--pad-page-mobile-horizontal);
   --page-width-narrow: 720px;
   --page-width-standard: 1120px;
@@ -44,16 +48,13 @@
   --z-tooltip: 1400;
   --ui-density-scale: 1;
   --ui-font-scale: 1;
-  --viewport-font-scale: 1;
-  --effective-font-scale: calc(var(--ui-font-scale) * var(--viewport-font-scale));
+  --effective-font-scale: var(--ui-font-scale);
   --ui-spacing-scale: 1;
   --ui-block-gap: 12px;
   --gap-blocks: calc(var(--ui-block-gap) * var(--ui-density-scale));
   --ui-radius-scale: 1;
   --ui-shadow-strength: 1;
   --ui-shadow-depth: 1;
-  --ui-button-padding-x: 16px;
-  --ui-button-padding-y: 10px;
   --ui-motion-scale: 1;
   --ui-backdrop-blur-scale: 1;
   --ui-theme-duration: 200ms;
@@ -61,7 +62,7 @@
   --motion-color-duration: var(--motion-theme-duration);
   --motion-fast-duration: calc(120ms * var(--ui-motion-scale));
   --motion-gesture-follow-duration: calc(var(--motion-fast-duration) / 2);
-  --motion-page-offset: 64px;
+  --motion-page-offset: var(--space-4);
   --motion-control-duration: calc(240ms * var(--ui-motion-scale));
   --motion-tab-duration: var(--motion-control-duration);
   --motion-spring-ease: cubic-bezier(0.22, 1.35, 0.36, 1);
@@ -74,6 +75,7 @@
   --motion-caret-duration: calc(1000ms * var(--ui-motion-scale));
   --motion-caret-ease: steps(2, start);
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-nav-ease: cubic-bezier(0.22, 0.68, 0.28, 1);
   --motion-segment-ease: cubic-bezier(0.35, 0, 0.35, 1);
   --motion-linear: linear;
   --motion-pulse-ease: ease-in-out;
@@ -96,9 +98,23 @@
   --media-control-border: rgb(255 255 255 / 0.3);
   --media-buffer-track: rgb(255 255 255 / 0.25);
   --control-size-xs: calc(var(--control-h-s) - var(--space-4));
-  --control-size-s: var(--control-h-s);
-  --control-size-m: var(--control-h-m);
-  --control-size-l: var(--control-h-l);
+  /* Fields and adjacent actions share the same line box, including zoom and both borders. */
+  --control-target-min: 0px;
+  --control-size-s: max(
+    var(--control-h-s),
+    var(--control-target-min),
+    var(--type-body-small-line) + 2 * (var(--pad-input-s-vertical) + var(--control-stroke))
+  );
+  --control-size-m: max(
+    var(--control-h-m),
+    var(--control-target-min),
+    var(--type-body-medium-line) + 2 * (var(--pad-input-m-vertical) + var(--control-stroke))
+  );
+  --control-size-l: max(
+    var(--control-h-l),
+    var(--control-target-min),
+    var(--type-body-large-line) + 2 * (var(--pad-input-l-vertical) + var(--control-stroke))
+  );
   --focus-outline: var(--control-stroke-strong) solid var(--focus-border);
   --focus-inset: -3px;
   --theme-transition:
@@ -106,6 +122,13 @@
     color var(--motion-color-duration) var(--motion-ease),
     border-color var(--motion-color-duration) var(--motion-ease),
     box-shadow var(--motion-color-duration) var(--motion-ease);
+}
+
+/* An 11px base on the narrowest phones. User text scaling still applies in full. */
+@media (max-width: 359px) {
+  :root {
+    --effective-font-scale: calc(var(--ui-font-scale) * 11 / 12);
+  }
 }
 
 @media (min-width: 768px) {
@@ -121,24 +144,6 @@
       2.5vi,
       max(var(--pad-page-desktop), var(--space-64))
     );
-  }
-}
-
-@media (max-width: 479px) {
-  :root {
-    --viewport-font-scale: 0.96;
-  }
-}
-
-@media (max-width: 399px) {
-  :root {
-    --viewport-font-scale: 0.93;
-  }
-}
-
-@media (max-width: 359px) {
-  :root {
-    --viewport-font-scale: 0.9;
   }
 }
 
@@ -203,15 +208,11 @@ html[data-motion='reduced'] *::after {
   }
 }
 
-@media (pointer: coarse), (max-width: 767px) {
-  :root {
-    --control-size-s: max(var(--control-h-s), var(--action-touch-min));
-    --control-size-m: max(var(--control-h-m), var(--action-touch-min));
-    --control-size-l: max(var(--control-h-l), var(--action-touch-min));
-  }
-}
-
 @media (pointer: coarse) {
+  :root {
+    --control-target-min: var(--action-touch-min);
+  }
+
   .app-menu__item,
   .app-menu__back,
   .appearance-view input[type='range'] {
@@ -241,56 +242,29 @@ html[data-motion='reduced'] *::after {
   pointer-events: none;
 }
 
-/* Page swipe transitions */
+/* Replace pages in one paint. Keep the entering text opaque and inside the gutter. */
 .page-slide-left-enter-active,
 .page-slide-right-enter-active,
 .page-slide-up-enter-active,
 .page-slide-down-enter-active {
   transition:
     var(--theme-transition),
-    transform var(--motion-control-duration) var(--motion-ease),
-    opacity var(--motion-control-duration) var(--motion-ease);
-}
-
-.page-slide-left-leave-active,
-.page-slide-right-leave-active,
-.page-slide-up-leave-active,
-.page-slide-down-leave-active {
-  transition:
-    var(--theme-transition),
-    transform var(--motion-fast-duration) var(--motion-ease),
-    opacity var(--motion-fast-duration) var(--motion-ease);
+    transform var(--motion-enter-duration) var(--motion-nav-ease);
 }
 
 .page-slide-left-enter-from {
-  opacity: 0;
   transform: translateX(var(--motion-page-offset));
-}
-
-.page-slide-left-leave-to {
-  opacity: 0;
-  transform: translateX(calc(-1 * var(--motion-page-offset)));
 }
 
 .page-slide-right-enter-from {
-  opacity: 0;
   transform: translateX(calc(-1 * var(--motion-page-offset)));
 }
 
-.page-slide-right-leave-to {
-  opacity: 0;
-  transform: translateX(var(--motion-page-offset));
-}
-
-.page-slide-up-enter-from,
-.page-slide-down-leave-to {
-  opacity: 0;
+.page-slide-up-enter-from {
   transform: translateY(var(--motion-page-offset));
 }
 
-.page-slide-down-enter-from,
-.page-slide-up-leave-to {
-  opacity: 0;
+.page-slide-down-enter-from {
   transform: translateY(calc(-1 * var(--motion-page-offset)));
 }
 

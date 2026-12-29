@@ -9,6 +9,7 @@ export interface ChartRow {
 </script>
 
 <script setup lang="ts">
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatNumber, formatPercent } from '@/shared/formatting/number';
@@ -127,10 +128,7 @@ const rows = computed(() => {
             <span>{{ rows[0]!.label }}</span>
             <span v-if="rows.length > 1">{{ rows[rows.length - 1]!.label }}</span>
           </div>
-          <details>
-            <summary class="app-bar-chart__details">
-              {{ detailsLabel ?? t('common.chartData') }}
-            </summary>
+          <AppDisclosure :label="detailsLabel ?? t('common.chartData')">
             <ul
               class="app-bar-chart__data"
               role="list"
@@ -143,7 +141,7 @@ const rows = computed(() => {
                 <strong>{{ row.count }}</strong>
               </li>
             </ul>
-          </details>
+          </AppDisclosure>
         </template>
         <ul
           v-else
@@ -332,10 +330,6 @@ const rows = computed(() => {
 .app-bar-chart__data li {
   padding-block: var(--space-4);
   border-block-start: var(--control-stroke) solid var(--border);
-}
-.app-bar-chart__details {
-  cursor: pointer;
-  color: var(--link);
 }
 @media (max-width: 575px) {
   .app-bar-chart__rows {

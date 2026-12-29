@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId, type Component } from 'vue';
+import { computed, ref, useId, watch, type Component } from 'vue';
 
 export interface RadioOption {
   value: string;
@@ -34,6 +34,31 @@ const emit = defineEmits<{
 }>();
 
 const uid = useId();
+const track = ref<HTMLElement>();
+const sample = ref<HTMLElement>();
+const fits = ref(true);
+const layout = computed(() =>
+  props.variant === 'segmented' && !fits.value ? 'standard' : props.variant,
+);
+
+// Measure equal-width segments independently of the active layout, including font changes.
+watch(
+  [track, sample],
+  ([available, required], _, cleanup) => {
+    if (!available || !required) return;
+    const measure = () => {
+      if (available.clientWidth)
+        fits.value = required.getBoundingClientRect().width <= available.clientWidth;
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(available);
+    observer.observe(required);
+    cleanup(() => observer.disconnect());
+  },
+  { flush: 'post' },
+);
 const selectedIndex = computed(() =>
   props.options.findIndex((option) => option.value === props.modelValue),
 );
@@ -53,17 +78,21 @@ function change(event: Event): void {
 
 <template>
   <fieldset
+    ref="track"
     class="app-radio-group"
-    :class="[`app-radio-group--${variant}`, { 'app-radio-group--inline': inline }]"
+    :class="[
+      `app-radio-group--${layout}`,
+      { 'app-radio-group--inline': inline && variant !== 'segmented' },
+    ]"
   >
     <legend :class="{ 'visually-hidden': hideLabel }">{{ label }}</legend>
     <div
       class="app-radio-group__options"
-      :class="{ 'app-segmented-track': variant === 'segmented' }"
-      :style="variant === 'segmented' ? segmentGeometry : undefined"
+      :class="{ 'app-segmented-track': layout === 'segmented' }"
+      :style="layout === 'segmented' ? segmentGeometry : undefined"
     >
       <span
-        v-if="variant === 'segmented'"
+        v-if="layout === 'segmented'"
         class="app-segmented-indicator app-radio-group__indicator"
         :class="{ 'app-radio-group__indicator--muted': selectedIndex < 0 }"
         aria-hidden="true"
@@ -86,7 +115,7 @@ function change(event: Event): void {
           @change="change"
         />
         <span
-          v-if="variant === 'standard'"
+          v-if="layout === 'standard'"
           class="app-radio__control"
           aria-hidden="true"
         />
@@ -113,11 +142,30 @@ function change(event: Event): void {
         </span>
       </label>
     </div>
+    <div
+      v-if="variant === 'segmented'"
+      class="app-radio-group__measure"
+      aria-hidden="true"
+    >
+      <div
+        ref="sample"
+        class="app-radio-group__sample app-segmented-track"
+      >
+        <span
+          v-for="option in options"
+          :key="option.value"
+          class="app-radio-group__sample-label"
+        >
+          {{ option.label }}
+        </span>
+      </div>
+    </div>
   </fieldset>
 </template>
 
 <style scoped>
 .app-radio-group {
+  position: relative;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -152,7 +200,7 @@ function change(event: Event): void {
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  min-height: var(--control-size-s);
+  min-height: max(var(--control-size-s), var(--action-touch-min));
   color: var(--text-1);
   font-size: var(--type-body-medium-size);
   line-height: var(--type-body-medium-line);
@@ -170,7 +218,7 @@ function change(event: Event): void {
 
 .app-radio__label,
 .app-radio__description {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .app-radio__description {
@@ -236,23 +284,16 @@ function change(event: Event): void {
 }
 
 .app-radio-group--cards .app-radio-group__options {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(88px * var(--ui-font-scale))), 1fr)
-  );
+  flex-flow: row wrap;
   gap: var(--gap-s);
 }
 
-.app-radio-group--cards.app-radio-group--inline .app-radio-group__options {
-  display: flex;
+.app-radio-group--cards .app-radio {
+  flex: 1 1 min(100%, calc(88px * var(--ui-font-scale)));
 }
 
-.app-radio-group--cards .app-radio-group__options:has(.app-radio__description) {
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, calc(12rem * var(--ui-font-scale))), 1fr)
-  );
+.app-radio-group--cards .app-radio-group__options:has(.app-radio__description) .app-radio {
+  flex-basis: min(100%, calc(12rem * var(--ui-font-scale)));
 }
 
 .app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented) legend {
@@ -260,6 +301,23 @@ function change(event: Event): void {
   color: var(--text-1);
 }
 
+.app-radio-group__measure {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.app-radio-group__sample {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: max-content;
+  white-space: nowrap;
+}
+
+.app-radio-group__sample-label,
 .app-radio-group:is(.app-radio-group--cards, .app-radio-group--segmented) .app-radio {
   position: relative;
   flex-direction: column;
@@ -301,10 +359,8 @@ function change(event: Event): void {
   gap: var(--space-8);
 }
 
-@media (max-width: 767px) {
-  .app-radio-group--cards.app-radio-group--inline {
-    container-type: inline-size;
-  }
+.app-radio-group--cards.app-radio-group--inline {
+  container-type: inline-size;
 }
 
 @container (max-width: 24em) {
@@ -352,6 +408,7 @@ function change(event: Event): void {
   gap: 0;
 }
 
+.app-radio-group__sample-label,
 .app-radio-group--segmented .app-radio {
   border-color: transparent;
   min-height: var(--control-size-m);

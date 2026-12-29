@@ -102,7 +102,7 @@ try {
         ? { status, recoveryToken: 'fixture-proof', providers: ['google'], expiresAt: '2099-01-01' } : { status };
       await page.goto(base + '/mfa-recovery?token=fixture-only'); await page.locator('form button[type=submit]').click();
       const heading = status === 'external_reauth_required'
-        ? (locale === 'en' ? 'Confirm your identity with your provider' : 'Подтвердите личность через привязанный сервис')
+        ? (locale === 'en' ? 'Verify identity' : 'Подтвердите личность')
         : (locale === 'en' ? 'Additional identity verification required' : 'Нужно дополнительное подтверждение личности');
       await page.getByRole('heading', { name: heading }).waitFor();
       assert.equal(new URL(page.url()).searchParams.has('token'), false);

@@ -1,6 +1,6 @@
 export const operatorEn = {
   authorizationRequired: 'This account has no operator authorization.',
-  title: 'Commercial operator workspace',
+  title: 'Operator workspace',
   signIn: 'Operator sign-in',
   signOut: 'Sign out operator',
   boundary: 'Sign in with a Commercial account that has operator access.',
@@ -73,27 +73,27 @@ export const operatorEn = {
     unavailable: 'The service did not confirm the connection. Try again.',
     noProviders: 'No payment providers are installed.',
   },
-  noRegistries: 'This account has access to the catalog only.',
+  noRegistries: 'Catalog only',
   account: 'Account',
   registryEmpty: {
     requests: {
-      title: 'No privacy requests',
+      title: 'No requests',
       description: 'Register requests to access, correct or erase personal data here.',
     },
     incidents: {
-      title: 'No privacy incidents',
+      title: 'No incidents',
       description: 'Register personal data incidents and track their investigation here.',
     },
     refundRequests: {
-      title: 'No refund requests',
+      title: 'No requests',
       description: 'Review customer requests here before approving any refund.',
     },
     paymentReconciliations: {
-      title: 'No payments to verify',
+      title: 'No payments',
       description: 'Payments with an unknown provider result will appear here.',
     },
     compensations: {
-      title: 'No compensation cases',
+      title: 'No cases',
       description:
         'This list shows paid plan changes that require an external refund or have an active refund attestation.',
     },
@@ -101,7 +101,7 @@ export const operatorEn = {
   catalogEditor: {
     statusHeading: 'Status',
     version: 'Version',
-    title: 'Commercial catalog',
+    title: 'Plan catalog',
     subtitle: 'Create drafts, publish immutable versions and start the next version.',
     back: 'Back to operator workspace',
     newPlan: 'New plan',
@@ -133,10 +133,6 @@ export const operatorEn = {
     publishConfirm: 'Publish this version? Published terms become immutable.',
     newVersion: 'New draft version',
     empty: 'No catalog versions yet.',
-    permissionTitle: 'Catalog permission required',
-    permissionText:
-      'Sign in to the operator workspace with an account that has a catalog operator grant.',
-    signIn: 'Sign in as operator',
     invalidAmount: 'Enter a non-negative integer amount in minor units.',
     invalidFeature: 'Feature value is not valid JSON.',
     status: { draft: 'Draft', published: 'Published', retired: 'Retired' },
@@ -158,7 +154,7 @@ export const operatorEn = {
   reauthenticate: 'Confirm identity',
   enroll: 'Set up authenticator',
   confirmMfa: 'Confirm MFA setup',
-  addExisting: 'Add by user ID',
+  addExisting: 'Add member',
   directMembershipHint:
     'Use invitations for new people. This advanced action grants immediate membership to an already active Commercial user by exact ID. It requires MFA and server authorization.',
   amount: 'Settled amount',
@@ -193,7 +189,7 @@ export const operatorEn = {
 };
 export const operatorRu = {
   authorizationRequired: 'У этой учётной записи нет операторских полномочий.',
-  title: 'Операторский раздел Commercial',
+  title: 'Работа оператора',
   signIn: 'Вход оператора',
   signOut: 'Завершить сеанс оператора',
   boundary: 'Войдите с учётной записью Commercial, у которой есть операторские права.',
@@ -266,29 +262,29 @@ export const operatorRu = {
     unavailable: 'Сервис не подтвердил подключение. Повторите попытку.',
     noProviders: 'Платёжные системы ещё не подключены.',
   },
-  noRegistries: 'Этой учётной записи доступен только каталог.',
+  noRegistries: 'Только каталог',
   account: 'Аккаунт',
   registryEmpty: {
     requests: {
-      title: 'Обращений пока нет',
+      title: 'Нет обращений',
       description:
         'Здесь регистрируют запросы на доступ к персональным данным, их исправление или удаление.',
     },
     incidents: {
-      title: 'Инцидентов пока нет',
+      title: 'Нет инцидентов',
       description:
         'Здесь регистрируют инциденты с персональными данными и ведут ход расследования.',
     },
     refundRequests: {
-      title: 'Запросов на возврат нет',
+      title: 'Нет запросов',
       description: 'Здесь можно проверить запросы клиентов перед одобрением возврата.',
     },
     paymentReconciliations: {
-      title: 'Нет платежей для сверки',
+      title: 'Нет платежей',
       description: 'Здесь появятся платежи, результат которых пока неизвестен.',
     },
     compensations: {
-      title: 'Нет случаев для компенсации',
+      title: 'Нет компенсаций',
       description:
         'Здесь появляются оплаченные смены тарифа, для которых нужен или уже подтверждается возврат вне Platform.',
     },
@@ -296,7 +292,7 @@ export const operatorRu = {
   catalogEditor: {
     statusHeading: 'Статус',
     version: 'Версия',
-    title: 'Каталог Commercial',
+    title: 'Тарифы',
     subtitle: 'Создавайте черновики, публикуйте неизменяемые версии и начинайте следующую версию.',
     back: 'Вернуться в операторский раздел',
     newPlan: 'Новый тариф',
@@ -328,10 +324,6 @@ export const operatorRu = {
     publishConfirm: 'Опубликовать эту версию? Условия опубликованного тарифа станут неизменяемыми.',
     newVersion: 'Новая версия',
     empty: 'Версий тарифов пока нет.',
-    permissionTitle: 'Нужны права на каталог',
-    permissionText:
-      'Войдите в операторский раздел с учётной записью, у которой есть catalog operator grant.',
-    signIn: 'Войти как оператор',
     invalidAmount: 'Укажите неотрицательное целое число в минорных единицах.',
     invalidFeature: 'Значение возможности не является корректным JSON.',
     status: { draft: 'Черновик', published: 'Опубликован', retired: 'Снят' },
@@ -353,7 +345,7 @@ export const operatorRu = {
   reauthenticate: 'Подтвердить личность',
   enroll: 'Настроить аутентификатор',
   confirmMfa: 'Подтвердить привязку',
-  addExisting: 'Добавить по ID',
+  addExisting: 'Добавить участника',
   directMembershipHint:
     'Для новых участников используйте приглашения. Это действие немедленно выдаёт доступ существующему активному пользователю Commercial по точному идентификатору. Требуются MFA и полномочия на сервере.',
   amount: 'Оплаченная сумма',
@@ -361,7 +353,7 @@ export const operatorRu = {
   attestationState: 'Подтверждение',
   requestTitle: 'Обращение субъекта',
   incidentTitle: 'Инцидент данных',
-  references: 'Сведения о записи',
+  references: 'Сведения',
   initialDue: 'Срок первичного уведомления',
   investigationDue: 'Срок уведомления о расследовании',
   states: {

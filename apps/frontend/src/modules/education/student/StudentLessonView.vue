@@ -98,6 +98,7 @@ function date(value: string): string {
               :file="file"
               :collection="materials"
               full-width
+              compact-actions
             />
           </li>
         </AppItemList>

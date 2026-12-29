@@ -15,7 +15,10 @@ function chooseLanguage(value: string | null): void {
 </script>
 
 <template>
-  <AppSettingsSection :title="$t('appearance.colorLanguage')">
+  <AppSettingsSection
+    :title="$t('appearance.colorLanguage')"
+    title-visually-hidden
+  >
     <ThemePreferenceField class="appearance-theme__choices" />
     <AppLanguageSetting
       id="appearance-language"

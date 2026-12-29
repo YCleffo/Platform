@@ -103,7 +103,7 @@ describe('operator request races and issuance', () => {
     const pending = deferred<PrivacyResponse>();
     vi.mocked(privacyOperator.response).mockReturnValue(pending.promise);
     await setup();
-    expect(wrapper!.get('.app-entity-page h1').text()).toBe('Access to personal data');
+    expect(wrapper!.get('.app-entity-page h1').text()).toBe('Data access');
     await issue();
     const signal = vi.mocked(privacyOperator.response).mock.calls[0]![1];
     permissions.read = false;

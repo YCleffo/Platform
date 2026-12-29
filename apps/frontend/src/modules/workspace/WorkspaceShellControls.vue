@@ -72,7 +72,12 @@ function startSearch(event: MouseEvent): void {
       event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined,
     );
   } else if (canSearchGlobally.value) {
-    void getRouter()?.push(globalSearchLocation(''));
+    const router = getRouter();
+    const source = event.currentTarget;
+    void router?.push(globalSearchLocation('')).then((failure) => {
+      if (failure || router.currentRoute.value.name !== 'search') return;
+      headerSearch?.open(source instanceof HTMLElement ? source : undefined);
+    });
   } else {
     operations.commandPaletteOpen = true;
   }
@@ -157,7 +162,7 @@ function startSearch(event: MouseEvent): void {
       v-if="showNotifications && (notifications.scope || notificationsOffline)"
       :aria-haspopup="notificationsOffline ? undefined : 'dialog'"
       :aria-expanded="notificationsOffline ? undefined : !!notifications.panelAnchor"
-      class="ws-shell-controls__icon-btn"
+      class="ws-shell-controls__icon-btn ws-shell-controls__notifications"
       :label="
         notificationsOffline
           ? t('workspace.notificationServiceUnavailable')
@@ -221,7 +226,9 @@ function startSearch(event: MouseEvent): void {
   }
 }
 
-@media (max-width: 359px) {
+/* The notification page stays in the mobile menu, even on a customized bottom bar. */
+@media (max-width: 479px) {
+  .ws-shell-controls--compact .ws-shell-controls__notifications,
   .ws-shell-controls--compact .ws-shell-controls__back {
     display: none;
   }

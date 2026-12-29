@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -208,10 +209,7 @@ const activeEntry = computed(() =>
       >
         {{ entryLabel(activeEntry) }}
       </p>
-      <details>
-        <summary class="app-time-series__details">
-          {{ detailsLabel ?? t('common.chartData') }}
-        </summary>
+      <AppDisclosure :label="detailsLabel ?? t('common.chartData')">
         <ul class="app-time-series__list">
           <li
             v-for="entry in values"
@@ -233,7 +231,7 @@ const activeEntry = computed(() =>
             </span>
           </li>
         </ul>
-      </details>
+      </AppDisclosure>
     </template>
   </AppCard>
 </template>
@@ -285,10 +283,6 @@ const activeEntry = computed(() =>
 }
 .app-time-series__empty {
   color: var(--text-2);
-}
-.app-time-series__details {
-  cursor: pointer;
-  color: var(--link);
 }
 .app-time-series__list {
   margin-block-end: 0;

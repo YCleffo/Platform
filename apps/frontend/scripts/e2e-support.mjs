@@ -203,15 +203,28 @@ export async function verifyBottomNavigationSettings(screen, original, removedRo
   };
   await assertRowsFit();
   const remaining = original.filter((_, position) => position !== 1);
-  await activate(rows.nth(1).locator('.app-icon-button'));
+  assert.equal(await rows.locator('.sortable__index, .app-icon-button').count(), 0);
+  const picker = screen.locator('#bottom-navigation-edit');
+  const option = screen.locator(`#bottom-navigation-edit-menu [data-menu-id="${removedRoute}"]`);
+  await activate(picker);
+  assert.equal(await option.getAttribute('aria-checked'), 'true');
+  await activate(option);
+  assert.equal(await option.getAttribute('aria-checked'), 'false');
   assert.deepEqual(await order(), remaining);
   const focusIsOn = (row) => row.locator('.sortable__handle').evaluate((el) => el === document.activeElement);
-  assert.equal(await focusIsOn(rows.nth(Math.min(1, remaining.length - 1))), true);
-  await selectDropdown(screen, 'bottom-navigation-add', removedRoute);
+  await screen.keyboard.press('Escape');
+  await screen.waitForFunction(() => document.activeElement?.id === 'bottom-navigation-edit');
+  await activate(picker);
+  await activate(option);
+  assert.equal(await option.getAttribute('aria-checked'), 'true');
+  await screen.keyboard.press('Escape');
+  await screen.waitForFunction(() => document.activeElement?.id === 'bottom-navigation-edit');
   const restored = [...remaining, original[1]];
   assert.deepEqual(await order(), restored);
-  assert.equal(await focusIsOn(rows.last()), true);
   await rows.first().locator('.sortable__handle').press('Alt+ArrowDown');
+  assert.equal(await focusIsOn(rows.nth(1)), true);
+  assert.equal(await screen.locator('.sortable + span + [role=status]').innerText().then(text => text.includes('2')), true);
+  assert.equal(await screen.getByRole('tooltip').count(), 0);
   const reordered = [restored[1], restored[0], ...restored.slice(2)];
   assert.deepEqual(await order(), reordered);
   assert.equal(await bar.locator('a[aria-current="page"]').getAttribute('href'), '/settings');
@@ -388,7 +401,7 @@ export async function createCommercialAccount(page, code, name) {
   await openBtn.waitFor({ state: 'visible', timeout: 5000 });
   const createDialog = page
     .locator('[role="dialog"]')
-    .filter({ hasText: 'Create a commercial account' });
+    .filter({ hasText: 'New account' });
   for (let attempt = 0; attempt < 3; attempt++) {
     if (await createDialog.isVisible()) break;
     await openBtn.click().catch(() => {});

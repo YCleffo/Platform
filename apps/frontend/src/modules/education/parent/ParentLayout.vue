@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
@@ -177,8 +178,7 @@ onBeforeUnmount(() => {
         :aria-label="t('education.familyHistory')"
         as="aside"
       >
-        <details>
-          <summary>{{ t('education.parentAccessNotices') }}</summary>
+        <AppDisclosure :label="t('education.parentAccessNotices')">
           <AppItemList>
             <li
               v-for="notice in workspace.context.notices"
@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
               {{ t(familyNoticeLabels[notice.kind] ?? 'education.parentAccessNotices') }}
             </li>
           </AppItemList>
-        </details>
+        </AppDisclosure>
       </AppCard>
     </template>
     <template

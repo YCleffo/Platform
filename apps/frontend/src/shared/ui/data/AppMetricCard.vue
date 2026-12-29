@@ -14,7 +14,7 @@ defineProps<{
 <template>
   <AppCard
     :to="to"
-    padding="compact"
+    padding="tight"
     class="app-metric-card"
     :class="{ 'app-metric-card--highlight': highlight }"
   >
@@ -42,7 +42,7 @@ defineProps<{
   flex-direction: column;
   gap: var(--space-4);
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .app-metric-card__label {
   color: var(--text-2);
@@ -57,6 +57,7 @@ defineProps<{
   line-height: var(--type-metric-number-line);
   letter-spacing: var(--type-metric-number-tracking);
   font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
 }
 .app-metric-card--highlight .app-metric-card__value {
   color: var(--accent-text);

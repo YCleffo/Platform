@@ -73,9 +73,7 @@ function createBottomNavigation(
     return contextual.length ? contextual : primary().slice(0, maxBottomPages);
   });
   const names = computed(() => items.value.map((item) => item.routeName));
-  const available = computed(() =>
-    [...pages.value.values()].filter((page) => !names.value.includes(page.routeName)),
-  );
+  const available = computed(() => [...pages.value.values()]);
   const customized = computed(() => order.value.length > 0);
 
   function save(next: string[] | null) {

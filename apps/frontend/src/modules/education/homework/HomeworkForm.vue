@@ -313,7 +313,7 @@ async function save(): Promise<void> {
 </script>
 <template>
   <AppFormPage
-    :title="assignment ? undefined : t('education.createHomework')"
+    :title="assignment ? undefined : t('education.homeworkItem')"
     :back-to="assignment ? undefined : '/homework'"
     :width="assignment ? 'full' : 'standard'"
     :unsaved="dirty"

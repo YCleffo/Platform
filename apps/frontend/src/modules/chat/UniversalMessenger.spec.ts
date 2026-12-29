@@ -1,3 +1,4 @@
+import { mockContentWidth } from '@/test/contentWidth';
 import { i18n } from '@/shared/i18n';
 import { createPinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -239,6 +240,7 @@ describe('UniversalMessenger', () => {
   ] as const)(
     'uses the correct reachable route heading in $name',
     async ({ mobile, level, title }) => {
+      mockContentWidth('.uchat', mobile ? 520 : 1024);
       vi.stubGlobal('matchMedia', (media: string) => ({
         media,
         matches: mobile,
@@ -430,6 +432,7 @@ describe('UniversalMessenger', () => {
   });
 
   function setupMobileSearch() {
+    mockContentWidth('.uchat', 390);
     vi.stubGlobal('matchMedia', (media: string) => ({
       media,
       matches: true,
@@ -451,6 +454,35 @@ describe('UniversalMessenger', () => {
       offset: 0,
     });
   }
+
+  it('keeps the room, draft, caret and scroll nodes when the host is resized', async () => {
+    const resize = mockContentWidth('.uchat', 980);
+    const wrapper = mount(UniversalMessenger, {
+      attachTo: document.body,
+      props: { organizationId: 'org-1', currentPersonId: 'person-1', initialRoomId: 'room-1' },
+      global: { plugins: [i18n, createPinia()], stubs: { RouterLink: true } },
+    });
+    try {
+      await flushPromises();
+      const field = wrapper.get<HTMLTextAreaElement>('#uchat-composer');
+      const timeline = wrapper.get('.uchat__messages').element;
+      await field.setValue('Draft during rotation');
+      field.element.focus();
+      field.element.setSelectionRange(4, 8);
+      for (const width of [520, 840, 500]) {
+        await resize(width);
+        await flushPromises();
+        expect(wrapper.classes().includes('uchat--compact')).toBe(width < 700);
+        expect(wrapper.get('.uchat__messages').element).toBe(timeline);
+        expect(document.activeElement).toBe(field.element);
+        expect(field.element.value).toBe('Draft during rotation');
+        expect([field.element.selectionStart, field.element.selectionEnd]).toEqual([4, 8]);
+      }
+      expect(chatApi.getRoom).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
 
   it('closes the shared mobile search panel when a hit is in the current room', async () => {
     setupMobileSearch();

@@ -183,7 +183,7 @@ async function verifyHomework(teacher, student, parent, first) {
     teacherPage,
     'POST',
     `/api/education/homework/submissions/${submission}/review`,
-    () => confirm(teacherPage, /^(Принять работу|Accept work)$/),
+    () => confirm(teacherPage, /^(Принять|Accept)$/),
   );
   await studentPage.bringToFront();
   await studentPage.getByText(feedback, { exact: true }).waitFor();
@@ -207,7 +207,7 @@ async function verifyHomework(teacher, student, parent, first) {
   const journalLesson = teacherPage.locator('section').filter({
     has: teacherPage.getByRole('heading', { name: lesson.title, exact: true }),
   });
-  await journalLesson.getByText('Проверенные домашние задания', { exact: true }).click();
+  await journalLesson.getByText('Проверенные работы', { exact: true }).click();
   await journalLesson.locator(`a[href="/homework/submissions/${submission}"]`).waitFor();
   await journalLesson.getByText(feedback, { exact: true }).waitFor();
 

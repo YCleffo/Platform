@@ -10,7 +10,7 @@ interface Props {
   titleVisuallyHidden?: boolean;
   help?: string;
   headingLevel?: 2 | 3 | 4;
-  padding?: 'compact' | 'default' | 'large';
+  padding?: 'tight' | 'compact' | 'default' | 'large';
   surface?: boolean;
   loading?: boolean;
   loadingVariant?: 'text' | 'card' | 'list' | 'table';
@@ -66,6 +66,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
         <div
           v-if="!blocked && ($slots.actions || $slots.status)"
           class="app-settings-section__actions"
+          :class="{ 'app-settings-section__actions--full': props.titleVisuallyHidden }"
         >
           <slot name="status" />
           <slot name="actions" />
@@ -125,7 +126,7 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
 .app-settings-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
+  gap: var(--space-10);
   min-width: 0;
 }
 
@@ -135,6 +136,10 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   align-items: start;
   gap: var(--space-8);
 }
+.app-settings-section__header:not(:has(.app-settings-section__help)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .app-settings-section__header--hidden {
   position: absolute;
   inline-size: 1px;
@@ -170,6 +175,12 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   font-weight: var(--type-h3-weight);
   transition: var(--theme-transition);
 }
+h2.app-settings-section__title {
+  font-size: var(--type-h2-size);
+  letter-spacing: var(--type-h2-tracking);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
+}
 
 .app-settings-section__actions {
   display: flex;
@@ -178,6 +189,13 @@ const blocked = computed(() => isTerminalPageError(props.errorKind));
   gap: var(--space-8);
   min-width: 0;
   margin-inline-start: auto;
+}
+
+.app-settings-section__actions--full {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  inline-size: 100%;
+  margin-inline-start: 0;
 }
 
 .app-settings-section__body {

@@ -121,6 +121,18 @@ export function formatCalendarDate(
   );
 }
 
+export function formatCalendarRange(
+  from: string,
+  to: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).formatRange(
+    new Date(`${from}T12:00:00Z`),
+    new Date(`${to}T12:00:00Z`),
+  );
+}
+
 export function formatCalendarMonth(month: string, locale: string): string {
   return formatCalendarDate(`${month}-01`, locale, { month: 'long', year: 'numeric' });
 }

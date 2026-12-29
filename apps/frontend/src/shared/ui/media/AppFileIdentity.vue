@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { computed, useId } from 'vue';
+import { fileExtension } from '@/shared/media/fileViewer';
 import { useI18n } from 'vue-i18n';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import AppFilePreview from './AppFilePreview.vue';
 import type { MediaKind } from './types';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     name: string;
     file?: Blob | null;
@@ -20,6 +21,13 @@ withDefaults(
 );
 defineEmits<{ preview: [] }>();
 const { t } = useI18n();
+const nameParts = computed(() => {
+  const length = fileExtension(props.name).length;
+  const split = length ? props.name.length - length - 1 : props.name.length;
+  // Explicit breaks also work before digits, where browsers may keep a hyphen glued to the number.
+  const segments = props.name.slice(0, split).match(/[^_.-]*[_.-]+|[^_.-]+/gu) ?? [];
+  return { segments, suffix: props.name.slice(split) };
+});
 const detailsId = `file-details-${useId()}`;
 </script>
 
@@ -54,7 +62,21 @@ const detailsId = `file-details-${useId()}`;
             : {}
         "
       >
-        <strong :title="interactive ? undefined : name">{{ name }}</strong>
+        <strong :title="interactive ? undefined : name">
+          <template
+            v-for="(part, index) in nameParts.segments"
+            :key="index"
+          >
+            <wbr v-if="index" />
+            <span>{{ part }}</span>
+          </template>
+          <span
+            v-if="nameParts.suffix"
+            class="app-file-identity__extension"
+          >
+            {{ nameParts.suffix }}
+          </span>
+        </strong>
       </component>
       <span
         v-if="$slots.default"
@@ -122,8 +144,15 @@ button.app-file-identity:focus-visible strong {
   display: none;
 }
 
+.app-file-identity__extension {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: bottom;
+}
+
 .app-file-identity strong {
   display: block;
+  text-wrap: pretty;
   white-space: normal;
   overflow-wrap: anywhere;
 }

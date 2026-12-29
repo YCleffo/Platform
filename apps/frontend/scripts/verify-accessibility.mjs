@@ -112,7 +112,7 @@ async function verifySettingsNavigation() {
     assert.equal(await page.getByRole('tablist', { name: 'Interface settings', exact: true }).count(), 0);
     assert.equal(await heading.count(), 1);
     await link('/settings/shortcuts').click();
-    await page.getByRole('main').locator('a[data-page-back][href="/settings"]').click();
+    await page.getByRole('banner').locator('a[data-page-back][href="/settings"]').click();
     await link('/settings/shortcuts').waitFor();
     await page.goto(base + '/__dev/components');
     await page.locator('.components-view').waitFor();

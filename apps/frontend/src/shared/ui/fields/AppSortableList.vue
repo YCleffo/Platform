@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { vTooltip } from '@/shared/ui/overlays/tooltip';
-import { nextTick, onBeforeUnmount, ref } from 'vue';
+import { dismissTooltip, vTooltip } from '@/shared/ui/overlays/tooltip';
+import { nextTick, onBeforeUnmount, ref, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { matchesShortcut, shortcutAria, shortcutLabel } from '@/shared/navigation/shortcuts';
 
 defineOptions({ inheritAttrs: false });
-const props = defineProps<{ itemLabel?: (item: string) => string }>();
+const props = defineProps<{ itemLabel?: (item: string) => string; plain?: boolean }>();
 const items = defineModel<string[]>({ default: () => [] });
 const { t } = useI18n();
+const instructions = useId();
+const announcement = ref('');
 const list = ref<HTMLUListElement | null>(null);
 const handles = ref<HTMLButtonElement[]>([]);
 const dragIndex = ref<number | null>(null);
@@ -39,7 +41,13 @@ function move(index: number, target: number, preventScroll = false): void {
   if (moved === undefined) return;
   next.splice(target, 0, moved);
   items.value = next;
+  announcement.value = t('sortable.moved', {
+    label: props.itemLabel?.(moved) ?? moved,
+    position: target + 1,
+    count: next.length,
+  });
   focusItem(target, preventScroll);
+  void nextTick(dismissTooltip);
 }
 
 function elements(): HTMLElement[] {
@@ -128,6 +136,7 @@ function onPointerDown(index: number, event: PointerEvent): void {
     nextRect === undefined || rowRect === undefined
       ? (rowRect?.height ?? 0) + 4
       : Math.abs(nextRect.top - rowRect.top);
+  dismissTooltip();
   dragIndex.value = index;
   overIndex.value = index;
   pointerY = event.clientY;
@@ -275,7 +284,7 @@ onBeforeUnmount(finishDrag);
     ref="list"
     v-bind="$attrs"
     class="sortable"
-    :class="{ 'sortable--dragging': ghost }"
+    :class="{ 'sortable--dragging': ghost, 'sortable--plain': plain }"
   >
     <li
       v-for="(item, index) in items"
@@ -288,17 +297,12 @@ onBeforeUnmount(finishDrag);
       :style="itemStyle(index)"
     >
       <button
-        v-tooltip="true"
+        v-tooltip="dragIndex === null && t('sortable.move')"
         :ref="(element) => setHandle(element as Element | null, index)"
         type="button"
         class="sortable__handle"
-        :aria-label="
-          t('sortable.move', {
-            index: index + 1,
-            up: shortcutLabel('sortUp'),
-            down: shortcutLabel('sortDown'),
-          })
-        "
+        :aria-label="t('sortable.item', { label: props.itemLabel?.(item) ?? item })"
+        :aria-describedby="instructions"
         :aria-keyshortcuts="`${shortcutAria('sortUp')} ${shortcutAria('sortDown')}`"
         @pointerdown="onPointerDown(index, $event)"
         @keydown="handleKeys(index, $event)"
@@ -332,6 +336,7 @@ onBeforeUnmount(finishDrag);
         :index="index"
       />
       <span
+        v-if="!plain"
         class="sortable__index"
         aria-hidden="true"
       >
@@ -339,6 +344,18 @@ onBeforeUnmount(finishDrag);
       </span>
     </li>
   </ul>
+  <span
+    :id="instructions"
+    class="visually-hidden"
+  >
+    {{ t('sortable.keys', { up: shortcutLabel('sortUp'), down: shortcutLabel('sortDown') }) }}
+  </span>
+  <span
+    role="status"
+    class="visually-hidden"
+  >
+    {{ announcement }}
+  </span>
   <Teleport to="body">
     <div
       v-if="ghost && dragIndex !== null"
@@ -357,7 +374,12 @@ onBeforeUnmount(finishDrag);
         <span class="sortable__label">
           {{ props.itemLabel?.(items[dragIndex]!) ?? items[dragIndex] }}
         </span>
-        <span class="sortable__index">{{ dragIndex + 1 }}</span>
+        <span
+          v-if="!plain"
+          class="sortable__index"
+        >
+          {{ dragIndex + 1 }}
+        </span>
       </div>
     </div>
   </Teleport>
@@ -387,7 +409,7 @@ onBeforeUnmount(finishDrag);
   align-items: center;
   gap: clamp(var(--space-4), 2%, var(--space-8));
   min-height: var(--control-size-m);
-  padding: var(--space-6) var(--space-8);
+  padding: var(--space-2) var(--space-8);
   border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-control-m);
   background: var(--surface);
@@ -397,6 +419,33 @@ onBeforeUnmount(finishDrag);
     transform var(--motion-control-duration) var(--motion-ease);
   will-change: transform;
 }
+.sortable--plain {
+  gap: 0;
+}
+
+.sortable--plain .sortable__item {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.sortable--plain .sortable__item + .sortable__item {
+  border-block-start: var(--control-stroke) solid var(--border);
+}
+
+.sortable--plain .sortable__label {
+  font-size: var(--type-body-small-emphasis-size);
+  line-height: var(--type-body-small-emphasis-line);
+  font-weight: var(--type-body-small-emphasis-weight);
+  letter-spacing: var(--type-body-small-emphasis-tracking);
+}
+
+.sortable--plain .sortable__handle {
+  width: var(--control-size-m);
+  height: var(--control-size-m);
+}
+
 .sortable__item--dragging {
   opacity: 0;
 }
@@ -414,8 +463,8 @@ onBeforeUnmount(finishDrag);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--icon-feature);
-  height: var(--icon-feature);
+  width: max(var(--icon-feature), var(--action-touch-min));
+  height: max(var(--icon-feature), var(--action-touch-min));
   flex: 0 0 auto;
   border-radius: var(--radius-control-s);
   color: var(--text-3);
@@ -448,7 +497,7 @@ onBeforeUnmount(finishDrag);
 .sortable__label {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .sortable__index {
   flex: 0 0 auto;

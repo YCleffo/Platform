@@ -479,7 +479,6 @@ onMounted(() => void reload());
           multiple
           :model-value="uploadFiles"
           :removable="false"
-          :label="$t('drive.uploadFile')"
           :disabled="saving && !uploading"
           :busy="uploading"
           :progress="uploadProgress"

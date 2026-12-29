@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { interfaceRouteName } from '@/modules/settings/interfaceRoutes';
 import { computed, onBeforeUnmount, provide, ref } from 'vue';
 import { usePlatformSession } from '@/core/auth/platformSession';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
@@ -14,7 +15,7 @@ import AppWorkspaceShell from '@/app/layouts/AppWorkspaceShell.vue';
 import type { WorkspaceSidebar } from '@/app/layouts/AppWorkspaceSidebar.vue';
 import { useToast } from '@/shared/composables/useToast';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import { LayoutGrid, Tag, Wallet, Monitor } from '@/shared/ui/icons';
+import { LayoutGrid, Tag, Wallet, Monitor, Settings } from '@/shared/ui/icons';
 import { useInterfaceSettingsLink } from '@/app/layouts/appNavigationLinks';
 import { activeNavigationRoute } from '@/shared/navigation/activeRoute';
 import WorkspaceShellControls from '@/modules/workspace/WorkspaceShellControls.vue';
@@ -59,10 +60,23 @@ const { value: sidebarCollapsed } = useOperatorPreference(
   () => (signedIn.value ? undefined : 'shell.operator.sidebar.collapsed'),
   (value) => value === true,
 );
-const active = computed(() => activeNavigationRoute(route));
+const active = computed(() =>
+  !operatorIdentity.value && route.meta.interfaceSettings
+    ? interfaceRouteName('operator')
+    : activeNavigationRoute(route),
+);
 const interfaceLink = useInterfaceSettingsLink();
 const items = computed(() => [
   { label: t('operator.registryTitle'), routeName: 'operator-console', icon: LayoutGrid },
+  ...(!operatorIdentity.value
+    ? [
+        {
+          icon: Settings,
+          routeName: interfaceRouteName('operator'),
+          label: t('nav.settings'),
+        },
+      ]
+    : []),
   ...(operatorIdentity.value?.catalog
     ? [{ label: t('operator.catalog'), routeName: 'operator-catalog', icon: Tag }]
     : []),

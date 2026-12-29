@@ -275,9 +275,9 @@ try {
         const c = getComputedStyle(card); const button = card.querySelector('.app-disclosure__trigger');
         return { font: parseFloat(c.fontSize), family: c.fontFamily, padding: parseFloat(c.paddingLeft), button: parseFloat(getComputedStyle(button).fontSize), touchHeight: button.getBoundingClientRect().height };
       });
-      const expectedFont = width === 320 ? 11.7 : 12.09;
+      const expectedFont = width < 360 ? 11 : 12;
       assert.ok(Math.abs(sizes.font - expectedFont) < 0.03, `Unexpected font size at ${width}px: ${sizes.font}`);
-      assert.match(sizes.family, /Inter/); assert.match(sizes.family, /system-ui/); assert.equal(sizes.padding, 16); assert.ok(sizes.button <= expectedFont + 0.1); assert.ok(sizes.touchHeight >= 44);
+      assert.match(sizes.family, /Inter/); assert.match(sizes.family, /system-ui/); assert.equal(sizes.padding, 12); assert.ok(Math.abs(sizes.button - expectedFont) < 0.03); assert.ok(sizes.touchHeight >= 44);
     }
     const dateControl = page.locator('#demo-date').locator('..');
     await dateControl.locator('.temporal-trigger').click();

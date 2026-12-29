@@ -163,14 +163,14 @@ try {
   });
   check((await blockSpacing()).realGap === 12, 'Settings cards use the smaller default gap');
   await page.locator('#appearance-advanced > button').click();
-  const blockGap = page.getByRole('slider', { name: 'Gap between blocks' });
+  const blockGap = page.getByRole('slider', { name: 'Block gap' });
   for (const [key, value] of [['Home', 4], ['End', 24]]) {
     await blockGap.press(key);
     const spacing = await blockSpacing();
     check(spacing.realGap === value && spacing.sidebarGap === value && spacing.padding === initialSpacing.card,
       `The block gap changes the actual space between cards and columns without changing padding: ${JSON.stringify(spacing)}`);
   }
-  await page.getByRole('button', { name: 'Reset to default: Gap between blocks' }).click();
+  await page.getByRole('button', { name: 'Reset to default: Block gap' }).click();
   check((await blockSpacing()).realGap === 12, 'The independent gap reset restores the default layout');
   for (const [density, scale] of [['compact', 0.85], ['spacious', 1.15], ['comfortable', 1]]) {
     const choice = page.locator(`input[name="appearance-density"][value="${density}"]`);
@@ -281,7 +281,7 @@ try {
   // The unified sidebar shell uses the compact 12px gutter. Both density
   // and spacing scale it once, just as they scale the card padding.
   check(Math.abs(initialSpacing.page - 12) < .02 && Math.abs(measured.pagePadding - 17.25) < .02
-    && Math.abs(measured.cardPadding - 28.75) < .02,
+    && Math.abs(initialSpacing.card - 16) < .02 && Math.abs(measured.cardPadding - 23) < .02,
   `Spacing settings do not scale adaptive page/card padding: ${JSON.stringify({ initialSpacing, measured })}`);
   for (const width of [320, 393, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -445,7 +445,7 @@ try {
     const amber = await token(tonalPage);
     check(await tonalPage.getByRole('radio', { name: 'Full palette' }).isChecked(), 'Legacy accent was not migrated');
     check(amber.every((color) => color.startsWith('#')), 'The chosen hue must be applied to site surfaces');
-    const help = tonalPage.getByRole('button', { name: 'Help: Palette and typography', exact: true });
+    const help = tonalPage.getByRole('button', { name: 'Help: Colors', exact: true });
     await help.focus();
     await tonalPage.getByRole('tooltip').filter({ hasText: 'Full palette colors' }).waitFor();
     await tonalPage.keyboard.press('Escape');

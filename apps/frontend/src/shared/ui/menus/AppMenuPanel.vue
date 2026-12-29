@@ -439,7 +439,7 @@ const nestedId = computed(() => `${props.menuId}-${props.level.depth + 1}`);
 .app-menu__text {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .app-menu__text small {
   display: block;

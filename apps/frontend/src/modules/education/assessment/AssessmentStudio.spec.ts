@@ -117,6 +117,7 @@ async function openRoute(path: string) {
   await router.push(path);
   const outlet = { template: '<RouterView />' };
   const shell = mount(RouterView, {
+    attachTo: document.body,
     global: {
       plugins: [pinia, i18n, router],
       stubs: { EducationLayout: outlet, StudentLayout: outlet },
@@ -194,6 +195,22 @@ describe('Assessment Studio Components', () => {
     return { wrapper, router };
   }
 
+  async function openRowMenu(wrapper: Pick<VueWrapper, 'findAll'>, key = 'asm-1') {
+    const triggers = wrapper.findAll(`[data-context-key="${key}"]`);
+    expect(triggers).toHaveLength(1);
+    await triggers[0]!.trigger('click');
+    await flushPromises();
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-menu-id]'));
+  }
+
+  async function selectCommand(wrapper: Pick<VueWrapper, 'findAll'>, id: string, key = 'asm-1') {
+    const actions = await openRowMenu(wrapper, key);
+    const action = actions.find((item) => item.dataset.menuId === id);
+    expect(action).toBeDefined();
+    action!.click();
+    await flushPromises();
+  }
+
   it('renders decimal strings from the catalog as percentage points', async () => {
     const { wrapper } = await openAssessmentList('84.5');
     expect(wrapper.text()).toMatch(/84[.,]5\s*%/);
@@ -212,7 +229,7 @@ describe('Assessment Studio Components', () => {
     // Emits create on button click
     const createBtn = wrapper
       .findAll('button')
-      .find((button) => button.text().includes(actT('createAssessment')))!;
+      .find((button) => button.text().includes('education.create'))!;
     await createBtn.trigger('click');
     expect(wrapper.emitted('create')).toBeTruthy();
     await flushPromises();
@@ -241,16 +258,23 @@ describe('Assessment Studio Components', () => {
 
   it('removes authoring, review and assignment actions as soon as the role changes', async () => {
     const { wrapper } = await openAssessmentList();
-    expect(wrapper.text()).toContain(actT('publishAssessment'));
-    expect(wrapper.text()).toContain(actT('editAssessment'));
-    expect(wrapper.text()).toContain(actT('assignAssessment'));
-    expect(wrapper.text()).toContain('education.reviewAttempts');
+    const published = await openRowMenu(wrapper);
+    expect(published.map((item) => item.dataset.menuId)).toEqual(['edit', 'attempts', 'assign']);
+    expect(published.map((item) => item.textContent?.trim())).toEqual([
+      'education.edit',
+      'education.reviewAttempts',
+      actT('assignSubmit'),
+    ]);
+    await wrapper.get('[data-context-key="asm-1"]').trigger('click');
+    await flushPromises();
+    const draft = await openRowMenu(wrapper, 'asm-2');
+    expect(draft.map((item) => item.dataset.menuId)).toEqual(['edit', 'attempts', 'publish']);
+    expect(draft.at(-1)?.textContent?.trim()).toBe(actT('publish'));
     useAdminAuthStore(pinia).identity!.permissions = ['activity.use'];
     await flushPromises();
-    expect(wrapper.text()).not.toContain(actT('publishAssessment'));
-    expect(wrapper.text()).not.toContain(actT('editAssessment'));
-    expect(wrapper.text()).not.toContain(actT('assignAssessment'));
-    expect(wrapper.text()).not.toContain('education.reviewAttempts');
+    expect(wrapper.find('[data-context-key]').exists()).toBe(false);
+    expect(wrapper.find('.app-data-table__actions-head').exists()).toBe(false);
+    expect(document.querySelector('[data-menu-id]')).toBeNull();
     expect(wrapper.text()).toContain('Python Basics Test');
   });
 
@@ -262,11 +286,7 @@ describe('Assessment Studio Components', () => {
       nextOffset: null,
     });
     const { wrapper } = await openAssessmentList();
-    const button = wrapper
-      .findAllComponents(AppButton)
-      .find((entry) => entry.text() === actT('assignAssessment'))!;
-    await button.trigger('click');
-    await flushPromises();
+    await selectCommand(wrapper, 'assign');
     const request = vi.mocked(coreAdminHttp.request);
     const row = {
       id: 'found',
@@ -306,7 +326,7 @@ describe('Assessment Studio Components', () => {
     const { wrapper } = await openAssessmentList();
     const button = (label: string) =>
       wrapper.findAllComponents(AppButton).find((component) => component.text() === label)!;
-    await button(actT('assignAssessment')).trigger('click');
+    await selectCommand(wrapper, 'assign');
     await flushPromises();
     const request = vi.mocked(coreAdminHttp.request);
     expect(request).not.toHaveBeenCalled();
@@ -400,7 +420,7 @@ describe('Assessment Studio Components', () => {
     ] as const) {
       header.timezone = timezone;
       send.mockClear();
-      await button(actT('assignAssessment')).trigger('click');
+      await selectCommand(wrapper, 'assign');
       await flushPromises();
       wrapper
         .getComponent(EducationGroupPicker)

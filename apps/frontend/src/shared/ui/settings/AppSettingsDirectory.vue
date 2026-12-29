@@ -14,7 +14,7 @@ defineProps<{
 </script>
 
 <template>
-  <AppCard padding="tight">
+  <AppCard padding="list">
     <nav
       class="app-settings-page__directory"
       :class="{ 'app-settings-page__directory--persistent': persistent }"
@@ -64,12 +64,16 @@ defineProps<{
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-12);
-  min-block-size: max(var(--control-size-l), var(--action-touch-min));
-  padding: var(--space-8) var(--space-12);
+  gap: var(--space-8);
+  min-block-size: var(--control-size-m);
+  padding: var(--space-6) var(--space-8);
   color: var(--text-1);
   text-decoration: none;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  letter-spacing: var(--type-body-medium-tracking);
+  line-height: var(--type-body-medium-line);
   transition: var(--theme-transition);
 }
 

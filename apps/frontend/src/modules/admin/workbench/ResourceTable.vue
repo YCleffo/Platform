@@ -8,7 +8,7 @@ import { coreAdminSession } from '@/core/admin/session';
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { isOrganizationSortKey, loadOrganizationPage } from '@/shared/api/core/organizationPages';
 import { ApiError } from '@/shared/api/errors';
-import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useTableLayout } from '@/shared/ui/data/useTableLayout';
 import {
   useWorkspacePreference,
   useWorkspacePreferences,
@@ -112,8 +112,7 @@ const searchField = ref<InstanceType<typeof AppSearchField> | null>(null);
 const searchId = `resource-search-${useId()}`;
 const searchScopeId = `${searchId}-scope`;
 const showSearchScope = computed(() => props.config.serverSortAndSearch && !!searchText.value);
-const compactControls = useMediaQuery('(max-width: 479px)');
-const mobileHeader = useMediaQuery('(max-width: 767px)');
+const { measure, compact: mobileHeader } = useTableLayout(() => tableColumns.value.length);
 
 function applySearch(): void {
   if (!props.config.serverSortAndSearch || !localSearch.value || searchingAll.value) return;
@@ -534,6 +533,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <AppCollectionPage
+    :ref="measure"
     class="admin-resource"
     :title="config.title"
     :heading-level="headingLevel"
@@ -625,7 +625,7 @@ onBeforeUnmount(() => {
           v-model="auditAction"
           :maxlength="180"
           :label="t('audit.actionFilter')"
-          :placeholder="t(compactControls ? 'audit.actionFilter' : 'audit.searchAction')"
+          :placeholder="t('audit.actionFilter')"
           :submit-label="t('audit.apply')"
           :loading="loading || refreshing"
           @submit="applyFilters"
@@ -639,8 +639,8 @@ onBeforeUnmount(() => {
           :label="
             t(config.serverSortAndSearch ? 'workbench.searchOrganizations' : 'workbench.searchPage')
           "
-          :placeholder="t(compactControls ? 'actions.search' : 'workbench.searchPage')"
-          :compact="compactControls"
+          :placeholder="t('actions.search')"
+          :compact="mobileHeader"
           :maxlength="config.serverSortAndSearch ? 160 : undefined"
           :aria-describedby="showSearchScope ? searchScopeId : undefined"
           header-search="local"

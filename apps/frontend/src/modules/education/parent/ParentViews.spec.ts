@@ -371,7 +371,7 @@ describe('parent pages', () => {
     });
     const wrapper = open(PortalSectionView);
     await flushPromises();
-    expect(wrapper.text()).toContain('No homework matches these filters.');
+    expect(wrapper.text()).toContain('No matches');
     vi.mocked(parentApi.homework).mockRejectedValue(new ApiError(403, 'access_denied', 'Denied'));
     await wrapper.find('button').trigger('click');
     await flushPromises();

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -228,7 +228,14 @@ watch(
         </AppPageSection>
       </AppMetricGrid>
 
-      <AppPageSection :title="$t('analytics.billing')">
+      <AppPageSection
+        :title="$t('analytics.billing')"
+        :summary="
+          data.billing.current_period_start && data.billing.current_period_end
+            ? `${formatDateTime(data.billing.current_period_start, locale)} — ${formatDateTime(data.billing.current_period_end, locale)}`
+            : $t('analytics.noSubscription')
+        "
+      >
         <template #actions>
           <AppBadge
             v-if="data.billing.billing_status"
@@ -237,13 +244,6 @@ watch(
             {{ billingStatusLabel(data.billing.billing_status, t) }}
           </AppBadge>
         </template>
-        <p class="app-secondary-text">
-          {{
-            data.billing.current_period_start && data.billing.current_period_end
-              ? `${formatDateTime(data.billing.current_period_start, locale)} — ${formatDateTime(data.billing.current_period_end, locale)}`
-              : $t('analytics.noSubscription')
-          }}
-        </p>
       </AppPageSection>
 
       <AppPageSection

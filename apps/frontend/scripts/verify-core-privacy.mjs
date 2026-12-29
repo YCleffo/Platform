@@ -221,7 +221,7 @@ async function inspect(label) {
 }
 async function list() {
   await navigateClientSide(page, '/admin/profile/privacy');
-  await page.getByRole('heading', { name: 'Privacy requests', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Requests', exact: true }).waitFor();
 }
 async function create(type = 'access', grant) {
   await list();
@@ -293,7 +293,7 @@ async function receive() {
     .click();
 }
 async function download() {
-  const dialog = page.getByRole('dialog', { name: 'Response to your request', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Response', exact: true });
   await dialog.waitFor();
   const event = page.waitForEvent('download');
   await dialog.getByRole('button', { name: 'Save JSON', exact: true }).click();

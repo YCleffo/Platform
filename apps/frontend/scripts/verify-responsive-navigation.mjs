@@ -120,15 +120,16 @@ async function verifySmallScreenScaleAndLabels() {
   const label = settings.locator('.app-bottom-nav__label');
   await scale('1');
   const sizes = [];
-  for (const width of [500, 440, 390, 320, 280]) {
+  for (const width of [500, 440, 390, 360, 359, 320, 280]) {
     await page.setViewportSize({ width, height: 680 });
     sizes.push(await fontSize());
     await noHorizontalOverflow();
   }
-  assert.ok(sizes[0] > sizes[1] && sizes[1] > sizes[2] && sizes[2] > sizes[3]);
-  assert.equal(sizes[3], sizes[4]);
+  assert.deepEqual(sizes, [12, 12, 12, 12, 11, 11, 11], 'Small phones use the compact base size');
+  const heading = page.getByRole('banner').locator('.app-layout__section-title');
+  assert.ok(await heading.evaluate(el => parseFloat(getComputedStyle(el).fontSize)) > sizes.at(-1));
   await scale('1.4');
-  assert.ok(Math.abs(await fontSize() / sizes[4] - 1.4) < 0.01);
+  assert.ok(Math.abs(await fontSize() / sizes.at(-1) - 1.4) < 0.01);
 
   // Two guest links still have space at double scale. Larger text must switch to icon-only mode.
   await scale('2');
@@ -238,6 +239,11 @@ async function verifyBarScrub() {
           window.navLabelFrames.push({
             width: element.getBoundingClientRect().width,
             opacity: Number(getComputedStyle(text).opacity),
+            visible: [...nav.querySelectorAll('.app-bottom-nav__label')].filter(item =>
+              getComputedStyle(item).visibility === 'visible').map(item => ({
+                available: item.getBoundingClientRect().width,
+                required: item.querySelector('.app-bottom-nav__label-text').getBoundingClientRect().width,
+              })),
           });
           if (performance.now() - startTime < 650) requestAnimationFrame(sample);
         };
@@ -270,7 +276,12 @@ async function verifyBarScrub() {
     assert.ok(intermediate.length,
       'The label animates through intermediate widths instead of popping in');
     assert.ok(intermediate.every(({ opacity }) => opacity === 1),
-      'The sliding label stays fully readable throughout the animation');
+      'The label stays at full opacity throughout the animation');
+    for (const { visible } of frames) {
+      assert.ok(visible.length <= 1, 'Only one label can be visible at a time');
+      for (const { available, required } of visible)
+        assert.ok(available >= required - 1, 'Never reveal a partial label');
+    }
     const gaps = await settings.evaluate(link => {
       const nav = link.closest('.app-bottom-nav');
       const pill = nav.querySelector('.app-bottom-nav__pill').getBoundingClientRect();
@@ -361,7 +372,7 @@ async function verifySignInPresentation() {
       if (path === '/drive') {
         assert.equal(new URL(signIn.url()).searchParams.get('redirect'), '/drive');
         assert.equal(new URL(signIn.url()).pathname, '/login');
-        assert.equal(await signIn.getByRole('heading', { name: 'Вход в Platform', exact: true }).count(), 1);
+        assert.equal(await signIn.getByRole('heading', { name: 'Вход', exact: true }).count(), 1);
         assert.equal(await signIn.locator('#login-email:focus').count(), 1);
       }
       for (const width of [920, 320]) {
@@ -502,7 +513,16 @@ try {
   await plansHeading.waitFor();
   assert.equal(await plansHeading.count(), 1);
   assert.equal(await page.locator('.app-header .app-breadcrumbs').count(), 0);
+  const back = page.getByRole('banner').locator('[data-page-back][href="/"]');
+  await back.waitFor();
+  assert.equal(await back.getAttribute('aria-label'), 'Вернуться к тарифам');
+  assert.equal(await page.locator('main [data-page-back]').count(), 0);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.locator('main .app-page-header__navigation a[href="/"]').waitFor();
   assert.equal(await page.locator('main .app-page-header__navigation a[href="/"]').isVisible(), true);
+  assert.equal(await back.count(), 0);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await back.waitFor();
   assert.equal(await page.locator('.app-bottom-nav a[href="/"]').getAttribute('aria-current'), 'page');
   await page.goto(`${base}/settings`, { waitUntil: 'domcontentloaded' });
   await page.locator('main#main-content').waitFor();
@@ -694,13 +714,16 @@ try {
     const nav = document.querySelector('.app-bottom-nav');
     const header = document.querySelector('.app-header');
     if (!nav || !header || nav.parentElement !== document.body) throw new Error('Navigation is not pinned outside the scroll container');
-    const trace = { frames: [], stableMount: true, done: false };
+    const trace = { frames: [], stableMount: true, blank: [], done: false };
     window.__platformNavTrace = trace;
     const started = performance.now();
     const read = () => {
       const a = nav.getBoundingClientRect();
       const b = header.getBoundingClientRect();
       trace.frames.push([a.x, a.y, a.width, a.height, b.x, b.y, b.width, b.height]);
+      const route = document.querySelector('.app-layout__route');
+      if (!route || !route.childElementCount || route.getBoundingClientRect().height < 1 ||
+          Number(getComputedStyle(route).opacity) < 0.99) trace.blank.push(trace.frames.length);
       trace.stableMount &&= nav === document.querySelector('.app-bottom-nav');
       if (performance.now() - started < 850) requestAnimationFrame(read);
       else trace.done = true;
@@ -714,6 +737,7 @@ try {
   assert.equal(await scroller.evaluate((element) => element.scrollTop), 0, 'new route did not reset inner scroll');
   const trace = await page.evaluate(() => window.__platformNavTrace);
   assert.ok(trace.stableMount && trace.frames.length > 5);
+  assert.deepEqual(trace.blank, [], 'A navigation click must not flash an empty page between routes');
   const firstFrame = trace.frames[0];
   assert.ok(trace.frames.every((frame) => frame.every((value, index) => Math.abs(value - firstFrame[index]) < 1)),
     'Navigation moved during the route transition');

@@ -115,11 +115,14 @@ export function useOverflowMotion(
         }
       }
 
-      const observer = new ResizeObserver(update);
+      // Container queries and child controls can settle in several Vue updates
+      // before the first layout. Only animate positions the user could have seen.
+      const observer = new ResizeObserver(() => {
+        update();
+        measure = update;
+      });
       observer.observe(element);
-      measure = update;
       cancel = stop;
-      update();
       cleanup(() => {
         observer.disconnect();
         stop();

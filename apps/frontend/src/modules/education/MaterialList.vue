@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
-import { Trash2 } from '@/shared/ui/icons';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { computed, ref } from 'vue';
 import AppConfirmDialog from '@/shared/ui/overlays/AppConfirmDialog.vue';
@@ -76,21 +74,13 @@ function close(): void {
         :file="file"
         :collection="collection"
         full-width
-      >
-        <template
-          v-if="deletable && material.lessonStatus !== 'completed'"
-          #actions
-        >
-          <AppIconButton
-            size="s"
-            :label="t('education.delete')"
-            :disabled="unable"
-            @click="askToDelete(material)"
-          >
-            <Trash2 size="var(--icon-s)" />
-          </AppIconButton>
-        </template>
-      </FileAttachment>
+        compact-actions
+        :remove-label="
+          deletable && material.lessonStatus !== 'completed' ? t('education.delete') : undefined
+        "
+        :remove-disabled="unable"
+        @remove="askToDelete(material)"
+      />
     </li>
   </AppItemList>
   <AppConfirmDialog

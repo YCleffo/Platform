@@ -127,7 +127,7 @@ try {
   await page.goto(`${APP}/admin/forgot-password`);
   const oldReset = await loginApi(accounts.reset);
   await page.locator('#core-recovery-email').fill(accounts.reset.email); await submit();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+  await page.getByRole('heading', { name: 'Check email' }).waitFor();
   await verifyRecoveryRequestLink('/admin/forgot-password', '/admin/mfa-recovery');
   const reset = await token(accounts.reset, 'password-reset');
   await page.goto(`${APP}/password-reset?token=${encodeURIComponent(reset)}`);
@@ -153,7 +153,7 @@ try {
   const oldMfa = await api('/auth/mfa/verify', { challengeToken: mfaFirst.challengeToken, totpCode: null, recoveryCode: accounts.mfa.recoveryCode });
   await page.goto(`${APP}/admin/mfa-recovery`);
   await page.locator('#core-recovery-email').fill(accounts.mfa.email); await submit();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+  await page.getByRole('heading', { name: 'Check email' }).waitFor();
   await verifyRecoveryRequestLink('/admin/mfa-recovery', '/admin/forgot-password');
   const recovery = await token(accounts.mfa, 'mfa-recovery');
   await page.goto(`${APP}/mfa-recovery?token=${encodeURIComponent(recovery)}`);
@@ -186,7 +186,7 @@ try {
     await context.route(pattern, handler);
     await page.goto(`${APP}/admin/mfa-recovery`);
     await page.locator('#core-recovery-email').fill(account.email); await submit();
-    await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+    await page.getByRole('heading', { name: 'Check email' }).waitFor();
     const recoveryToken = await token(account, 'mfa-recovery');
     await page.goto(`${APP}/mfa-recovery?token=${encodeURIComponent(recoveryToken)}`);
     await submit();

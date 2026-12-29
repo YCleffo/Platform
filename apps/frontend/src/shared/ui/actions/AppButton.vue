@@ -15,6 +15,8 @@ interface Props {
   iconOnly?: boolean;
   disabled?: boolean;
   block?: boolean;
+  /** Fill remaining space in a wrapping action row without pushing siblings out. */
+  grow?: boolean;
   /** Match the clipping corners when this action sits flush against a scrollport edge. */
   scrollEdge?: 'start' | 'end';
   align?: 'start' | 'center';
@@ -39,6 +41,7 @@ const props = withDefaults(defineProps<Props>(), {
   iconOnly: false,
   disabled: false,
   block: false,
+  grow: false,
   align: 'center',
   to: undefined,
   href: undefined,
@@ -97,6 +100,7 @@ function blockDisabledLink(event: MouseEvent): void {
       scrollEdge && `app-button--scroll-${scrollEdge}`,
       {
         'app-button--block': block,
+        'app-button--grow': grow,
         'app-button--start': align === 'start',
         'app-button--icon': compactIcon,
         'app-button--compact-touch': touchTarget === 'compact',
@@ -141,7 +145,7 @@ function blockDisabledLink(event: MouseEvent): void {
   cursor: pointer;
   user-select: none;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-align: center;
   text-decoration: none;
   /* Theme changes crossfade at the document level. Button states respond immediately. */
@@ -243,6 +247,14 @@ function blockDisabledLink(event: MouseEvent): void {
 
 .app-button--block {
   width: 100%;
+}
+
+.app-button--grow {
+  flex-grow: 1;
+}
+
+.app-button--block[type='submit'] {
+  min-height: max(var(--app-button-height), var(--action-touch-min));
 }
 
 .app-button--scroll-start {

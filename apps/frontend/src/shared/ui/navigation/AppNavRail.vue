@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 
-const hoverPreviewDelayMs = 15;
+const hoverPreviewDelayMs = 4;
 
 const props = withDefaults(
   defineProps<{
@@ -59,7 +59,8 @@ function position(): void {
     return;
   }
   const length = horizontal.value ? target.offsetWidth : target.offsetHeight;
-  const size = length * 0.64;
+  const compact = props.markerSize === 's' && !horizontal.value && !props.menu;
+  const size = length * (compact ? 0.5 : 0.64);
   const center = (length - size) / 2;
   // A menu scrolls inside its rail. Its last row can sit below the visible viewport.
   const last = links[links.length - 1]!;
@@ -119,7 +120,7 @@ function onPointerOver(event: PointerEvent): void {
   const motionScale = Number.parseFloat(
     getComputedStyle(link.ownerDocument.documentElement).getPropertyValue('--ui-motion-scale'),
   );
-  const delay = hoverPreviewDelayMs * (Number.isFinite(motionScale) ? motionScale : 1);
+  const delay = hoverPreviewDelayMs * (Number.isFinite(motionScale) ? Math.min(motionScale, 1) : 1);
   if (delay <= 0) {
     previewLink(link);
     return;
@@ -172,9 +173,13 @@ function resetPointer(): void {
   pressed.value = false;
 }
 
-watch([() => props.activeKey, horizontal, elasticHover, hovering, focused], position, {
-  flush: 'post',
-});
+watch(
+  [() => props.activeKey, () => props.markerSize, horizontal, elasticHover, hovering, focused],
+  position,
+  {
+    flush: 'post',
+  },
+);
 onMounted(() => {
   position();
   if (!nav.value) return;
@@ -287,7 +292,7 @@ onBeforeUnmount(() => {
   /* The two ends converge on the same position, with a bounded stretch while they catch up. */
   --nav-marker-speed: 0;
   --nav-marker-glide-duration: calc(
-    var(--motion-control-duration) * (1.25 - var(--nav-marker-speed) * 0.32)
+    var(--motion-enter-duration) * (1.1 - var(--nav-marker-speed) * 0.25)
   );
   --nav-marker-trailing-duration: calc(
     var(--nav-marker-glide-duration) * (1.14 + var(--nav-marker-speed) * 0.24)
@@ -299,7 +304,7 @@ onBeforeUnmount(() => {
   --nav-marker-size-offset: calc(
     (var(--nav-marker-length) - var(--nav-marker-interactive-length)) / 2
   );
-  --nav-marker-extension: calc(var(--nav-marker-length) * 0.36);
+  --nav-marker-extension: calc(var(--nav-marker-length) * 0.24);
   --nav-marker-stretch: clamp(
     calc(-1 * var(--nav-marker-extension)),
     calc(var(--nav-marker-trailing-y) - var(--nav-marker-leading-y)),
@@ -321,9 +326,9 @@ onBeforeUnmount(() => {
   transform: none;
   transition:
     var(--theme-transition),
-    --nav-marker-leading-y var(--nav-marker-glide-duration) var(--motion-segment-ease),
-    --nav-marker-trailing-y var(--nav-marker-trailing-duration) var(--motion-segment-ease),
-    --nav-marker-size-factor var(--motion-fast-duration) var(--motion-segment-ease);
+    --nav-marker-leading-y var(--nav-marker-glide-duration) var(--motion-nav-ease),
+    --nav-marker-trailing-y var(--nav-marker-trailing-duration) var(--motion-nav-ease),
+    --nav-marker-size-factor var(--motion-fast-duration) var(--motion-nav-ease);
 }
 
 [role='menu'] > .app-nav-rail__marker {
@@ -373,7 +378,7 @@ onBeforeUnmount(() => {
 }
 
 .app-nav-rail--elastic .app-nav-rail__marker--preview {
-  --nav-marker-scale: 1.18;
+  --nav-marker-scale: 1.1;
 }
 
 .app-nav-rail--elastic .app-nav-rail__marker--pressed {

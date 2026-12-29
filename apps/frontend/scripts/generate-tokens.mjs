@@ -198,13 +198,16 @@ export function buildTokensCss() {
   for (const [name, v] of Object.entries(numbers.Gap)) w(`  --gap-${kebab(name)}: calc(${v.$value}px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));`);
   w('');
   w('  /* Padding */');
+  const buttonBase = numbers.Padding.Button.M;
+  w(`  --ui-button-padding-x: ${buttonBase.Horizontal.$value}px;`);
+  w(`  --ui-button-padding-y: ${buttonBase.Vertical.$value}px;`);
   for (const [name, v] of Object.entries(flattenTextStyles(numbers.Padding))) {
     const key = kebab(name);
     const button = /^button-([sml])-(horizontal|vertical)$/.exec(key);
     const axis = button?.[2] === 'horizontal' ? 'x' : 'y';
-    const base = axis === 'x' ? 16 : 10;
+    const base = buttonBase[axis === 'x' ? 'Horizontal' : 'Vertical'].$value;
     w(button
-      ? `  --pad-${key}: calc(var(--ui-button-padding-${axis}, ${base}px) * ${v / base} * var(--ui-density-scale, 1));`
+      ? `  --pad-${key}: calc(var(--ui-button-padding-${axis}) * ${v} / ${base} * var(--ui-density-scale, 1));`
       : `  --pad-${key}: calc(${v}px * var(--ui-density-scale, 1) * var(--ui-spacing-scale, 1));`);
   }
   w('');

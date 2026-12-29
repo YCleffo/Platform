@@ -78,6 +78,7 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
 
 <style scoped>
 .app-toolbar {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -121,6 +122,11 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
   column-gap: var(--space-8);
 }
 
+.app-toolbar--grouped,
+.app-toolbar--inline:has(> .app-toolbar__filters--equal) {
+  align-items: flex-end;
+}
+
 .app-toolbar--overflow-motion {
   position: relative;
   align-content: start;
@@ -130,10 +136,6 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
 
 .app-toolbar--inline .app-toolbar__filters {
   flex-basis: var(--space-64);
-}
-
-.app-toolbar--grouped {
-  container-type: inline-size;
 }
 
 @container (max-width: 35rem) {
@@ -177,7 +179,7 @@ useOverflowMotion(() => (props.animateOverflow ? root.value : null));
   display: none;
 }
 
-@media (max-width: 767px) {
+@container (max-width: 42rem) {
   .app-toolbar__filters {
     flex-basis: 100%;
     align-items: stretch;

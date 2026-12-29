@@ -3,7 +3,6 @@ import { personLabel } from '@/shared/formatting/person';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import { actT, activityCount } from '@/modules/activity/activityI18n';
 import EducationStudentPicker from './EducationStudentPicker.vue';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import RevokeAssignmentButton from '@/modules/activity/components/RevokeAssignmentButton.vue';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
@@ -19,6 +18,7 @@ import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppDateRangeField from '@/shared/ui/fields/AppDateRangeField.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageSection from '@/shared/ui/pages/AppPageSection.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import type { GroupActivityAttempt, ActivityAssignment } from './educationTypes';
 import { educationApi } from './api';
 import { activityApi } from './activityApi';
@@ -200,7 +200,21 @@ watch(
   },
   { flush: 'sync' },
 );
-function askRevoke(attempt: GroupActivityAttempt): void {
+function attemptMenu(attempt: GroupActivityAttempt): ContextMenuItem[] {
+  if (attempt.status === 'revoked') return [];
+  return [
+    {
+      id: 'revoke',
+      icon: 'close',
+      label: t('education.revokeActivityAttempt'),
+      danger: true,
+      disabled: revocation.busy.value || revocation.uncertain.value,
+    },
+  ];
+}
+
+function askRevoke({ id }: MenuItem, attempt: GroupActivityAttempt): void {
+  if (!attemptMenu(attempt).some((item) => item.id === id && !item.disabled)) return;
   pendingRevoke.value = attempt;
   revokeSuccess.value = false;
   revocation.error.value = null;
@@ -472,6 +486,8 @@ function applyPeriod(): void {
               : undefined
           "
           @update:offset="offset = $event"
+          :row-menu="attemptMenu"
+          @row-command="askRevoke"
           :label="t('education.trainingHistory')"
           :empty="t('education.noTrainingResults')"
           :search-active="Boolean(historyStudentId)"
@@ -508,17 +524,6 @@ function applyPeriod(): void {
               {{ activityCount('points', attempt.score) }}
             </span>
             <span v-else>{{ t(`education.attempt_${attempt.status}`) }}</span>
-          </template>
-          <template #actions="{ row: attempt }">
-            <AppButton
-              v-if="attempt.status !== 'revoked'"
-              type="button"
-              :disabled="revocation.busy.value || revocation.uncertain.value"
-              variant="danger"
-              @click="askRevoke(attempt)"
-            >
-              {{ t('education.revokeActivityAttempt') }}
-            </AppButton>
           </template>
         </AppDataTable>
       </AppPageSection>

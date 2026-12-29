@@ -31,11 +31,6 @@ const failure = computed(() => context.error.value ?? modules.error.value);
 const saveMessage = computed(() =>
   mutation.error.value ? resolveErrorMessage(mutation.error.value, actT('saveError')) : undefined,
 );
-const title = computed(() =>
-  organizationName.value
-    ? actT('activityModulesFor', { organization: organizationName.value })
-    : actT('activityModules'),
-);
 
 watch(
   [organization, coreAdminSessionEpoch],
@@ -98,7 +93,7 @@ async function save(code: string, enabled: boolean) {
 
 <template>
   <AppSettingsPage
-    :title="title"
+    :title="actT('activityModules')"
     :label="actT('activityModules')"
     active="modules"
     :items="[]"
@@ -129,6 +124,7 @@ async function save(code: string, enabled: boolean) {
     </template>
     <AppSettingsSection
       v-if="canManage"
+      :title="organizationName || undefined"
       :empty="modules.data.value?.items.length ? null : actT('pluginsUnavailable')"
     >
       <AppSettingsSwitchRow

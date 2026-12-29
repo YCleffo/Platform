@@ -8,13 +8,16 @@ import type {
 export interface AppDataTableColumn<RowType = Record<string, unknown>> {
   key: string;
   label: string;
+  /** Expanded heading for narrow details and assistive technology. */
+  description?: string;
   value?: (row: RowType) => unknown;
   format?: 'text' | 'date' | 'datetime' | 'number' | 'money' | 'file-size';
   currency?: string | ((row: RowType) => string);
   align?: 'start' | 'center' | 'end';
   width?: string;
   sortable?: boolean;
-  mobile?: 'primary' | 'secondary' | 'hidden';
+  /** A short, non-interactive summary stays next to the name on collapsed rows. */
+  mobile?: 'primary' | 'summary' | 'secondary' | 'hidden';
   showMobileLabel?: boolean;
   mono?: boolean;
   cellClass?: string | ((row: RowType) => string | undefined);
@@ -71,6 +74,8 @@ export interface DataTableProps<Row extends object> {
   tableClass?: string;
   minWidth?: string;
   mobileLayout?: 'table' | 'list' | 'accordion';
+  /** The enclosing section supplies the surface for the accordion. */
+  embedded?: boolean;
   actionsLabel?: string;
 }
 

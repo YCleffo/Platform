@@ -310,26 +310,10 @@ onBeforeUnmount(() => {
     data-testid="workspace-dashboard"
   >
     <template #header>
-      <AppPageHeader :title="$t('workspace.title')">
-        <template #actions>
-          <AppIconButton
-            :label="t('common.refresh')"
-            :disabled="loading"
-            @click="loadDashboard(true)"
-          >
-            <RotateCw
-              size="var(--icon-control)"
-              aria-hidden="true"
-            />
-          </AppIconButton>
-        </template>
-      </AppPageHeader>
+      <AppPageHeader :title="$t('workspace.title')" />
     </template>
 
-    <AppToolbar
-      v-if="operations.organizations.length > 1 || canCustomize"
-      inline-filters
-    >
+    <AppToolbar equal-filters>
       <template
         v-if="operations.organizations.length > 1"
         #filters
@@ -344,18 +328,27 @@ onBeforeUnmount(() => {
           @update:model-value="handleOrganizationChange"
         />
       </template>
-      <template
-        v-if="canCustomize"
-        #actions
-      >
+      <template #actions>
         <AppButton
+          v-if="canCustomize"
           leading-icon="settings"
           variant="secondary"
+          grow
           :disabled="!layoutReady"
           @click="layoutOpen = true"
         >
           {{ t('workspace.dashboardLayout') }}
         </AppButton>
+        <AppIconButton
+          :label="t('common.refresh')"
+          :disabled="loading"
+          @click="loadDashboard(true)"
+        >
+          <RotateCw
+            size="var(--icon-control)"
+            aria-hidden="true"
+          />
+        </AppIconButton>
       </template>
     </AppToolbar>
 
@@ -432,6 +425,7 @@ onBeforeUnmount(() => {
             <AppButton
               v-for="action in quickActions"
               :key="action.id"
+              class="ws-dashboard__quick"
               :variant="action.dangerous ? 'danger' : 'secondary'"
               @click="runQuickAction(action)"
             >
@@ -676,9 +670,16 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .ws-dashboard__actions-grid {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
+}
+
+@container (max-width: 32rem) {
+  .ws-dashboard__quick {
+    flex-grow: 1;
+  }
 }
 
 .ws-dashboard__grid {

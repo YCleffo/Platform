@@ -194,6 +194,7 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
       >
         <AppIconButton
           v-bind="triggerAttrs()"
+          size="l"
           :label="chatT('attachments')"
         >
           <Paperclip size="var(--icon-control)" />
@@ -201,6 +202,7 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
       </AppContextMenu>
       <AppInput
         id="uchat-composer"
+        size="l"
         :model-value="modelValue"
         class="uchat__composer-input"
         :label="chatT('messagePlaceholder')"
@@ -219,6 +221,7 @@ function onVideoNoteRecorded(payload: { blob: Blob; durationSeconds: number }): 
       />
       <AppButton
         :icon="editing ? 'check' : 'send'"
+        size="l"
         :label="editing ? chatT('saveEdit') : chatT('send')"
         :disabled="!canSend"
         variant="primary"

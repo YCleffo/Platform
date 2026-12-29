@@ -1023,7 +1023,7 @@ try {
   await resetPage.locator('.app-menu__item[data-menu-id="en"]').click();
   await resetPage.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dataset.theme === 'light');
   await allReset.click();
-  const resetDialog = resetPage.getByRole('dialog', { name: 'Reset appearance settings?' });
+  const resetDialog = resetPage.getByRole('dialog', { name: 'Reset appearance?' });
   await resetDialog.waitFor();
   check(await lightTheme.isChecked() && await fontScale.inputValue() === '1.4', 'Opening confirmation does not reset settings');
   await resetPage.keyboard.press('Escape');

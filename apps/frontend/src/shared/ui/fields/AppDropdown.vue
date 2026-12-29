@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Value extends string = string">
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { ChevronDown, X } from '@/shared/ui/icons';
 import { vTooltip } from '@/shared/ui/overlays/tooltip';
@@ -12,6 +13,7 @@ const props = withDefaults(
     options: readonly DropdownOption<Value>[];
     label: string;
     tooltip?: string;
+    triggerIcon?: string;
     id?: string;
     placeholder?: string;
     disabled?: boolean;
@@ -53,7 +55,12 @@ const emit = defineEmits<{
 const uid = useId();
 const fieldId = computed(() => props.id ?? `dropdown-${uid}`);
 const open = defineModel<boolean>('open', { default: false });
-const trigger = ref<HTMLButtonElement | null>(null);
+const menu = ref<InstanceType<typeof AppMenu> | null>(null);
+const button = ref<HTMLButtonElement | null>(null);
+const iconButton = ref<InstanceType<typeof AppButton> | null>(null);
+const trigger = computed<HTMLButtonElement | null>(
+  () => button.value ?? iconButton.value?.$el ?? null,
+);
 const control = ref<HTMLElement | null>(null);
 const numericMenuMinimumWidth = 112;
 const compactDigits = computed(() => {
@@ -238,10 +245,29 @@ watch(
       ref="control"
       class="app-dropdown__control"
     >
+      <AppButton
+        v-if="triggerIcon"
+        :id="fieldId"
+        ref="iconButton"
+        v-bind="$attrs"
+        data-dropdown-trigger
+        :icon="triggerIcon"
+        :label="label"
+        :size="size"
+        variant="secondary"
+        :disabled="disabled"
+        :aria-description="tooltip || text"
+        :aria-haspopup="menu?.isModal ? 'dialog' : 'menu'"
+        :aria-expanded="open"
+        :aria-controls="open ? fieldId + (menu?.isModal ? '-menu-dialog' : '-menu') : undefined"
+        @click="toggle"
+        @keydown="keydown"
+      />
       <button
+        v-else
         :id="fieldId"
         v-tooltip="open ? undefined : tooltip"
-        ref="trigger"
+        ref="button"
         v-bind="$attrs"
         type="button"
         class="app-dropdown__trigger"
@@ -262,9 +288,14 @@ watch(
             'app-dropdown__value--empty': !text,
             'app-dropdown__value--multiple': multiple,
           }"
-          :title="!tooltip && text ? text : undefined"
+          :title="!tooltip && !$slots.summary && text ? text : undefined"
         >
-          <template v-if="multiple && selected.length > 0">
+          <slot
+            v-if="multiple && $slots.summary"
+            name="summary"
+            :options="selectedOptions"
+          />
+          <template v-else-if="multiple && selected.length > 0">
             <span
               ref="chips"
               class="app-dropdown__chips"
@@ -351,13 +382,13 @@ watch(
       </AppIconButton>
     </div>
     <AppMenu
+      ref="menu"
+      :context-menu="!!triggerIcon"
       :id="`${fieldId}-menu`"
       v-model="open"
       :anchor="trigger"
       :anchor-box="control"
-      :minimum-width="
-        fit === 'content' ? (compactDigits ? numericMenuMinimumWidth : MENU_PANEL_WIDTH) : undefined
-      "
+      :minimum-width="compactDigits ? numericMenuMinimumWidth : MENU_PANEL_WIDTH"
       :items="items"
       :label="label"
       :searchable="searchEnabled"
@@ -483,7 +514,7 @@ watch(
 .app-dropdown__value {
   flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .app-dropdown__value--multiple {
   display: flex;

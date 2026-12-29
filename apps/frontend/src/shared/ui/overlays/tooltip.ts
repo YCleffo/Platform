@@ -33,6 +33,12 @@ function clearLeaving(trigger?: HTMLElement) {
   leaving = undefined;
 }
 
+/** Close both the active hint and its fading predecessor when a control moves. */
+export function dismissTooltip(): void {
+  dismissActive?.(false);
+  clearLeaving();
+}
+
 function fadeOut(trigger: HTMLElement, node: HTMLElement) {
   clearLeaving();
   node.setAttribute('aria-hidden', 'true');
@@ -90,7 +96,9 @@ function positionTooltip(
   bubble.style.setProperty('--app-tooltip-max-height', `${height - 2 * margin}px`);
   const box = bubble.getBoundingClientRect();
   const overlays = readOverlayOccluders(trigger);
-  const header = overlays.find(({ element }) => element.matches('header') && element.contains(trigger));
+  const header = overlays.find(
+    ({ element }) => element.matches('header') && element.contains(trigger),
+  );
   const occluders = header ? overlays.filter((entry) => entry !== header) : overlays;
   const anchorGap = header ? headerGap : gap;
   const containing = occluders.find(({ element }) => element.contains(trigger))?.rect ?? anchor;
@@ -197,7 +205,9 @@ function connectTooltip(trigger: HTMLElement, content: Content, options: Tooltip
     } else if (!openTimer) {
       start();
       const delayToken = delayed ? '--tooltip-long-open-delay' : '--tooltip-open-delay';
-      const rawDelay = getComputedStyle(document.documentElement).getPropertyValue(delayToken).trim();
+      const rawDelay = getComputedStyle(document.documentElement)
+        .getPropertyValue(delayToken)
+        .trim();
       const parsedDelay = parseFloat(rawDelay);
       const delay = Number.isFinite(parsedDelay)
         ? rawDelay.endsWith('s') && !rawDelay.endsWith('ms')

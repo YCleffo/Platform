@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, useId, useSlots, watch } from 'vue';
-import type { RouteLocationRaw } from 'vue-router';
+import { computed, inject, onBeforeUnmount, ref, shallowRef, useId, useSlots, watch } from 'vue';
+import { routerKey, type RouteLocationRaw } from 'vue-router';
 import { useAppearance } from '@/app/appearance';
 import { AppIcon } from '@/shared/ui/icons';
 import AppScrollArea from '@/shared/ui/surfaces/AppScrollArea.vue';
@@ -43,6 +43,7 @@ const rightOverflow = ref(false);
 const id = useId();
 const { reducedMotion } = useAppearance();
 const slots = useSlots();
+const router = inject(routerKey, null);
 
 function updateOverflow(): void {
   const list = listEl.value;
@@ -72,7 +73,12 @@ const selectedValue = computed(() => {
   }
   return isNavigation.value ? '' : (props.items.find((item) => !item.disabled)?.value ?? '');
 });
-const indicatorValue = computed(() => draggedTab.value?.dataset.tabValue ?? selectedValue.value);
+// A guard can refuse navigation. Route tabs follow the actual visible page.
+const indicatorValue = computed(() =>
+  isNavigation.value
+    ? selectedValue.value
+    : (draggedTab.value?.dataset.tabValue ?? selectedValue.value),
+);
 
 function tabbable(item: AppTabItem): boolean {
   return !item.disabled && item.value === selectedValue.value;
@@ -97,7 +103,16 @@ function select(item: AppTabItem, live = false): void {
   else transitionTab(update);
 }
 
-let gesture: { pointer: number; x: number; y: number; tab: HTMLElement } | undefined;
+interface TabGesture {
+  pointer: number;
+  x: number;
+  y: number;
+  tab: HTMLElement;
+  initialValue: string;
+  initialPath?: string;
+  pushed: boolean;
+}
+let gesture: TabGesture | undefined;
 let suppressClick = false;
 
 function onPointerDown(event: PointerEvent): void {
@@ -122,7 +137,15 @@ function onPointerDown(event: PointerEvent): void {
       tab.dataset.tabValue !== selectedValue.value)
   )
     return;
-  gesture = { pointer: event.pointerId, x: event.clientX, y: event.clientY, tab };
+  gesture = {
+    pointer: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    tab,
+    initialValue: selectedValue.value,
+    pushed: false,
+    initialPath: isNavigation.value ? router?.currentRoute.value.fullPath : undefined,
+  };
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -143,8 +166,28 @@ function onPointerMove(event: PointerEvent): void {
   const target = tabAt(event) ?? previous ?? gesture.tab;
   if (target === previous) return;
   draggedTab.value = target;
+  revealTab(target.getBoundingClientRect());
+  updateOverflow();
   const item = props.items.find(({ value }) => value === target.dataset.tabValue);
-  if (item) select(item, true);
+  if (!item || item.disabled) return;
+  if (!isNavigation.value) {
+    select(item, true);
+    return;
+  }
+  if (!router || !item.to || !gesture.initialPath) return;
+  const initial = item.value === gesture.initialValue;
+  if (!previous && initial) return;
+  // One continuous drag is one navigation. Keep normal route guards, skip the
+  // click transition, and restore the original query and hash on a reversal.
+  const to = initial ? gesture.initialPath : item.to;
+  if (initial || gesture.pushed) {
+    void router.replace(to);
+  } else {
+    const current = gesture;
+    void router.push(to).then((failure) => {
+      if (!failure) current.pushed = true;
+    });
+  }
 }
 
 function tabAt(event: PointerEvent): HTMLElement | undefined {
@@ -169,12 +212,30 @@ function tabAt(event: PointerEvent): HTMLElement | undefined {
 
 function endPointer(event: PointerEvent, commit = false): void {
   if (gesture?.pointer !== event.pointerId) return;
+  finishGesture(commit);
+}
+
+function finishGesture(commit: boolean): void {
+  const start = gesture;
   const target = draggedTab.value;
   gesture = undefined;
   draggedTab.value = undefined;
-  if (!commit || !target) return;
-  target.focus({ preventScroll: true });
-  if (isNavigation.value) target.click();
+  if (!start || !target) return;
+  const returned = target.dataset.tabValue === start.initialValue;
+  if (commit && !returned) {
+    target.focus({ preventScroll: true });
+    return;
+  }
+  if (start.initialPath && router) {
+    // Discard the extra history step on a reversal or cancellation. If a
+    // guard is still pending, replacing the initial URL cancels that request.
+    if (start.pushed) router.back();
+    else void router.replace(start.initialPath);
+  } else if (!commit) {
+    const original = props.items.find((item) => item.value === start.initialValue);
+    if (original) select(original, true);
+  }
+  start.tab.focus({ preventScroll: true });
 }
 
 function onLostPointerCapture(event: PointerEvent): void {
@@ -192,9 +253,9 @@ function onClickCapture(event: MouseEvent): void {
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && draggedTab.value && gesture) {
     event.preventDefault();
-    trackEl.value?.releasePointerCapture?.(gesture.pointer);
-    gesture = undefined;
-    draggedTab.value = undefined;
+    const pointer = gesture.pointer;
+    finishGesture(false);
+    if (trackEl.value?.hasPointerCapture?.(pointer)) trackEl.value.releasePointerCapture(pointer);
     return;
   }
   if (isNavigation.value || event.defaultPrevented) return;
@@ -229,7 +290,10 @@ function revealTab(tab: DOMRect): void {
   const list = listEl.value;
   if (!list || list.scrollWidth <= list.clientWidth) return;
   const edge = list.getBoundingClientRect();
-  if (tab.left < edge.left) list.scrollLeft += tab.left - edge.left;
+  // If the current language or available width now fits the whole prefix, restore
+  // the first label instead of leaving a few of its letters outside the viewport.
+  if (list.scrollLeft > 0 && tab.right + list.scrollLeft <= edge.right + 0.5) list.scrollLeft = 0;
+  else if (tab.left < edge.left) list.scrollLeft += tab.left - edge.left;
   else if (tab.right > edge.right) list.scrollLeft += tab.right - edge.right;
 }
 
@@ -253,6 +317,21 @@ function positionIndicator(reveal = false): void {
   updateOverflow();
 }
 
+let lastGeometry = '';
+function onTabResize(): void {
+  const list = listEl.value;
+  const active = trackEl.value?.querySelector<HTMLElement>('.app-tabs__tab--active');
+  const geometry = [
+    list?.clientWidth,
+    list?.scrollWidth,
+    active?.offsetLeft,
+    active?.offsetWidth,
+  ].join(':');
+  // Replacing an equal set of options must not undo a deliberate horizontal scroll.
+  positionIndicator(!gesture && geometry !== lastGeometry);
+  lastGeometry = geometry;
+}
+
 const enteringPanel = ref('');
 watch(selectedValue, (value) => {
   enteringPanel.value = value;
@@ -269,7 +348,7 @@ watch(
   ([track], _previous, onCleanup) => {
     positionIndicator();
     if (!track || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => positionIndicator());
+    const observer = new ResizeObserver(onTabResize);
     observer.observe(track);
     if (listEl.value) observer.observe(listEl.value);
     track.querySelectorAll('.app-tabs__tab').forEach((tab) => observer.observe(tab));
@@ -389,11 +468,8 @@ watch(
 <style scoped>
 .app-tabs {
   --app-tabs-indicator-duration: var(--motion-tab-duration);
-  --app-tabs-overflow-shadow: color-mix(
-    in srgb,
-    var(--text-1) calc(24% * var(--ui-shadow-strength)),
-    transparent
-  );
+  --tab-hit-inset: 0px;
+  padding: var(--space-2);
   position: relative;
   min-width: 0;
   max-width: 100%;
@@ -401,38 +477,7 @@ watch(
 
 .app-tabs__scroll {
   min-width: 0;
-}
-
-.app-tabs::before,
-.app-tabs::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset-block: var(--space-4);
-  inline-size: var(--space-12);
-  pointer-events: none;
-  border-radius: var(--radius-control-s);
-  opacity: 0;
-  transition:
-    opacity var(--motion-fast-duration) var(--motion-ease),
-    var(--theme-transition);
-}
-
-.app-tabs::before {
-  left: var(--space-4);
-  box-shadow: inset var(--space-8) 0 var(--space-8) calc(-1 * var(--space-8))
-    var(--app-tabs-overflow-shadow);
-}
-
-.app-tabs::after {
-  right: var(--space-4);
-  box-shadow: inset calc(-1 * var(--space-8)) 0 var(--space-8) calc(-1 * var(--space-8))
-    var(--app-tabs-overflow-shadow);
-}
-
-.app-tabs[data-overflow-left]::before,
-.app-tabs[data-overflow-right]::after {
-  opacity: 1;
+  margin-block: calc(-1 * var(--tab-hit-inset));
 }
 
 .app-tabs__track {
@@ -455,10 +500,11 @@ watch(
   --tab-width: 0px;
   --tab-height: 0px;
   z-index: -1;
-  top: 0;
+  top: var(--tab-hit-inset);
   left: 0;
   inline-size: var(--tab-width);
-  block-size: var(--tab-height);
+  block-size: calc(var(--tab-height) - 2 * var(--tab-hit-inset));
+  border-radius: var(--radius-control-s);
   transform: translate3d(var(--tab-x), var(--tab-y), 0);
   transition:
     var(--theme-transition),
@@ -495,7 +541,7 @@ watch(
   gap: var(--space-6);
   min-width: 0;
   min-height: var(--control-h-s);
-  padding: var(--space-4) var(--space-12);
+  padding: var(--space-2) var(--space-8);
   border: 0;
   border-radius: var(--radius-control-s);
   background: transparent;
@@ -511,8 +557,8 @@ watch(
 }
 
 .app-tabs--s .app-tabs__tab {
-  min-height: var(--control-h-s);
-  padding: var(--space-2) var(--space-10);
+  min-height: var(--control-size-xs);
+  padding-inline: var(--space-6);
   font-size: var(--type-body-small-size);
   letter-spacing: var(--type-body-small-tracking);
   line-height: var(--type-body-small-line);
@@ -525,7 +571,7 @@ watch(
 
 .app-tabs:not(.app-tabs--dragging)
   .app-tabs__tab:hover:not(.app-tabs__tab--active, :disabled, [aria-disabled='true']) {
-  background: var(--surface-hover);
+  background-color: var(--surface-hover);
   color: var(--text-1);
 }
 
@@ -534,7 +580,7 @@ watch(
 }
 
 .app-tabs:not(.app-tabs--dragging) .app-tabs__tab:active:not(:disabled, [aria-disabled='true']) {
-  background: var(--accent-soft-2);
+  background-color: var(--accent-soft-2);
   color: var(--accent-text);
 }
 
@@ -562,15 +608,20 @@ watch(
 
 .app-tabs--scrollable .app-tabs__tab {
   flex: 0 0 auto;
-  min-width: var(--action-touch-min);
-  min-height: var(--action-touch-min);
 }
 
-@media (pointer: coarse), (max-width: 767px) {
+@media (pointer: coarse) {
+  /* Keep the 44px hit area and trim only the visible capsule. */
+  .app-tabs {
+    --tab-hit-inset: var(--space-6);
+  }
+
   .app-tabs__tab,
   .app-tabs--s .app-tabs__tab {
     min-width: var(--action-touch-min);
     min-height: var(--action-touch-min);
+    border-block: var(--tab-hit-inset) solid transparent;
+    background-clip: padding-box;
   }
 }
 </style>

@@ -14,7 +14,10 @@ const options = [
 </script>
 
 <template>
-  <AppSettingsSection :title="t('navigationPreferences.title')">
+  <AppSettingsSection
+    :title="t('navigationPreferences.title')"
+    title-visually-hidden
+  >
     <AppSettingsSwitchRow
       v-for="option in options"
       :key="option.key"

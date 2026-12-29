@@ -192,7 +192,7 @@ watch([root, descriptor], ([element, file], _old, cleanup) => {
       :mime="mime"
       :file="descriptor"
       :collection="collection"
-      :compact-actions="compactActions"
+      :compact-actions="compactActions ? 'external' : false"
     />
     <AppButton
       icon="eye"

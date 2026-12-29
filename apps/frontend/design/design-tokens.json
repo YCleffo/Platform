@@ -495,8 +495,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 28,
-            "lineHeight": 36,
+            "fontSize": 16,
+            "lineHeight": 22,
             "letterSpacing": "-1%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -509,8 +509,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 22,
-            "lineHeight": 28,
+            "fontSize": 13,
+            "lineHeight": 18,
             "letterSpacing": "-0.5%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -523,8 +523,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 18,
-            "lineHeight": 24,
+            "fontSize": 13,
+            "lineHeight": 17,
             "letterSpacing": "-0.25%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -537,8 +537,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 16,
-            "lineHeight": 22,
+            "fontSize": 12,
+            "lineHeight": 16,
             "letterSpacing": "0%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -552,8 +552,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -566,8 +566,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -580,8 +580,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 13,
-              "lineHeight": 19,
+              "fontSize": 12,
+              "lineHeight": 17,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -594,8 +594,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 13,
-              "lineHeight": 19,
+              "fontSize": 12,
+              "lineHeight": 17,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -608,8 +608,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -622,8 +622,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -666,8 +666,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -680,8 +680,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 13,
-              "lineHeight": 19,
+              "fontSize": 12,
+              "lineHeight": 17,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -694,8 +694,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -710,8 +710,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 13,
-              "lineHeight": 18,
+              "fontSize": 12,
+              "lineHeight": 16,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -724,8 +724,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0.5%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -740,8 +740,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Semi Bold",
-              "fontSize": 28,
-              "lineHeight": 32,
+              "fontSize": 14,
+              "lineHeight": 20,
               "letterSpacing": "-1%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -772,8 +772,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 13,
-              "lineHeight": 18,
+              "fontSize": 12,
+              "lineHeight": 16,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -786,8 +786,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -802,8 +802,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -816,8 +816,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -833,8 +833,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 24,
-            "lineHeight": 30,
+            "fontSize": 16,
+            "lineHeight": 22,
             "letterSpacing": "-1%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -847,8 +847,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 19,
-            "lineHeight": 25,
+            "fontSize": 13,
+            "lineHeight": 18,
             "letterSpacing": "-0.5%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -861,8 +861,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 17,
-            "lineHeight": 22,
+            "fontSize": 13,
+            "lineHeight": 17,
             "letterSpacing": "-0.25%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -875,8 +875,8 @@
           "$value": {
             "fontFamily": "Inter",
             "fontWeight": "Semi Bold",
-            "fontSize": 15,
-            "lineHeight": 20,
+            "fontSize": 12,
+            "lineHeight": 16,
             "letterSpacing": "0%",
             "paragraphSpacing": 0,
             "paragraphIndent": 0,
@@ -890,8 +890,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -904,8 +904,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -918,8 +918,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 13,
-              "lineHeight": 18,
+              "fontSize": 12,
+              "lineHeight": 16,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -932,8 +932,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 13,
-              "lineHeight": 18,
+              "fontSize": 12,
+              "lineHeight": 16,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -946,8 +946,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -960,8 +960,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1004,8 +1004,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1018,8 +1018,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 13,
-              "lineHeight": 18,
+              "fontSize": 12,
+              "lineHeight": 16,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1032,8 +1032,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1048,8 +1048,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Semi Bold",
-              "fontSize": 24,
-              "lineHeight": 28,
+              "fontSize": 14,
+              "lineHeight": 20,
               "letterSpacing": "-0.5%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1080,8 +1080,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 13,
-              "lineHeight": 18,
+              "fontSize": 12,
+              "lineHeight": 16,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1094,8 +1094,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Medium",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1110,8 +1110,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 14,
-              "lineHeight": 20,
+              "fontSize": 13,
+              "lineHeight": 18,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1124,8 +1124,8 @@
             "$value": {
               "fontFamily": "Inter",
               "fontWeight": "Regular",
-              "fontSize": 12,
-              "lineHeight": 16,
+              "fontSize": 11,
+              "lineHeight": 14,
               "letterSpacing": "0%",
               "paragraphSpacing": 0,
               "paragraphIndent": 0,
@@ -1367,6 +1367,16 @@
         "Button": {
           "S": {
             "Vertical": {
+              "$value": 4,
+              "$type": "number"
+            },
+            "Horizontal": {
+              "$value": 8,
+              "$type": "number"
+            }
+          },
+          "M": {
+            "Vertical": {
               "$value": 6,
               "$type": "number"
             },
@@ -1375,23 +1385,13 @@
               "$type": "number"
             }
           },
-          "M": {
+          "L": {
             "Vertical": {
-              "$value": 10,
+              "$value": 8,
               "$type": "number"
             },
             "Horizontal": {
               "$value": 16,
-              "$type": "number"
-            }
-          },
-          "L": {
-            "Vertical": {
-              "$value": 12,
-              "$type": "number"
-            },
-            "Horizontal": {
-              "$value": 20,
               "$type": "number"
             }
           }
@@ -1399,31 +1399,31 @@
         "Input": {
           "S": {
             "Vertical": {
-              "$value": 6,
+              "$value": 4,
               "$type": "number"
             },
             "Horizontal": {
-              "$value": 12,
+              "$value": 8,
               "$type": "number"
             }
           },
           "M": {
             "Vertical": {
-              "$value": 10,
+              "$value": 6,
               "$type": "number"
             },
             "Horizontal": {
-              "$value": 16,
+              "$value": 10,
               "$type": "number"
             }
           },
           "L": {
             "Vertical": {
-              "$value": 12,
+              "$value": 8,
               "$type": "number"
             },
             "Horizontal": {
-              "$value": 20,
+              "$value": 12,
               "$type": "number"
             }
           }
@@ -1448,15 +1448,15 @@
         },
         "Card": {
           "Compact": {
-            "$value": 16,
+            "$value": 12,
             "$type": "number"
           },
           "Default": {
-            "$value": 20,
+            "$value": 16,
             "$type": "number"
           },
           "Large": {
-            "$value": 24,
+            "$value": 20,
             "$type": "number"
           }
         },
@@ -1472,19 +1472,19 @@
         },
         "Page": {
           "Mobile Horizontal": {
-            "$value": 18,
+            "$value": 12,
             "$type": "number"
           },
           "Mobile Vertical": {
-            "$value": 16,
+            "$value": 10,
             "$type": "number"
           },
           "Tablet": {
-            "$value": 24,
+            "$value": 18,
             "$type": "number"
           },
           "Desktop": {
-            "$value": 32,
+            "$value": 24,
             "$type": "number"
           }
         }
@@ -1594,11 +1594,11 @@
             "$type": "number"
           },
           "M": {
-            "$value": 20,
+            "$value": 18,
             "$type": "number"
           },
           "L": {
-            "$value": 24,
+            "$value": 20,
             "$type": "number"
           },
           "XL": {
@@ -1608,21 +1608,21 @@
         },
         "Control Height": {
           "S": {
-            "$value": 32,
+            "$value": 28,
             "$type": "number"
           },
           "M": {
-            "$value": 44,
+            "$value": 34,
             "$type": "number",
             "$description": "Default field, action and icon button height."
           },
           "L": {
-            "$value": 48,
+            "$value": 40,
             "$type": "number"
           }
         },
         "Mobile Bottom Nav": {
-          "$value": 72,
+          "$value": 60,
           "$type": "number"
         }
       }

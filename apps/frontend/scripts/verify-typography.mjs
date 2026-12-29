@@ -242,7 +242,16 @@ await context.route('**/fixture/student-code.txt', (route) =>
   route.fulfill({ contentType: 'text/plain', body: educationFixture.fileText }),
 );
 const workspace = workspaceFixture(
-  ['activity', 'chat', 'device_management', 'education', 'media', 'notifications', 'storage', 'workspace'],
+  [
+    'activity',
+    'chat',
+    'device_management',
+    'education',
+    'media',
+    'notifications',
+    'storage',
+    'workspace',
+  ],
   [{ id: organizationId, name: 'Style fixture' }],
 );
 await context.route('**/api/**', async (route) => {
@@ -259,7 +268,12 @@ await context.route('**/api/**', async (route) => {
     return core({ items: [{ id: organizationId, name: 'Style fixture' }], personId });
   if (path === '/api/chat/rooms' || path.startsWith('/api/chat/rooms/'))
     assert.equal(req.headers()['x-platform-organization'], organizationId);
-  if (path === '/api/chat/rooms') return core({ items: [room], hasMore: false, offset: 0 });
+  if (path === '/api/chat/rooms')
+    return core({
+      items: url.searchParams.get('tab') === 'unread' ? [] : [room],
+      hasMore: false,
+      offset: 0,
+    });
   if (path === `/api/chat/rooms/${roomId}`) return core(room);
   if (path === '/api/workspace/context') return core(workspace.context);
   if (path === '/api/auth/me/capabilities') return core(workspace.capabilities);
@@ -291,24 +305,42 @@ await context.route('**/api/**', async (route) => {
       organizationId,
       accountId: uuid(6),
       personId,
-      roleContext: { isSuperadmin: true, isOrgAdmin: true, roles: ['core.superadmin'],
-        education: { teacher: false, student: false, parent: false, admin: true } },
+      roleContext: {
+        isSuperadmin: true,
+        isOrgAdmin: true,
+        roles: ['core.superadmin'],
+        education: { teacher: false, student: false, parent: false, admin: true },
+      },
       availableModules: workspace.context.availableModules,
       unavailableProviders: [],
       summary: { activeActivities: 1 },
-      widgets: [{
-        id: 'notifications.unread',
-        module: 'notifications',
-        title: ru ? 'Уведомления' : 'Notifications',
-        data: { items: [{
-          id: uuid(845), kind: 'homework_returned', title: 'Geometry',
-          displayTitle: ru ? 'Домашнее задание возвращено на доработку — Geometry' : 'Homework returned for revision — Geometry',
-        }] },
-      }],
-      quickActions: [{
-        key: 'activity.create', module: 'activity', route: '/activities/studio',
-        label: ru ? 'Создать активность' : 'Create activity',
-      }],
+      widgets: [
+        {
+          id: 'notifications.unread',
+          module: 'notifications',
+          title: ru ? 'Уведомления' : 'Notifications',
+          data: {
+            items: [
+              {
+                id: uuid(845),
+                kind: 'homework_returned',
+                title: 'Geometry',
+                displayTitle: ru
+                  ? 'Домашнее задание возвращено на доработку — Geometry'
+                  : 'Homework returned for revision — Geometry',
+              },
+            ],
+          },
+        },
+      ],
+      quickActions: [
+        {
+          key: 'activity.create',
+          module: 'activity',
+          route: '/activities/studio',
+          label: ru ? 'Создать активность' : 'Create activity',
+        },
+      ],
       recentActivity: [],
     });
   }
@@ -1073,6 +1105,52 @@ async function inspect(label) {
         selected.add(node.parentElement);
     }
     const invalid = [];
+
+    if (document.body.innerText.includes('[object Object]'))
+      invalid.push({ role: 'unformatted-object' });
+    const textRange = document.createRange();
+    const measure = document.createElement('canvas').getContext('2d');
+    for (const el of selected) {
+      if (
+        !el.getClientRects().length ||
+        !el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) ||
+        el.closest('[inert],.visually-hidden')
+      )
+        continue;
+      const style = getComputedStyle(el);
+      if (
+        el instanceof HTMLInputElement &&
+        !el.value &&
+        el.placeholder &&
+        ['search', 'text'].includes(el.type)
+      ) {
+        measure.font = style.font || [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        const available =
+          el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const required = measure.measureText(el.placeholder).width;
+        if (required > available + 2)
+          invalid.push({ role: 'placeholder', id: el.id, required, available });
+      }
+      if (
+        !el.closest(
+          '.app-button, .app-badge, .app-radio__label, .app-layout__section-title, th[scope=col], .app-dropdown__value, .app-file-identity',
+        )
+      )
+        continue;
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+        textRange.selectNodeContents(node);
+        if (textRange.getClientRects().length <= 1) continue;
+        for (const match of node.data.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+          textRange.setStart(node, match.index);
+          textRange.setEnd(node, match.index + match[0].length);
+          const rects = Array.from(textRange.getClientRects()).filter((r) => r.width > 0);
+          if (rects.some((r) => Math.abs(r.top - rects[0].top) > 4)) {
+            invalid.push({ role: 'broken-word', word: match[0], class: el.className });
+          }
+        }
+      }
+    }
     const landmarks = document.querySelectorAll('main');
     const headings = [...document.querySelectorAll('main h1')];
     if (landmarks.length !== 1 || headings.length !== 1 || !headings[0]?.textContent?.trim()) {
@@ -1260,7 +1338,7 @@ async function verifyDriveNavigation() {
   await page.setViewportSize({ width: 768, height: 900 });
   await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
   const toolbar = page.locator('.cloud-drive .app-toolbar');
-  await toolbar.getByRole('button', { name: /Тип файла/ }).click();
+  await toolbar.getByRole('button', { name: /^Тип(?:[\s,:]|$)/ }).click();
   await page.locator('[data-menu-id="image"]').click();
   await toolbar.getByRole('button', { name: /Сортировка/ }).click();
   const size = page.locator('[data-menu-id="size:asc"]');
@@ -1768,34 +1846,134 @@ async function assertMessengerFillsViewport() {
   );
 }
 
-async function assertMessengerFolderDrag(touch) {
-  const tabs = page.locator('.uchat__room-tabs');
-  const unread = tabs.locator('[data-tab-value="unread"]');
-  const start = await tabs.getByRole('tab', { selected: true }).boundingBox();
-  const target = await unread.boundingBox();
-  const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
-  const to = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
-  let client;
+async function dragTab(touch, start, target, verify) {
+  const center = async (item) => {
+    const { x, y, width, height } = await item.boundingBox();
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  const from = await center(start);
+  const to = await center(target);
+  const client = touch ? await page.context().newCDPSession(page) : null;
+  const move = async (point) => {
+    if (client)
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
+    else await page.mouse.move(point.x, point.y, { steps: 4 });
+  };
   try {
-    if (touch) {
-      client = await page.context().newCDPSession(page);
+    if (client)
       await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to] });
-    } else {
+    else {
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
-      await page.mouse.move(to.x, to.y);
     }
-    await unread.and(tabs.getByRole('tab', { selected: true })).waitFor();
-    assert.ok((await tabs.getAttribute('class')).includes('app-tabs--dragging'));
+    await move(to);
+    await verify(
+      () => move(from),
+      () => move(to),
+    );
   } finally {
     if (client) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await client.detach();
-    } else {
-      await page.mouse.up();
-    }
+    } else await page.mouse.up();
   }
+}
+
+async function assertMessengerFolderDrag(touch) {
+  const tabs = page.locator('.uchat__room-tabs');
+  const unread = tabs.locator('[data-tab-value="unread"]');
+  const current = tabs.getByRole('tab', { selected: true });
+  const activePanel = page.locator('.uchat__room-panel:not([hidden])');
+  await activePanel.locator('.uchat__room-btn').waitFor();
+  const originalPanel = await activePanel.getAttribute('id');
+  await dragTab(touch, current, unread, async () => {
+    await unread.and(current).waitFor();
+    assert.ok((await tabs.getAttribute('class')).includes('app-tabs--dragging'));
+    await activePanel.getByText(/Чатов пока нет|No conversations yet/).waitFor();
+    assert.notEqual(await activePanel.getAttribute('id'), originalPanel);
+    assert.equal(await activePanel.getAttribute('id'), await unread.getAttribute('aria-controls'));
+    assert.equal(await activePanel.locator('.uchat__room-btn').count(), 0);
+  });
+  await unread.and(current).waitFor();
+  await tabs.locator('[data-tab-value="all"]').click();
+  await activePanel.locator('.uchat__room-btn').waitFor();
+  assert.equal(await activePanel.getAttribute('id'), originalPanel);
+}
+
+async function assertFlatTabs(tabs) {
+  const decorations = await tabs.evaluate((node) => {
+    const track = node.querySelector('.app-tabs__scroll');
+    return [
+      node,
+      track,
+      node.querySelector('.app-tabs__track'),
+      node.querySelector('.app-tabs__indicator'),
+    ].flatMap((part) =>
+      [null, '::before', '::after'].flatMap((pseudo) => {
+        const style = getComputedStyle(part, pseudo);
+        return [
+          style.boxShadow,
+          style.textShadow,
+          style.backgroundImage,
+          style.maskImage,
+          style.filter,
+        ].filter((value) => value !== 'none');
+      }),
+    );
+  });
+  assert.deepEqual(decorations, [], 'No edge shadows or fades over tab text');
+}
+
+async function assertJournalDrag(touch) {
+  const tabs = page.locator('main .app-tabs:has([data-tab-value="journal"])');
+  const journal = tabs.locator('[data-tab-value="journal"]');
+  const next = tabs.locator('[data-tab-value="attendance"]');
+  const week = page.locator('#attendance-week');
+  const picker = page.locator('#education-journal-student');
+  const initialUrl = page.url();
+  const initialPosition = await page.evaluate(() => history.state.position);
+  const attendanceVisible = async () => {
+    await week.waitFor();
+    assert.equal(await picker.count(), 0);
+    assert.equal(await next.getAttribute('aria-current'), 'page');
+    assert.equal(new URL(page.url()).pathname, educationGroupPath + '/attendance');
+  };
+  await tabs.locator('[aria-current="page"][data-tab-value="journal"]').waitFor();
+  await tabs.scrollIntoViewIfNeeded();
+  const metrics = await tabs.evaluate((node) => {
+    const track = node.querySelector('.app-tabs__scroll');
+    const active = node.querySelector('[aria-current="page"]').getBoundingClientRect();
+    const frame = track.getBoundingClientRect();
+    return {
+      height: node.getBoundingClientRect().height,
+      overflow: track.scrollWidth > track.clientWidth,
+      visible: active.left >= frame.left - 1 && active.right <= frame.right + 1,
+    };
+  });
+  assert.ok(metrics.height <= (touch ? 38 : 34) + 1, 'The visual strip stays compact');
+  assert.ok(metrics.overflow && metrics.visible, 'The selected capsule fits a scrollable strip');
+  await assertFlatTabs(tabs);
+  await dragTab(touch, journal, next, async (reverse, forward) => {
+    await attendanceVisible();
+    assert.ok((await tabs.getAttribute('class')).includes('app-tabs--dragging'));
+    await reverse();
+    await picker.waitFor();
+    assert.equal(await week.count(), 0);
+    assert.equal(await journal.getAttribute('aria-current'), 'page');
+    assert.equal(page.url(), initialUrl);
+    await forward();
+    await attendanceVisible();
+  });
+  await attendanceVisible();
+  assert.ok(!(await tabs.getAttribute('class')).includes('app-tabs--dragging'));
+  assert.equal(
+    await page.evaluate(() => history.state.position),
+    initialPosition + 1,
+    'A drag with a reversal adds one history entry',
+  );
+  await page.goBack();
+  await picker.waitFor();
+  assert.equal(page.url(), initialUrl);
 }
 
 async function assertTouchTargets(selectors, label) {
@@ -1874,7 +2052,9 @@ async function verifyTypingLabels() {
     ]) {
       await setAppearance(theme, language, { colorMode: 'default', fontScale: 1.4 });
       assert.equal(
-        await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim()),
+        await page.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue('--ui-font-scale').trim(),
+        ),
         '1.4',
       );
       const trigger = toolbar.locator('[data-typing-selection="mode"] [data-dropdown-trigger]');
@@ -1887,9 +2067,15 @@ async function verifyTypingLabels() {
       await page.locator('.uact-arena__input').focus();
       await page.locator('.uact-arena--zen-focus').waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      const report = await new AxeBuilder({ page }).include('.uact-arena')
-        .withRules(['color-contrast', 'button-name', 'label']).analyze();
-      assert.deepEqual(report.violations.map(({ id }) => id), [], `Typing controls in ${language}`);
+      const report = await new AxeBuilder({ page })
+        .include('.uact-arena')
+        .withRules(['color-contrast', 'button-name', 'label'])
+        .analyze();
+      assert.deepEqual(
+        report.violations.map(({ id }) => id),
+        [],
+        `Typing controls in ${language}`,
+      );
       await button.press('Enter');
       assert.equal(await button.getAttribute('aria-pressed'), 'false');
     }
@@ -1914,17 +2100,32 @@ async function verifyDashboardLabels() {
     ]) {
       await setAppearance(theme, language, appearance);
       const ru = language === 'ru';
-      const heading = ru ? 'Домашнее задание возвращено на доработку — Geometry' : 'Homework returned for revision — Geometry';
+      const heading = ru
+        ? 'Домашнее задание возвращено на доработку — Geometry'
+        : 'Homework returned for revision — Geometry';
       await dashboard.getByText(heading, { exact: true }).waitFor();
-      const action = dashboard.getByRole('button', { name: ru ? 'Создать активность' : 'Create activity', exact: true });
+      const action = dashboard.getByRole('button', {
+        name: ru ? 'Создать активность' : 'Create activity',
+        exact: true,
+      });
       await action.focus();
       await page.keyboard.press('Tab');
       await page.keyboard.press('Shift+Tab');
-      assert.ok(await action.evaluate((node) => node === document.activeElement && node.matches(':focus-visible')));
+      assert.ok(
+        await action.evaluate(
+          (node) => node === document.activeElement && node.matches(':focus-visible'),
+        ),
+      );
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      const report = await new AxeBuilder({ page }).include('.ws-dashboard__grid')
-        .withRules(['color-contrast', 'button-name', 'link-name']).analyze();
-      assert.deepEqual(report.violations.map(({ id }) => id), [], 'Workspace dashboard labels');
+      const report = await new AxeBuilder({ page })
+        .include('.ws-dashboard__grid')
+        .withRules(['color-contrast', 'button-name', 'link-name'])
+        .analyze();
+      assert.deepEqual(
+        report.violations.map(({ id }) => id),
+        [],
+        'Workspace dashboard labels',
+      );
     }
   } finally {
     await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
@@ -1969,9 +2170,14 @@ async function verifyGlobalSearchLayout() {
   const shadows = [];
   for (const strength of ['none', 'subtle', 'strong']) {
     await setAppearance('dark', 'en', { shadows: strength });
-    shadows.push(await categories.evaluate((node) => getComputedStyle(node, '::after').boxShadow));
+    shadows.push(
+      await categories.evaluate((node) =>
+        getComputedStyle(node).getPropertyValue('--ui-shadow-strength'),
+      ),
+    );
+    await assertFlatTabs(categories);
   }
-  assert.equal(new Set(shadows).size, 3, 'Tab edge shadows follow shadow intensity');
+  assert.equal(new Set(shadows).size, 3, 'Shadow presets apply without painting tab edges');
   await setAppearance('dark', 'en', { fontScale: 1, animations: true, shadows: 'normal' });
   await page.setViewportSize({ width: 1440, height: 1000 });
 }
@@ -2086,7 +2292,7 @@ async function educationMatrix(label) {
     }
     if (label === `${educationGroupPath}/journal?view=table`) {
       const matrix = page.locator('.edu-journal-matrix');
-      const lessonResults = page.locator('main .app-data-table--mobile-list');
+      const lessonResults = page.locator('main .app-data-table__accordion--embedded');
       await (width < 768 ? lessonResults : matrix).waitFor();
       assert.equal(await (width < 768 ? matrix : lessonResults).count(), 0);
       assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
@@ -2155,7 +2361,7 @@ async function verifyCompactGroup() {
   const teacherOptions = page.getByRole('group', { name: 'Преподаватели группы' });
   const rowActions = firstRow.getByRole('button').and(firstRow.locator('[aria-haspopup="dialog"]'));
   const groupAssignments = page.getByRole('button', {
-    name: 'Программа и преподаватели',
+    name: 'Назначения',
     exact: true,
   });
   for (const width of [393, 320]) {
@@ -2231,7 +2437,7 @@ async function verifyCompactGroup() {
   await openStyleRoute(educationGroupPath, '[data-student-id]');
   if ((await groupAssignments.getAttribute('aria-expanded')) !== 'true')
     await groupAssignments.click();
-  await page.getByText('Программа не назначена', { exact: true }).waitFor();
+  await page.getByText('Нет программ', { exact: true }).waitFor();
   assert.equal(await page.locator('#group-program').count(), 0);
   assert.equal(
     await page.locator('main a[href="/programs"]').count(),
@@ -2566,10 +2772,7 @@ async function openStyleRoute(path, selector) {
         !document.querySelector('.app-layout__page--transitioning')
       );
     }, expected.pathname + expected.search);
-    if (
-      expected.pathname === '/people' &&
-      (await page.evaluate(() => matchMedia('(max-width: 767px)').matches))
-    ) {
+    if (expected.pathname === '/people') {
       await revealTableRow(
         page.locator(selector).first().locator('xpath=ancestor::*[@data-row-key][1]'),
       );
@@ -2585,7 +2788,344 @@ async function openStyleRoute(path, selector) {
     );
   }
 }
+
+// The viewport alone cannot detect a table squeezed by a sidebar or a zero-height chat history.
+async function verifyContentReflow() {
+  const resize = async (width, height = 900) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  };
+  const layout = await page.evaluate(() => ({
+    theme: document.documentElement.dataset.theme,
+    language: document.documentElement.lang,
+    appearance: JSON.parse(localStorage.getItem('platform.appearance.v1') ?? 'null') ?? {},
+  }));
+  const viewport = page.viewportSize();
+  const toggle = page.locator('.app-workspace-sidebar__toggle');
+  const menu = page.locator('main [data-row-key] [data-context-trigger]').first();
+  const disclosure = page.locator('main [data-row-key] .app-disclosure__trigger').first();
+  const status = page.locator('#assessment-list-status');
+  const compact = page.locator('main .app-data-table__accordion');
+  const assertHeaders = async (selector, labels) => {
+    const cells = page.locator(selector + ' thead th');
+    assert.deepEqual(
+      (await cells.allInnerTexts()).map((text) => text.trim()).filter(Boolean),
+      labels,
+    );
+    const broken = await cells.evaluateAll((nodes) =>
+      nodes
+        .filter((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+          return rects.some((rect) => Math.abs(rect.top - rects[0].top) > 6);
+        })
+        .map((node) => node.innerText),
+    );
+    assert.deepEqual(broken, [], 'Short headings must stay on one line');
+  };
+  try {
+    await setAppearance('light', 'en', { fontScale: 1, animations: false });
+    await resize(1440);
+    await openStyleRoute('/assessments', 'main [data-row-key]');
+    await assertHeaders('main table', [
+      'Test',
+      'Status',
+      'Version',
+      'Questions',
+      'Attempts',
+      'Accuracy',
+    ]);
+    assert.ok((await page.locator('main tbody tr').first().boundingBox()).height < 120);
+    for (const width of [672, 673, 768]) {
+      await resize(width);
+      await compact.waitFor();
+      assert.equal(await page.locator('main table').count(), 0);
+    }
+    await resize(320, 568);
+    const primary = page.locator('main .app-table-toolbar__primary');
+    const controls = primary.getByRole('button', { name: 'More table controls' });
+    assert.equal((await controls.innerText()).trim(), 'Controls');
+    assert.ok(
+      Math.abs((await controls.boundingBox()).width - (await primary.boundingBox()).width) < 1,
+    );
+    await controls.press('Enter');
+    assert.ok(
+      Math.abs((await status.boundingBox()).width - (await primary.boundingBox()).width) < 1,
+    );
+    await controls.press('Enter');
+    await setAppearance('dark', 'ru', { fontScale: 1.4 });
+    await resize(900);
+    await disclosure.press('Enter');
+    assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
+    await menu.press('Enter');
+    await page.locator('[data-menu-id="assign"]').waitFor();
+    assert.deepEqual(
+      await page
+        .locator('[data-menu-id]')
+        .evaluateAll((nodes) => nodes.map((node) => node.dataset.menuId)),
+      ['edit', 'attempts', 'assign'],
+    );
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.matches('[data-context-trigger]'));
+    await page.locator('main .app-table-toolbar__primary button').last().press('Enter');
+    await status.press('ArrowDown');
+    await page.locator('[data-menu-id="PUBLISHED"]').waitFor();
+    assert.equal(await page.getByRole('menuitemradio').count(), 4);
+    assert.ok(
+      await page.getByRole('menuitemradio').evaluateAll((items) =>
+        items.every((item) => {
+          const rect = item.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            if (!walker.currentNode.textContent.trim()) continue;
+            range.selectNodeContents(walker.currentNode);
+            const lines = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+            if (lines.some((line) => Math.abs(line.y - lines[0].y) > 4)) return false;
+          }
+          return rect.left >= 0 && rect.right <= innerWidth + 1;
+        }),
+      ),
+      'Dropdown options fit the screen and their complete labels',
+    );
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'assessment-list-status');
+    assert.match(await status.innerText(), /Опубликован/);
+    await disclosure.waitFor();
+    if ((await disclosure.getAttribute('aria-expanded')) === 'false')
+      await disclosure.press('Enter');
+    await toggle.click();
+    await page.locator('main table').waitFor();
+    await assertHeaders('main table', [
+      'Тест',
+      'Статус',
+      'Версия',
+      'Вопросы',
+      'Попытки',
+      'Точность',
+    ]);
+    assert.equal(await page.locator('main tbody tr [data-context-trigger]').count(), 1);
+    await toggle.click();
+    await compact.waitFor();
+    assert.equal(await disclosure.getAttribute('aria-expanded'), 'true');
+    assert.match(await status.innerText(), /Опубликован/);
+
+    await openStyleRoute(educationGroupPath + '/journal?view=table', '#education-journal-student');
+    const matrix = page.locator('.edu-journal-matrix');
+    await page.locator('main .app-data-table__accordion--embedded').first().waitFor();
+    assert.equal(await matrix.count(), 0);
+    await toggle.click();
+    await matrix.waitFor();
+    const headings = (await matrix.locator('thead th').allInnerTexts()).map((text) => text.trim());
+    assert.match(headings[1], /^4\s+ноя/);
+    await assertHeaders('.edu-journal-matrix', [
+      'Ученик',
+      headings[1],
+      'Освоено',
+      'Явка',
+      'Пропуски',
+    ]);
+    await toggle.click();
+    await matrix.waitFor({ state: 'detached' });
+    assert.match(page.url(), /view=table/);
+    await resize(320, 568);
+    const student = page.locator('#education-journal-student');
+    const picker = await student.boundingBox();
+    const download = await page
+      .locator('main .app-toolbar')
+      .filter({ has: student })
+      .locator('.app-toolbar__actions button')
+      .boundingBox();
+    assert.ok(
+      Math.abs(download.y - picker.y) < 1 &&
+        Math.abs(download.height - picker.height) < 1 &&
+        picker.width > 220 &&
+        download.x > picker.x + picker.width,
+      'The journal picker fills the space beside the aligned export control',
+    );
+    await page.getByRole('banner').locator('[data-page-back]').waitFor();
+    assert.equal(await page.locator('main [data-page-back]').count(), 0);
+    const rows = page.locator('main .app-data-table__accordion--embedded [data-row-key]');
+    const first = rows.first();
+    const summary = first.getByRole('button');
+    await summary.waitFor();
+    assert.equal(await summary.getAttribute('aria-expanded'), 'false');
+    assert.equal(await summary.locator('.app-badge').innerText(), 'Освоено');
+    assert.doesNotMatch(await first.innerText(), /Посещаемость|Результаты|Публикация/);
+    const header = page
+      .locator('main .app-page-section')
+      .filter({ has: page.locator('.app-data-table__accordion--embedded') })
+      .first()
+      .locator('.app-page-section__header');
+    assert.ok(
+      await header.evaluate((node) => {
+        const title = node.querySelector('h2, h3').getBoundingClientRect();
+        const date = node.querySelector('.app-secondary-text');
+        const bounds = date.getBoundingClientRect();
+        return (
+          bounds.top >= title.bottom - 1 &&
+          bounds.top - title.bottom <= 4 &&
+          bounds.height <= parseFloat(getComputedStyle(date).lineHeight) + 1
+        );
+      }),
+      'Keep the lesson schedule on one line immediately below the title',
+    );
+    const fontSize = (element) =>
+      element.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+    assert.ok(
+      (await fontSize(page.locator('.app-layout__section-title'))) > (await fontSize(student)),
+      'The page title must stay larger than the picker at 320px',
+    );
+    await summary.press('Enter');
+    const details = first.getByRole('region');
+    await details.getByText('Присутствует', { exact: true }).waitFor();
+    await details.getByText('Опубликован', { exact: true }).waitFor();
+    const lessonLink = details.getByRole('link');
+    assert.ok(
+      (await lessonLink.getAttribute('href')).endsWith(
+        '#result-student-' + (await first.getAttribute('data-row-key')),
+      ),
+    );
+    await lessonLink.press('Escape');
+    await details.waitFor({ state: 'hidden' });
+    assert.ok(await summary.evaluate((element) => element === document.activeElement));
+    await assertJournalDrag(false);
+    await setTouchEmulation(true);
+    try {
+      await openStyleRoute(
+        educationGroupPath + '/journal?view=table',
+        '#education-journal-student',
+      );
+      await assertJournalDrag(true);
+    } finally {
+      await setTouchEmulation(false);
+    }
+    await openStyleRoute('/calendar', '.app-calendar__picker');
+    const calendarRow = page.locator('.app-calendar__nav');
+    const dateControls = await calendarRow
+      .locator(':scope > :is(button, .app-calendar__picker)')
+      .evaluateAll((controls) =>
+        controls.slice(0, 3).map((control) => {
+          const box = control.getBoundingClientRect();
+          return box.top + box.height / 2;
+        }),
+      );
+    assert.equal(dateControls.length, 3);
+    assert.ok(
+      Math.max(...dateControls) - Math.min(...dateControls) < 1,
+      'Period arrows stay beside the date',
+    );
+    await openStyleRoute(educationGroupPath + '/attendance', '#attendance-week');
+    const date = page.locator('#attendance-week');
+    for (const width of [320, 360, 375, 393]) {
+      await resize(width, 680);
+      await date.focus();
+      assert.ok(
+        await date.evaluate(
+          (input) => input.value.length >= 8 && input.scrollWidth <= input.clientWidth + 1,
+        ),
+        'The entire date stays visible',
+      );
+    }
+    const before = await date.inputValue();
+    await page.locator('.edu-week-nav__actions > button').last().press('Enter');
+    await page.waitForFunction(
+      (before) => document.querySelector('#attendance-week')?.value !== before,
+      before,
+    );
+    assert.ok(
+      await date.evaluate(
+        (input) => input.value.length >= 8 && input.scrollWidth <= input.clientWidth + 1,
+      ),
+    );
+
+    await resize(1440);
+    await setAppearance('light', 'en', { fontScale: 1 });
+    await openStyleRoute('/admin/profile/consents', '.core-consents');
+    await resize(320, 680);
+    await setAppearance('dark', 'ru', { fontScale: 1.4 });
+    await page.waitForFunction(() => {
+      const active = document.querySelector('main .app-tabs__tab--active');
+      if (!active) return false;
+      const box = active.closest('.app-tabs').getBoundingClientRect(),
+        label = active.getBoundingClientRect();
+      return label.left >= box.left - 1 && label.right <= box.right + 1;
+    });
+    await openStyleRoute('/workspace', 'main h1');
+    const search = page.getByTestId('header-search-trigger');
+    await search.press('Enter');
+    await page.waitForFunction(() => document.activeElement?.id === 'global-search-input');
+    await page.keyboard.type('abc');
+    assert.equal(await page.locator('#global-search-input').inputValue(), 'abc');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('[data-header-search-trigger]'),
+    );
+
+    const draft = 'Тестовое сообщение для проверки переноса.';
+    for (const path of ['/chat/', '/messages/', '/student/messages/']) {
+      await resize(768, 1024);
+      await openStyleRoute(path + roomId, '#uchat-composer');
+      const field = page.locator('#uchat-composer');
+      await field.fill(draft);
+      await field.evaluate((node) => node.setSelectionRange(4, 7));
+      const original = await field.elementHandle();
+      for (const [width, height] of [
+        [768, 1024],
+        [1024, 768],
+        [767, 1024],
+        [568, 320],
+        [320, 568],
+      ]) {
+        await resize(width, height);
+        assert.ok(
+          await original.evaluate((node, draft) => {
+            const history = document.querySelector('.uchat__timeline').getBoundingClientRect();
+            const input = node.getBoundingClientRect();
+            const send = node
+              .closest('.uchat__composer-row')
+              .querySelector(':scope > button:last-child')
+              .getBoundingClientRect();
+            const fixed = document.querySelector('.app-bottom-nav')?.getBoundingClientRect();
+            const bottom = fixed?.height ? fixed.top : innerHeight;
+            return (
+              node.isConnected &&
+              node.value === draft &&
+              node.selectionStart === 4 &&
+              node.selectionEnd === 7 &&
+              input.width >= 100 &&
+              history.height > 40 &&
+              history.bottom <= input.top + 1 &&
+              send.height >= 40 &&
+              send.bottom <= bottom + 1 &&
+              send.right <= innerWidth + 1 &&
+              input.height <= Math.max(innerHeight * 0.24, 80)
+            );
+          }, draft),
+          path + ' preserves draft, caret, history and send control at ' + width,
+        );
+      }
+      await field.fill('');
+      await original.dispose();
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+    await setAppearance(layout.theme, layout.language, {
+      animations: true,
+      fontScale: 1,
+      ...layout.appearance,
+    });
+  }
+}
+
 async function verifyEducationRoutes() {
+  await verifyContentReflow();
   for (const [path, selector] of educationRoutes) {
     if (path.startsWith('/assessments/') && path.endsWith(educationFixture.assessmentAttemptId)) {
       educationFixture.enableResults();
@@ -2811,6 +3351,9 @@ async function verifyEducationInteractions() {
 mkdirSync(artifacts, { recursive: true });
 try {
   await page.goto(base + '/', { waitUntil: 'networkidle' });
+  await page.waitForFunction(
+    () => !!document.querySelector('#app')?.__vue_app__?.config.globalProperties.$router,
+  );
   // Read the registered routes, including records built with map/spread.
   const named = new Map(
     await page.evaluate(() => {
@@ -3002,12 +3545,14 @@ try {
     await page.getByRole('menuitemradio', { name: 'Last 90 days', exact: true }).click();
     await page.locator('.app-bar-chart__column').nth(89).waitFor();
     assert.equal(await page.locator('.app-bar-chart__column').count(), 90);
-    const chartData = page.locator('.app-bar-chart details');
-    await chartData.locator('summary').focus();
+    const chartData = page.locator('.app-bar-chart .app-disclosure');
+    const trigger = chartData.locator('button[aria-expanded]');
+    await trigger.focus();
     await page.keyboard.press('Enter');
-    assert.equal(await chartData.locator('li').count(), 90);
-    assert.equal(await chartData.evaluate((node) => node.open), true);
-    await chartData.locator('summary').press('Enter');
+    assert.equal(await chartData.getByRole('listitem').count(), 90);
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+    await trigger.press('Space');
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
     await educationMatrix('commercial analytics 90 days');
     await setAppearance('light', 'en', {
       colorMode: 'default',

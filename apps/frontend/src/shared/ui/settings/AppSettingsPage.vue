@@ -103,7 +103,7 @@ function finishTransition(element: Element) {
     ? ([...element.querySelectorAll<HTMLElement>('[data-settings-section-link]')].find(
         (link) => link.dataset.settingsSectionLink === previousSection,
       ) ?? element.querySelector<HTMLElement>('[data-settings-section-link]'))
-    : element.querySelector<HTMLElement>('[data-page-back]');
+    : element.ownerDocument.querySelector<HTMLElement>('[data-page-back]');
   target?.focus({ preventScroll: true });
 }
 
@@ -158,7 +158,7 @@ const saveText = computed(() => {
       >
         <Transition
           :name="direction"
-          mode="out-in"
+          @leave="(_element, done) => done()"
           @before-enter="startTransition"
           @after-enter="finishTransition"
         >
@@ -237,11 +237,6 @@ const saveText = computed(() => {
 
 .app-settings-page-frame__content {
   display: contents;
-}
-
-.app-settings-page-frame:not(.app-settings-page-frame--split)[data-app-page-transition] {
-  display: block;
-  overflow-x: clip;
 }
 
 .app-settings-page-frame--split {

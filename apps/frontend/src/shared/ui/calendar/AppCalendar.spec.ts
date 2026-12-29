@@ -8,6 +8,7 @@ import {
   calendarIncludesToday,
   calendarItemsByDay,
   calendarMaxEnd,
+  calendarPeriodLabel,
   shiftCalendarPeriod,
   type AppCalendarItem,
 } from './calendarModel';
@@ -29,6 +30,21 @@ const note: AppCalendarItem = {
 };
 
 describe('shared calendar', () => {
+  it('keeps dates unambiguous when the visible period is shortened', () => {
+    const week = { date: '2026-11-04', mode: 'week' as const };
+    for (const locale of ['ru', 'en']) {
+      const full = calendarPeriodLabel(week, locale);
+      const short = calendarPeriodLabel(week, locale, true);
+      expect(full).toContain('2026');
+      expect(short).toContain('2');
+      expect(short).toContain('8');
+      expect(short.length).toBeLessThan(full.length);
+      const newYear = calendarPeriodLabel({ date: '2026-12-30', mode: 'week' }, locale, true);
+      expect(newYear).toContain('26');
+      expect(newYear).toContain('27');
+    }
+  });
+
   it('shows Today only outside the displayed period', () => {
     const date = '2026-11-14';
     expect(calendarIncludesToday({ date, mode: 'day' }, '2026-11-13')).toBe(false);

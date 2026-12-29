@@ -38,7 +38,7 @@ async function registerPending(page, email) {
   check(Object.keys(body).length === 2 && body.email === email && body.locale === 'en',
     'registration only sends the address and locale');
   if (response.status() !== 202) throw new Error(`Register failed: HTTP ${response.status()}`);
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
+  await page.getByRole('heading', { name: 'Check email' }).waitFor({ timeout: 20_000 });
   const notice = page.getByRole('main').getByRole('status').filter({
     hasText: /^If you’re registering for the first time, follow the link in the email to set your password\./,
   });
@@ -161,13 +161,13 @@ async function main() {
     await registerPending(resendPage, resendEmail);
     const initialToken = await waitForVerificationToken(MAILPIT, resendEmail);
     await confirmEmail(resendPage, 'invalid-token', PASSWORD);
-    await resendPage.getByRole('heading', { name: 'Could not confirm email' }).waitFor({ timeout: 20_000 });
+    await resendPage.getByRole('heading', { name: 'Verification failed' }).waitFor({ timeout: 20_000 });
     await resendPage.getByRole('link', { name: 'Resend email', exact: true }).click();
     await resendPage.waitForURL('**/resend-verification', { timeout: 20_000 });
-    await resendPage.getByRole('heading', { name: 'New confirmation link', exact: true }).waitFor({ timeout: 20_000 });
+    await resendPage.getByRole('heading', { name: 'New link', exact: true }).waitFor({ timeout: 20_000 });
     await resendPage.locator('#resend-email').fill(resendEmail);
     await resendPage.getByRole('button', { name: 'Send link', exact: true }).click();
-    await resendPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
+    await resendPage.getByRole('heading', { name: 'Check email' }).waitFor({ timeout: 20_000 });
     const resendNotice = resendPage.getByRole('main').getByRole('status').filter({
       hasText: /^If your email still needs verification, check your inbox for a new link\.$/,
     });
@@ -186,7 +186,7 @@ async function main() {
     const ownerPage = await ownerContext.newPage();
     ownerPage.on('pageerror', error => pageErrors.push(String(error)));
     await confirmEmail(ownerPage, resentToken, OWNER_PASSWORD);
-    await ownerPage.getByRole('heading', { name: 'Your email has been confirmed. You can now sign in.' }).waitFor();
+    await ownerPage.getByRole('heading', { name: 'Email verified' }).waitFor();
     await ownerPage.waitForURL(url => url.pathname === '/verify-email' && !url.searchParams.has('token'));
     await checkStorage(ownerPage, resentToken, OWNER_PASSWORD);
     check(await verifyStatus(resentToken, PASSWORD) === 400, 'a reused token cannot set another password');
@@ -199,10 +199,10 @@ async function main() {
     const requestPage = await context.newPage();
     requestPage.on('pageerror', error => pageErrors.push(String(error)));
     await requestPage.goto(`${APP}/forgot-password`, { waitUntil: 'networkidle' });
-    await requestPage.getByRole('heading', { name: 'Reset your password' }).waitFor({ timeout: 20_000 });
+    await requestPage.getByRole('heading', { name: 'Password reset' }).waitFor({ timeout: 20_000 });
     await requestPage.locator('#reset-request-email').fill(resetEmail);
     await requestPage.getByRole('button', { name: 'Send link', exact: true }).click();
-    await requestPage.getByRole('heading', { name: 'Check your email' }).waitFor({ timeout: 20_000 });
+    await requestPage.getByRole('heading', { name: 'Check email' }).waitFor({ timeout: 20_000 });
     const resetNotice = requestPage.getByRole('main').getByRole('status').filter({
       hasText: /^If an account exists for this email, we sent a password reset link\.$/,
     });
@@ -217,7 +217,7 @@ async function main() {
     const confirmPage = await context.newPage();
     confirmPage.on('pageerror', error => pageErrors.push(String(error)));
     await confirmPage.goto(`${APP}/reset-password?token=${encodeURIComponent(resetToken)}`, { waitUntil: 'networkidle' });
-    await confirmPage.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 20_000 });
+    await confirmPage.getByRole('heading', { name: 'New password' }).waitFor({ timeout: 20_000 });
     await checkStorage(confirmPage, resetToken);
     await submitPasswordLink(confirmPage, NEW_PASSWORD, 'reset');
     await confirmPage.waitForURL(url => url.pathname === '/login' && url.searchParams.get('reset') === 'success', { timeout: 20_000 });
@@ -231,7 +231,7 @@ async function main() {
     const reusePage = await context.newPage();
     reusePage.on('pageerror', error => pageErrors.push(String(error)));
     await reusePage.goto(`${APP}/reset-password?token=${encodeURIComponent(resetToken)}`, { waitUntil: 'networkidle' });
-    await reusePage.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 20_000 });
+    await reusePage.getByRole('heading', { name: 'New password' }).waitFor({ timeout: 20_000 });
     await submitPasswordLink(reusePage, `${NEW_PASSWORD}-again`, 'reset');
     await reusePage.getByText('This reset link is invalid, expired, or already used. Request a new link.').waitFor({ timeout: 20_000 });
     check((await reusePage.locator('main').count()) > 0, 'a used reset token shows a recoverable page');
@@ -240,7 +240,7 @@ async function main() {
     const invalidPage = await context.newPage();
     invalidPage.on('pageerror', error => pageErrors.push(String(error)));
     await invalidPage.goto(`${APP}/reset-password?token=invalid-token`, { waitUntil: 'networkidle' });
-    await invalidPage.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 20_000 });
+    await invalidPage.getByRole('heading', { name: 'New password' }).waitFor({ timeout: 20_000 });
     await submitPasswordLink(invalidPage, `${NEW_PASSWORD}-invalid`, 'reset');
     await invalidPage.getByText('This reset link is invalid, expired, or already used. Request a new link.').waitFor({ timeout: 20_000 });
     check((await invalidPage.locator('main').count()) > 0, 'an invalid reset token shows a recoverable page');
@@ -249,7 +249,7 @@ async function main() {
     const missingPage = await context.newPage();
     missingPage.on('pageerror', error => pageErrors.push(String(error)));
     await missingPage.goto(`${APP}/reset-password`, { waitUntil: 'networkidle' });
-    await missingPage.getByRole('heading', { name: 'Could not reset password' }).waitFor({ timeout: 20_000 });
+    await missingPage.getByRole('heading', { name: 'Reset failed' }).waitFor({ timeout: 20_000 });
     check(await missingPage.getByRole('link', { name: 'New link', exact: true }).isVisible(), 'a missing token offers a new reset link');
     await missingPage.close();
 
@@ -262,7 +262,7 @@ async function main() {
     check(loginData.status === 'authenticated' && Object.keys(loginData).length === 1,
       'browser login returns no access or refresh credential');
     await cabinet.waitForURL('**/cabinet');
-    const cabinetHeading = cabinet.getByRole('heading', { name: 'Commercial accounts', exact: true });
+    const cabinetHeading = cabinet.getByRole('heading', { name: 'Accounts', exact: true });
     await cabinetHeading.waitFor();
     const cookies = await context.cookies(`${APP}/api/control/me`);
     const sessionCookie = cookies.find(cookie => cookie.name === '__Secure-platform-commercial-session');
@@ -278,7 +278,7 @@ async function main() {
     const optionalFailure = route => route.abort('internetdisconnected');
     await cabinet.route('**/api/control/me', optionalFailure);
     await cabinet.reload();
-    await cabinet.getByRole('heading', { name: 'Session check temporarily unavailable' }).waitFor();
+    await cabinet.getByRole('heading', { name: 'Session unavailable' }).waitFor();
     check(new URL(cabinet.url()).pathname === '/cabinet' && await cabinet.locator('#login-password').count() === 0,
       'network failure keeps the original route without asking for the password');
     await cabinet.unroute('**/api/control/me', optionalFailure);
@@ -287,7 +287,7 @@ async function main() {
 
     const otherTab = await context.newPage();
     await otherTab.goto(`${APP}/cabinet`);
-    await otherTab.getByRole('heading', { name: 'Commercial accounts', exact: true }).waitFor();
+    await otherTab.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
     const originCheck = await otherTab.evaluate(async () => {
       const headers = { 'X-Platform-Commercial-Session': '1' };
       const original = await fetch('/api/control/me', { headers });

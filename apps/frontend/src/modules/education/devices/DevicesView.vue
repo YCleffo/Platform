@@ -355,6 +355,7 @@ useDeviceRealtime({
           id="search-filter"
           v-model="searchQuery"
           :label="t('education.searchComputers')"
+          :placeholder="t('education.search')"
           header-search="local"
           maxlength="80"
           @submit="submitSearch"
@@ -369,6 +370,7 @@ useDeviceRealtime({
         />
         <AppDropdown
           id="status-filter"
+          fit="content"
           v-model="selectedStatus"
           :label="t('education.deviceStatus')"
           :options="statusFilters"

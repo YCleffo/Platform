@@ -39,7 +39,7 @@ withDefaults(defineProps<Props>(), {
   max-width: 100%;
   min-width: 0;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .app-badge--s {

@@ -342,16 +342,15 @@ onBeforeUnmount(() => {
   left: 50%;
   transform: translateX(-50%);
   translate: 0 var(--app-bottom-nav-offset);
-  bottom: max(var(--space-12), calc(env(safe-area-inset-bottom) + var(--space-8)));
+  bottom: max(var(--space-8), calc(env(safe-area-inset-bottom) + var(--space-6)));
   z-index: 800;
   width: min(calc(100% - var(--space-32)), 440px);
   background: var(--surface);
   border: var(--control-stroke) solid var(--border);
   border-radius: var(--radius-badge-pill);
-  box-shadow: var(--shadow-popover);
   backdrop-filter: blur(calc(16px * var(--ui-backdrop-blur-scale)));
   -webkit-backdrop-filter: blur(calc(16px * var(--ui-backdrop-blur-scale)));
-  padding: var(--space-6);
+  padding: var(--space-2);
   pointer-events: auto;
   user-select: none;
   -webkit-user-select: none;
@@ -398,7 +397,6 @@ onBeforeUnmount(() => {
   background: var(--accent-soft);
   border: var(--control-stroke) solid var(--border);
   pointer-events: none;
-  box-shadow: var(--shadow-soft);
   transition:
     var(--theme-transition),
     transform var(--motion-control-duration) var(--motion-ease),
@@ -495,17 +493,13 @@ onBeforeUnmount(() => {
   overflow: clip;
   transition:
     var(--theme-transition),
-    inline-size var(--motion-control-duration) var(--motion-ease),
-    visibility var(--motion-control-duration) var(--motion-ease);
+    inline-size var(--motion-control-duration) var(--motion-ease);
 }
 
 .app-bottom-nav__label-text {
   flex: none;
   padding-inline-start: var(--space-6);
-  translate: -100% 0;
-  transition:
-    var(--theme-transition),
-    translate var(--motion-control-duration) var(--motion-ease);
+  transition: var(--theme-transition);
   white-space: nowrap;
   font-size: var(--type-body-small-emphasis-size);
   font-weight: var(--type-body-small-emphasis-weight);
@@ -517,10 +511,10 @@ onBeforeUnmount(() => {
 .app-bottom-nav__label--visible {
   inline-size: var(--label-width);
   visibility: visible;
-}
-
-.app-bottom-nav__label--visible .app-bottom-nav__label-text {
-  translate: 0 0;
+  transition:
+    var(--theme-transition),
+    inline-size var(--motion-control-duration) var(--motion-ease),
+    visibility var(--motion-control-duration) step-end;
 }
 
 .app-bottom-nav--hidden {
@@ -530,12 +524,6 @@ onBeforeUnmount(() => {
 .app-bottom-nav--concealed {
   translate: 0 calc(100% + var(--space-24) + env(safe-area-inset-bottom));
   pointer-events: none;
-}
-
-@media (max-width: 420px) {
-  .app-bottom-nav__link {
-    padding: 0;
-  }
 }
 
 @media (max-width: 359px) {

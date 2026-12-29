@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { vTooltip } from '@/shared/ui/overlays/tooltip';
 import { personLabel } from '@/shared/formatting/person';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import { educationStatusVariant } from './status';
 import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
-import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useTableLayout } from '@/shared/ui/data/useTableLayout';
+import { lessonColumnLabels } from './lessonColumnLabels';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useJournalFilters } from './useJournalFilters';
@@ -45,7 +47,7 @@ const props = defineProps<{ groupName: string }>();
 const route = useRoute();
 const workspace = useEducationWorkspace();
 const { t, locale } = useEducationI18n();
-const compact = useMediaQuery('(max-width: 767px)');
+const { measure, compact } = useTableLayout();
 const id = computed(() => String(route.params.id ?? ''));
 const {
   from,
@@ -86,6 +88,13 @@ function date(value: string): string {
     dateStyle: 'long',
   });
 }
+function lessonSchedule(entry: JournalEntry): string {
+  const day = formatCalendarDate(
+    zonedDay(entry.startsAt, workspace.header!.timezone),
+    locale.value,
+  );
+  return `${day} · ${time(entry.startsAt)}–${time(entry.endsAt)}`;
+}
 function statusLabel(status: string): string {
   return t(`education.${resultStatusKey(status)}`);
 }
@@ -95,6 +104,15 @@ const sortedLessons = computed(() => {
   return [...data.value.items].reverse();
 });
 
+const lessonLabels = computed(() =>
+  lessonColumnLabels(sortedLessons.value, locale.value, workspace.header!.timezone),
+);
+function lessonDetails(lesson: JournalEntry): string {
+  return [date(lesson.startsAt), time(lesson.startsAt), lesson.report?.topic || lesson.title].join(
+    ' · ',
+  );
+}
+
 const resultColumns = computed<AppDataTableColumn<JournalStudentResult>[]>(() => [
   {
     key: 'name',
@@ -102,7 +120,7 @@ const resultColumns = computed<AppDataTableColumn<JournalStudentResult>[]>(() =>
     mobile: 'primary',
     value: (row) => personLabel(row.name),
   },
-  { key: 'status', label: t('education.results') },
+  { key: 'status', label: t('education.results'), mobile: 'summary' },
   { key: 'attendance', label: t('education.attendance') },
 ]);
 const resultOpen = ref(false);
@@ -113,17 +131,25 @@ function openResult(lesson: JournalEntry, studentId: string): void {
   selectedResult.value = { lesson, result };
   resultOpen.value = true;
 }
-const selectedResultInfo = computed(() => {
-  const selected = selectedResult.value;
-  if (!selected) return [];
-  const published = selected.lesson.status === 'completed' && selected.result.status !== 'pending';
+function resultDetails(lesson: JournalEntry, result: JournalStudentResult) {
+  const published = lesson.status === 'completed' && result.status !== 'pending';
   return [
-    { label: t('education.results'), value: statusLabel(selected.result.status) },
-    { label: t('education.attendance'), value: attendanceLabel(selected.result.attendance) },
+    { label: t('education.attendance'), value: attendanceLabel(result.attendance) },
     {
       label: t('education.journalPublication'),
       value: t(published ? 'education.journalPublished' : 'education.journalUnpublished'),
     },
+  ];
+}
+function resultTarget(lesson: JournalEntry, result: JournalStudentResult) {
+  return { path: `/lessons/${lesson.id}/results`, hash: `#result-student-${result.studentId}` };
+}
+const selectedResultInfo = computed(() => {
+  const selected = selectedResult.value;
+  if (!selected) return [];
+  return [
+    { label: t('education.results'), value: statusLabel(selected.result.status) },
+    ...resultDetails(selected.lesson, selected.result),
   ];
 });
 watch(
@@ -195,9 +221,14 @@ const gradebook = useJournalExport({
 });
 </script>
 <template>
-  <AppPage embedded>
+  <AppPage
+    :ref="measure"
+    embedded
+  >
     <AppToolbar
       v-if="showFilters"
+      inline-filters
+      equal-filters
       :label="t('education.journal')"
     >
       <template #filters>
@@ -216,6 +247,7 @@ const gradebook = useJournalExport({
       >
         <AppButton
           icon="download"
+          touch-target="compact"
           :label="t('education.exportCsv')"
           variant="secondary"
           :loading="gradebook.exporting.value"
@@ -366,6 +398,7 @@ const gradebook = useJournalExport({
       </AppToolbar>
 
       <AppTableToolbar
+        :compact="compact"
         :pagination="{ offset, limit: 50, total: null, nextOffset: data.nextOffset, loading }"
         @update:offset="goToPage"
       />
@@ -408,7 +441,7 @@ const gradebook = useJournalExport({
                 scope="col"
                 class="edu-journal-matrix__person"
               >
-                {{ t('education.students') }}
+                {{ t('education.student') }}
               </th>
               <th
                 v-for="entry in sortedLessons"
@@ -418,14 +451,10 @@ const gradebook = useJournalExport({
                 <RouterLink
                   :to="`/lessons/${entry.id}/results`"
                   class="edu-journal__col-header"
+                  v-tooltip="true"
+                  :aria-label="lessonDetails(entry)"
                 >
-                  <span class="edu-journal__col-date">{{ date(entry.startsAt) }}</span>
-                  <span
-                    class="edu-journal__col-topic"
-                    :title="entry.report?.topic || entry.title"
-                  >
-                    {{ entry.report?.topic || entry.title }}
-                  </span>
+                  {{ lessonLabels.get(entry.id) }}
                 </RouterLink>
               </th>
               <th
@@ -437,8 +466,9 @@ const gradebook = useJournalExport({
               <th
                 scope="col"
                 class="edu-journal-matrix__number"
+                :aria-label="t('education.attendanceRate')"
               >
-                {{ t('education.attendanceRate') }}
+                {{ t('education.attendanceShort') }}
               </th>
               <th
                 scope="col"
@@ -535,8 +565,9 @@ const gradebook = useJournalExport({
               <th
                 scope="row"
                 class="edu-journal-matrix__person"
+                :aria-label="t('education.journalPageSummary')"
               >
-                {{ t('education.journalPageSummary') }}
+                {{ t('education.total') }}
               </th>
               <td
                 v-for="entry in sortedLessons"
@@ -569,26 +600,26 @@ const gradebook = useJournalExport({
         v-for="entry in showMatrix ? [] : data.items"
         :key="entry.id"
         :title="entry.title"
+        :summary="lessonSchedule(entry)"
         padding="compact"
       >
         <template #actions>
           <AppButton
             :to="`/lessons/${entry.id}/results`"
-            variant="secondary"
-          >
-            {{ t('education.openLesson') }}
-          </AppButton>
+            icon="arrow-right"
+            :label="t('education.openLesson')"
+            variant="ghost"
+            size="s"
+          />
         </template>
-        <p class="app-secondary-text">
-          {{ date(entry.startsAt) }} · {{ time(entry.startsAt) }} – {{ time(entry.endsAt) }}
-        </p>
         <AppDataTable
           :columns="resultColumns"
           :rows="entry.results"
           row-key="studentId"
           :label="t('education.results')"
           :empty="t('education.noLessonResults')"
-          mobile-layout="list"
+          mobile-layout="accordion"
+          embedded
         >
           <template #cell-status="{ row }">
             <AppBadge
@@ -597,6 +628,17 @@ const gradebook = useJournalExport({
             >
               {{ statusLabel(row.status) }}
             </AppBadge>
+          </template>
+          <template #row-details="{ row }">
+            <AppMetadataList :items="resultDetails(entry, row)" />
+            <p v-if="row.comment">{{ row.comment }}</p>
+            <AppButton
+              :to="resultTarget(entry, row)"
+              size="s"
+              variant="secondary"
+            >
+              {{ t('education.openLesson') }}
+            </AppButton>
           </template>
           <template #cell-attendance="{ row }">
             {{ attendanceLabel(row.attendance) }}
@@ -688,10 +730,7 @@ const gradebook = useJournalExport({
       <template #footer>
         <AppButton
           v-if="selectedResult"
-          :to="{
-            path: `/lessons/${selectedResult.lesson.id}/results`,
-            hash: `#result-student-${selectedResult.result.studentId}`,
-          }"
+          :to="resultTarget(selectedResult.lesson, selectedResult.result)"
           variant="secondary"
         >
           {{ t('education.openLesson') }}
@@ -701,12 +740,8 @@ const gradebook = useJournalExport({
   </AppPage>
 </template>
 <style scoped>
-.edu-journal-matrix th {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .edu-journal-matrix__person {
+  overflow-wrap: break-word;
   min-inline-size: 11.25rem;
   max-inline-size: 16rem;
 }
@@ -722,28 +757,15 @@ const gradebook = useJournalExport({
 
 .edu-journal__col-header {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  justify-content: center;
+  white-space: nowrap;
+  font-weight: var(--type-body-medium-emphasis-weight);
   text-decoration: none;
   color: inherit;
   transition: var(--theme-transition);
 }
 .edu-journal__col-header:hover {
   color: var(--accent-text);
-}
-.edu-journal__col-date {
-  font-weight: var(--type-body-medium-emphasis-weight);
-  color: var(--text-1);
-}
-.edu-journal__col-topic {
-  display: block;
-  max-width: 220px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: var(--type-body-caption-size);
-  font-weight: var(--type-body-caption-weight);
-  line-height: var(--type-body-caption-line);
-  color: var(--text-2);
 }
 .edu-journal__summary-cell {
   display: grid;

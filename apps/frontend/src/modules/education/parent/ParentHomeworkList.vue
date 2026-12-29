@@ -97,6 +97,7 @@ const materialsByAssignment = computed(() => {
                 :file="file"
                 :collection="materialsByAssignment.get(assignment.id)"
                 full-width
+                compact-actions
               />
             </li>
           </AppItemList>

@@ -451,7 +451,7 @@ try {
   await thumbnail.waitFor();
   await thumbnail.evaluate((image) => image.decode());
   assert.ok(await thumbnail.evaluate((image) => image.naturalWidth > 0));
-  const fileNameHeading = page.getByRole('columnheader', { name: 'File name' });
+  const fileNameHeading = page.getByRole('columnheader', { name: 'Name' });
   const sortByName = page.waitForResponse((response) => {
     const { pathname, searchParams } = new URL(response.url());
     return (
@@ -479,7 +479,7 @@ try {
   assert.equal(await audioRow.getByRole('button').count(), 2);
   await audioRow.getByRole('button', { name: 'Actions for Storage track.wav', exact: true }).click();
   const fileMenu = page.getByRole('menu');
-  for (const name of ['Preview', 'Download', 'Rename file', 'Move to trash']) {
+  for (const name of ['Preview', 'Download', 'Rename file', 'Trash items']) {
     await fileMenu.getByRole('menuitem', { name, exact: true }).waitFor();
   }
   const driveDownload = page.waitForEvent('download');

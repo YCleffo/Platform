@@ -9,7 +9,7 @@ interface Props {
   stacked?: boolean;
   heading?: string;
   headingAs?: 'h2' | 'h3' | 'p';
-  padding?: 'tight' | 'compact' | 'default' | 'large';
+  padding?: 'list' | 'tight' | 'compact' | 'default' | 'large';
   as?: 'div' | 'article' | 'section' | 'aside' | 'form' | 'li' | 'figure' | 'details';
   to?: RouteLocationRaw;
 }
@@ -82,6 +82,10 @@ withDefaults(defineProps<Props>(), {
   border-radius: var(--radius-card-m);
   box-shadow: var(--shadow-card);
   transition: var(--theme-transition);
+}
+
+.app-card--list {
+  padding-inline: var(--space-8);
 }
 
 .app-card--tight {

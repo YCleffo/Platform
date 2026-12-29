@@ -119,6 +119,7 @@ test('workspace and authentication share the header and only the workspace owns 
   assert.deepEqual(consumers(/<AppWorkspaceSidebar\b/), [workspace]);
   assert.deepEqual(consumers(/<h1\b/i), [], 'Page titles must go through AppPageHeader');
   assert.deepEqual(consumers(/<select\b/i), [], 'Use the shared dropdown controls');
+  assert.deepEqual(consumers(/<(?:details|summary)\b/i), [], 'Use AppDisclosure');
   assert.deepEqual(consumers(/<input\b[^>]*\btype="range"/), [
     `${frontend}/shared/ui/fields/AppColorField.vue`,
     `${frontend}/shared/ui/fields/AppRange.vue`,

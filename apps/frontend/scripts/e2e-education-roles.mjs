@@ -743,7 +743,7 @@ async function verifyDevice(teacher, student, next) {
   page.on('request', watchRooms);
   let classroomId;
   await navigateClientSide(page, '/devices');
-  await page.getByText('Компьютеров пока нет', { exact: true }).waitFor();
+  await page.getByText('Нет компьютеров', { exact: true }).waitFor();
   assert.equal(await page.locator('#search-filter').count(), 0);
   await openTableControls(page);
   assert.deepEqual(classroomReads, [], 'Closed classroom controls must not fetch classroom pages.');

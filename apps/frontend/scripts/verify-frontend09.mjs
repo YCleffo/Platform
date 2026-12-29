@@ -104,7 +104,7 @@ try {
       await page.waitForURL('**/settings/appearance');
       const appearance = page.getByRole('heading', {
         level: 1,
-        name: variant.locale === 'ru' ? 'Внешний вид' : 'Appearance',
+        name: variant.locale === 'ru' ? 'Оформление' : 'Appearance',
         exact: true,
       });
       async function assertPublicAppearance() {

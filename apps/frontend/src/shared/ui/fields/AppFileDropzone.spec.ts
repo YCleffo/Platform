@@ -13,6 +13,20 @@ function mountDropzone(props: Record<string, unknown> = {}) {
 }
 
 describe('AppFileDropzone', () => {
+  it('shows one picker prompt and only adds a hint for a real restriction', async () => {
+    const wrapper = mountDropzone({ compact: true, multiple: true });
+    try {
+      expect(wrapper.get('.app-dropzone__zone').text()).toBe(
+        i18n.global.t('fileDropzone.titleMultiple'),
+      );
+      expect(wrapper.find('.app-dropzone__hint').exists()).toBe(false);
+      await wrapper.setProps({ accept: '.pdf' });
+      expect(wrapper.get('.app-dropzone__hint').text()).toContain('PDF');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('uses the same locale-aware file size as file lists', () => {
     const locale = i18n.global.locale.value;
     i18n.global.locale.value = 'ru';

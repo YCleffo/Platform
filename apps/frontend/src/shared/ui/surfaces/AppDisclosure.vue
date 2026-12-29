@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { ref, useId } from 'vue';
 import { ChevronDown } from '@/shared/ui/icons';
 import AppSkeleton from '@/shared/ui/feedback/AppSkeleton.vue';
 
@@ -13,6 +13,15 @@ defineProps<{
 }>();
 const open = defineModel<boolean>({ default: false });
 const id = `disclosure-${useId()}`;
+const trigger = ref<HTMLButtonElement>();
+
+function onEscape(event: KeyboardEvent) {
+  if (!open.value || event.defaultPrevented || event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  open.value = false;
+  trigger.value?.focus({ preventScroll: true });
+}
 </script>
 
 <template>
@@ -25,6 +34,7 @@ const id = `disclosure-${useId()}`;
       'app-disclosure--with-actions': $slots.actions,
     }"
     :aria-hidden="loading || undefined"
+    @keydown.esc="onEscape"
   >
     <div
       v-if="loading"
@@ -41,6 +51,7 @@ const id = `disclosure-${useId()}`;
     </div>
     <button
       v-else
+      ref="trigger"
       :id="`${id}-trigger`"
       type="button"
       class="app-disclosure__trigger"
@@ -50,7 +61,13 @@ const id = `disclosure-${useId()}`;
       :disabled="disabled"
       @click="open = !open"
     >
-      <span>{{ label }}</span>
+      <span class="app-disclosure__label">{{ label }}</span>
+      <span
+        v-if="$slots.summary"
+        class="app-disclosure__summary"
+      >
+        <slot name="summary" />
+      </span>
       <ChevronDown
         class="app-disclosure__icon"
         size="var(--icon-control)"
@@ -126,6 +143,18 @@ const id = `disclosure-${useId()}`;
   line-height: var(--type-body-medium-emphasis-line);
   font-weight: var(--type-body-medium-emphasis-weight);
   letter-spacing: var(--type-body-medium-emphasis-tracking);
+}
+.app-disclosure__label {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.app-disclosure__summary {
+  margin-inline-start: auto;
+  flex: none;
+  max-inline-size: 50%;
+}
+.app-disclosure__trigger:has(.app-disclosure__summary) {
+  gap: var(--space-6);
 }
 .app-disclosure__trigger:disabled {
   cursor: default;

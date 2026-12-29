@@ -328,7 +328,15 @@ describe('Homework learner view', () => {
     wrappers.push(wrapper);
     await flushPromises();
 
-    expect(wrapper.get('.edu-homework-version summary').text()).toMatch(/5:00\sPM/);
+    const disclosure = wrapper.get('.edu-homework-version button[aria-expanded]');
+    expect(disclosure.text()).toMatch(/5:00\sPM/);
+    expect(disclosure.text()).toContain(String(result.submission.versions[0]!.sequence));
+    expect(disclosure.attributes('aria-expanded')).toBe('false');
+    await disclosure.trigger('click');
+    expect(disclosure.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.get('.edu-homework-version [role="region"]').attributes('aria-hidden')).toBe(
+      'false',
+    );
   });
 
   it('requires confirmation and sends a single submit while the response is pending', async () => {

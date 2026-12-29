@@ -184,20 +184,28 @@ watch([schedule, () => route.hash], async ([value, hash]) => {
         <template #actions>
           <AppButton
             leading-icon="plus"
+            :label="t('education.createLesson')"
+            size="s"
+            grow
             :to="{ path: '/lessons/new', query: createQuery }"
             variant="primary"
           >
-            {{ t('education.createLesson') }}
+            {{ t('education.lesson') }}
           </AppButton>
           <AppButton
             variant="secondary"
+            :label="t('education.createNote')"
+            size="s"
+            grow
             :disabled="!canWrite"
             @click="createNote()"
           >
-            {{ t('education.createNote') }}
+            {{ t('education.note') }}
           </AppButton>
           <AppButton
             :to="{ path: '/calendar/new', query: createQuery }"
+            size="s"
+            grow
             variant="secondary"
           >
             {{ t('education.createEvent') }}

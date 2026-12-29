@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { computed, ref, useId, useSlots, watch } from 'vue';
-import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { computed, nextTick, ref, useId, useSlots, watch, type ComponentPublicInstance } from 'vue';
+import { useTableLayout } from './useTableLayout';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
-import { ArrowDown, ArrowUp } from '@/shared/ui/icons';
-import AppMenu from '@/shared/ui/menus/AppMenu.vue';
-import { CONTEXT_MENU_MODAL_QUERY, type DropdownOption } from '@/shared/ui/menus/types';
+import { ArrowDown, ArrowUp, Reorder } from '@/shared/ui/icons';
+import type { DropdownOption } from '@/shared/ui/menus/types';
 import AppPagination from '@/shared/ui/navigation/AppPagination.vue';
 import { paginationState } from '@/shared/ui/navigation/pagination';
 import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
@@ -42,19 +41,23 @@ export interface AppTableSortOption {
   label: string;
 }
 
-const props = defineProps<{
-  label?: string;
-  pagination?: AppTablePagination;
-  selection?: AppTableSelection;
-  selectAll?: { checked: boolean; indeterminate: boolean; disabled: boolean };
-  sortColumns?: readonly { key: string; label: string; sortable?: boolean }[];
-  /** A collection without a neutral order needs a column picker on desktop too. */
-  sortRequired?: boolean;
-  sortOptions?: readonly AppTableSortOption[];
-  sort?: AppTableSort | null;
-  sortDescription?: string;
-  advancedActive?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    compact?: boolean;
+    label?: string;
+    pagination?: AppTablePagination;
+    selection?: AppTableSelection;
+    selectAll?: { checked: boolean; indeterminate: boolean; disabled: boolean };
+    sortColumns?: readonly { key: string; label: string; sortable?: boolean }[];
+    /** A collection without a neutral order needs a column picker on desktop too. */
+    sortRequired?: boolean;
+    sortOptions?: readonly AppTableSortOption[];
+    sort?: AppTableSort | null;
+    sortDescription?: string;
+    advancedActive?: boolean;
+  }>(),
+  { compact: undefined },
+);
 const emit = defineEmits<{
   'update:offset': [offset: number];
   'update:pageSize': [size: number];
@@ -65,7 +68,14 @@ const emit = defineEmits<{
 }>();
 const { t, n } = useI18n();
 const slots = useSlots();
-const narrow = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
+const { measure, compactControls } = useTableLayout();
+const narrow = computed(() => props.compact ?? compactControls.value);
+let toolbar: HTMLElement | null = null;
+function trackToolbar(target: Element | ComponentPublicInstance | null): void {
+  const root = target instanceof Element ? target : target?.$el;
+  toolbar = root instanceof HTMLElement ? root : null;
+  measure(props.compact === undefined ? toolbar : null);
+}
 const pager = computed(() => {
   if (!props.pagination) return;
   const { label, selectPageSize, ...options } = props.pagination;
@@ -80,15 +90,13 @@ const pager = computed(() => {
 const id = `table-toolbar-${useId()}`;
 const selectionButton = ref<InstanceType<typeof AppButton> | null>(null);
 const moreButton = ref<InstanceType<typeof AppButton> | null>(null);
-const sortButton = ref<InstanceType<typeof AppButton> | null>(null);
 const expanded = ref(false);
-const sortOpen = ref(false);
 const sortChoices = computed(() =>
   props.sortOptions?.length
     ? props.sortOptions.map(({ value, label }, index) => ({
         id: String(index),
         label,
-        icon: value ? (value.direction === 'asc' ? 'arrow-up' : 'arrow-down') : 'reorder',
+        icon: value ? (value.direction === 'asc' ? ArrowUp : ArrowDown) : Reorder,
         sort: value,
         checked:
           (props.sort?.key ?? null) === (value?.key ?? null) &&
@@ -101,7 +109,7 @@ const sortChoices = computed(() =>
               {
                 id: 'default',
                 label: t('dataTable.sortDefault'),
-                icon: 'reorder',
+                icon: Reorder,
                 sort: null,
                 checked: !props.sort,
               },
@@ -114,7 +122,7 @@ const sortChoices = computed(() =>
               label: t(direction === 'asc' ? 'dataTable.sortAsc' : 'dataTable.sortDesc', {
                 column: column.label,
               }),
-              icon: direction === 'asc' ? 'arrow-up' : 'arrow-down',
+              icon: direction === 'asc' ? ArrowUp : ArrowDown,
               sort: { key: column.key, direction },
               checked: props.sort?.key === column.key && props.sort.direction === direction,
             })),
@@ -131,12 +139,11 @@ const selectedColumn = computed(() =>
     : undefined,
 );
 const sortItems = computed(() =>
-  sortChoices.value.map((choice) => ({ ...choice, checkType: 'radio' as const })),
+  sortChoices.value.map(({ id, label, icon }) => ({ value: id, label, icon })),
 );
+const selectedSort = computed(() => sortChoices.value.find((choice) => choice.checked));
 const sortLabel = computed(() =>
-  [sortChoices.value.find((choice) => choice.checked)?.label, props.sortDescription]
-    .filter(Boolean)
-    .join('. '),
+  [selectedSort.value?.label, props.sortDescription].filter(Boolean).join('. '),
 );
 const selectionLabel = computed(() =>
   t(props.selection?.active ? 'dataTable.exitSelection' : 'common.select'),
@@ -178,9 +185,21 @@ function selectSort(id: string): void {
   if (choice) emit('update:sort', choice.sort);
 }
 
-watch(narrow, () => {
-  if (!slots.advanced) expanded.value = false;
-  sortOpen.value = false;
+watch(narrow, async (compact) => {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !toolbar?.contains(active)) return;
+  const sorting = active.id === `${id}-sort`;
+  const more = active === moreButton.value?.$el;
+  if (compact && !sorting && !more && !active.closest('.app-table-toolbar__search'))
+    expanded.value = true;
+  await nextTick();
+  if (active.isConnected && active.getClientRects().length) return;
+  if (document.activeElement !== document.body && document.activeElement !== active) return;
+  const replacement = sorting ? document.getElementById(`${id}-sort`) : moreButton.value?.$el;
+  (
+    replacement ??
+    toolbar?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')
+  )?.focus({ preventScroll: true });
 });
 
 function closeDetails(event: KeyboardEvent): void {
@@ -198,6 +217,7 @@ defineExpose({
 
 <template>
   <AppToolbar
+    :ref="trackToolbar"
     v-if="hasFilters() || hasActions() || $slots.advanced || pager"
     :label="label"
     :navigation-below="narrow"
@@ -229,22 +249,25 @@ defineExpose({
           >
             <slot name="search" />
           </div>
-          <AppButton
+          <AppDropdown
             v-if="hasSort"
-            ref="sortButton"
-            icon="reorder"
+            :id="`${id}-sort`"
+            fit="content"
+            trigger-icon="reorder"
             :label="t('dataTable.sort')"
-            :aria-description="sortLabel"
-            variant="secondary"
-            aria-haspopup="dialog"
-            :aria-expanded="sortOpen"
-            :aria-controls="sortOpen ? `${id}-sort-dialog` : undefined"
-            @click="sortOpen = !sortOpen"
+            :tooltip="sortLabel"
+            :model-value="selectedSort?.id ?? ''"
+            :options="sortItems"
+            :searchable="false"
+            @update:model-value="typeof $event === 'string' && selectSort($event)"
           />
           <AppButton
             v-if="isCompact()"
             ref="moreButton"
+            class="app-table-toolbar__more"
             icon="more-horizontal"
+            :show-label="!hasSort"
+            :tooltip="true"
             :label="t('dataTable.moreControls')"
             :variant="expanded || selection?.active || advancedActive ? 'soft' : 'secondary'"
             :aria-expanded="expanded"
@@ -261,7 +284,9 @@ defineExpose({
                 : undefined
             "
             @click="expanded = !expanded"
-          />
+          >
+            <span class="app-table-toolbar__caption">{{ t('dataTable.controls') }}</span>
+          </AppButton>
         </div>
         <div
           v-if="$slots.filters || desktopSort"
@@ -272,11 +297,12 @@ defineExpose({
           <slot name="filters" />
           <AppDropdown
             v-if="desktopSort"
+            :id="`${id}-sort`"
             fit="content"
             :label="t('dataTable.sort')"
             :tooltip="selectedColumn ? sortLabel : undefined"
-            :model-value="sortChoices.find((choice) => choice.checked)?.id ?? ''"
-            :options="sortChoices.map(({ id, label }) => ({ value: id, label }))"
+            :model-value="selectedSort?.id ?? ''"
+            :options="sortItems"
             :searchable="false"
             @update:model-value="typeof $event === 'string' && selectSort($event)"
           >
@@ -307,17 +333,6 @@ defineExpose({
           @update:model-value="typeof $event === 'string' && emit('bulk-action', $event)"
         />
       </div>
-      <AppMenu
-        v-if="hasSort"
-        :id="`${id}-sort`"
-        v-model="sortOpen"
-        :anchor="sortButton?.$el"
-        :label="t('dataTable.sort')"
-        :items="sortItems"
-        initial-focus="selected"
-        context-menu
-        @select="selectSort($event.id)"
-      />
     </template>
     <template
       v-if="pager && showDetails()"
@@ -446,6 +461,16 @@ defineExpose({
   gap: var(--space-8);
 }
 
+/* Local search can move to the header, leaving just the disclosure in this row. */
+.app-table-toolbar__more:only-child,
+.app-table-toolbar__search:empty + .app-table-toolbar__more {
+  flex: 1;
+}
+
+.app-table-toolbar__search:not(:empty) + .app-table-toolbar__more .app-table-toolbar__caption {
+  display: none;
+}
+
 .app-table-toolbar__search:empty {
   display: none;
 }
@@ -456,6 +481,10 @@ defineExpose({
 
 .app-table-toolbar__options {
   flex: 0 1 auto;
+}
+
+.app-table-toolbar__filters--compact .app-table-toolbar__options > :slotted(*) {
+  flex: 1 1 min(100%, 12rem);
 }
 
 .app-table-toolbar__options > :slotted(*) {

@@ -100,7 +100,12 @@ async function reconcile(): Promise<void> {
         {{ t('education.linkGroup') }}
       </AppButton>
     </template>
-    <p class="app-secondary-text">{{ t('education.groupLinkExplanation') }}</p>
+    <p
+      v-if="pickerOpen"
+      class="app-secondary-text"
+    >
+      {{ t('education.groupLinkExplanation') }}
+    </p>
     <AppContentState
       v-if="loading || error || !data?.items.length"
       :loading="loading"

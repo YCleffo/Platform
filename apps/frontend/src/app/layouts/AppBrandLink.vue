@@ -16,7 +16,7 @@ defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
       class="app-brand-link__mark"
       aria-hidden="true"
     >
-      <Layers size="var(--icon-brand)" />
+      <Layers size="var(--icon-s)" />
     </span>
     <span
       v-if="!compact"
@@ -39,8 +39,8 @@ defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
 .app-brand-link__mark {
   display: grid;
   place-items: center;
-  width: var(--control-size-m);
-  height: var(--control-size-m);
+  width: var(--control-h-s);
+  height: var(--control-h-s);
   border-radius: var(--radius-control-m);
   background: var(--accent);
   color: var(--on-accent);

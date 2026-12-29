@@ -87,6 +87,7 @@ const uid = useId();
 const menuId = computed(() => props.id ?? `menu-${uid}`);
 const mobile = useMediaQuery(CONTEXT_MENU_MODAL_QUERY);
 const isModal = computed(() => props.contextMenu && mobile.value);
+defineExpose({ isModal });
 const query = ref('');
 // Keep only identifiers. Re-resolve labels, permissions and checked states
 // from the latest tree even while the user is inside a nested menu.

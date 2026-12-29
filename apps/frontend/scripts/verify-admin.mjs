@@ -612,9 +612,9 @@ try {
   const auditCard = metrics.getByRole('link', { name: 'Audit log 1,000' });
   await auditCard.waitFor();
   assert.equal(await auditCard.getAttribute('href'), '/admin/audit');
-  assert.equal(await auditCard.getAttribute('aria-description'), 'Core audit log');
+  assert.equal(await auditCard.getAttribute('aria-description'), 'Core audit');
   await auditCard.hover();
-  const auditTooltip = page.getByRole('tooltip', { name: 'Core audit log' });
+  const auditTooltip = page.getByRole('tooltip', { name: 'Core audit' });
   await auditTooltip.waitFor();
   assert.equal(await auditTooltip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
   await page.keyboard.press('Escape');
@@ -952,7 +952,7 @@ try {
   await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click();
   await settled(true);
   const compact = await geometry();
-  assert.equal(compact.headerHeight, 68, 'The default header includes its divider in the 68px band');
+  assert.equal(compact.headerHeight, 52, 'The default header includes its divider in the 52px band');
   assert.ok([compact.sidebarWidth, compact.headingWidth, compact.headingHeight].every(size =>
     Math.abs(size - compact.headerHeight) < 0.5), 'The collapsed sidebar and toggle cell match the header height');
   assert.ok(compact.sharedDivider);
@@ -964,7 +964,7 @@ try {
   assert.equal(new Set(icons).size, icons.length, 'Icon-only admin navigation uses a distinct symbol for every route');
   const compactLink = sidebar.locator('nav a').first();
   await compactLink.hover();
-  await page.getByRole('tooltip', { name: 'Workspace', exact: true }).waitFor();
+  await page.getByRole('tooltip', { name: 'Home', exact: true }).waitFor();
   assert.equal(await compactLink.locator('.app-workspace-sidebar__icon').evaluate(icon =>
     getComputedStyle(icon, '::before').opacity), '1', 'The icon tile is visible with reduced motion');
   await sidebar.locator('a').first().focus();
@@ -986,8 +986,14 @@ try {
   assert.equal(await sidebar.locator('a[href="/admin/finance"], a[href="/operator"]').count(), 0);
   const privacyLink = sidebar.locator('a[href="/admin/privacy"]');
   const privacyLinkLabel = privacyLink.locator('.app-workspace-sidebar__label');
+  assert.ok(await privacyLinkLabel.evaluate(el => el.scrollWidth <= el.clientWidth), 'The short label fits at 140%');
+  const workspaceShell = page.locator('.app-workspace-shell--has-sidebar');
+  await workspaceShell.evaluate(async el => {
+    el.style.setProperty('--workspace-sidebar-width', '7rem');
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+  });
   assert.ok(await privacyLinkLabel.evaluate(el => el.scrollWidth > el.clientWidth));
-  const privacyLinkTooltip = page.getByRole('tooltip', { name: 'Privacy operations', exact: true });
+  const privacyLinkTooltip = page.getByRole('tooltip', { name: 'Privacy', exact: true });
   await privacyLink.hover();
   await privacyLinkTooltip.waitFor();
   assert.equal(await privacyLinkTooltip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
@@ -999,9 +1005,13 @@ try {
   await page.keyboard.press('Escape');
   await privacyLinkTooltip.waitFor({ state: 'hidden' });
   assert.ok(await privacyLink.evaluate(el => el === document.activeElement));
+  await workspaceShell.evaluate(async el => {
+    el.style.removeProperty('--workspace-sidebar-width');
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+  });
   await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
   await compactLink.hover();
-  assert.equal(await page.getByRole('tooltip', { name: 'Workspace', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('tooltip', { name: 'Home', exact: true }).count(), 0);
   await page.mouse.move(500, 100);
   const activeMarker = sidebar.locator('.app-nav-rail__marker');
   const markerY = () => activeMarker.evaluate(el => parseFloat(el.style.getPropertyValue('--nav-marker-y')));
@@ -1021,6 +1031,27 @@ try {
     return group.previousElementSibling.querySelector('a:last-of-type').getBoundingClientRect().bottom;
   });
   const currentBox = await currentLink.boundingBox();
+  const linkMetrics = await currentLink.evaluate(link => {
+    const icon = link.querySelector('.app-workspace-sidebar__icon');
+    const label = link.querySelector('.app-workspace-sidebar__label');
+    const marker = link.closest('nav').querySelector('.app-nav-rail__marker');
+    const tile = getComputedStyle(icon, '::before');
+    return {
+      gap: label.getBoundingClientRect().left - icon.getBoundingClientRect().right,
+      railGap: icon.getBoundingClientRect().left - marker.getBoundingClientRect().right,
+      thickness: marker.getBoundingClientRect().width,
+      length: parseFloat(marker.style.getPropertyValue('--nav-marker-length')),
+      curve: getComputedStyle(marker).transitionTimingFunction,
+      tileCurve: tile.transitionTimingFunction,
+      tileTransition: tile.transitionProperty,
+    };
+  });
+  assert.ok(linkMetrics.gap >= 6 && linkMetrics.gap <= 12 && linkMetrics.railGap >= 2);
+  assert.equal(linkMetrics.thickness, 2);
+  assert.equal(linkMetrics.length, currentBox.height / 2);
+  assert.match(linkMetrics.curve, /cubic-bezier\(0\.22, 0\.68, 0\.28, 1\)/);
+  assert.match(linkMetrics.tileCurve, /cubic-bezier\(0\.22, 0\.68, 0\.28, 1\)/);
+  assert.match(linkMetrics.tileTransition, /opacity/);
   const pointerX = currentBox.x + 12;
   const pointInLink = currentBox.y + 10;
   assert.ok(currentBox.y > previousGroupEnd, 'Organization links start after the previous group');
@@ -1360,7 +1391,7 @@ try {
         const filterForm = page.getByRole('form', { name: 'Audit filters' });
         const auditMore = auditTools.getByRole('button', { name: 'More table controls' });
         await auditTools.getByRole('searchbox', { name: 'Action', exact: true }).waitFor();
-        await assertTableHeaderSticks(width, { label: 'Core audit log' });
+        await assertTableHeaderSticks(width, { label: 'Core audit' });
         assert.equal(await filterForm.count(), 0);
         assert.equal(await auditTools.getByRole('form').count(), 0);
         await auditMore.click();
@@ -1395,8 +1426,8 @@ try {
         if (width === 1440) {
           await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
           await page.setViewportSize({ width: 700, height: 900 });
-          const horizontal = page.getByRole('scrollbar', { name: 'Core audit log' }).and(page.locator('[aria-orientation="horizontal"]'));
-          const vertical = page.getByRole('scrollbar', { name: 'Core audit log' }).and(page.locator('[aria-orientation="vertical"]'));
+          const horizontal = page.getByRole('scrollbar', { name: 'Core audit' }).and(page.locator('[aria-orientation="horizontal"]'));
+          const vertical = page.getByRole('scrollbar', { name: 'Core audit' }).and(page.locator('[aria-orientation="vertical"]'));
           await horizontal.waitFor();
           assert.equal(await horizontal.getAttribute('aria-controls'), await vertical.getAttribute('aria-controls'));
           const viewport = page.locator('.admin-resource [data-app-scroll-panel]');
@@ -1549,7 +1580,7 @@ try {
   assert.equal(await permission.isVisible(), true);
   assert.equal(await permission.isDisabled(), true);
   assert.equal(await permission.isChecked(), true);
-  const matrix = page.getByRole('heading', { name: 'Role & Permission Matrix', exact: true });
+  const matrix = page.getByRole('heading', { name: 'Permission matrix', exact: true });
   assert.equal(await matrix.isVisible(), true);
   assert.equal(await page.locator('.rbac-matrix table').count(), 0);
   await headerSearch.click();
@@ -1747,7 +1778,7 @@ try {
   const bulkConfirm = page.getByRole('dialog', { name: 'Disable', exact: true });
   assert.deepEqual(bulkRequests, [], 'Bulk writes require confirmation');
   await bulkConfirm.getByRole('button', { name: 'Confirm', exact: true }).click();
-  const bulkOutcome = page.getByRole('dialog', { name: 'Bulk action result' });
+  const bulkOutcome = page.getByRole('dialog', { name: 'Action result' });
   await bulkOutcome.getByText('Applied 1, rejected 1, unknown 0, skipped 0.', { exact: true }).waitFor();
   assert.deepEqual(bulkRequests, [accounts[50].id, accounts[51].id]);
   await page.keyboard.press('Escape');
@@ -1788,12 +1819,12 @@ try {
     return parseFloat(getComputedStyle(el).borderWidth) > 0 && previous.offsetHeight === el.offsetHeight;
   }));
   await navigate('/admin/rbac');
-  await page.getByRole('tab', { name: 'RBAC', exact: true }).click();
+  await page.getByRole('tab', { name: 'Roles', exact: true }).click();
   await page.getByRole('row').getByText('Administrator (core.admin)', { exact: true }).waitFor();
   assert.equal(await rbacControls.locator('.app-pagination, .app-toolbar__navigation').count(), 0,
     'A short roles list has no page controls or unused navigation slot');
   assert.equal(await page.locator('.admin-tabs .app-page-header__actions button').count(), 0);
-  const rbacTabs = page.getByRole('tablist', { name: 'RBAC' });
+  const rbacTabs = page.getByRole('tablist', { name: 'Roles' });
   assert.ok(await rbacTabs.evaluate(tabs => {
     const page = tabs.closest('.app-page');
     const style = getComputedStyle(page);
@@ -1907,7 +1938,7 @@ try {
   const profileTabs = page.locator('.core-profile-layout .app-tabs');
   await profileTabs.waitFor();
   await page.getByRole('textbox', { name: 'Given name', exact: true }).waitFor();
-  assert.match(await page.title(), /^My account/);
+  assert.match(await page.title(), /^Profile/);
   assert.ok(await profileTabs.evaluate(el => getComputedStyle(el.querySelector('.app-tabs__scroll')).scrollbarWidth === 'none'));
   assert.equal(await profileTabs.getAttribute('data-overflow-right'), 'true');
   assert.equal(await profileTabs.getAttribute('data-overflow-left'), null);

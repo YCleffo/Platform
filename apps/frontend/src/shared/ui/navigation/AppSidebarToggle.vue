@@ -10,7 +10,7 @@ const emit = defineEmits<{ toggle: [] }>();
   <AppIconButton
     class="app-sidebar-toggle"
     variant="ghost"
-    size="m"
+    size="s"
     :label="expanded ? $t('admin.collapseSidebar') : $t('admin.expandSidebar')"
     :aria-expanded="expanded"
     :aria-controls="controls"

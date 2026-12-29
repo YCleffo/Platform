@@ -36,11 +36,19 @@ test('generated page padding delegates to one scaled source', () => {
   const css = buildTokensCss();
   assert.match(
     css,
-    /--pad-page-mobile-horizontal: calc\(18px \* var\(--ui-density-scale, 1\) \* var\(--ui-spacing-scale, 1\)\);/,
+    /--pad-page-mobile-horizontal: calc\(12px \* var\(--ui-density-scale, 1\) \* var\(--ui-spacing-scale, 1\)\);/,
   );
   assert.match(
     css,
-    /--pad-page-desktop: calc\(32px \* var\(--ui-density-scale, 1\) \* var\(--ui-spacing-scale, 1\)\);/,
+    /--pad-page-mobile-vertical: calc\(10px \* var\(--ui-density-scale, 1\) \* var\(--ui-spacing-scale, 1\)\);/,
+  );
+  assert.match(
+    css,
+    /--pad-page-tablet: calc\(18px \* var\(--ui-density-scale, 1\) \* var\(--ui-spacing-scale, 1\)\);/,
+  );
+  assert.match(
+    css,
+    /--pad-page-desktop: calc\(24px \* var\(--ui-density-scale, 1\) \* var\(--ui-spacing-scale, 1\)\);/,
   );
   assert.doesNotMatch(css, /--page-pad-/);
   for (const file of sourceFiles()) {

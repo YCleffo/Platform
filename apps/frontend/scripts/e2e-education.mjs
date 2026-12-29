@@ -216,7 +216,7 @@ async function today(page) {
 }
 async function openTeacherProfile(page) {
   await page.locator('[data-shell-profile]').click();
-  const account = page.getByRole('menuitem', { name: /^(Моя учётная запись|My account)$/ });
+  const account = page.getByRole('menuitem', { name: /^(Профиль|Profile)$/ });
   await account.first().waitFor();
   assert.equal(await account.count(), 1);
   await account.click();
@@ -322,7 +322,7 @@ try {
   main = await session(seeded.accounts.teacher);
   const { page, api } = main;
   await observeAuthenticated(page);
-  await page.getByText('На этот день ничего не запланировано', { exact: true }).waitFor();
+  await page.getByText('Нет событий', { exact: true }).waitFor();
   assert.deepEqual(
     await page
       .locator('.edu-quick__action')
@@ -464,7 +464,7 @@ try {
     'group roster view and rename persist real scoped records; 12 Core roster members remain unique',
   );
 
-  await page.getByText('Программа и преподаватели', { exact: true }).click();
+  await page.getByText('Назначения', { exact: true }).click();
   const teacherChoice = page.locator(`#teacher-${seeded.accounts.colleague.id}`);
   const teacherForm = page.locator('form').filter({ has: teacherChoice });
   const saveTeachers = () =>
@@ -488,10 +488,10 @@ try {
 
   await page
     .getByRole('main')
-    .getByRole('link', { name: 'Учебные программы', exact: true })
+    .getByRole('link', { name: 'Программы', exact: true })
     .click();
   await page.waitForURL((url) => url.pathname === '/programs');
-  await page.getByRole('heading', { name: 'Учебные программы', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Программы', exact: true }).waitFor();
   await openTableControls(page);
   await page.getByRole('button', { name: 'Создать программу', exact: true }).click();
   await page.locator('#program-name').fill('Программа занятия');
@@ -518,7 +518,7 @@ try {
   await page.waitForURL((url) => url.pathname === '/programs');
   await page.goBack();
   await page.waitForURL((url) => url.pathname === `/groups/${group.id}`);
-  const assignments = page.getByText('Программа и преподаватели', { exact: true });
+  const assignments = page.getByText('Назначения', { exact: true });
   if (!(await page.locator('#group-program').isVisible())) await assignments.click();
   await selectDropdown(page, 'group-program', programId);
   await page.getByRole('button', { name: 'Назначить программу', exact: true }).click();
@@ -591,7 +591,7 @@ try {
     'Lesson menu opens a focused homework form and preserves the verified group and lesson on save',
   );
   await page.getByRole('main').getByRole('link', { name: 'Материалы', exact: true }).click();
-  await page.getByRole('link', { name: 'Загрузить материалы', exact: true }).click();
+  await page.getByRole('link', { name: 'Загрузить', exact: true }).click();
   const bytes = Buffer.from(
     'A real Education material uploaded through the browser.\n' +
       'Education material line.\n'.repeat(140000),
@@ -627,7 +627,7 @@ try {
 
   await page.getByRole('link', { name: 'Открыть занятие', exact: true }).click();
   await page.getByRole('button', { name: /^Действия для / }).click();
-  const editLesson = page.getByRole('menuitem', { name: 'Редактировать занятие', exact: true });
+  const editLesson = page.getByRole('menuitem', { name: 'Изменить урок', exact: true });
   assert.equal(await editLesson.getAttribute('href'), `/lessons/${lessonId}/edit`);
   await editLesson.click();
   await inspect(page, 'lesson-edit-ru-light', '/calendar');
@@ -685,12 +685,12 @@ try {
 
   await today(page);
   await page.locator('[data-action="currentLesson"]').click();
-  await page.getByText('Сейчас нет занятия', { exact: true }).waitFor();
+  await page.getByText('Нет занятия', { exact: true }).waitFor();
   await today(page);
   await page.locator('[data-action="uploadMaterials"]').click();
   await page.locator('form input[type="file"]').waitFor({ state: 'attached' });
   await workspaceLink(page, '/calendar').click();
-  await page.getByRole('link', { name: 'Добавить событие', exact: true }).click();
+  await page.getByRole('link', { name: 'Событие', exact: true }).click();
   await page.locator('#education-create-title').fill('Созвон с родителями');
   // Keep timeline fixtures on the selected civil date, including runs near midnight.
   const meetingStart = localNoon(header.date, header.timezone);
@@ -945,7 +945,7 @@ try {
     status: 404,
   });
   const memberOnly = await session(seeded.accounts.memberOnly);
-  await memberOnly.page.getByText('Нет доступных организаций', { exact: true }).waitFor();
+  await memberOnly.page.getByText('Нет организаций', { exact: true }).waitFor();
   await memberOnly.api('/today/header', { status: 403 });
   report(
     'two real Core users exchange messages; own inbox badge, organization/member isolation and no implicit teacher role',

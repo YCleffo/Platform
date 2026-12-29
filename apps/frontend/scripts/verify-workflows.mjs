@@ -546,6 +546,13 @@ try {
     style.setProperty('--ui-font-scale', '1.4');
     return scale;
   });
+  // The shorter English labels now fit at 140% in a 14rem rail.
+  // Constrain its available space to exercise actual ellipsis and tooltip behaviour.
+  const shell = page.locator('.app-workspace-shell--has-sidebar');
+  await shell.evaluate(async el => {
+    el.style.setProperty('--workspace-sidebar-width', '10rem');
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+  });
   const sidebarLabels = page.locator('.app-workspace-sidebar a [data-tooltip-label]');
   const clipped = await sidebarLabels.evaluateAll(labels =>
     labels.flatMap((label, index) => label.scrollWidth > label.clientWidth
@@ -559,6 +566,10 @@ try {
     await page.keyboard.press('Escape');
     await tip.waitFor({ state: 'hidden' });
   }
+  await shell.evaluate(async el => {
+    el.style.removeProperty('--workspace-sidebar-width');
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+  });
   await page.evaluate(scale => document.documentElement.style.setProperty('--ui-font-scale', scale), originalScale);
   states.push('clipped sidebar links reveal the full label and dismiss with Escape at 140% text');
   for (const resource of coreResources) {
@@ -934,7 +945,7 @@ try {
   page = customerPage;
   await page.bringToFront();
   await navigateClientSide(page, '/accounts/' + id(1) + '/members');
-  await page.getByText('No members yet.', { exact: true }).waitFor();
+  await page.getByText('No members', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'More table controls', exact: true }).count(), 0);
   await page.getByRole('button', { name: opEn.addExisting, exact: true }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/accounts/' + id(1) + '/members');

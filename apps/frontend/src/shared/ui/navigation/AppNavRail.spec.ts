@@ -32,15 +32,18 @@ describe('AppNavRail', () => {
     const unobserve = vi.fn();
     const disconnect = vi.fn();
     let resized!: ResizeObserverCallback;
-    vi.stubGlobal('ResizeObserver', class {
-      observe = observe;
-      unobserve = unobserve;
-      disconnect = disconnect;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = observe;
+        unobserve = unobserve;
+        disconnect = disconnect;
 
-      constructor(callback: ResizeObserverCallback) {
-        resized = callback;
-      }
-    });
+        constructor(callback: ResizeObserverCallback) {
+          resized = callback;
+        }
+      },
+    );
     const { wrapper, first, second, marker } = fixture('horizontal');
     try {
       expect(observe.mock.calls.map(([target]) => target)).toEqual([
@@ -91,6 +94,23 @@ describe('AppNavRail', () => {
     wrapper.unmount();
   });
 
+  it('centers the slim marker and starts following the pointer within four milliseconds', async () => {
+    const { wrapper, second, marker } = fixture('vertical', true);
+    vi.useFakeTimers();
+    try {
+      await wrapper.setProps({ markerSize: 's' });
+      expect(marker.classes()).toContain('app-nav-rail__marker--thin');
+      expect(marker.element.style.getPropertyValue('--nav-marker-length')).toBe('20px');
+      expect(marker.element.style.getPropertyValue('--nav-marker-y')).toBe('10px');
+      await second.trigger('pointerover', { pointerType: 'mouse' });
+      await vi.advanceTimersByTimeAsync(4);
+      expect(marker.element.style.getPropertyValue('--nav-marker-y')).toBe('58px');
+    } finally {
+      wrapper.unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it('ignores brief hover, anchors the preview after a pause and returns on leave', async () => {
     const { wrapper, first, second, marker } = fixture('vertical', true);
     const nav = wrapper.get('nav');
@@ -130,7 +150,11 @@ describe('AppNavRail', () => {
   it('uses the mouse speed for the next glide and responds to hover and press', async () => {
     const { wrapper, first, second, marker } = fixture('vertical', true);
     const pointer = (link: typeof first, y: number, timeStamp: number) => {
-      const event = new PointerEvent('pointermove', { bubbles: true, clientY: y, pointerType: 'mouse' });
+      const event = new PointerEvent('pointermove', {
+        bubbles: true,
+        clientY: y,
+        pointerType: 'mouse',
+      });
       Object.defineProperty(event, 'timeStamp', { value: timeStamp });
       link.element.dispatchEvent(event);
     };

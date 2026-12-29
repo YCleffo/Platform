@@ -304,7 +304,12 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
         />
       </aside>
 
-      <section class="edu-results-workspace__main">
+      <section
+        v-if="
+          attempts.length || resolvedAttemptId || selectedAttempt || loadingAttempt || attemptError
+        "
+        class="edu-results-workspace__main"
+      >
         <AppContentState
           compact
           :loading="loadingAttempt"
@@ -334,24 +339,20 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
 
 <style scoped>
 .edu-results-workspace__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  display: flex;
+  flex-wrap: wrap;
   overflow-wrap: anywhere;
-  gap: var(--space-20);
+  gap: var(--gap-blocks);
   align-items: start;
 }
 
-@media (max-width: 900px) {
-  .edu-results-workspace__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .edu-results-workspace__sidebar {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  padding: var(--space-16);
+  padding: var(--space-12);
   border-radius: var(--radius-control-l);
   background: var(--surface-2);
   border: var(--control-stroke) solid var(--border);
@@ -393,7 +394,9 @@ function onAttemptUpdated(updated: ActivityAttempt): void {
 }
 
 .edu-results-workspace__main {
-  padding: var(--space-20);
+  flex: 2 1 32rem;
+  min-inline-size: 0;
+  padding: var(--space-12);
   border-radius: var(--radius-control-l);
   background: var(--surface-2);
   border: var(--control-stroke) solid var(--border);

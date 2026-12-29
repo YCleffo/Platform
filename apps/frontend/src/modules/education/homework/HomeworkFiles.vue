@@ -3,10 +3,8 @@ import AppItemList from '@/shared/ui/surfaces/AppItemList.vue';
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
-import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import AppErrorState from '@/shared/ui/feedback/AppErrorState.vue';
 import AppFileDropzone from '@/shared/ui/fields/AppFileDropzone.vue';
-import { Trash2 } from '@/shared/ui/icons';
 import FileAttachment from '@/shared/ui/media/FileAttachment.vue';
 import { fileCapability } from '@/shared/media/fileViewer';
 import { homeworkApi, type HomeworkFile } from './api';
@@ -180,21 +178,11 @@ function reloadState(): void {
           :collection="collection"
           :disabled="busy"
           full-width
-        >
-          <template
-            v-if="editable && student"
-            #actions
-          >
-            <AppIconButton
-              size="s"
-              :label="t('education.homeworkDeleteFile')"
-              :disabled="busy || uncertain || disabled"
-              @click="remove(item)"
-            >
-              <Trash2 size="var(--icon-s)" />
-            </AppIconButton>
-          </template>
-        </FileAttachment>
+          compact-actions
+          :remove-label="editable && student ? t('education.homeworkDeleteFile') : undefined"
+          :remove-disabled="busy || uncertain || disabled"
+          @remove="remove(item)"
+        />
       </li>
     </AppItemList>
     <AppFileDropzone

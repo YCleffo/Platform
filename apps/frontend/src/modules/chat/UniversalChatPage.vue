@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { useOperationsCenter } from '@/modules/workspace/useOperationsCenter';
@@ -7,7 +7,6 @@ import { useOrganizationResource } from '@/shared/composables/useOrganizationRes
 import { resolveErrorMessage, resolvePageErrorKind } from '@/shared/errors/humanize';
 import { ApiResponseError } from '@/shared/api/errors';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
-import AppToolbar from '@/shared/ui/navigation/AppToolbar.vue';
 import AppContentState from '@/shared/ui/feedback/AppContentState.vue';
 import AppPage from '@/shared/ui/pages/AppPage.vue';
 import AppPageHeader from '@/shared/ui/pages/AppPageHeader.vue';
@@ -47,6 +46,7 @@ const organizations = computed(() => data.value ?? []);
 const selectedOrgId = computed(
   () => organizations.value.find(({ id }) => id === operations.organizationId)?.id ?? '',
 );
+const recovery = ref<InstanceType<typeof ChatOwnershipRecovery> | null>(null);
 const canRecover = computed(
   () =>
     !!personId.value &&
@@ -112,40 +112,6 @@ watch(initialRoomId, (room) => {
     width="full"
     contained-body
   >
-    <template
-      v-if="organizations.length > 1 || canRecover"
-      #toolbar
-    >
-      <AppToolbar align="start">
-        <template
-          v-if="organizations.length > 1"
-          #filters
-        >
-          <AppDropdown
-            class="uchat-page__org-bar"
-            :model-value="selectedOrgId"
-            :label="chatT('organization')"
-            @update:model-value="selectOrganization"
-            :options="
-              organizations.map((organization) => ({
-                value: organization.id,
-                label: organization.name,
-              }))
-            "
-          />
-        </template>
-        <template
-          v-if="canRecover"
-          #actions
-        >
-          <ChatOwnershipRecovery
-            :key="[auth.identity?.account.id, personId, selectedOrgId].join(':')"
-            :organization-id="selectedOrgId"
-            :person-id="personId"
-          />
-        </template>
-      </AppToolbar>
-    </template>
     <UniversalMessenger
       v-if="
         allowed &&
@@ -154,6 +120,8 @@ watch(initialRoomId, (room) => {
         workspace.personId === auth.identity?.account.personId
       "
       :heading-level="1"
+      :can-recover="canRecover"
+      @recover="recovery?.show()"
       :organization-id="workspace.organizationId"
       :current-person-id="workspace.personId"
       :initial-room-id="initialRoomId"
@@ -163,7 +131,19 @@ watch(initialRoomId, (room) => {
       :timezone="workspace.timezone"
       @select-room="onSelectRoom"
       @close-room="onCloseRoom"
-    />
+    >
+      <template
+        v-if="organizations.length > 1"
+        #organizations
+      >
+        <AppDropdown
+          :model-value="selectedOrgId"
+          :label="chatT('organization')"
+          @update:model-value="selectOrganization"
+          :options="organizations.map(({ id, name }) => ({ value: id, label: name }))"
+        />
+      </template>
+    </UniversalMessenger>
     <template v-else>
       <AppPageHeader :title="chatT('title')" />
       <AppContentState
@@ -176,5 +156,12 @@ watch(initialRoomId, (room) => {
         @retry="refresh"
       />
     </template>
+    <ChatOwnershipRecovery
+      v-if="canRecover"
+      ref="recovery"
+      :key="[auth.identity?.account.id, personId, selectedOrgId].join(':')"
+      :organization-id="selectedOrgId"
+      :person-id="personId"
+    />
   </AppPage>
 </template>

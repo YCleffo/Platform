@@ -83,7 +83,8 @@ describe('appearance preferences', () => {
     expect(prefs.activePreset.value).toBe('reading');
     expect(prefs.appearance).toMatchObject({
       fontScale: 1.2,
-      buttonPaddingX: 20,
+      buttonPaddingX: 16,
+      buttonPaddingY: 8,
       animations: false,
       themeDuration: 420,
     });
@@ -163,7 +164,7 @@ describe('appearance preferences', () => {
     expect(value.themeDuration).toBe(DEFAULT_APPEARANCE.themeDuration);
     expect(value.radiusScale).toBe(1);
     expect(value.density).toBe('comfortable');
-    expect(value.buttonPaddingX).toBe(16);
+    expect(value.buttonPaddingX).toBe(12);
     expect(value).not.toHaveProperty('extra');
   });
 

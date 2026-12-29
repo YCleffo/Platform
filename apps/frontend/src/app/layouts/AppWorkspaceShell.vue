@@ -122,7 +122,7 @@ const navigationTitle = computed(
       ?.label ??
     props.sidebar?.label,
 );
-const { sectionTitle, pageSummary } = provideShellPageTitle(
+const { sectionTitle, pageSummary, pageBack } = provideShellPageTitle(
   () => navigationTitle.value,
   desktop,
   () => props.pageLabel,
@@ -249,6 +249,9 @@ const {
   bottomItems,
   bottomNames,
 });
+const swipeTransition = computed(
+  () => !reducedMotion.value && pageTransition.value.startsWith('page-scrub-'),
+);
 </script>
 
 <template>
@@ -356,11 +359,27 @@ const {
           :panel-open="searchOpen"
         >
           <template
-            v-if="!sidebar || (!desktop && !(narrowPhone && hasCoreAccount && sectionTitle))"
+            v-if="
+              pageBack ||
+              !sidebar ||
+              (!desktop && !(narrowPhone && (hasCoreAccount || profileMenu) && sectionTitle))
+            "
             #leading
           >
             <div :inert="menuOpen || undefined">
+              <AppButton
+                v-if="pageBack"
+                data-page-back
+                data-route-focus-preserve
+                icon="arrow-left"
+                :label="pageBack.label ?? t('common.back')"
+                :to="pageBack.to"
+                :disabled="pageBack.disabled"
+                variant="ghost"
+                size="s"
+              />
               <slot
+                v-else
                 name="brand"
                 :desktop="desktop"
               >
@@ -442,7 +461,7 @@ const {
               <div class="app-layout__menu-toggle">
                 <AppIconButton
                   class="app-layout__menu-button"
-                  variant="soft"
+                  variant="ghost"
                   :label="menuOpen ? $t('common.close') : $t('nav.menu')"
                   aria-haspopup="dialog"
                   :aria-expanded="menuOpen"
@@ -473,6 +492,7 @@ const {
               :inert="!searchOpen || undefined"
               :aria-hidden="!searchOpen || undefined"
               role="search"
+              data-route-focus-preserve
               @keydown.esc.stop.prevent="closeSearch"
             >
               <div class="app-layout__search-content">
@@ -557,7 +577,8 @@ const {
             </div>
             <Transition
               :name="reducedMotion ? 'page-static' : pageTransition"
-              mode="out-in"
+              :mode="swipeTransition ? 'out-in' : undefined"
+              :on-leave="swipeTransition ? undefined : (_element, done) => done()"
               @before-enter="beforePageEnter"
               @after-enter="pageTransitioning = false"
               @enter-cancelled="pageTransitioning = false"

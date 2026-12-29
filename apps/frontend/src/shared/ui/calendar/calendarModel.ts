@@ -6,6 +6,7 @@ import {
   calendarMonthRange,
   calendarWeek,
   formatCalendarDate,
+  formatCalendarRange,
   monthKey,
   zonedDay,
 } from '@/shared/formatting/calendar';
@@ -66,17 +67,31 @@ export function calendarFetchRange(period: AppCalendarPeriod): { from: string; t
   return calendarMonthGridRange(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
 }
 
-export function calendarPeriodLabel(period: AppCalendarPeriod, locale: string): string {
+export function calendarPeriodLabel(
+  period: AppCalendarPeriod,
+  locale: string,
+  compact = false,
+): string {
   const { date, end, mode } = period;
-  if (end)
-    return `${formatCalendarDate(date, locale, { dateStyle: 'medium' })} – ${formatCalendarDate(end, locale, { dateStyle: 'medium' })}`;
-  if (mode === 'year') return formatCalendarDate(date, locale, { year: 'numeric' });
-  if (mode === 'day') return formatCalendarDate(date, locale, { dateStyle: 'full' });
-  if (mode === 'week') {
+  if (end || mode === 'week') {
     const { from, to } = calendarFetchRange(period);
-    return `${formatCalendarDate(from, locale, { day: 'numeric', month: 'short' })} – ${formatCalendarDate(to, locale, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    if (!compact) return formatCalendarRange(from, to, locale, { dateStyle: 'medium' });
+    if (from.slice(0, 4) !== to.slice(0, 4)) {
+      const options = { day: 'numeric', month: 'numeric', year: '2-digit' } as const;
+      return `${formatCalendarDate(from, locale, options)} – ${formatCalendarDate(to, locale, options)}`;
+    }
+    return formatCalendarRange(from, to, locale, {
+      day: 'numeric',
+      month: monthKey(from) === monthKey(to) ? 'short' : 'numeric',
+    });
   }
-  return formatCalendarDate(`${monthKey(date)}-01`, locale, { month: 'long', year: 'numeric' });
+  if (mode === 'year') return formatCalendarDate(date, locale, { year: 'numeric' });
+  if (mode === 'day')
+    return formatCalendarDate(date, locale, { dateStyle: compact ? 'short' : 'full' });
+  return formatCalendarDate(`${monthKey(date)}-01`, locale, {
+    month: compact ? 'short' : 'long',
+    year: 'numeric',
+  });
 }
 
 export function shiftCalendarPeriod(

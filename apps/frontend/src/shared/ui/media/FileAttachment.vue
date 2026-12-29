@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { AppIcon } from '@/shared/ui/icons';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppFileIdentity from './AppFileIdentity.vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -26,7 +28,10 @@ const props = withDefaults(
     collection?: ViewerFile[];
     disabled?: boolean;
     fullWidth?: boolean;
-    compactActions?: boolean;
+    /** The host owns the menu for embedded media, e.g. chat messages. */
+    compactActions?: boolean | 'external';
+    removeLabel?: string;
+    removeDisabled?: boolean;
   }>(),
   {
     name: undefined,
@@ -38,6 +43,7 @@ const props = withDefaults(
   },
 );
 
+const emit = defineEmits<{ remove: [] }>();
 const i18n = useI18n();
 const t = i18n.t;
 const viewer = useFileViewer();
@@ -80,11 +86,45 @@ const canPreview = computed(
     (hasViewerSource(descriptor.value) || Boolean(descriptor.value.previewSource)),
 );
 const canDownload = computed(() => ready.value && canDownloadViewerFile(descriptor.value));
-const previewByName = computed(() => props.compactActions && canPreview.value);
+const previewByName = computed(
+  () => Boolean(props.compactActions || props.removeLabel) && canPreview.value,
+);
 const isUnavailable = computed(() => !canPreview.value && !canDownload.value);
 const { downloading, downloadError, download } = useViewerDownload(() =>
   canDownload.value ? descriptor.value : undefined,
 );
+
+const showDownload = computed(
+  () => canDownload.value && (props.compactActions !== 'external' || !canPreview.value),
+);
+const actions = computed<ContextMenuItem[]>(() => {
+  if (!props.removeLabel) return [];
+  const items: ContextMenuItem[] = [];
+  if (canPreview.value) items.push({ id: 'preview', icon: 'eye', label: t('media.preview') });
+  if (showDownload.value)
+    items.push({
+      id: 'download',
+      icon: 'download',
+      label: t('media.download'),
+      disabled: downloading.value,
+    });
+  items.push({
+    id: 'remove',
+    icon: 'trash',
+    label: props.removeLabel,
+    danger: true,
+    disabled: props.removeDisabled || downloading.value,
+  });
+  return items;
+});
+
+function runAction({ id }: MenuItem): void {
+  if (props.disabled) return;
+  if (id === 'preview') openPreview();
+  if (id === 'download' && showDownload.value && !downloading.value) void download();
+  if (id === 'remove' && props.removeLabel && !props.removeDisabled && !downloading.value)
+    emit('remove');
+}
 
 function openPreview(): void {
   if (canPreview.value && !props.disabled) viewer.open(descriptor.value, props.collection);
@@ -114,8 +154,17 @@ function openPreview(): void {
       </small>
     </AppFileIdentity>
 
+    <AppContextMenu
+      v-if="actions.length"
+      :items="actions"
+      :label="t('menus.actionsFor', { name: displayName })"
+      :disabled="disabled"
+      :contextual="false"
+      show-trigger
+      @select="runAction"
+    />
     <div
-      v-if="(!compactActions && (canPreview || canDownload)) || $slots.actions"
+      v-else-if="(!compactActions && canPreview) || showDownload"
       class="app-file-attachment__actions"
     >
       <AppIconButton
@@ -132,7 +181,7 @@ function openPreview(): void {
       </AppIconButton>
 
       <AppIconButton
-        v-if="!compactActions && canDownload"
+        v-if="showDownload"
         :label="`${t('media.download')} ${displayName}`"
         :disabled="disabled || downloading"
         :aria-busy="downloading || undefined"
@@ -144,7 +193,6 @@ function openPreview(): void {
           size="var(--icon-s)"
         />
       </AppIconButton>
-      <slot name="actions" />
     </div>
 
     <span
@@ -179,11 +227,11 @@ function openPreview(): void {
 }
 
 .app-file-attachment--unavailable {
-  opacity: 0.75;
+  color: var(--text-2);
 }
 
 .app-file-attachment__identity {
-  flex: 1 1 6ch;
+  flex: 1 1 min(100%, 9em);
 }
 
 .app-file-attachment__actions {

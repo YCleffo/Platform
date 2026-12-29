@@ -12,6 +12,7 @@ import DocumentPreview from './DocumentPreview.vue';
 import AudioWaveform from './AudioWaveform.vue';
 import VideoNotePlayer from './VideoNotePlayer.vue';
 import VideoNoteRecorder from './VideoNoteRecorder.vue';
+import AppContextMenu from '@/shared/ui/menus/AppContextMenu.vue';
 import FileAttachment from './FileAttachment.vue';
 import type { MediaAsset } from './types';
 
@@ -446,16 +447,67 @@ describe('Media UI Kit', () => {
     }
   });
 
-  it('shows download-only attachments without offering an unavailable preview', async () => {
-    const download = vi.fn(async (_signal: AbortSignal) => undefined);
-    const wrapper = mount(FileAttachment, {
-      props: { file: { id: 'archive', name: 'archive.zip', download } },
-    });
-    expect(wrapper.find('[aria-label="media.preview archive.zip"]').exists()).toBe(false);
-    await wrapper.get('[aria-label="media.download archive.zip"]').trigger('click');
-    expect(download).toHaveBeenCalledOnce();
-    wrapper.unmount();
+  it('allows wrapping a filename at separators without changing the name or suffix', () => {
+    const file = { id: 'photo', name: 'landscape-3840x2160_4.PNG', src: '/photo.png' };
+    const wrapper = mount(FileAttachment, { props: { file, compactActions: true } });
+    try {
+      const trigger = wrapper.get('button[aria-label="media.preview landscape-3840x2160_4.PNG"]');
+      expect(trigger.text()).toBe(file.name);
+      expect(trigger.findAll('wbr')).toHaveLength(2);
+      expect(trigger.get('.app-file-identity__extension').text()).toBe('.PNG');
+    } finally {
+      wrapper.unmount();
+    }
   });
+
+  it('keeps the filename, extension and permitted commands in a compact attachment', async () => {
+    const download = vi.fn(async (_signal: AbortSignal) => undefined);
+    const file = { id: 'notes', name: 'Lesson notes.TXT', src: '/notes.txt', download };
+    const wrapper = mount(FileAttachment, {
+      props: { file, compactActions: true, removeLabel: 'Delete' },
+    });
+    try {
+      const trigger = wrapper.get('button[aria-label="media.preview Lesson notes.TXT"]');
+      expect(trigger.text()).toBe(file.name);
+      expect(trigger.get('.app-file-identity__extension').text()).toBe('.TXT');
+      await trigger.trigger('click');
+      expect(fileViewerSession.value?.files[0]).toEqual(file);
+      const menu = wrapper.getComponent(AppContextMenu);
+      const actions = menu.props('items') ?? [];
+      expect(actions.map((item) => item.id)).toEqual(['preview', 'download', 'remove']);
+      const [, save, remove] = actions;
+      menu.vm.$emit('select', save!, null);
+      await flushPromises();
+      expect(download).toHaveBeenCalledOnce();
+      await wrapper.setProps({ removeDisabled: true });
+      menu.vm.$emit('select', remove!, null);
+      expect(wrapper.emitted('remove')).toBeUndefined();
+      await wrapper.setProps({ removeDisabled: false });
+      menu.vm.$emit('select', remove!, null);
+      expect(wrapper.emitted('remove')).toHaveLength(1);
+      await wrapper.setProps({ removeLabel: undefined });
+      expect(wrapper.findComponent(AppContextMenu).exists()).toBe(false);
+      expect(wrapper.find('button[aria-label="media.download Lesson notes.TXT"]').exists()).toBe(
+        true,
+      );
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it.each([false, true, 'external'] as const)(
+    'shows download-only attachments without offering an unavailable preview in mode %s',
+    async (compactActions) => {
+      const download = vi.fn(async (_signal: AbortSignal) => undefined);
+      const wrapper = mount(FileAttachment, {
+        props: { file: { id: 'archive', name: 'archive.zip', download }, compactActions },
+      });
+      expect(wrapper.find('[aria-label="media.preview archive.zip"]').exists()).toBe(false);
+      await wrapper.get('[aria-label="media.download archive.zip"]').trigger('click');
+      expect(download).toHaveBeenCalledOnce();
+      wrapper.unmount();
+    },
+  );
 
   it('renders the unsupported state without embedding a native document frame', () => {
     const wrapper = mount(DocumentPreview, {

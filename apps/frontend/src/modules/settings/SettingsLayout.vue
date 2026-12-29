@@ -41,7 +41,7 @@ const items = computed<AppTabItem[]>(() => [
     ? [
         {
           value: 'admin-profile-preferences',
-          label: t('coreProfile.preferences'),
+          label: t('coreProfile.title'),
           to: { name: 'admin-profile-preferences' },
         },
       ]

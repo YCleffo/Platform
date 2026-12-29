@@ -128,15 +128,15 @@ try {
   );
   await advancedTrigger.click();
   await page
-    .getByRole('button', { name: 'Increase Button horizontal padding', exact: true })
+    .getByRole('button', { name: 'Increase Horizontal padding', exact: true })
     .click();
   check(
-    (await page.locator('#appearance-button-x').inputValue()) === '17',
+    (await page.locator('#appearance-button-x').inputValue()) === '13',
     'Advanced controls are inaccessible',
   );
   await page.locator('#appearance-preset-default').click();
   check(
-    (await page.locator('#appearance-button-x').inputValue()) === '16',
+    (await page.locator('#appearance-button-x').inputValue()) === '12',
     'Default preset did not restore advanced controls',
   );
   await advancedTrigger.click();

@@ -128,7 +128,7 @@ try {
 
   for (const width of [320, 700]) {
     await scenario({ id: `plan-detail-back-${width}`, source: 'src/modules/commercial/catalog/PlanDetailView.vue', scenario: `Plan detail returns to Catalog at ${width}px`, start: '/plans/business', destination: '/', width }, async (page) => {
-      const back = page.getByRole('main').getByRole('link', { name: 'Back to plans', exact: true }).and(page.locator('[data-page-back]'));
+      const back = page.getByRole('banner').getByRole('link', { name: 'Back to plans', exact: true }).and(page.locator('[data-page-back]'));
       assert.equal(await back.getAttribute('href'), '/');
       await back.click();
       await expectPath(page, '/');

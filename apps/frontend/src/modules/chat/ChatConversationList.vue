@@ -77,6 +77,7 @@ function roomPreview(room: ChatRoomSummary): string {
           </span>
         </template>
       </AppPageHeader>
+      <slot name="actions" />
       <AppButton
         v-if="canCreate"
         icon="plus"
@@ -87,6 +88,12 @@ function roomPreview(room: ChatRoomSummary): string {
       />
     </div>
 
+    <div
+      v-if="$slots.organizations"
+      class="uchat__search"
+    >
+      <slot name="organizations" />
+    </div>
     <slot name="search" />
 
     <AppTabs

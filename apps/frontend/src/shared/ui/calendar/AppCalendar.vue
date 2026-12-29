@@ -191,6 +191,7 @@ function goToday(): void {
             :today="today"
             :show-today="!calendarIncludesToday(period, today)"
             :label="title"
+            :compact-label="calendarPeriodLabel(period, locale, true)"
             :max-range-days="maxRangeDays"
             @apply="setPeriod"
           />
@@ -203,6 +204,7 @@ function goToday(): void {
         />
         <AppButton
           v-if="!calendarIncludesToday(period, today)"
+          class="app-calendar__today"
           variant="secondary"
           @click="goToday"
         >
@@ -368,13 +370,21 @@ function goToday(): void {
   min-inline-size: 0;
 }
 .app-calendar__nav {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: var(--gap-s);
   flex: 1 1 21rem;
   min-inline-size: 0;
 }
+@container (max-width: 24em) {
+  /* The picker also offers Today when it falls outside the current period. */
+  .app-calendar__today {
+    display: none;
+  }
+}
 .app-calendar__picker {
+  container-type: inline-size;
   flex: 1 1 0;
   min-inline-size: 0;
 }
@@ -399,14 +409,6 @@ function goToday(): void {
   font-weight: var(--type-body-caption-weight);
   line-height: var(--type-body-caption-line);
   font-size: var(--type-body-caption-size);
-}
-@media (max-width: 640px) {
-  .app-calendar__nav {
-    flex-wrap: wrap;
-  }
-  .app-calendar__picker {
-    flex-basis: calc(100% - 2 * var(--control-size-m) - 2 * var(--gap-s));
-  }
 }
 .app-calendar__year {
   display: grid;

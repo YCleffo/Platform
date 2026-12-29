@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { mockContentWidth } from '@/test/contentWidth';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import en from '@/shared/i18n/messages/en';
 import AppDataTable from './AppDataTable.vue';
 import type { AppDataTableColumn } from './AppDataTable.vue';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 const rows = [
@@ -87,9 +92,13 @@ describe('AppDataTable', () => {
     });
     try {
       expect(wrapper.findAll('table')).toHaveLength(1);
-      expect(wrapper.findAll('tbody th[scope="rowgroup"]').map((header) => header.text().replace(/\s/g, '')))
-        .toEqual(['active2', 'blocked1']);
-      const keys = () => wrapper.findAll('tbody [data-row-key]').map((row) => row.attributes('data-row-key'));
+      expect(
+        wrapper
+          .findAll('tbody th[scope="rowgroup"]')
+          .map((header) => header.text().replace(/\s/g, '')),
+      ).toEqual(['active2', 'blocked1']);
+      const keys = () =>
+        wrapper.findAll('tbody [data-row-key]').map((row) => row.attributes('data-row-key'));
       expect(keys()).toEqual(['a', 'c', 'b']);
       await wrapper.get('thead input[type="checkbox"]').setValue(true);
       expect(wrapper.emitted('update:selected')).toEqual([[['a', 'c', 'b']]]);
@@ -183,7 +192,9 @@ describe('AppDataTable', () => {
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
       } as unknown as MediaQueryList);
+      mockContentWidth('.app-data-table', mobileLayout === 'table' ? 990 : 420);
       const wrapper = mountTable({ selectable: true, animatedSelection: true, mobileLayout });
+      await nextTick();
       const checks = () => wrapper.findAll('.app-data-table__selection-cell input');
       let cancelFirst!: (reason: Error) => void;
       let finishSecond!: () => void;
@@ -288,6 +299,7 @@ describe('AppDataTable', () => {
   });
 
   it('shows mobile pagination only with a continuation or a return path', async () => {
+    mockContentWidth('.app-data-table', 420);
     const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
       matches: true,
       addEventListener: vi.fn(),
@@ -296,6 +308,7 @@ describe('AppDataTable', () => {
     const page = { offset: 0, limit: 20, total: null, nextOffset: null };
     const wrapper = mountTable({ columns: columns.slice(0, 1), pagination: page });
     try {
+      await nextTick();
       expect(wrapper.find('.app-toolbar').exists()).toBe(false);
       await wrapper.setProps({ pagination: { ...page, nextOffset: 20 } });
       const more = wrapper.get('button[aria-label="More table controls"]');
@@ -429,6 +442,7 @@ describe('AppDataTable', () => {
   });
 
   it('reflows one set of rows, preserves row hooks, and only selects eligible records', async () => {
+    const resize = mockContentWidth('.app-data-table', 440);
     const contextMenu = vi.fn();
     const wrapper = mountTable(
       {
@@ -447,6 +461,7 @@ describe('AppDataTable', () => {
       },
       { actions: '<button type="button">Open</button>' },
     );
+    await nextTick();
     expect(wrapper.classes()).toContain('app-data-table--mobile-list');
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
     expect(wrapper.findAll('tbody button')).toHaveLength(2);
@@ -458,6 +473,9 @@ describe('AppDataTable', () => {
     expect(first.find('input[type="checkbox"]').exists()).toBe(false);
     await first.trigger('contextmenu');
     expect(contextMenu).toHaveBeenCalledOnce();
+    await resize(1080);
+    await nextTick();
+    expect(wrapper.get('tbody tr').element).toBe(first.element);
     await wrapper.get('thead input[type="checkbox"]').setValue(true);
     expect(wrapper.emitted('update:selected')).toEqual([[['b']]]);
   });
@@ -538,11 +556,12 @@ describe('AppDataTable', () => {
     expect(error.emitted('retry')).toHaveLength(1);
   });
 
-  it('uses the compact identity layout only when one column stays visible next to the actions', () => {
+  it('uses the compact identity layout only when one column stays visible next to the actions', async () => {
+    mockContentWidth('.app-data-table', 400);
     const slots = { actions: '<button type="button">Open</button>' };
-    expect(mountTable({ mobileLayout: 'list' }, slots).classes()).not.toContain(
-      'app-data-table--mobile-identity',
-    );
+    const multiple = mountTable({ mobileLayout: 'list' }, slots);
+    await nextTick();
+    expect(multiple.classes()).not.toContain('app-data-table--mobile-identity');
     const singleIdentity = mountTable(
       {
         mobileLayout: 'list',
@@ -550,10 +569,86 @@ describe('AppDataTable', () => {
       },
       slots,
     );
+    await nextTick();
     expect(singleIdentity.classes()).toContain('app-data-table--mobile-identity');
   });
 
+  it('changes table, toolbar and row actions together on host resize, without losing expanded details', async () => {
+    const resize = mockContentWidth('.app-data-table', 784);
+    const wrapper = mountTable(
+      {
+        mobileLayout: 'accordion',
+        rowMenu: () => [{ id: 'edit', icon: 'pencil', label: 'Edit' }],
+        columns: [...columns, { key: 'details', label: 'Details', value: () => ({}) }],
+      },
+      { filters: '<button>Filter</button>', 'row-description': '<p>Brief description</p>' },
+    );
+    await nextTick();
+    expect(wrapper.find('table').exists()).toBe(true);
+    expect(wrapper.get('thead button').text()).toBe('Status');
+    expect(wrapper.text()).not.toContain('[object Object]');
+    expect(wrapper.get('tbody tr td:last-child').text()).toBe('—');
+    expect(wrapper.get('tbody tr td:first-child').text()).toContain('Brief description');
+    await resize(628);
+    await nextTick();
+    const toggle = '[data-row-key="a"] button[aria-expanded]:not([data-context-trigger])';
+    expect(wrapper.find('button[aria-label="More table controls"]').exists()).toBe(true);
+    expect(wrapper.find('table').exists()).toBe(false);
+    await wrapper.get(toggle).trigger('click');
+    const detail = wrapper.get('[data-row-key="a"] [role="region"]');
+    expect(detail.text()).toContain('Brief description');
+    expect(detail.text()).not.toContain(wrapper.get(toggle).text());
+    expect(wrapper.findAll('[data-context-trigger]')).toHaveLength(rows.length);
+    expect(wrapper.text()).not.toContain('[object Object]');
+    await resize(784);
+    await nextTick();
+    expect(wrapper.find('table').exists()).toBe(true);
+    expect(wrapper.find('button[aria-label="More table controls"]').exists()).toBe(false);
+    await resize(496);
+    await nextTick();
+    expect(wrapper.get(toggle).attributes('aria-expanded')).toBe('true');
+    wrapper.unmount();
+  });
+
+  it('keeps the summary in the mobile trigger and the full row and actions on desktop', async () => {
+    const resize = mockContentWidth('.app-data-table', 390);
+    const wrapper = mountTable(
+      {
+        mobileLayout: 'accordion',
+        embedded: true,
+        columns: [columns[0], columns[1], { ...columns[2], mobile: 'summary' }],
+      },
+      {
+        'cell-status': '<template #cell-status="{row}"><b>{{row.status}}</b></template>',
+        'row-details':
+          '<template #row-details="{row}"><a :href="row.id">{{row.amount}}</a></template>',
+        actions: '<button type="button">Open</button>',
+      },
+    );
+    await nextTick();
+    const first = wrapper.get('.app-data-table__accordion--embedded [data-row-key="a"]');
+    const toggle = first.get('button[aria-expanded]');
+    expect(toggle.text()).toContain('Alpha');
+    expect(toggle.get('b').text()).toBe('active');
+    expect(first.findAll('button')).toHaveLength(1);
+    expect(first.get('[role="region"]').attributes('inert')).toBeDefined();
+    await toggle.trigger('click');
+    const details = first.get('[role="region"]');
+    expect(details.attributes('inert')).toBeUndefined();
+    expect(details.get('a').text()).toBe('1200');
+    expect(details.text()).not.toContain('active');
+    expect(first.find('dl').exists()).toBe(false);
+    await resize(1200);
+    await nextTick();
+    const desktop = wrapper.get('tbody [data-row-key="a"]');
+    expect(desktop.get('b').text()).toBe('active');
+    expect(desktop.get('button').text()).toBe('Open');
+    expect(desktop.find('a').exists()).toBe(false);
+    expect(wrapper.find('.app-disclosure').exists()).toBe(false);
+  });
+
   it('renders one mobile accordion with exclusive rows, labeled details and working slots', async () => {
+    mockContentWidth('.app-data-table', 420);
     const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
       matches: true,
       addEventListener: vi.fn(),
@@ -571,6 +666,7 @@ describe('AppDataTable', () => {
       },
     );
     try {
+      await nextTick();
       expect(wrapper.find('table').exists()).toBe(false);
       const list = wrapper.get('.app-table-frame[role="list"]');
       await wrapper.setProps({ loading: true });
@@ -607,6 +703,7 @@ describe('AppDataTable', () => {
   });
 
   it('keeps the mobile sort and more controls while collapsing filters, creation and paging', async () => {
+    mockContentWidth('.app-data-table', 420);
     const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
       matches: true,
       addEventListener: vi.fn(),
@@ -627,6 +724,7 @@ describe('AppDataTable', () => {
       },
     );
     try {
+      await nextTick();
       const more = wrapper.get('button[aria-label="More table controls"]');
       expect(wrapper.get('button[aria-label="Sort"]').attributes('aria-haspopup')).toBe('dialog');
       const filters = wrapper.get('.app-table-toolbar__options').element as HTMLElement;
@@ -644,6 +742,7 @@ describe('AppDataTable', () => {
   });
 
   it('exposes a mobile toolbar action when its permission arrives after mount', async () => {
+    mockContentWidth('.app-data-table', 420);
     const media = vi.spyOn(window, 'matchMedia').mockReturnValue({
       matches: true,
       addEventListener: vi.fn(),
@@ -665,6 +764,7 @@ describe('AppDataTable', () => {
       { global: { plugins: [i18n] } },
     );
     try {
+      await nextTick();
       const more = 'button[aria-label="More table controls"]';
       expect(wrapper.find(more).exists()).toBe(false);
       await wrapper.setProps({ canCreate: true });

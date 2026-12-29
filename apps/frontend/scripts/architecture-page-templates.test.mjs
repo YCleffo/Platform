@@ -1029,7 +1029,7 @@ test('modules do not teach users to scroll tables or redefine control tokens', (
 test('student and lesson worklists render a canonical responsive table with real rows', () => {
   for (const [view, layout] of [
     ['AttendanceView', 'list'],
-    ['JournalView', 'list'],
+    ['JournalView', 'accordion'],
     ['PeopleView', 'accordion'],
     ['GroupView', 'list'],
   ]) {

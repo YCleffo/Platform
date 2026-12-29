@@ -1,3 +1,4 @@
+import { mockContentWidth } from '@/test/contentWidth';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,12 +50,7 @@ const columns: AttendanceColumn[] = [
 ];
 
 let wrapper: VueWrapper | undefined;
-let compact = true;
-let media: EventTarget;
-function editViewport(narrow: boolean): void {
-  compact = narrow;
-  media.dispatchEvent(new Event('change'));
-}
+let resize: ReturnType<typeof mockContentWidth>;
 async function open(): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -83,10 +79,7 @@ async function choose(trigger: string, value: string): Promise<void> {
 
 beforeEach(() => {
   i18n.global.locale.value = 'en';
-  compact = true;
-  media = Object.assign(new EventTarget(), { media: '(max-width: 767px)', onchange: null });
-  Object.defineProperty(media, 'matches', { get: () => compact });
-  vi.stubGlobal('matchMedia', () => media);
+  resize = mockContentWidth('.app-page-section, .app-data-table', 496);
   mocks.auth.can.mockReset().mockReturnValue(true);
   mocks.api.groupAttendance
     .mockReset()
@@ -118,14 +111,14 @@ describe('responsive attendance', () => {
       'maria',
       'present',
     );
-    editViewport(false);
+    await resize(960);
     await flushPromises();
     expect(view.find('#attendance-lesson').exists()).toBe(false);
     expect(view.find('.edu-attendance-matrix').exists()).toBe(true);
     expect(view.get('thead a[href="/lessons/morning/participants"]').text()).toContain('08:00');
     expect(view.get('thead a[href="/lessons/noon/participants"]').text()).toContain('12:00');
     expect(view.get('#attendance-noon-maria').text()).toContain('Present');
-    editViewport(true);
+    await resize(496);
     await flushPromises();
     expect(view.get('#attendance-noon-maria').text()).toContain('Present');
     expect(mocks.api.groupAttendance).toHaveBeenCalledOnce();

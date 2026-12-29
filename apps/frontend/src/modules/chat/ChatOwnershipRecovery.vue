@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { isUuid } from '@/shared/api/guards';
 import { useToast } from '@/shared/composables/useToast';
-import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
 import { chatApi } from './chatApi';
@@ -11,6 +10,7 @@ import { chatT } from './chatI18n';
 const props = defineProps<{ organizationId: string; personId: string }>();
 const toast = useToast();
 const open = ref(false);
+defineExpose({ show: () => (open.value = true) });
 const room = ref('');
 const successor = ref('');
 const pending = ref<{ room: string; successor: string; version: string } | null>(null);
@@ -86,13 +86,6 @@ async function submit() {
 </script>
 
 <template>
-  <AppButton
-    variant="secondary"
-    size="s"
-    @click="open = true"
-  >
-    {{ chatT('recoverRoom') }}
-  </AppButton>
   <AppFormDialog
     v-model="open"
     :title="chatT(pending ? 'confirmTransfer' : 'recoverRoom')"

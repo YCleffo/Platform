@@ -132,12 +132,12 @@ describe('workspace Messenger', () => {
       await flushPromises();
     };
     try {
-      expect(wrapper.text()).not.toContain(chatT('recoverRoom'));
+      expect(wrapper.find(`button[aria-label="${chatT('recoverRoom')}"]`).exists()).toBe(false);
       auth.identity!.roles = ['core.admin'];
       await flushPromises();
       const trigger = wrapper
         .findAll('button')
-        .find((item) => item.text().includes(chatT('recoverRoom')));
+        .find((item) => item.attributes('aria-label') === chatT('recoverRoom'));
       expect(trigger).toBeDefined();
       await trigger!.trigger('click');
       await flushPromises();
@@ -187,7 +187,7 @@ describe('workspace Messenger', () => {
       expect(document.querySelector('#ownership-room')).toBeNull();
       auth.identity!.roles = [];
       await flushPromises();
-      expect(wrapper.text()).not.toContain(chatT('recoverRoom'));
+      expect(wrapper.find(`button[aria-label="${chatT('recoverRoom')}"]`).exists()).toBe(false);
     } finally {
       dispose();
     }

@@ -12,6 +12,7 @@ import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataT
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
 import AppSearchField from '@/shared/ui/fields/AppSearchField.vue';
+import type { ContextMenuItem, MenuItem } from '@/shared/ui/menus/types';
 import AppDropdown from '@/shared/ui/fields/AppDropdown.vue';
 import AppCheckbox from '@/shared/ui/fields/AppCheckbox.vue';
 import AppFormDialog from '@/shared/ui/overlays/AppFormDialog.vue';
@@ -111,27 +112,27 @@ const pagination = computed(() => ({
   loading: loading.value,
 }));
 const columns = computed<AppDataTableColumn<ActivityItem>[]>(() => [
-  { key: 'title', label: t('education.assessments'), mobile: 'primary' },
+  { key: 'title', label: t('education.test'), mobile: 'primary' },
   { key: 'status', label: t('education.assessmentAttemptStatus') },
   {
     key: 'versionNumber',
     label: t('education.assessmentAttemptVersion'),
     format: 'number',
-    mobile: 'hidden',
   },
   {
     key: 'questionsCount',
-    label: actT('questionsCount'),
+    label: t('education.questions'),
     format: 'number',
     value: (row) => row.questionsCount ?? 0,
   },
   {
     key: 'attemptsCount',
-    label: actT('completedAttemptCount'),
+    label: t('education.reviewAttempts'),
+    description: actT('completedAttemptCount'),
     format: 'number',
     value: (row) => row.attemptsCount ?? 0,
   },
-  { key: 'avgScore', label: t('education.averageAccuracy') },
+  { key: 'avgScore', label: actT('typingAccuracy'), description: t('education.averageAccuracy') },
 ]);
 watch(search, (value, _old, cleanup) => {
   const timer = setTimeout(() => {
@@ -302,6 +303,33 @@ async function refreshAssessments(): Promise<void> {
   }
 }
 
+function rowMenu(row: ActivityItem): ContextMenuItem[] {
+  if (!available.value) return [];
+  const commands: ContextMenuItem[] = [];
+  const canEdit = access.canEdit(row);
+  if (canEdit) commands.push({ id: 'edit', label: t('education.edit'), icon: 'pencil' });
+  if (access.canReview.value)
+    commands.push({ id: 'attempts', label: t('education.reviewAttempts'), icon: 'history' });
+  if (row.status === 'PUBLISHED' && access.canAssign.value)
+    commands.push({ id: 'assign', label: actT('assignSubmit'), icon: 'user-plus' });
+  if (row.status === 'DRAFT' && canEdit)
+    commands.push({
+      id: 'publish',
+      label: actT('publish'),
+      icon: 'check',
+      disabled: publishing.value || publication.uncertain.value,
+    });
+  return commands;
+}
+
+function rowCommand({ id }: MenuItem, row: ActivityItem): void {
+  if (!rowMenu(row).some((command) => command.id === id && !command.disabled)) return;
+  if (id === 'edit') handleEdit(row.id);
+  if (id === 'attempts') viewAttempts(row);
+  if (id === 'assign') openAssignModal(row);
+  if (id === 'publish') void quickPublish(row);
+}
+
 async function quickPublish(item: ActivityItem): Promise<void> {
   const org = workspace.organizationId;
   if (!org || !available.value || item.status !== 'DRAFT' || !access.canEdit(item)) return;
@@ -345,6 +373,8 @@ async function quickPublish(item: ActivityItem): Promise<void> {
       mobile-layout="accordion"
       :pagination="pagination"
       row-key="id"
+      :row-menu="rowMenu"
+      @row-command="rowCommand"
       @clear-search="clearSearch"
       @retry="refreshAssessments"
       @update:offset="offset = $event"
@@ -362,6 +392,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
       <template #filters>
         <AppDropdown
           id="assessment-list-status"
+          fit="content"
           v-model="statusFilter"
           :label="t('education.assessmentAttemptStatus')"
           :options="statusOptions"
@@ -379,14 +410,16 @@ async function quickPublish(item: ActivityItem): Promise<void> {
           variant="primary"
           @click="handleCreate"
         >
-          {{ actT('createAssessment') }}
+          {{ t('education.create') }}
         </AppButton>
       </template>
-      <template #cell-title="{ row }">
-        <div class="app-row-meta">
-          <strong>{{ row.title }}</strong>
-          <span v-if="row.description">{{ row.description }}</span>
-        </div>
+      <template #row-description="{ row }">
+        <p
+          v-if="row.description"
+          class="app-secondary-text"
+        >
+          {{ row.description }}
+        </p>
       </template>
       <template #cell-status="{ row }">
         <AppBadge
@@ -398,44 +431,6 @@ async function quickPublish(item: ActivityItem): Promise<void> {
       </template>
       <template #cell-avgScore="{ row }">
         {{ formatPercent(row.avgScore, locale) }}
-      </template>
-      <template #actions="{ row }">
-        <AppButton
-          v-if="access.canEdit(row)"
-          type="button"
-          @click="handleEdit(row.id)"
-          size="s"
-        >
-          {{ actT('editAssessment') }}
-        </AppButton>
-        <AppButton
-          v-if="access.canReview.value"
-          type="button"
-          @click="viewAttempts(row)"
-          variant="secondary"
-          size="s"
-        >
-          {{ t('education.reviewAttempts') }}
-        </AppButton>
-        <AppButton
-          v-if="row.status === 'PUBLISHED' && access.canAssign.value"
-          type="button"
-          @click="openAssignModal(row)"
-          variant="primary"
-          size="s"
-        >
-          {{ actT('assignAssessment') }}
-        </AppButton>
-        <AppButton
-          v-if="row.status === 'DRAFT' && access.canEdit(row)"
-          :disabled="publishing || publication.uncertain.value"
-          type="button"
-          @click="quickPublish(row)"
-          variant="primary"
-          size="s"
-        >
-          {{ actT('publishAssessment') }}
-        </AppButton>
       </template>
     </AppDataTable>
 

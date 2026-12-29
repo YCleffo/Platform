@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import { personLabel } from '@/shared/formatting/person';
 import AppCard from '@/shared/ui/surfaces/AppCard.vue';
 import { formatDateTime } from '@/shared/formatting/date';
@@ -54,16 +55,20 @@ const versions = computed(() =>
       </p>
     </article>
     <h2>{{ t('education.homeworkAnswerHistory') }}</h2>
-    <details
+    <AppDisclosure
       v-for="version in versions"
       :key="version.id"
       class="edu-homework-version"
+      :label="
+        [
+          `${t('education.homeworkVersion')} ${version.sequence}`,
+          formatDateTime(version.submittedAt, locale, timezone),
+          version.late ? t('education.homeworkLate') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      "
     >
-      <summary>
-        {{ t('education.homeworkVersion') }} {{ version.sequence }} ·
-        {{ formatDateTime(version.submittedAt, locale, timezone) }}
-        <span v-if="version.late">· {{ t('education.homeworkLate') }}</span>
-      </summary>
       <p class="app-secondary-text">
         {{ t('education.homeworkVersion') }} {{ version.assignmentVersion }}
       </p>
@@ -78,6 +83,6 @@ const versions = computed(() =>
         :files="version.files"
         :title="t('education.homeworkAttachments')"
       />
-    </details>
+    </AppDisclosure>
   </AppCard>
 </template>

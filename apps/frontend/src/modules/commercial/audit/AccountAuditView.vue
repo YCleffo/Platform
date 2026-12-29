@@ -52,7 +52,7 @@ const allColumns = computed<AppDataTableColumn<AuditEvent>[]>(() => [
     value: ({ action }) => refundPublicationLabel(action, t) ?? auditActionTitle(action),
   },
   { key: 'outcome', label: t('audit.outcome') },
-  { key: 'occurred_at', label: t('picker.dateTime'), format: 'datetime' },
+  { key: 'occurred_at', label: t('picker.date'), format: 'datetime' },
   {
     key: 'actor',
     label: t('audit.actor'),
@@ -85,7 +85,7 @@ const allColumns = computed<AppDataTableColumn<AuditEvent>[]>(() => [
   },
   {
     key: 'metadata',
-    label: refundsOnly.value ? t('billing.refundRejectionReason') : t('audit.metadata'),
+    label: refundsOnly.value ? t('billing.refundRejectionReason') : t('admin.details'),
   },
 ]);
 const columns = computed(() =>
@@ -257,12 +257,13 @@ watch([accountId, sessionEpoch], resetFilters, { immediate: true, flush: 'sync' 
           {{ refundPublicationReason(row) }}
         </template>
         <AppButton
-          v-else-if="Object.keys(row.metadata).length > 0"
+          v-else-if="row.metadata && Object.keys(row.metadata).length > 0"
           variant="secondary"
           icon="info"
           :label="$t('audit.metadata')"
           @click="details = row"
         />
+        <template v-else>—</template>
       </template>
     </AppDataTable>
     <template #overlays>

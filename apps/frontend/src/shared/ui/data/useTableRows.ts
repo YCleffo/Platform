@@ -199,7 +199,12 @@ export function useTableRows<Row extends object>(
 
   function displayValue(column: AppDataTableColumn<Row>, row: Row): string {
     const raw = rawValue(column, row);
-    if (raw === null || raw === undefined || raw === '') {
+    if (
+      raw === null ||
+      raw === undefined ||
+      raw === '' ||
+      (typeof raw === 'object' && !(raw instanceof Date))
+    ) {
       return column.emptyText ?? '—';
     }
     if (column.format === 'date') return formatDate(String(raw), locale.value);

@@ -48,11 +48,20 @@ export function provideHeaderSearch(
   });
   const opened = ref(false);
   let trigger: HTMLElement | undefined;
+  let focusOnRegister = false;
   const usesPanel = (mode: HeaderSearchField['mode']) => mode === 'global' || compact();
 
   function open(source?: HTMLElement): void {
     const current = field.value;
-    if (!current) return;
+    if (!current) {
+      // A route transition can finish navigation before the incoming search field mounts.
+      if (route.name === 'search' && canSearchGlobally()) {
+        focusOnRegister = true;
+        trigger = source;
+      }
+      return;
+    }
+    focusOnRegister = false;
     if (!usesPanel(current.mode)) {
       current.focus(false);
       return;
@@ -65,6 +74,7 @@ export function provideHeaderSearch(
   }
 
   function close(): void {
+    focusOnRegister = false;
     if (field.value?.mode === 'local') field.value.clear();
     opened.value = false;
     const previous = trigger;
@@ -89,6 +99,7 @@ export function provideHeaderSearch(
       const current = { page: page.value, field: entry };
       registration.value = current;
       opened.value = entry.mode === 'global';
+      if (opened.value && focusOnRegister) open(trigger);
       return () => {
         if (registration.value !== current) return;
         registration.value = undefined;
@@ -104,6 +115,7 @@ export function provideHeaderSearch(
     () => {
       if (field.value?.mode === 'local') field.value.clear();
       opened.value = field.value?.mode === 'global';
+      focusOnRegister = false;
       trigger = undefined;
     },
     { flush: 'sync' },

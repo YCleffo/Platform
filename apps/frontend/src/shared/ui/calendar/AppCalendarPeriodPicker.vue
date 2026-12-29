@@ -15,6 +15,7 @@ const props = defineProps<{
   today: string;
   showToday: boolean;
   label: string;
+  compactLabel: string;
   maxRangeDays?: number;
 }>();
 const emit = defineEmits<{ apply: [from: string, to: string] }>();
@@ -92,10 +93,11 @@ function apply(): void {
     block
     aria-haspopup="dialog"
     :aria-expanded="open"
-    :aria-label="`${t('calendar.pickPeriod')}. ${label}`"
+    :label="`${t('calendar.pickPeriod')}. ${label}`"
     @click="show"
   >
-    {{ label }}
+    <span class="period-picker__label">{{ label }}</span>
+    <span class="period-picker__compact">{{ compactLabel }}</span>
   </AppButton>
   <AppDialog
     v-model="open"
@@ -186,6 +188,17 @@ function apply(): void {
 </template>
 
 <style scoped>
+.period-picker__compact {
+  display: none;
+}
+@container (max-width: 22em) {
+  .period-picker__label {
+    display: none;
+  }
+  .period-picker__compact {
+    display: inline;
+  }
+}
 .app-calendar-period {
   display: grid;
   gap: var(--gap-s);

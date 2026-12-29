@@ -1,3 +1,4 @@
+import { mockContentWidth } from '@/test/contentWidth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { ApiError, NetworkError } from '@/shared/api/errors';
@@ -90,6 +91,7 @@ describe('RbacMatrixView', () => {
   });
 
   it('uses one role at a time on phones, with permissions searchable and editable at the same API', async () => {
+    mockContentWidth('.rbac-matrix', 390);
     vi.stubGlobal('matchMedia', (media: string) => ({
       media,
       matches: true,

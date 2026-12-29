@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import AccountLocaleTimeSettings from './AccountLocaleTimeSettings.vue';
@@ -110,13 +110,13 @@ function openReset(): void {
   >
     <AccountLocaleTimeSettings
       v-model:dirty="prefDirty"
-      :heading-level="3"
+      :heading-level="2"
       locale-id="core-profile-locale"
       timezone-id="core-profile-timezone"
     />
     <AppSettingsSection
       :title="$t('coreProfile.preferences')"
-      :heading-level="3"
+      :heading-level="2"
       :loading="settingsLoading"
       :loading-lines="6"
       :error="!form ? settingsError : undefined"
@@ -151,7 +151,7 @@ function openReset(): void {
         <div class="app-settings-fields">
           <AppSettingsSection
             :title="$t('coreProfile.interface')"
-            :heading-level="4"
+            :heading-level="3"
             :surface="false"
           >
             <AppSettingsSwitchRow
@@ -172,7 +172,7 @@ function openReset(): void {
           </AppSettingsSection>
           <AppSettingsSection
             :title="$t('coreProfile.notifications')"
-            :heading-level="4"
+            :heading-level="3"
             :surface="false"
           >
             <AppSettingsSwitchRow
@@ -186,7 +186,7 @@ function openReset(): void {
           </AppSettingsSection>
           <AppSettingsSection
             :title="$t('coreProfile.privacy')"
-            :heading-level="4"
+            :heading-level="3"
             :surface="false"
           >
             <p role="status">{{ $t(`corePresence.${presence.state}`) }}</p>

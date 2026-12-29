@@ -9,7 +9,7 @@ import { coreRbacApi, type CorePermission, type CoreRole } from '@/shared/api/co
 import { isMutationOutcomeUnknown, ApiError } from '@/shared/api/errors';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
 import { useToast } from '@/shared/composables/useToast';
-import { useMediaQuery } from '@/shared/composables/useMediaQuery';
+import { useTableLayout } from '@/shared/ui/data/useTableLayout';
 import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppBadge from '@/shared/ui/feedback/AppBadge.vue';
 import AppDataTable from '@/shared/ui/data/AppDataTable.vue';
@@ -39,7 +39,7 @@ const error = ref('');
 const roles = ref<MatrixRole[]>([]);
 const permissions = ref<CorePermission[]>([]);
 const saving = ref(false);
-const mobile = useMediaQuery('(max-width: 767px)');
+const { measure, compact: mobile } = useTableLayout();
 const uid = useId();
 const selectedRoleId = ref('');
 const permissionQuery = ref('');
@@ -206,7 +206,10 @@ onBeforeUnmount(cancelRequest);
 </script>
 
 <template>
-  <div class="rbac-matrix">
+  <div
+    :ref="measure"
+    class="rbac-matrix"
+  >
     <AppPageHeader
       class="rbac-matrix__header"
       :title="$t('admin.rbacMatrixTitle')"
@@ -216,6 +219,7 @@ onBeforeUnmount(cancelRequest);
     />
 
     <AppTableToolbar
+      :compact="mobile"
       v-if="canAccessMatrix && !loading && !error && roles.length && permissions.length"
       :label="$t('admin.actions')"
     >

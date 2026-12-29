@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  useAttrs,
-  watch,
-  watchEffect,
-} from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch, watchEffect } from 'vue';
 import AppTemporalPicker from './AppTemporalPicker.vue';
 import AppStepButton from './AppStepButton.vue';
 import type { TemporalMode } from '@/shared/formatting/temporal';
@@ -162,17 +153,24 @@ watch(
 function resizeTextarea(): void {
   const element = textareaEl.value;
   if (!props.autoGrow || !element) return;
+  const top = element.scrollTop;
+  element.style.overflowY = 'hidden';
   element.style.height = 'auto';
   const computedStyle = getComputedStyle(element);
   const lineHeight = Number.parseFloat(computedStyle.lineHeight) || 20;
   const padding =
     (Number.parseFloat(computedStyle.paddingTop) || 0) +
     (Number.parseFloat(computedStyle.paddingBottom) || 0);
-  const maxHeight = Math.max(lineHeight, lineHeight * props.maxRows + padding);
+  const limit = Number.parseFloat(computedStyle.maxHeight);
+  const maxHeight = Math.min(
+    Math.max(lineHeight, lineHeight * props.maxRows + padding),
+    Number.isFinite(limit) ? limit : Infinity,
+  );
   const nextHeight = Math.min(element.scrollHeight, maxHeight);
   if (nextHeight > 0) element.style.height = `${nextHeight}px`;
   // scrollHeight is an integer even when the configured line height is fractional.
   element.style.overflowY = element.scrollHeight > Math.round(maxHeight) ? 'auto' : 'hidden';
+  if (top) element.scrollTop = top;
 }
 
 function temporalShortcut(event: KeyboardEvent): void {
@@ -182,8 +180,39 @@ function temporalShortcut(event: KeyboardEvent): void {
 }
 
 watch(
-  () => [props.autoGrow, props.maxRows, model.value] as const,
-  () => void nextTick(resizeTextarea),
+  [model, () => props.maxRows, () => appearance.fontScale, () => appearance.density],
+  resizeTextarea,
+  { flush: 'post' },
+);
+
+watch(
+  [textareaEl, () => props.autoGrow],
+  ([element, grow], _, cleanup) => {
+    if (!element || !grow) return;
+    resizeTextarea();
+    if (typeof ResizeObserver === 'undefined') return;
+    let frame = 0;
+    let width = 0;
+    let limit = '';
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const nextWidth = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+      const nextLimit = getComputedStyle(element).maxHeight;
+      if (!nextWidth || (width === nextWidth && limit === nextLimit)) return;
+      width = nextWidth;
+      limit = nextLimit;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resizeTextarea);
+    });
+    observer.observe(element, { box: 'border-box' });
+    cleanup(() => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      element.style.removeProperty('height');
+      element.style.removeProperty('overflow-y');
+    });
+  },
+  { flush: 'post' },
 );
 const fieldError = computed(
   () => props.error || (!focused.value ? picker.value?.invalid : undefined),
@@ -293,7 +322,6 @@ function onReset(): void {
 onMounted(() => {
   form = controlEl.value?.form ?? null;
   form?.addEventListener('reset', onReset);
-  void nextTick(resizeTextarea);
 });
 
 onBeforeUnmount(() => {
@@ -643,6 +671,7 @@ onBeforeUnmount(() => {
 .app-input__native--autogrow {
   box-sizing: border-box;
   min-height: var(--app-input-height);
+  max-height: max(var(--app-input-height), 23dvh);
   margin-block: calc(-1 * var(--control-stroke));
   padding-block: max(var(--space-2), (var(--app-input-height) - 1lh) / 2);
   resize: none;

@@ -129,17 +129,17 @@ onMounted(() => void load());
             aria-hidden="true"
           />
         </template>
-        <p>{{ t(`workspace.directory.${entry.key}.description`) }}</p>
         <template #actions>
           <AppButton
             :to="{ name: entry.route }"
+            :label="
+              t('workspace.directory.open', { module: t(`workspace.directory.${entry.key}.name`) })
+            "
             size="s"
             variant="secondary"
             block
           >
-            {{
-              t('workspace.directory.open', { module: t(`workspace.directory.${entry.key}.name`) })
-            }}
+            {{ t('workspace.openItem') }}
           </AppButton>
         </template>
       </AppCard>

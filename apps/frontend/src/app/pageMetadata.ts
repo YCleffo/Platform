@@ -7,6 +7,8 @@ import {
 } from 'vue-router';
 import {
   registerPageHeading,
+  shellPageBack,
+  type PageBack,
   shellPageLabel,
   shellPageSummary,
 } from '@/shared/ui/pages/pageHeading';
@@ -29,10 +31,11 @@ export function provideShellPageTitle(
     record?: RouteRecordNormalized;
     path: string;
     summary?: Slot;
+    back?: Readonly<Ref<PageBack | undefined>>;
   };
   const pageHeadings = shallowRef<readonly PageHeading[]>([]);
-  provide(registerPageHeading, (title, record, summary) => {
-    const heading = { title, record, path: route.path, summary };
+  provide(registerPageHeading, (title, record, summary, back) => {
+    const heading = { title, record, path: route.path, summary, back };
     pageHeadings.value = [...pageHeadings.value, heading];
     return () => {
       pageHeadings.value = pageHeadings.value.filter((entry) => entry !== heading);
@@ -53,6 +56,8 @@ export function provideShellPageTitle(
   const pageTitle = computed(() => activeHeading.value?.title.value.trim() || metadataLabel());
   const sectionTitle = computed(() => pageTitle.value || fallback() || '');
   const pageSummary = computed(() => (desktop.value ? activeHeading.value?.summary : undefined));
+  const pageBack = computed(() => (desktop.value ? undefined : activeHeading.value?.back?.value));
+  provide(shellPageBack, pageBack);
   provide(shellPageLabel, sectionTitle);
   provide(shellPageSummary, pageSummary);
   watch(
@@ -62,7 +67,7 @@ export function provideShellPageTitle(
     },
     { immediate: true },
   );
-  return { sectionTitle, pageSummary };
+  return { sectionTitle, pageSummary, pageBack };
 }
 
 function publishShellPageTitle(path: string, label: string): () => void {

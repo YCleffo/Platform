@@ -49,7 +49,7 @@
   font-weight: var(--type-table-header-weight);
   letter-spacing: var(--type-table-header-tracking);
   text-align: left;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   transition: var(--theme-transition);
 }
 
@@ -58,7 +58,7 @@
   padding: var(--table-cell-padding-block) var(--table-cell-padding-inline);
   border-bottom: var(--control-stroke) solid var(--border);
   vertical-align: middle;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   transition: var(--theme-transition);
 }
 
@@ -84,10 +84,10 @@
 
 .app-table--inner-rules > thead > tr > th[scope='col'] {
   color: var(--text-1);
-  font-size: var(--type-h3-size);
-  line-height: var(--type-h3-line);
-  font-weight: var(--type-h3-weight);
-  letter-spacing: var(--type-h3-tracking);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
+  letter-spacing: var(--type-h2-tracking);
   text-align: center;
 }
 
@@ -126,14 +126,12 @@
   z-index: 2;
 }
 
-@container data-table (max-width: 42rem) {
-  .app-table-scroll--mobile-list > .app-table,
-  .app-table-scroll--mobile-list > .app-table > :is(thead, tbody) {
-    display: block;
-    min-width: 0;
-  }
+.app-table-scroll--mobile-list > .app-table,
+.app-table-scroll--mobile-list > .app-table > :is(thead, tbody) {
+  display: block;
+  min-width: 0;
+}
 
-  .app-table-scroll--mobile-list > .app-table--sticky > thead > tr > th {
-    position: static;
-  }
+.app-table-scroll--mobile-list > .app-table--sticky > thead > tr > th {
+  position: static;
 }

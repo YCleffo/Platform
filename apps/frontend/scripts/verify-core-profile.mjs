@@ -561,7 +561,7 @@ try {
   }];
   definitions[0] = { ...definitions[0], representative_allowed: true };
   await reopenConsents();
-  const section = page.locator('.app-settings-section').filter({ has: page.getByRole('heading', { name: 'Уведомления о получении данных', exact: true }) });
+  const section = page.locator('.app-settings-section').filter({ has: page.getByRole('heading', { name: 'Сбор данных', exact: true }) });
   const acknowledge = section.getByRole('button', { name: 'Подтверждаю', exact: true });
   await acknowledge.nth(1).waitFor();
   const text = section.locator('.app-multiline').first();

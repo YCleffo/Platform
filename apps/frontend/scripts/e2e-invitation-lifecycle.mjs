@@ -96,7 +96,7 @@ async function completeReauthIfVisible(page, totp) {
 async function createInvitation(page, email, role) {
   await openTableControls(page);
   await page.getByRole('button', { name: 'Invite by email' }).click();
-  const invite = dialog(page, 'Invite a member');
+  const invite = dialog(page, 'Invite member');
   await invite.waitFor({ state: 'visible' });
   await invite.locator('#invitation-email').fill(email);
   await invite.locator('#invitation-role').click();
@@ -153,7 +153,7 @@ async function main() {
     const nextCode = await enrollMfa(page);
 
     await navigateClientSide(page, '/cabinet');
-    await page.getByRole('heading', { name: 'Commercial accounts' }).waitFor({ timeout: 20_000 });
+    await page.getByRole('heading', { name: 'Accounts' }).waitFor({ timeout: 20_000 });
     await page.locator('a[href^="/accounts/"]').filter({ hasText: `Invitation E2E ${runId}` }).first().click();
     await page.waitForURL(`**/accounts/${accountId}`, { timeout: 20_000 });
     await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Invitations', exact: true }).click();
@@ -190,7 +190,7 @@ async function main() {
     check(await memberB.getByText('Billing', { exact: true }).first().isVisible(), 'accepted invitation creates a billing membership');
 
     await memberB.getByRole('button', { name: 'Change role' }).click();
-    const roleDialog = dialog(page, 'Change member role');
+    const roleDialog = dialog(page, 'Change role');
     await roleDialog.locator('#member-role').click();
     await roleDialog.locator('#member-role-menu [data-menu-id="technical"]').click();
     await roleDialog.getByRole('button', { name: 'Save' }).click();
@@ -218,7 +218,7 @@ async function main() {
     const rowC = page.locator('.invitation').filter({ hasText: emailC });
     await revealTableRow(rowC);
     const oldTokenC = await waitForMailToken(MAILPIT, emailC);
-    await rowC.getByRole('button', { name: 'Resend invitation' }).click();
+    await rowC.getByRole('button', { name: 'Resend' }).click();
     const newTokenC = await waitForMailToken(MAILPIT, emailC, { exclude: oldTokenC });
     check(newTokenC !== oldTokenC, 'resend rotates the invitation token');
 

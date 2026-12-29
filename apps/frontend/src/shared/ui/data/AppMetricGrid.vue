@@ -33,7 +33,8 @@ withDefaults(
 }
 .app-metric-grid--compact > :slotted(*) {
   flex: 1 1 calc((100% - var(--space-12)) / 2);
-  min-inline-size: 0;
+  min-inline-size: min-content;
+  max-inline-size: 100%;
 }
 @container (min-width: 30rem) {
   .app-metric-grid--compact > :slotted(*) {

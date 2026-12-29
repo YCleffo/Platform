@@ -7,7 +7,12 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 import AppBreadcrumbs from '@/shared/ui/navigation/AppBreadcrumbs.vue';
 import type { Breadcrumb } from '@/shared/navigation/breadcrumbs';
-import { registerPageHeading, shellPageLabel, shellPageSummary } from './pageHeading';
+import {
+  registerPageHeading,
+  shellPageBack,
+  shellPageLabel,
+  shellPageSummary,
+} from './pageHeading';
 
 interface Props {
   title: string;
@@ -23,7 +28,7 @@ interface Props {
   titleVisuallyHidden?: boolean;
   /** A greeting or conversation name is content, not the navigation label. */
   keepTitleInPage?: boolean;
-  size?: 'm' | 'l';
+  size?: 's' | 'm' | 'l';
   inlineActions?: boolean;
 }
 
@@ -49,6 +54,15 @@ const summary = () => slots.summary?.() ?? [];
 const shellSummary = inject(shellPageSummary, undefined);
 const localSummary = computed(() => shellSummary?.value !== summary);
 const shellLabel = inject(shellPageLabel, undefined);
+const shellBack = inject(shellPageBack, undefined);
+const back = computed(() =>
+  props.backTo && !props.breadcrumbs?.length
+    ? { to: props.backTo, label: props.backLabel, disabled: props.backDisabled }
+    : undefined,
+);
+const localBack = computed(
+  () => (props.backTo || props.backAction) && (!back.value || shellBack?.value !== back.value),
+);
 const register = inject(registerPageHeading, undefined);
 if (register) {
   const routeRecord = inject(matchedRouteKey, undefined)?.value;
@@ -56,7 +70,7 @@ if (register) {
   watch(
     () => props.headingLevel === 1 && !props.keepTitleInPage,
     (primary, _previous, cleanup) => {
-      if (primary) cleanup(register(pageTitle, routeRecord, summary));
+      if (primary) cleanup(register(pageTitle, routeRecord, summary, back));
     },
     { immediate: true },
   );
@@ -80,8 +94,7 @@ const hideTitle = computed(
         'visually-hidden':
           hideTitle &&
           !props.help &&
-          !props.backTo &&
-          !props.backAction &&
+          !localBack &&
           !props.breadcrumbs?.length &&
           !$slots.actions &&
           !$slots.menu &&
@@ -93,7 +106,7 @@ const hideTitle = computed(
     ]"
   >
     <div
-      v-if="props.breadcrumbs?.length || props.backTo || props.backAction"
+      v-if="props.breadcrumbs?.length || localBack"
       class="app-page-header__navigation"
     >
       <AppBreadcrumbs
@@ -309,6 +322,17 @@ const hideTitle = computed(
   letter-spacing: var(--type-h2-tracking);
   line-height: var(--type-h2-line);
   font-weight: var(--type-h2-weight);
+}
+
+.app-page-header--s .app-page-header__title {
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  letter-spacing: var(--type-h3-tracking);
+  font-weight: var(--type-h3-weight);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .app-page-header__status {

@@ -5,6 +5,7 @@ import AppHelpButton from '@/shared/ui/actions/AppHelpButton.vue';
 interface Props {
   as?: 'section' | 'article';
   title?: string;
+  summary?: string;
   help?: string;
   headingLevel?: 2 | 3 | 4;
   titleClass?: string;
@@ -14,6 +15,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   as: 'section',
   title: undefined,
+  summary: undefined,
   help: undefined,
   headingLevel: 2,
   titleClass: undefined,
@@ -26,19 +28,31 @@ const props = withDefaults(defineProps<Props>(), {
     :as="props.as"
     :padding="props.padding"
     class="app-page-section"
+    :class="{ 'app-page-section--compact': padding === 'compact' }"
   >
     <header
-      v-if="props.title || props.help || $slots.actions"
+      v-if="props.title || props.summary || props.help || $slots.actions"
       class="app-page-section__header"
     >
-      <component
-        :is="`h${props.headingLevel}`"
-        v-if="props.title"
-        class="app-page-section__title"
-        :class="props.titleClass"
+      <div
+        v-if="props.title || props.summary"
+        class="app-page-section__heading"
       >
-        {{ props.title }}
-      </component>
+        <component
+          :is="`h${props.headingLevel}`"
+          v-if="props.title"
+          class="app-page-section__title"
+          :class="props.titleClass"
+        >
+          {{ props.title }}
+        </component>
+        <p
+          v-if="props.summary"
+          class="app-secondary-text"
+        >
+          {{ props.summary }}
+        </p>
+      </div>
       <div
         v-if="$slots.actions"
         class="app-page-section__actions"
@@ -51,7 +65,10 @@ const props = withDefaults(defineProps<Props>(), {
         :context="props.title"
       />
     </header>
-    <div class="app-page-section__body">
+    <div
+      v-if="$slots.default"
+      class="app-page-section__body"
+    >
       <slot />
     </div>
     <footer
@@ -71,17 +88,28 @@ const props = withDefaults(defineProps<Props>(), {
   min-width: 0;
 }
 
+.app-page-section--compact {
+  gap: var(--space-8);
+}
+
 .app-page-section__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-8) var(--space-16);
+  gap: var(--space-8);
   min-width: 0;
 }
 
+.app-page-section__heading {
+  display: grid;
+  flex: 1 1 min(100%, 10rem);
+  min-width: 0;
+  gap: var(--space-2);
+  overflow-wrap: break-word;
+}
+
 .app-page-section__title {
-  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--text-1);

@@ -1,3 +1,4 @@
+import { mockContentWidth } from '@/test/contentWidth';
 import { createPinia } from 'pinia';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -50,16 +51,12 @@ const lesson: JournalEntry = {
   ],
 };
 
-let compact: boolean;
-let media: EventTarget;
+let resize: ReturnType<typeof mockContentWidth>;
 let wrapper: VueWrapper | undefined;
 
 beforeEach(() => {
   i18n.global.locale.value = 'en';
-  compact = true;
-  media = new EventTarget();
-  Object.defineProperty(media, 'matches', { get: () => compact });
-  vi.stubGlobal('matchMedia', () => media);
+  resize = mockContentWidth('.app-page-content, .app-data-table', 496);
   mocks.api.groupStudents
     .mockReset()
     .mockResolvedValue({ items: [], offset: 0, limit: 50, nextOffset: null });
@@ -115,25 +112,39 @@ describe('responsive journal', () => {
     expect(wrapper.get('#education-journal-preset').text()).toBe(
       i18n.global.t('education.quarter2'),
     );
-    const detail = wrapper.get<HTMLButtonElement>('button[aria-label="Result · Ada"]');
-    (detail.element as HTMLButtonElement).focus();
-    await detail.trigger('click');
-    await flushPromises();
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Fluent pronunciation');
-    expect(dialog?.textContent).toContain('Published');
-    expect(dialog?.querySelector('a')?.getAttribute('href')).toBe(
-      '/lessons/lesson/results#result-student-student-a',
+    const schedule = wrapper.get('.app-page-section__header .app-secondary-text');
+    expect(schedule.text()).toMatch(/^12\/9\/2026 · 08:00\sAM–09:00\sAM$/);
+    const ada = wrapper.get('[data-row-key="student-a"]');
+    const summary = ada.get<HTMLButtonElement>('button[aria-expanded]');
+    expect(summary.text()).toContain('Ada');
+    expect(summary.text()).toContain('Mastered');
+    expect(summary.text()).not.toContain('Present');
+    expect(ada.findAll('button')).toHaveLength(1);
+    const info = ada.get('[role="region"]');
+    expect(info.attributes('inert')).toBeDefined();
+    await summary.trigger('click');
+    expect(info.attributes('inert')).toBeUndefined();
+    expect(info.text()).toContain('Present');
+    expect(info.text()).toContain('Fluent pronunciation');
+    expect(info.text()).toContain('Published');
+    const target = info.get<HTMLAnchorElement>('a');
+    expect(target.attributes('href')).toBe('/lessons/lesson/results#result-student-student-a');
+    target.element.focus();
+    await target.trigger('keydown', { key: 'Escape' });
+    expect(document.activeElement).toBe(summary.element);
+    expect(summary.attributes('aria-expanded')).toBe('false');
+    await summary.trigger('click');
+    const other = wrapper.get('[data-row-key="student-b"]');
+    await other.get('button[aria-expanded]').trigger('click');
+    expect(summary.attributes('aria-expanded')).toBe('false');
+    expect(other.get('[role="region"]').text()).toContain('Absent');
+    expect(other.text()).not.toContain('Fluent pronunciation');
+    expect(other.get('a').attributes('href')).toBe(
+      '/lessons/lesson/results#result-student-student-b',
     );
-    document.activeElement!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-    );
-    await flushPromises();
-    expect(document.activeElement).toBe(detail.element);
     expect(router.currentRoute.value.query).toEqual(query);
 
-    compact = false;
-    media.dispatchEvent(new Event('change'));
+    await resize(980);
     await flushPromises();
     expect(wrapper.find('.edu-journal-matrix').exists()).toBe(true);
     expect(wrapper.get('[data-tab-value="q2"]').attributes('aria-selected')).toBe('true');
@@ -153,6 +164,25 @@ describe('responsive journal', () => {
       studentFocus: 'needs_support',
     });
     expect(mocks.api.journal).toHaveBeenCalledOnce();
+    await router.replace({ path: journalPath, query: { ...query, view: 'cards' } });
+    await flushPromises();
+    expect(wrapper.find('table').exists()).toBe(true);
+    const detail = wrapper.get<HTMLButtonElement>('button[aria-label="Result · Ada"]');
+    (detail.element as HTMLButtonElement).focus();
+    await detail.trigger('click');
+    await flushPromises();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Fluent pronunciation');
+    expect(dialog?.textContent).toContain('Published');
+    expect(dialog?.querySelector('a')?.getAttribute('href')).toBe(
+      '/lessons/lesson/results#result-student-student-a',
+    );
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await flushPromises();
+    expect(document.activeElement).toBe(detail.element);
+    expect(router.currentRoute.value.query).toEqual({ ...query, view: 'cards' });
   });
 });
 

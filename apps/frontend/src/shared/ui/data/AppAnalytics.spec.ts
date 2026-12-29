@@ -48,7 +48,7 @@ describe('shared analytics surfaces', () => {
     expect(wrapper.text()).not.toContain('NaN');
   });
 
-  it('shows data for a 90-day chart in a keyboard-reachable disclosure', () => {
+  it('shows data for a 90-day chart in a keyboard-reachable disclosure', async () => {
     const rows = Array.from({ length: 90 }, (_, i) => ({
       key: String(i),
       label: `Day ${i + 1}`,
@@ -59,9 +59,13 @@ describe('shared analytics surfaces', () => {
       global,
     });
     expect(wrapper.findAll('.app-bar-chart__column')).toHaveLength(90);
-    expect(wrapper.get('summary').text()).toBe('Chart data');
-    expect(wrapper.findAll('details li')).toHaveLength(90);
-    expect(wrapper.findAll('details li').at(-1)?.text()).toContain('89');
+    const button = wrapper.get('button[aria-expanded]');
+    expect(button.text()).toBe('Chart data');
+    expect(button.attributes('aria-expanded')).toBe('false');
+    await button.trigger('click');
+    expect(button.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.findAll('[role="region"] li')).toHaveLength(90);
+    expect(wrapper.findAll('[role="region"] li').at(-1)?.text()).toContain('89');
   });
 
   it('renders actual quota readings even when over the limit or the limit is zero', async () => {
@@ -101,7 +105,7 @@ describe('shared analytics surfaces', () => {
     expect(wrapper.findAll('circle')).toHaveLength(2);
     expect(wrapper.get('.app-time-series__scale').text()).toContain('44');
     expect(wrapper.findAll('circle').at(-1)?.attributes('fill')).toBe('var(--danger)');
-    expect(wrapper.findAll('details li').at(-1)?.text()).toContain('Errors: 1');
+    expect(wrapper.findAll('[role="region"] li').at(-1)?.text()).toContain('Errors: 1');
     expect(entries[0]?.id).toBe('later');
   });
 });

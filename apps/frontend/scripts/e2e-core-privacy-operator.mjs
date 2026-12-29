@@ -101,7 +101,7 @@ async function issue(id, suffix) {
   const raw = await reply.text();
   await confirmation.waitFor({ state: 'hidden' });
   await page.getByText('The server confirmed the operation. Review its current state below.', { exact: true }).waitFor();
-  const modal = page.getByRole('dialog', { name: 'Request response', exact: true });
+  const modal = page.getByRole('dialog', { name: 'Response', exact: true });
   await modal.waitFor();
   const downloading = page.waitForEvent('download');
   await modal.getByRole('button', { name: 'Save JSON', exact: true }).click();

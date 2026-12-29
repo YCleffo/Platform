@@ -50,7 +50,7 @@ try {
       const card = page.locator('.plan').filter({ has: page.getByRole('heading', { name: 'Бизнес', exact: true }) });
       await card.waitFor();
       if (width === 320) await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
-      const cta = card.getByRole('link', { name: 'Выбрать этот тариф', exact: true });
+      const cta = card.getByRole('link', { name: 'Выбрать тариф', exact: true });
       const detail = card.getByRole('link', { name: 'Подробнее о тарифе «Бизнес»', exact: true });
       const compareCard = card.getByRole('link', { name: 'Сравнить тариф «Бизнес»', exact: true });
       assert.equal(await page.locator('h1').innerText(), 'Тарифы');
@@ -80,7 +80,7 @@ try {
       assert.match(await card.locator('.plan-prices__primary').innerText(), /2\s*990,00\s*₽/);
       assert.equal(await card.getByText('Включено', { exact: true }).count(), 1);
       assert.equal(await card.getByText('Приоритетная', { exact: true }).count(), 1);
-      assert.equal(await card.getByText('Единый вход (SSO)', { exact: true }).count(), 0);
+      assert.equal(await card.getByText('Единый вход', { exact: true }).count(), 0);
       assert.equal(await card.locator('use[href$="#check"]').count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true);
       await detail.press('Enter');
@@ -91,7 +91,7 @@ try {
       await page.getByRole('link', { name: 'Вернуться к тарифам' }).click();
       await compareCard.click();
       await page.waitForURL((url) => url.pathname === '/plans' && url.searchParams.get('plan') === 'business');
-      const table = page.getByRole('table', { name: 'Сравнение тарифов' });
+      const table = page.getByRole('table', { name: 'Сравнение' });
       await table.getByText('Приоритетная', { exact: true }).waitFor();
       const comparedNames = () => table.locator('thead th[scope="col"]').allTextContents();
       assert.deepEqual(await comparedNames(), ['Бизнес', 'Масштаб']);
