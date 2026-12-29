@@ -1,17 +1,17 @@
 flowchart TD
-  Request[Control Plane API registration] --> Validate[Email normalization and password policy]
-  Validate --> Limit{Rate and uniqueness checks}
-  Limit -->|Denied| Error[Controlled error]
-  Limit -->|Allowed| Tx[One transaction]
-  Tx --> User[Control User pending verification]
-  Tx --> Verification[One-time verification token hash]
-  Tx --> Outbox[Outbox: user and verification IDs]
-  Tx --> Audit[Registration audit event]
-  Outbox --> Worker[Mail worker builds the link]
-  Worker --> Mail[SMTP and email]
-  Mail --> Confirm[Confirm through the Control Plane API]
-  Verification --> Confirm
-  Confirm --> Check{Unexpired and unused?}
-  Check -->|Yes| Active[User active and token consumed]
-  Check -->|No| Denied[Denied without activating again]
-  Active --> Login[Password sign-in and separate session]
+  Request[POST /api/control/auth/register] --> Validate{Valid email and within rate limit?}
+  Validate -->|No| Reject[Invalid request or rate limit exceeded]
+  Validate -->|Yes| New{New address?}
+  New -->|No| Existing[Keep existing record and notify eligible owner]
+  Existing --> Response[HTTP 202 verification_required]
+  New -->|Yes| Tx[Single transaction]
+  Tx --> User[pending_verification, one-time token hash and audit]
+  Tx --> Outbox[Queue user_id, verification_id and locale]
+  Tx --> Response
+  Outbox --> Worker[Check link validity and send email]
+  Resend[Resending invalidates the previous link] --> Outbox
+  Worker --> Confirm[POST /api/control/auth/verify with token and chosen password]
+  Confirm --> Check{Valid link and acceptable password?}
+  Check -->|No| Denied[Reject without activation]
+  Check -->|Yes| Active[Consume token, store password hash and set status to active]
+  Active --> Login[Sign in separately to start a session]

@@ -1,69 +1,72 @@
-# Preparation of local Docker installations
+# Provisioning local Docker deployments
 
 [Русский](PROVISIONING.md) · English
 
-The infrastructure is managed by a separate `provisioner-worker`. The HTTP process Control Plane manages the reservation of installations published in releases, the continuous `commercial.deployment_operations`, account data, permissions, and authenticated transition to readiness. It has no access to the Docker socket. This access is only available for the background process; **the Docker socket provides privileged infrastructure capabilities**.
+The Control Plane reserves deployments and owns releases, service credentials, entitlements and the `commercial.deployment_operations` queue. Its HTTP process accepts authenticated readiness reports. Only the separate `provisioner-worker` receives the Docker socket. **This socket grants privileged access to the host.**
 
-The provider is limited by `APP_ENV=dev|test`, `PROVISIONER_PROVIDER=local-docker`, `mode=dedicated`. Production environments `shared` and `on_prem` are blocked. DNS, TLS, and cloud resources are not managed. Local isolated installations support secure forward update as described below; automatic rollback and production/cloud updates are not supported.
+The local provider requires `APP_ENV=dev|test`, `PROVISIONER_PROVIDER=local-docker` and `mode=dedicated`. It rejects production environments and the `shared` and `on_prem` modes. It does not manage DNS, TLS or cloud resources. The `commercial.deployment_domains.status` field tracks domain state in the Control Plane. Check DNS and TLS separately even when the status is `active`.
 
-## Local environment status
+## Local environment
 
-Preparation process is off and not part of the main Compose. It creates separate resources for isolated installations; it is not used in the current local environment. CI retains build definitions in `compose.ci.yaml` to verify images and infrastructure contracts.
+The main `compose.yaml` starts neither provisioning nor backups for dedicated deployments. The definitions in `compose.ci.yaml` support builds and tests. A separate deployment needs configured workers, networks and secret mounts. Initial provisioning requires a published release with an OCI reference and exact image digest, plus valid entitlement signing keys.
 
-For a separate installation, a published immutable release with exact image hash, signature, and verified reservation is required. No dependency ensures no chance of skipping the control backup or failing to report readiness.
+## Resources and secrets
 
-The following describes the contract of the preserved provider. Before deployment in CI, a separately verified configuration of the handler, reservation, networks, and secret connections is required. `compose.ci.yaml` contains the definitions for building and testing, but is not a production deployment.
+For each deployment UUID, the provider creates one network and five containers. Before reusing a resource, it checks the name, deployment and role labels, and resource configuration. A conflict blocks the operation.
 
-## Resource and secret boundaries
+| Container | Networks |
+| --- | --- |
+| PostgreSQL | Deployment network and backup network `PROVISIONER_BACKUP_NETWORK` |
+| Redis | Deployment network only |
+| Core HTTP application | Deployment and control networks |
+| Core scheduler | Deployment and control networks |
+| Core email worker | Deployment and control networks |
 
-```text
-Dedicated installation
-├── PostgreSQL
-├── Redis
-├── HTTP application
-├── Scheduler
-└── Mail worker
+The backup network must exist before provisioning. On a subsequent run, the provider reconnects PostgreSQL to it if necessary. Neither the Control Plane HTTP process nor the three Core processes can access this network.
+
+Each database gets a password generated from 32 random bytes. The password and bootstrap service credentials are stored in `runtime/provisioning-secrets/<deploymentId>/`. The relevant files are mounted read-only in each container. The deployment record holds a `localdev://<deploymentId>/db` reference. Passwords stay out of operation and audit logs. The local store requires Linux and POSIX group 33. Production requires a separate secret management solution.
+
+All three Core processes use the same release image, database and Redis instance for this deployment. Their configuration is limited to an explicit set of values including deployment and release IDs, mode, database and Redis addresses, Control Plane URL, service credential path and public entitlement verification keys. They have no access to the host's `.env` file, the Docker socket or Control Plane database credentials. The provider explicitly disables personal data retention, erasure and cleanup jobs via `CORE_PRIVACY_RETENTION_ENABLED=false`, `CORE_PRIVACY_ERASURE_ENABLED=false` and `CORE_PRIVACY_CLEANUP_ENABLED=false`. It sets `SMTP_HOST=mailpit` and `SMTP_PORT=1025` for the email worker.
+
+## Activation and infrastructure reconciliation
+
+The migration container applies Core SQL migrations only to the deployment's own database. The scheduler and email worker start before the HTTP application. Inside the application container, `php /app/yii runtime:deployment:activate` initializes the deployment, retrieves and verifies the signed entitlements, then waits for Redis and fresh scheduler and email worker heartbeats. `RUNTIME_ACTIVATION_READY_TIMEOUT_SECONDS` accepts 1 to 300 seconds and defaults to 60.
+
+On receipt of the authenticated readiness report, the Control Plane sets the deployment to `active`, provisioning to `ready` and the operation to `succeeded`. The provider then checks `/health/ready`, runs `ops:health backend-scheduler` and `ops:health backend-email-worker`, and checks that the Core containers are running. The first [backup](BACKUP_RESTORE.en.md) is due immediately after activation. Activation does not wait for a dump.
+
+Run the following command in the provisioner worker environment for an unarchived `active` or `suspended` deployment. It needs a current release and a matching reference to the stored secrets. An `update` operation in `pending`, `running` or `retry` blocks reconciliation.
+
+```bash
+php /app/bin/console control:deployments:infrastructure:reconcile --deployment-id=<uuid>
 ```
 
-For each UUID of the installation, the handler owns one network and five containers with defined names: PostgreSQL, Redis, HTTP application, Core scheduler, and email handler. Each resource has installation tags and roles. All three Core processes use the same exact release image, DB and Redis installations. PostgreSQL connects to the installation and reservation networks; Redis only to the installation network; Core to both the installation and management networks. Core does not receive Docker socket or reservation network. Name conflict blocks actions.
+The command starts stopped resources owned by the deployment, creates missing resources including Redis and the workers, and replaces a verified older HTTP container that lacks dedicated Redis if necessary. Subsequent runs reuse the resources. The command does not apply migrations, change the release or deployment status, or print secrets.
 
-Each installation has a separate DB and a random 256-bit random password. The password and initial M2M credentials are located in `runtime/provisioning-secrets/<deploymentId>/` and are connected to the relevant containers only for reading. In Control Plane, only a reference `localdev://<deploymentId>/db` is stored; the original secrets never enter the operation, audit, or log. The local file schema is permitted only during development and testing, and requires Linux with POSIX group 33. The unsupported node fails before secrets are written. CI checks real groups and permissions in the test Linux image of Control Plane. The production deployment requires an external secret repository.
+## Provisioning failures
 
-To all Core processes, a single explicitly permitted configuration set is passed: installation and release identifiers, selected mode, DB and Redis addresses, URL Control Plane, reference to the service secret, and trusted public keys for permissions. The `.env` node file and Control Plane DB credentials are not connected. Automatic actions involving personal data are disabled without a policy for a specific installation. The migration container applies the SQL Core mechanism **only to the DB of its own installation** until activation. The scheduler and email process start earlier than the HTTP application.
+The operation records the attempt count, step, error code and next retry time. Temporary failures trigger exponential backoff capped at one hour. The worker checks for stalled attempts older than ten minutes. On failure before activation, it revokes bootstrap credentials with permission to write deployment status. After a terminal failure it tries to remove only that deployment's resources and secrets. If cleanup fails, the resources remain for operator review. Active deployments are never removed automatically.
 
-After infrastructure preparation, `php /app/yii runtime:deployment:activate` is called within the application. The command initializes the installation, obtains and verifies signed permissions, waits for Redis and fresh scheduler/payment signals no longer than `RUNTIME_ACTIVATION_READY_TIMEOUT_SECONDS`, then sends an authenticated readiness report. Only the Control Plane status route assigns `active` to the installation; operations are `succeeded`. After that, the provider checks `/health/ready`, both commands `ops:health`, and continues operation of all Core containers. Active installation includes healthy mandatory background processes.
+## Decommissioning a local deployment
 
-For an existing active or paused local isolated installation, execute `php /app/bin/console control:deployments:infrastructure:reconcile --deployment-id=<uuid>` in the background preparation process environment. The command adds missing Redis and handlers, starts the stopped own resources, and replaces the verified previous HTTP container without a isolated Redis in an immutable environment. It does not output secrets, does not change deployment, does not apply migrations, and does not change the installation status. The repeat uses the already prepared topology.
-
-Backup processor uses `PROVISIONER_BACKUP_NETWORK` to access PostgreSQL dedicated installations. Customized processors and network must exist before preparation: the main Compose no longer contains a profile `backup`. The new DB is connected to the network; upon repetition, the missing connection is restored. The application and HTTP Control Plane are not connected to this network. After successful activation, the backup period begins immediately; the activation itself does not wait for a dump. Current boundaries and restoration: [backup copies](BACKUP_RESTORE.en.md).
-
-`commercial.deployment_domains.status` — status of reservation and process. Even `active` **does not prove DNS or TLS availability**. Infrastructure check does not indicate their readiness from this field; this is the next step in domain management.
-
-## Error handling
-
-The operation stores a limited number of attempts, the machine error code, the step and the time for the next repetition. Time errors repeat with a limited exponential delay. A dependent attempt is restored after ten minutes; old initial data are recalled before repetition. A persistent error causes the installation to fail. Before successful activation, cleaning only removes the own resources; the active installation is not automatically removed.
-
-## Safe removal of local installation
-
-For active or paused unarchived isolated installations during development/testing, the following commands are in effect. They are executed within separately configured Control Plane and preparation handler environments, and these environments are not configured:
+For an unarchived dedicated deployment in the `active` or `suspended` state, request decommissioning and check its status in the configured Control Plane environment.
 
 ```bash
 php bin/console control:deployments:decommission --deployment-id=<uuid> --confirm-installation-id=<installation-uuid> --idempotency-key=<unique-key>
 php /app/bin/console control:deployments:decommission-status --deployment-id=<uuid>
 ```
 
-The first command only creates a persistent operation `deprovision`. The same transaction pauses the installation, revokes all active service accounts, and adds one audit event. The same disablement key returns the previous operation.
+In one transaction, the first command queues a `deprovision` operation, suspends the deployment, revokes active service credentials and records an audit event. Reusing the same idempotency key returns the existing operation.
 
-Then the background process stops HTTP, scheduler, and email until the last backup, leaving PostgreSQL running for its creation. After verifying the evidence, all six own resources are deleted. Next, the secrets are cleared, the installation is archived, and domain lines are disabled. Without the last copy, the operation remains in `retry` at `final_backup`, the writing processes are halted, the DB is saved. A retry is safe after a failure at any step.
+The worker stops the HTTP application, scheduler and email worker, leaving PostgreSQL running for the final backup. Until the backup is verified, the operation stays in `retry` at `final_backup`. Writers remain stopped and the database is preserved. Automatic backups require a running backup worker with `DEPLOYMENT_BACKUP_ENABLED=true`. `DECOMMISSION_BACKUP_CHECK_INTERVAL_SECONDS` controls how often the operation checks for a backup.
 
-Automatic execution of the last copy requires a working processor with `DEPLOYMENT_BACKUP_ENABLED=true`. The preparation process connects `backups/` only for reading and verifies the published manifest; it does not generate the dumps itself. The frequency of checking the pending operation is set by `DECOMMISSION_BACKUP_CHECK_INTERVAL_SECONDS`. Production environment and other modes are blocked.
+The provisioner mounts `backups/` read-only and verifies the published manifest. After verification it removes the five containers and the network, confirms their absence and clears secrets. Before archiving the deployment and disabling its domains it checks the backup evidence again. The domain status `disabled` applies in the Control Plane. DNS records, TLS certificates and backups remain in place. Data subject erasure requests follow a separate process.
 
-Remove installation does not delete records DNS/TLS, does not perform deletion by request of the subject, and does not delete copies immediately. The domain status `disabled` indicates the Control Plane state, not DNS deletion.
+## Updating a release
 
-## Safe update of the release
+For an active dedicated deployment, `current_release_id` identifies the verified release and `desired_release_id` identifies the requested one. The command queues a release update.
 
-For active selected installation `current_release_id` — confirmed working release, `desired_release_id` — requested. `control:deployments:update` creates a permanent update operation. The provider stops recording processes, requires a fresh verified copy, starts migrations from the stabilized target image, and replaces only the application, scheduler, and email. `current_release_id` changes only after verification of the new environment. A failed update preserves data and does not automatically roll back the DB.
+```bash
+php bin/console control:deployments:update --deployment-id=<uuid> --release-id=<release-uuid> --idempotency-key=<unique-key>
+```
 
-## Verification of background processes
-
-Console handlers have a separate verification `ops:health`. HTTP availability considers the freshness of signals and mandatory tasks. An HTTP check error does not replace the console process verification; after configuration change, permanent containers are recreated.
+The provider stops writers and waits at `pre_update_backup` for a verified backup tied to this operation. It then applies migrations from the pinned target image and replaces only the HTTP application, scheduler and email worker. The `current_release_id` changes after the new runtime passes verification. A failure does not roll back the database automatically. After configuration changes, recreate long-running containers and check HTTP readiness and both workers separately.

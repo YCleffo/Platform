@@ -1,35 +1,35 @@
-# Target quality metrics and basic performance measurements
+# Service level objectives and performance baselines
 
 [Русский](SLO.md) · English
 
-Approve the target values and alert windows for each installation before accepting the load.
+Agree on targets and alert windows for each installation before taking traffic.
 
-## Setting guidelines
+## Proposed targets
 
 | Signal | Goal | Notification threshold | Window |
 | --- | --- | --- | --- |
-| Accessibility of API Core and Commercial | 99.9% successful requests | 5xx > 5% | 10 minutes |
-| P95 delay | 500 ms for reading and authentication | p95 > 1 s | 10 minutes |
-| p99 delay | 1 s for reading, 2 s for writing | Per p95 alert | 10 minutes |
-| Activity latency of critical processors | Last signal < 120 s | > 180 s | 5 min |
+| Core and Commercial API availability | 99.9% successful requests | 5xx > 5% | 10 minutes |
+| p95 latency | 500 ms for reads and authentication | p95 > 1 s | 10 minutes |
+| p99 latency | 1 s for reads, 2 s for writes | Use the p95 alert | 10 minutes |
+| Age of the latest critical worker heartbeat | < 120 s | > 180 s | 5 minutes |
 | Queue size | Expected < 100 | > 100 | 10 minutes |
-| Age of output queue | Oldest record < 300 seconds | > 300 seconds | 10 minutes |
-| Commercial deliveries stopped | 0 events in `dead` | > 0 | First evaluation |
+| Outbox age | Oldest pending event < 300 s | > 300 s | 10 minutes |
+| Commercial delivery failures | 0 events in `dead` | > 0 | First evaluation |
 | Late confirmation of a refund closed as missing | 0 discrepancies | > 0 | First evaluation |
-| Financial queue Commercial | 0 recovery/compensation elements | > 0 | 15 minutes |
+| Commercial financial backlog | 0 items requiring recovery or compensation | > 0 | 15 minutes |
 | Free node space | > 10% | < 10% | 15 minutes |
-| Reservation | Successful verified restoration operation | No restoration evidence | Before release |
+| Backups | Verified successful restore | Missing restore evidence | Before release |
 
-99.9% per month allows approximately 43 minutes 12 seconds of downtime; 99.95% — approximately 21 minutes 36 seconds. These are benchmarks, not a promise without agreed-upon acceptable error rate and service window.
+Over a 30-day month, 99.9% availability allows 43 minutes and 12 seconds of downtime. At 99.95% the allowance is 21 minutes and 36 seconds. Agree on the error budget and maintenance window before adopting these targets.
 
-RPO — Recovery Point of Interest, RTO — Recovery Time Objective. They are not confirmed: [reservation](BACKUP_RESTORE.en.md) requires selecting a schedule, storage, encryption and access, conducting a normal recovery and recovery at the time, PITR. Until then, reservation cannot be considered proven.
+The recovery point objective (RPO) limits the acceptable loss of recent data. The recovery time objective (RTO) limits the time to restore service. Both still require approval. Define the [backup schedule](BACKUP_RESTORE.en.md), storage, encryption and access, then test both a normal restore and point-in-time recovery (PITR).
 
 ## Measurement
 
-- HTTP delay and errors: metrics Caddy/FrankenPHP `caddy_http_request_duration_seconds_*`.
-- Availability, processor activity, outbound and financial queues: `/metrics` Core and Commercial with protection `METRICS_TOKEN`.
-- PostgreSQL/Redis: `postgres-exporter` and `redis-exporter`.
-- Prometheus receives data and calculates rules every 15 seconds, stores for 15 days.
+- Measure HTTP latency and errors with `caddy_http_request_duration_seconds_*` from Caddy/FrankenPHP.
+- Both Core and Commercial expose availability, worker heartbeats, outbox and financial backlog metrics at `/metrics`, protected by `METRICS_TOKEN`.
+- Monitor PostgreSQL and Redis through `postgres-exporter` and `redis-exporter`.
+- Prometheus scrapes metrics and evaluates rules every 15 seconds. `compose.observability.yaml` does not set an explicit retention period.
 - [Alerting rules](../../infra/observability/prometheus/rules/platform.yml).
 - [Metrics panels](../../infra/observability/grafana/dashboards/platform-overview.json).
 

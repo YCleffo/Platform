@@ -2,12 +2,14 @@ flowchart TD
   Business[Registration, reset, or invitation] --> Tx[Business transaction and outbox]
   Tx --> Claim[Worker claims lease atomically]
   Claim --> Render[Resolve recipient and challenge, pick locale and template]
-  Render --> SMTP[Send with a stable Message-ID]
+  Render -->|Invalid event| Dead
+  Render -->|Message ready| SMTP[Send with a stable Message-ID]
   SMTP --> Outcome{SMTP result}
-  Outcome -->|Accepted| Published[Published; minimize stored payload]
+  Outcome -->|Accepted| Published[Set status to published and clear payload]
   Outcome -->|Transient failure| Retry[Backoff and bounded attempts]
   Retry --> Claim
-  Outcome -->|Attempts exhausted| Dead[Cannot deliver; operator recovery]
+  Outcome -->|Attempts exhausted| Dead[Set status to dead for investigation]
   Claim -->|Worker exited| Lease[Expired lease can be reclaimed]
   Lease --> Claim
-  Published --> Note[SMTP acceptance does not prove a person read the email]
+  Outcome -->|Crash after acceptance before saving status| Lease
+  Published --> Note[SMTP acceptance does not prove that the recipient read the message]

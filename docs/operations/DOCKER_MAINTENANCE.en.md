@@ -4,7 +4,14 @@
 
 ## Image diagnosis
 
-Check Compose using `docker compose config --quiet` and use `docker buildx build --check` for individual Dockerfile. If the image depends on another build target through a named context, build both services via Compose. Verify the final image by its digest. [Image security](IMAGE_SECURITY.en.md).
+Check the selected configuration with `docker compose config --quiet`. Use Compose for services that depend on other build targets. When calling Buildx directly for Core `prod` and Commercial `app` or `dev`, supply the license directory as a named context. Run these checks from the repository root to validate the Dockerfiles without publishing an image.
+
+```powershell
+docker buildx build --check --build-context server-notices=infra/licenses --target prod --file apps/backend/docker/Dockerfile apps/backend
+docker buildx build --check --build-context server-notices=infra/licenses --target app --file apps/control-plane/docker/Dockerfile apps/control-plane
+```
+
+Verify the contents of the resulting image by digest. See [image security](IMAGE_SECURITY.en.md).
 
 ## Working and service volumes
 
@@ -30,37 +37,29 @@ Unused backup and provisioner images can be removed after checking the build. Co
 
 If the network of a stopped project was deleted, recreate its containers with `docker compose up -d --force-recreate --wait` after checking configuration and connections to working volumes.
 
-## Compression `docker_data.vhdx` (WSL 2)
+## Compacting `docker_data.vhdx` on WSL 2
 
-Dynamic virtual disk `docker_data.vhdx` is not compressed automatically after `docker builder prune` / `docker image prune`. The system disk `main\ext4.vhdx` (~96 MB, root distribution `docker-desktop`) should not be touched.
+Removing images or build cache may leave the dynamic disk file at its previous size on the host. Compact it only in an agreed maintenance window. The path `D:\Docker\disk\docker_data.vhdx` below is an example. Check the VM backend and [actual Docker Desktop data disk location](https://docs.docker.com/desktop/settings-and-maintenance/backup-and-restore/). The default WSL 2 path is `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`. Leave distribution system disks alone.
 
-1. While Docker Desktop **is running**, release the freed up ext4 blocks via `fstrim`:
-
-```powershell
-wsl -d docker-desktop fstrim -v /mnt/docker-desktop-disk
-```
-
-2. Fully quit Docker Desktop using **Quit Docker Desktop** in the system tray.
-3. Stop WSL:
+1. Save your work in all WSL distributions, verify your backups, shut down workloads cleanly and quit Docker Desktop completely.
+2. [Shutting down WSL](https://learn.microsoft.com/en-us/windows/wsl/basic-commands#shutdown) terminates **all** running distributions. Confirm that this is safe before running the command.
 
 ```powershell
 wsl --shutdown
 ```
 
-4. In PowerShell **as an administrator** execute via `diskpart`:
-
-```powershell
-diskpart
-```
-
-Inside `diskpart`:
+3. Back up the offline disk file to a safe location. Run `diskpart` from an elevated PowerShell prompt. Substitute the verified absolute path and check the disk details.
 
 ```text
 select vdisk file="D:\Docker\disk\docker_data.vhdx"
-attach vdisk readonly
+detail vdisk
+```
+
+4. Continue only if this is the intended dynamically expanding disk and it is detached or attached read-only. See [Microsoft’s requirements](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/compact-vdisk).
+
+```text
 compact vdisk
-detach vdisk
 exit
 ```
 
-5. Run Docker Desktop.
+5. Start Docker Desktop. Check the volume mounts and service readiness.

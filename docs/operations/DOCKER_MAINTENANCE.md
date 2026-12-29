@@ -4,7 +4,14 @@
 
 ## Диагностика образов
 
-Проверяйте Compose командой `docker compose config --quiet` и используйте `docker buildx build --check` для отдельных Dockerfile. Если образ зависит от другой цели сборки через именованный контекст, собирайте оба сервиса через Compose. Проверяйте состав конечного образа по его digest. [Безопасность образов](IMAGE_SECURITY.md).
+Проверьте выбранную конфигурацию через `docker compose config --quiet`. Для сервисов, которые зависят от других целей сборки, используйте Compose. При прямом вызове Buildx для Core `prod` и Commercial `app` или `dev` передайте каталог лицензий через именованный контекст. Из корня репозитория можно проверить Dockerfile без выпуска образа.
+
+```powershell
+docker buildx build --check --build-context server-notices=infra/licenses --target prod --file apps/backend/docker/Dockerfile apps/backend
+docker buildx build --check --build-context server-notices=infra/licenses --target app --file apps/control-plane/docker/Dockerfile apps/control-plane
+```
+
+Для готового образа сверьте содержимое по digest. См. [безопасность образов](IMAGE_SECURITY.md).
 
 ## Рабочие и служебные тома
 
@@ -30,37 +37,29 @@ docker volume inspect ИМЯ_ТОМА
 
 Если сеть остановленного проекта была удалена, пересоздайте его контейнеры с `docker compose up -d --force-recreate --wait` после проверки конфигурации и подключений к рабочим томам.
 
-## Сжатие `docker_data.vhdx` (WSL 2)
+## Сжатие `docker_data.vhdx` в WSL 2
 
-Динамический виртуальный диск `docker_data.vhdx` не сжимается автоматически после `docker builder prune` / `docker image prune`. Системный диск `main\ext4.vhdx` (~96 MB, корень дистрибутива `docker-desktop`) трогать не нужно.
+Удаление образов или кеша может не уменьшить размер динамического диска на хосте. Это отдельная операция обслуживания. Выполняйте её только в согласованное время простоя. Путь `D:\Docker\disk\docker_data.vhdx` ниже служит примером. Проверьте выбранный механизм виртуализации и [фактическое расположение диска данных Docker Desktop](https://docs.docker.com/desktop/settings-and-maintenance/backup-and-restore/). Для WSL 2 путь по умолчанию — `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`. Не выбирайте системный диск дистрибутива.
 
-1. Пока Docker Desktop **запущен**, сбросьте освобождённые блоки ext4 через `fstrim`:
-
-```powershell
-wsl -d docker-desktop fstrim -v /mnt/docker-desktop-disk
-```
-
-2. Полностью закройте Docker Desktop (`Quit Docker Desktop` в трее).
-3. Остановите WSL:
+1. Сохраните работу во всех дистрибутивах WSL, проверьте резервные копии данных, штатно остановите нагрузки и полностью закройте Docker Desktop.
+2. [Остановка WSL](https://learn.microsoft.com/en-us/windows/wsl/basic-commands#shutdown) завершает **все** запущенные дистрибутивы. Убедитесь, что это допустимо, и выполните команду.
 
 ```powershell
 wsl --shutdown
 ```
 
-4. В PowerShell **от имени администратора** выполните через `diskpart`:
-
-```powershell
-diskpart
-```
-
-Внутри `diskpart`:
+3. Скопируйте остановленный диск в безопасное место. Запустите `diskpart` из PowerShell от имени администратора. Подставьте проверенный полный путь и сверьте сведения о диске.
 
 ```text
 select vdisk file="D:\Docker\disk\docker_data.vhdx"
-attach vdisk readonly
+detail vdisk
+```
+
+4. Продолжайте только для проверенного динамического диска, который отключён либо подключён только для чтения. Условия описаны в [документации Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/compact-vdisk).
+
+```text
 compact vdisk
-detach vdisk
 exit
 ```
 
-5. Запустите Docker Desktop.
+5. Запустите Docker Desktop. Сверьте подключения томов и готовность сервисов.

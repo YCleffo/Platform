@@ -1,10 +1,10 @@
-# Preview of emails and demonstration directory
+# Email previews and demo catalog
 
 [Русский](EMAIL_PREVIEW.md) · English
 
-Commands work only with a one-time Compose project `platform-demo-*` on local Docker. Use existing profiles `control-test` and `test` from `compose.yaml` and `compose.ci.yaml`. The project must have separate test secrets, volumes, and free loopback ports. Do not load `.env` working installation. Run containers with a separate `--env-file`. Specify a fresh `E2E_ISOLATION_PROOF` length of 32 characters or more in it, and pass the same value to the scripts.
+Use a disposable local Docker Compose project named `platform-demo-*` with `compose.yaml` and `compose.ci.yaml`. Provide a separate `--env-file` with synthetic secrets and use project-specific volumes and free loopback ports. Leave the working installation’s `.env` out of this project. For email previews and test accounts, generate an `E2E_ISOLATION_PROOF` value of at least 32 characters and pass the same value to Compose and the scripts.
 
-Before executing commands, set `COMPOSE_PROJECT_NAME=platform-demo-<имя>`, `E2E_ALLOW_MUTATIONS=1`, and `COMPOSE_PROFILES=control-test` or `COMPOSE_PROFILES=test,control-test` to preview both subsystems. The scripts do not start Compose or configure the working environment on error. Ports are determined by Docker bindings, and inconsistent `CONTROL_API_URL` or `MAILPIT_URL` are rejected.
+Set `COMPOSE_PROJECT_NAME=platform-demo-<name>` and `E2E_ALLOW_MUTATIONS=1`. Use `COMPOSE_PROFILES=control-test` for the Commercial catalog or test accounts and `COMPOSE_PROFILES=test,control-test` to preview both services. The scripts inspect running Docker services and their port bindings. Start the project separately. Mismatched `CONTROL_API_URL` or `MAILPIT_URL` values cause the scripts to stop.
 
 ## Sending all templates
 
@@ -12,25 +12,27 @@ Before executing commands, set `COMPOSE_PROJECT_NAME=platform-demo-<имя>`, `E
 bash scripts/dev/send-email-previews.sh
 ```
 
-`backend-test`, `postgres-test`, `redis-test`, `mailpit-core-test`, `control-plane-test`, `control-postgres-test`, and `mailpit-test` are required. For `backend-test`, set `SMTP_HOST=mailpit-core-test`. The script checks both environments before sending. It does not clear emails and sends new emails to two separate test boxes:
+Run `backend-test`, `postgres-test`, `redis-test`, `mailpit-core-test`, `control-plane-test`, `control-postgres-test` and `mailpit-test`. For `backend-test`, set `SMTP_HOST=mailpit-core-test`, `SMTP_PORT=1025` and `SMTP_ENCRYPTION=none` with empty SMTP credentials. The script verifies both environments before delivery. It retains existing mail and delivers new messages to separate Mailpit inboxes.
 
-- 15 templates of Core on `ru-RU` and `en-US`, a total of 30 emails, using the same formatting and SMTP sending as the outbound queue processor;
-- 11 templates for Commercial: email confirmation, invitation, password reset and change, enabling/disabling MFA, regenerated recovery codes, passkey added and revoked, repeated registration attempt, and refund review request.
+- Core sends 15 emails each in `ru-RU` and `en-US`. All 30 use the same rendering and SMTP transport as the outbox worker.
+- Commercial sends 10 emails each in `ru` and `en`. These cover verification, invitation, password reset and change, enabling and disabling MFA, recovery code regeneration, passkey registration and revocation, and repeated registration. One bilingual refund review email brings the total to 21.
 
-All HTML emails use a common corporate template: header "Platform", blue accent, card, readable main text, and localized footer. The textual versions remain plain text.
+The script passes `--locale=all` to both commands. In isolated `control-plane-test`, use `php bin/console control:preview-emails --locale=ru` or `--locale=en` to preview a single language. Commercial defaults to `en` when the option is omitted. Each single-language run sends 11 emails including the bilingual one. The console command uses the configured SMTP server, so verify that it points to the test Mailpit first.
 
-The recipient can be changed with the `PREVIEW_TO=qa@example.test bash scripts/dev/send-email-previews.sh` command. Synthetic addresses are allowed only in zone `.test`.
+The HTML layout includes a Platform heading, blue accent, card and localized footer. Each email also has a plain text version. See [language selection](../architecture/INTERNATIONALIZATION.en.md).
 
-## Fill in demonstration tariffs
+To change the recipient, run `PREVIEW_TO=qa@example.test bash scripts/dev/send-email-previews.sh`. Use a synthetic address under `.test`.
+
+## Seed the demo plans
 
 ```bash
 bash scripts/dev/seed-demo-catalog.sh
 ```
 
-A migrated `control-postgres-test` from DB `platform_commercial_test` is required. Repeated filling creates four published tariffs in rubles: Start, Business, Scale and Corporate. There are monthly and annual prices, logical and integer capabilities, accumulation counters and current value indicators, including SSO and audit retention period.
+Apply the Commercial migrations to `platform_commercial_test` on `control-postgres-test` first. The repeatable seed provides four published plans in rubles with monthly and annual prices. The portal displays the stored names Старт, Бизнес, Масштаб and Корпоративный in both languages. These are catalog data. Labels and standard support levels are localized. Features include Boolean, integer and string values, usage counters and current-value gauges.
 
-In Windows, use `pwsh -File scripts/dev/seed-demo-catalog.ps1`. Both shells pass the original SQL without encoding.
+On Windows, run `pwsh -File scripts/dev/seed-demo-catalog.ps1`. Both scripts pass the original SQL bytes to PostgreSQL.
 
-For test data for the cabinet, run `control-plane-test` and `mailpit-test`, and in a one-time `control-plane-test`, run `php bin/console control:outbox:process-email --loop` in normal mode. Set synthetic `DEMO_PASSWORD` and execute `node scripts/dev/seed-demo-commercial.mjs`. The script creates a verified user and two Commercial Accounts. You can specify another `DEMO_EMAIL` in the `.test` field, then account codes will be separate for this recipient. The script selects only a new email to the relevant recipient with confirmation link, ignoring previous emails and preview emails.
+To seed the customer portal, start `control-plane-test` and `mailpit-test` and run the email worker with `php bin/console control:outbox:process-email --loop` in the disposable `control-plane-test` container. Set a synthetic `DEMO_PASSWORD` of at least 12 characters and run `node scripts/dev/seed-demo-commercial.mjs`. The script provisions a verified user and two commercial accounts. An optional `DEMO_EMAIL` under `.test` gives each recipient separate account codes. The script looks for a new verification email to that recipient and ignores old and preview messages.
 
-The browser CI task applies the same test scenario through `scripts/ci/control-test-seed-catalog.sh` only to the one-time DB `platform_commercial_test`.
+The browser CI job applies the same catalog seed through `scripts/ci/control-test-seed-catalog.sh` to the disposable `platform_commercial_test` database.

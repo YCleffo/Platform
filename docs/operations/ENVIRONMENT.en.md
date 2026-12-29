@@ -11,32 +11,41 @@ For staging and production, use template [.env.prod.example](../../.env.prod.exa
 | Parameters | Purpose |
 | --- | --- |
 | `BACKEND_PORT`, `CONTROL_PORT`, `REALTIME_PORT` | Host ports for Core, Commercial and Realtime. Defaults are `8080`, `8090` and `8084`. Vite reads the first two from the root `.env`. It proxies `/ws` through Core to `backend-realtime:8084` inside Docker |
+| `APP_DEFAULT_LOCALE` | Last resort for Core requests and background email when the recipient has no preferred language. The default is `ru-RU`. Use `en-US` for English. [Language selection](../architecture/INTERNATIONALIZATION.en.md) |
+| `EDUCATION_ENABLED`, `VITE_EDUCATION_ENABLED` | Enable the server module and frontend routes separately. Both switches default to off. [Module setup and access](../architecture/EDUCATION_BACKEND.en.md) |
+| `VITE_CORE_PROXY_TARGET`, `VITE_COMMERCIAL_PROXY_TARGET`, `VITE_REALTIME_PROXY_TARGET`, `VITE_LIVEKIT_PROXY_TARGET` | Local development proxy targets. [Configuring Vite](../../apps/frontend/README.en.md#development-and-checks) |
 | `WORKSPACE_IDENTITY_ORIGIN` | Trusted Commercial server for the Core API and Realtime. Use an HTTPS origin without a path, for example `https://accounts.example.org`. Leave empty for standalone Core. Local Compose uses `http://control-plane:8000` and isolated tests use `http://control-plane-test:8000`. The browser must reach `/api/control` and `/api/auth` on the same origin |
 | `PLATFORM_INSTALLATION_ID`, `PLATFORM_DEPLOYMENT_MODE`, `CONTROL_PLANE_URL`, `CONTROL_PLANE_DEPLOYMENT_CREDENTIAL_REF` | Managed installation settings. Leave all of them empty for standalone Core. An installation is managed when its database record exists, when the identifier or deployment mode is set, or when the Control Plane address and the credential reference are set together. A reference without an address enables nothing. Use `env:CONTROL_PLANE_DEPLOYMENT_CREDENTIAL` for a managed installation |
 | `POSTGRES_*`, `CONTROL_POSTGRES_*` | Two independent databases; PASSWORD values are passwords for existing PostgreSQL roles |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | The obvious configuration of Core connection outside of Compose |
-| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis runtime; in production, a password is required, and the service is not published online |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Explicit Core database connection settings outside Compose |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DATABASE` | In development, Compose uses `redis:6379` internally and publishes `REDIS_PORT` on loopback. Its local Redis runs without a password. The production override requires a password and removes the host port |
 | `CONTROL_APP_SECRET`, `CONTROL_TOKEN_SECRET` | Independent Symfony and Commercial token secrets. The first also protects integration credentials |
 | `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY` | Hashing of identifiers and fingerprints |
-| `AUTH_TOTP_ENCRYPTION_KEY`, `CONTROL_TOTP_ENCRYPTION_KEY` | Individual keys XChaCha20-Poly1305, base64 encoded from 32 random bytes |
+| `AUTH_TOTP_ENCRYPTION_KEY`, `CONTROL_TOTP_ENCRYPTION_KEY` | Separate XChaCha20-Poly1305 keys, each containing 32 random bytes encoded as Base64 |
 | `MEDIA_PLAYBACK_KEY` | Required independent Media playback ticket key. Encode 32 random bytes as Base64 and use the same value on every Media node. Never reuse the TOTP key. |
-| `MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS` | Defaults to `false`. Explicitly enable `true` during an upgrade only while previously issued tickets must still verify. |
+| `MEDIA_ACCEPT_TOTP_PLAYBACK_TICKETS` | Defaults to `false`. Explicitly enable `true` during an upgrade only while previously issued tickets must still verify. `backend-test` and `backend-production-smoke` force `false` regardless of the deployment setting. |
 | OAuth, SMTP, YooKassa | The provider issues the credentials. Enter a new shop key at `/operator/payments` |
 | `CONTROL_PRIVACY_PROVIDER_DECISIONS` | Commercial transfer approvals for individual recipients |
-| `CONTROL_YOOKASSA_WEBHOOK_IPS` | An optional CIDR range for YooKassa notification sources; an empty value leaves only a frequency limit. |
-| `S3_*` | Internal endpoint, bucket, and keys of SeaweedFS; keys are provided only to the backend containers and do not reach the frontend or agents. |
+| `CONTROL_YOOKASSA_WEBHOOK_IPS` | Optional CIDR allowlist for incoming YooKassa notifications. An empty list disables IP filtering. Rate limiting and provider verification still apply |
+| `S3_*` | S3 endpoints, buckets and credentials. Only server-side containers receive storage keys. The frontend and agents use the platform API and authorized transfers |
 | `MEDIA_*` | The API and worker share timeouts, file size and duration limits, and processing settings. The scheduler receives `MEDIA_CLEANUP_*`. The Core image includes FFmpeg and FFprobe |
 | `MEDIA_WORKER_ENABLED`, `MEDIA_WORKER_REQUIRED` | Use `true` or `false`. Development enables the worker by default and makes it optional for Core readiness. With `MEDIA_WORKER_REQUIRED=true`, a disabled or unresponsive worker blocks `/health/ready`. The production override `compose.prod.yaml` enforces both flags |
-| `WEB_PUSH_*` | `WEB_PUSH_ENABLED`, VAPID subject/public/private and an accurate allowlist of browser Push hosts; the private key is transmitted only as a secret backend |
-| `WEB_PUSH_PREVIEW` | `generic` by default; `title` and `full` allow more text in system notifications and require informed privacy decision |
-| `NOTIFICATIONS_EMAIL_LINK_BASE` | Absolute origin for applications in product emails and notifications; a blank value disables the email channel for general categories |
-| `CORE_NOTIFICATIONS_CLEANUP_INTERVAL_SECONDS`, `CORE_NOTIFICATIONS_CLEANUP_BATCH_LIMIT` | Interval and batch size for cleaning up closed technical deliveries and revoked signatures |
+| `WEB_PUSH_*` | `WEB_PUSH_ENABLED`, VAPID subject and key pair, and an exact list of allowed browser Push hosts. Keep the private key on the server |
+| `WEB_PUSH_PREVIEW` | `generic` by default. `title` and `full` can expose text on the lock screen. Review the privacy implications before enabling either mode |
+| `NOTIFICATIONS_EMAIL_LINK_BASE` | Absolute application origin for links in notification emails. An empty value disables email delivery for general notification categories |
+| `STORAGE_CLEANUP_*`, `STORAGE_ORPHAN_SCAN_*` | Independent scheduler jobs for permanent cleanup and read-only inventory. Both default to off. See [storage maintenance](STORAGE_02.en.md#migration-and-object-cleanup) |
 
-Compose transmits Core address `postgres:5432`, Commercial — `control-postgres:5432`. These are service names within different networks. The Core application requires its `DB_*` and does not capture `POSTGRES_*` when they are absent. An explicit `DB_PASSWORD_FILE` is used only in the dedicated installation preparation contract with a secured secret path.
+Compose connects Core to `postgres:5432` and Commercial to `control-postgres:5432` on separate networks. Core requires its own `DB_*` settings. It cannot infer them from `POSTGRES_*`. A dedicated deployment can use `DB_PASSWORD_FILE` at the designated secret path.
 
-When `APP_ENV=prod`, the backend checks mandatory secrets before processing requests: `AUTH_TOTP_ENCRYPTION_KEY`, `AUTH_IDENTIFIER_HMAC_KEY`, `DEVICE_FINGERPRINT_KEY`, `REDIS_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `AUTH_PUBLIC_BASE_URL` and `DB_PASSWORD` or `DB_PASSWORD_FILE`. `APP_DEBUG=1` and values with markers `CHANGE_ME`, `REPLACE_ME`, `TODO`, `EXAMPLE_ONLY` are rejected; the error message mentions only the variable. For a public S3 origin set `S3_PUBLIC_ORIGIN` in Caddy environment, and `MAX_UPLOAD_SIZE` align with the actual limit Storage/Media.
+The [job table](../architecture/BACKGROUND_JOBS.en.md) lists scheduler defaults. The base Compose file does not forward the following process settings. Putting them in the root `.env` alone leaves the defaults in effect.
 
-Local email is sent to Mailpit: SMTP `mailpit:1025`, email viewing — `http://localhost:8025`. `LOCAL_MAIL_ENABLED=true` and `LOCAL_MAIL_COUNTRY=RU` register this receiver only in Core `dev` configuration; another SMTP host, port, or TLS with this flag is rejected. Commercial uses local write `smtp` from `CONTROL_PRIVACY_PROVIDER_DECISIONS` to `.env.example`. SMTP passwords for Mailpit are not required. When switching to an external SMTP, disable the local flag and set the configuration of the real provider; the production Core configuration does not load the local profile.
+- Core reads `CORE_BILLING_NOTIFICATIONS_ENABLED`, `CORE_BILLING_NOTIFICATIONS_INTERVAL_SECONDS`, `CORE_NOTIFICATIONS_CLEANUP_INTERVAL_SECONDS`, `CORE_NOTIFICATIONS_CLEANUP_BATCH_LIMIT` for billing sync and cleanup of closed Push deliveries and revoked subscriptions. The cleanup limit applies separately to each table.
+- Workspace uses `WORKSPACE_OPERATIONS_ENABLED`, `WORKSPACE_OPERATIONS_INTERVAL_SECONDS`, `WORKSPACE_OPERATIONS_BATCH_LIMIT`, `WORKSPACE_TRASH_CLEANUP_ENABLED`, `WORKSPACE_TRASH_CLEANUP_INTERVAL_SECONDS`, `WORKSPACE_TRASH_CLEANUP_BATCH_LIMIT`.
+- Commercial uses `CONTROL_PLAN_CHANGES_ENABLED`, `CONTROL_PLAN_CHANGES_INTERVAL_SECONDS`, `CONTROL_PLAN_CHANGE_REFUND_FINALIZATION_ENABLED`, `CONTROL_PLAN_CHANGE_REFUND_FINALIZATION_INTERVAL_SECONDS`, `CONTROL_PLAN_CHANGE_RECOVERY_ENABLED`, `CONTROL_PLAN_CHANGE_RECOVERY_INTERVAL_SECONDS`. The billing clock test override sets `CONTROL_PLAN_CHANGES_INTERVAL_SECONDS` to one second.
+
+For `APP_ENV=prod`, follow the [startup checks](../architecture/SECURITY_HARDENING.en.md#verification-of-production-configuration) for authentication, the database, Media, calls and Web Push. The production Compose override requires `REDIS_PASSWORD`. Configure `REALTIME_ALLOWED_ORIGINS`, `TRUSTED_PROXIES` and `AUTH_PUBLIC_BASE_URL` for the deployment. Test the configured `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` using `/health/storage`. PHP startup alone does not validate these connections. Set `S3_PUBLIC_ORIGIN` in the Caddy environment and align `MAX_UPLOAD_SIZE` with Storage and Media limits.
+
+Local email goes to Mailpit on SMTP `mailpit:1025`. View messages at `http://localhost:8025`. In the Core `dev` configuration, `LOCAL_MAIL_ENABLED=true` and `LOCAL_MAIL_COUNTRY=RU` register this destination. With the local flag set, a different SMTP host, port or TLS setting is rejected. Commercial uses the local `smtp` entry in `CONTROL_PRIVACY_PROVIDER_DECISIONS` from `.env.example`. Mailpit requires no SMTP password. Disable the local flag and configure the provider before using external SMTP. Production Core excludes the local profile.
 
 ## Switching Media playback keys
 
@@ -124,6 +133,122 @@ The six documents appear at `/legal`. Checkout links to the version the customer
 - The connected cash register issues and transmits the fiscal document. Cabinet HTML displays the received details. [Article 4.7 of Federal Law 54-FZ](https://www.consultant.ru/document/cons_doc_LAW_42359/7a607e9ee7058b0c3bcb22e564e88190964aee72/)
 - Publish the privacy policy, obtain separate consent for optional statistics and verify initial data collection locality. [Article 9 of Federal Law 152-FZ](https://www.consultant.ru/document/Cons_doc_LAW_61801/6c94959bc017ac80140621762d2ac59f6006b08c/) [Article 18](https://www.consultant.ru/document/cons_doc_LAW_61801/cbf4e15b7c330f9372e876cdf2bc928bad7950ef/) [Article 18.1](https://www.consultant.ru/document/cons_doc_LAW_61801/eeeebe22bf738fd65bb66b95cc278911ae2525ee/)
 
+## Variables by service
+
+Use [.env.example](../../.env.example) for development defaults. Check the [base Compose file](../../compose.yaml) and any active overrides. Each application sees only the variables passed to its process. Use the [frontend template](../../apps/frontend/.env.example) for Vite. Keep populated `.env` files out of Git.
+
+The suffixes `_SECONDS`, `_DAYS` and `_BYTES` specify seconds, days and bytes. For scheduled jobs, `_ENABLED` switches the job on, `_INTERVAL_SECONDS` sets the interval and `_BATCH_LIMIT` bounds the work in a single run.
+
+### Services and database connections
+
+| Settings | Purpose |
+| --- | --- |
+| `BACKEND_APP_ENV`, `BACKEND_APP_DEBUG`, `BACKEND_XDEBUG_MODE`, `CONTROL_APP_ENV` | Compose maps the first three to Core’s `APP_ENV`, `APP_DEBUG` and `XDEBUG_MODE`, and the last to Commercial’s `APP_ENV`. The production override enforces `prod` and disables debugging. |
+| `TZ`, `APP_DEFAULT_TIMEZONE` | The time zone of Core’s PostgreSQL container and Core’s default application time zone. Both default to UTC. |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | Core database, owner, owner password and local host port. |
+| `CONTROL_POSTGRES_DB`, `CONTROL_POSTGRES_USER`, `CONTROL_POSTGRES_PASSWORD`, `CONTROL_POSTGRES_PORT` | The corresponding settings for Commercial’s separate PostgreSQL service. |
+| `CORE_RUNTIME_ROLE`, `CORE_RUNTIME_PASSWORD`, `CORE_MAINTENANCE_ROLE`, `CORE_MAINTENANCE_PASSWORD` | Core application and scheduler roles with distinct passwords. See [database roles](DATABASE_ROLES.en.md). |
+| `CONTROL_RUNTIME_ROLE`, `CONTROL_RUNTIME_PASSWORD`, `CONTROL_MAINTENANCE_ROLE`, `CONTROL_MAINTENANCE_PASSWORD` | Commercial application role for the API and outbox, and a separate scheduler role. |
+| `POSTGRES_TEST_DB`, `POSTGRES_TEST_PORT`, `REDIS_TEST_PORT`, `BACKEND_TEST_PORT` | Test database name and PostgreSQL, Redis and Core ports in the `test` profile of [compose.ci.yaml](../../compose.ci.yaml). |
+| `GEOIP_DATABASE_PATH`, `REDIS_RATE_LIMIT_PREFIX` | Local GeoIP database path inside the Core container and the Redis prefix for rate-limit keys. |
+
+### Core sessions and rate limits
+
+| Settings | Purpose |
+| --- | --- |
+| `ACCESS_TOKEN_TTL_SECONDS`, `SESSION_TTL_SECONDS`, `SESSION_TOUCH_INTERVAL_SECONDS`, `AUTH_RECENT_AUTH_SECONDS` | Access token and session lifetimes, session activity update interval and how long recent authentication remains valid. |
+| `AUTH_ACTIVATION_TTL_SECONDS`, `AUTH_ACTIVATION_RESEND_LIMIT`, `AUTH_ACTIVATION_RESEND_WINDOW_SECONDS` | Activation link lifetime, resend limit and counting window. |
+| `AUTH_PASSWORD_RESET_TTL_SECONDS`, `AUTH_PASSWORD_RESET_LIMIT`, `AUTH_PASSWORD_RESET_WINDOW_SECONDS` | Password reset lifetime, request limit and counting window. |
+| `AUTH_LOGIN_IP_LIMIT`, `AUTH_LOGIN_IDENTIFIER_LIMIT`, `AUTH_LOGIN_COMBINED_LIMIT`, `AUTH_LOGIN_WINDOW_SECONDS` | Login attempts per IP, per identifier and per IP and identifier pair in the same time window. |
+| `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`, `AUTH_GOOGLE_REDIRECT_URI` | Google client ID, client secret and OIDC redirect URI. |
+| `AUTH_TELEGRAM_CLIENT_ID`, `AUTH_TELEGRAM_CLIENT_SECRET`, `AUTH_TELEGRAM_REDIRECT_URI` | Telegram client ID, client secret and OIDC redirect URI. |
+| `AUTH_SECURITY_WINDOW_SECONDS`, `AUTH_EXTERNAL_START_IP_LIMIT`, `AUTH_EXTERNAL_CALLBACK_LIMIT`, `AUTH_PROVIDER_LINK_LIMIT` | Shared security rate-limit window. Limits for starting external sign-in from an IP, processing callbacks and linking a provider. |
+| `AUTH_MFA_CHALLENGE_TTL_SECONDS`, `AUTH_MFA_VERIFY_CHALLENGE_LIMIT`, `AUTH_MFA_VERIFY_IP_LIMIT` | Second-factor challenge lifetime and verification limits per challenge and IP. |
+| `AUTH_TOTP_ISSUER`, `AUTH_TOTP_SETUP_TTL_SECONDS`, `AUTH_TOTP_SETUP_CONFIRM_LIMIT`, `AUTH_RECOVERY_CODE_LIMIT` | Issuer shown in the authenticator, TOTP enrollment lifetime, confirmation and recovery code limits. |
+| `AUTH_MFA_RECOVERY_TTL_SECONDS`, `AUTH_MFA_RECOVERY_IDENTIFIER_LIMIT`, `AUTH_MFA_RECOVERY_IP_LIMIT`, `AUTH_MFA_RECOVERY_CONFIRM_LIMIT` | MFA recovery lifetime, request limits per identifier and IP, and the confirmation limit. |
+| `AUTH_MFA_RECOVERY_EXTERNAL_START_IP_LIMIT`, `AUTH_MFA_RECOVERY_EXTERNAL_TRANSACTION_LIMIT`, `AUTH_MFA_RECOVERY_EXTERNAL_CALLBACK_LIMIT` | External recovery starts per IP, attempts per transaction and callback processing. |
+| `AUTH_WEBAUTHN_CHALLENGE_TTL_SECONDS`, `AUTH_PASSKEY_AUTH_START_LIMIT`, `AUTH_PASSKEY_AUTH_COMPLETE_LIMIT`, `AUTH_PASSKEY_REGISTER_COMPLETE_LIMIT` | WebAuthn challenge lifetime and limits on starting and completing sign-in and completing passkey registration. |
+
+### Commercial and email
+
+| Settings | Purpose |
+| --- | --- |
+| `CONTROL_ACCESS_TOKEN_TTL_SECONDS`, `CONTROL_SESSION_TTL_SECONDS`, `CONTROL_RECENT_AUTH_TTL_SECONDS` | Commercial access token, session and recent authentication lifetimes. |
+| `CONTROL_VERIFICATION_TTL_SECONDS`, `CONTROL_PASSWORD_RESET_TTL_SECONDS`, `CONTROL_TOTP_SETUP_TTL_SECONDS` | Commercial email verification, password reset and TOTP enrollment lifetimes. |
+| `CONTROL_VERIFICATION_URL`, `CONTROL_INVITATION_URL`, `CONTROL_PASSWORD_RESET_URL` | Public page URLs used by Commercial to build verification, invitation and password reset links. |
+| `CONTROL_MAILER_DSN`, `CONTROL_MAIL_FROM`, `CONTROL_MESSAGE_ID_DOMAIN` | Commercial mail transport, sender address and domain for the `Message-ID` header. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `MAILPIT_SMTP_PORT` | Core SMTP credentials and sender details. The last option exposes Mailpit’s local SMTP port on the host. |
+| `PLATFORM_BASE_DOMAIN`, `CONTROL_ENTITLEMENT_SECRET_FILES` | Deployment base domain and a JSON object mapping entitlement signing key references to file paths. |
+
+### S3 and media processing
+
+| Settings | Purpose |
+| --- | --- |
+| `S3_ENDPOINT_INTERNAL`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_PATH_STYLE` | Internal and public S3 endpoints, signing region and path-style bucket addressing. Signed URLs use the public endpoint. |
+| `S3_BUCKET_STORAGE`, `S3_BUCKET_EDUCATION` | Storage and Education buckets. Check service access to each bucket. |
+| `S3_PRESIGN_TTL_SECONDS`, `S3_MULTIPART_PART_SIZE`, `S3_TRANSFER_CONCURRENCY` | Signed URL lifetime of 15–900 seconds, multipart part size in bytes and 1–16 concurrent transfers. See [S3 settings](../../apps/backend/src/Storage/Infrastructure/S3Config.php). |
+| `MEDIA_WORKER_POLL_SECONDS`, `MEDIA_WORKER_BATCH_LIMIT`, `MEDIA_WORKER_HEALTH_TIMEOUT_SECONDS` | Queue polling delay, batch size and maximum worker heartbeat age. |
+| `MEDIA_JOB_LEASE_SECONDS`, `MEDIA_JOB_MAX_ATTEMPTS`, `MEDIA_PROBE_TIMEOUT_SECONDS`, `MEDIA_FFMPEG_TIMEOUT_SECONDS` | Job lease, attempt limit and separate timeouts for probing and transcoding. |
+| `MEDIA_MAX_INPUT_BYTES`, `MEDIA_MAX_OUTPUT_BYTES`, `MEDIA_MAX_DURATION_SECONDS`, `MEDIA_MAX_PIXELS` | Limits on input and output file size, duration and pixel count. The [process](../../apps/backend/src/Media/Infrastructure/MediaRuntimeConfig.php) reads `MEDIA_MAX_PIXELS` directly. Base Compose leaves the 100,000,000 pixel default in effect. |
+| `MEDIA_MAX_WAVEFORM_SECONDS`, `MEDIA_WAVEFORM_PEAKS` | Maximum duration for waveform extraction and number of peaks. |
+| `MEDIA_THUMBNAIL_MAX_DIMENSION`, `MEDIA_PREVIEW_MAX_DIMENSION`, `MEDIA_PLAYBACK_MAX_WIDTH`, `MEDIA_PLAYBACK_MAX_HEIGHT` | Pixel limits for the longest side of thumbnails and previews, then playback video width and height. |
+
+### Personal data
+
+| Settings | Purpose |
+| --- | --- |
+| `PRIVACY_PRIMARY_DB_COUNTRY`, `PRIVACY_OBJECT_STORAGE_COUNTRY`, `PRIVACY_BACKUP_COUNTRY`, `PRIVACY_LOG_STORAGE_COUNTRY`, `PRIVACY_CACHE_COUNTRY` | Countries hosting the Core database, objects, backups, logs and cache. These fields record deployment details. Moving data requires a separate operation. |
+| `PRIVACY_RESIDENCY_VERIFICATION_REFERENCE`, `PRIVACY_RESIDENCY_VERIFIED_AT` | Reference to data location evidence and verification time. |
+| `PRIVACY_THREAT_MODEL_REFERENCE`, `PRIVACY_HARM_ASSESSMENT_REFERENCE`, `PRIVACY_ISPDN_PROTECTION_LEVEL` | References to the threat model and harm assessment, and the protection level of the personal data information system. |
+| `PRIVACY_RESPONSIBLE_PERSON_REFERENCE`, `PRIVACY_SECURITY_APPROVAL_REFERENCE` | References to the appointment of the responsible person and approval of safeguards. |
+| `PRIVACY_OUTBOX_RETENTION_DAYS`, `PRIVACY_INBOX_RETENTION_DAYS`, `PRIVACY_SESSION_RETENTION_DAYS` | Core outbox, inbox and session retention in days. An empty value does not authorize deletion. |
+| `PRIVACY_DSAR_RETENTION_DAYS`, `PRIVACY_BLOCK_RETENTION_DAYS`, `PRIVACY_HOLD_RETENTION_DAYS`, `PRIVACY_DECISION_RETENTION_DAYS` | Retention periods for data subject requests, processing blocks, holds and decisions. See [retention and erasure](../architecture/RETENTION_ERASURE.en.md). |
+| `CONTROL_PRIVACY_OPERATOR_NOTIFICATION` | Evidence of a submitted notification or a verified exemption. See the [JSON fields](../../deployment/privacy/README.en.md). |
+| `CONTROL_PRIVACY_RESIDENCY`, `CONTROL_PRIVACY_SECURITY_REFERENCES` | JSON objects with data location details and security evidence references for Commercial readiness checks. |
+| `CONTROL_PRIVACY_ERASURE_POLICY_APPROVED`, `CONTROL_PRIVACY_IDENTITY_RETENTION_DAYS`, `CONTROL_PRIVACY_BILLING_CONTACT_RETENTION_DAYS` | Policy approval and independent retention periods for identity and editable billing contact data. Negative periods block erasure. See [Commercial privacy](../privacy/CONTROL_PLANE_PRIVACY.en.md). |
+
+### Workers and scheduling
+
+| Settings | Purpose |
+| --- | --- |
+| `CORE_SCHEDULER_ENABLED`, `CORE_SCHEDULER_HEALTH_TIMEOUT_SECONDS`, `CONTROL_SCHEDULER_ENABLED`, `CONTROL_SCHEDULER_HEALTH_TIMEOUT_SECONDS` | Job switches and maximum scheduler heartbeat ages. See the [job schedule](../architecture/BACKGROUND_JOBS.en.md) for intervals and responsibilities. |
+| `CORE_EMAIL_WORKER_ENABLED`, `CORE_EMAIL_WORKER_HEALTH_TIMEOUT_SECONDS`, `CONTROL_OUTBOX_WORKER_ENABLED`, `CONTROL_OUTBOX_WORKER_HEALTH_TIMEOUT_SECONDS` | Enable heartbeat checks for Core email and Commercial outbox workers and set the maximum heartbeat age. Compose starts and stops the containers. |
+| `CORE_AUTH_CLEANUP_ENABLED`, `CORE_AUTH_CLEANUP_INTERVAL_SECONDS`, `CORE_AUTH_CLEANUP_BATCH_LIMIT` | Scheduler switch, interval and upper limit for **each** batch. See [authentication data cleanup](../architecture/CORE_BACKEND.en.md#authentication-data-cleanup). |
+| `AUTH_CHALLENGE_RETENTION_DAYS`, `AUTH_RECOVERY_CODE_RETENTION_DAYS`, `AUTH_CLEANUP_BATCH_SIZE` | Challenge and recovery code retention in days and the batch size used by the command and scheduler. |
+| `CORE_PRIVACY_RETENTION_ENABLED`, `CORE_PRIVACY_RETENTION_INTERVAL_SECONDS`, `CORE_PRIVACY_RETENTION_BATCH_LIMIT` | Core retention scans, interval and batch limit. |
+| `CORE_PRIVACY_ERASURE_ENABLED`, `CORE_PRIVACY_ERASURE_INTERVAL_SECONDS`, `CORE_PRIVACY_ERASURE_BATCH_LIMIT`, `CORE_PRIVACY_ERASURE_ITEM_LIMIT` | Erasure processing, interval, case limit and item limit. Execution requires a designated actor. |
+| `CORE_PRIVACY_CLEANUP_ENABLED`, `CORE_PRIVACY_CLEANUP_INTERVAL_SECONDS`, `CORE_PRIVACY_CLEANUP_BATCH_LIMIT` | Core policy cleanup, interval and batch limit. |
+| `CORE_ENTITLEMENT_SYNC_ENABLED`, `CORE_ENTITLEMENT_SYNC_INTERVAL_SECONDS` | Managed deployment entitlement refresh and sync interval. |
+| `MEDIA_CLEANUP_ENABLED`, `MEDIA_CLEANUP_INTERVAL_SECONDS`, `MEDIA_CLEANUP_BATCH_LIMIT` | Media cleanup, interval and batch size. |
+| `CONTROL_PRIVACY_CLEANUP_ENABLED`, `CONTROL_PRIVACY_CLEANUP_INTERVAL_SECONDS`, `CONTROL_PRIVACY_CLEANUP_BATCH_LIMIT` | Commercial policy cleanup, interval and batch limit. |
+
+### Commercial subscriptions and payments
+
+| Settings | Purpose |
+| --- | --- |
+| `CONTROL_SUBSCRIPTION_BATCH_LIMIT`, `CONTROL_RECONCILIATION_BATCH_LIMIT` | Separate batch limits for subscription processing and for payment, refund and receipt reconciliation. |
+| `CONTROL_RENEWALS_ENABLED`, `CONTROL_RENEWALS_INTERVAL_SECONDS`, `CONTROL_RENEWAL_LEAD_DAYS` | Renewal preparation, run interval and lead time in days before the end of the period. |
+| `CONTROL_RENEWAL_COLLECTION_ENABLED`, `CONTROL_RENEWAL_COLLECTION_INTERVAL_SECONDS` | Collection of prepared renewals and run interval. |
+| `CONTROL_SUBSCRIPTIONS_ENABLED`, `CONTROL_SUBSCRIPTIONS_INTERVAL_SECONDS`, `CONTROL_EXPIRATION_ENABLED`, `CONTROL_EXPIRATION_INTERVAL_SECONDS` | Advancing subscriptions to paid periods and expiring overdue subscriptions run independently. |
+| `CONTROL_DUNNING_ENABLED`, `CONTROL_DUNNING_INTERVAL_SECONDS`, `CONTROL_DUNNING_GRACE_SECONDS` | Dunning, run interval and grace period duration from the end of the paid period. |
+| `CONTROL_DUNNING_MAX_ATTEMPTS`, `CONTROL_DUNNING_RETRY_DELAYS_SECONDS`, `CONTROL_DUNNING_UNCERTAIN_RETRY_SECONDS` | Set 1–20 attempts. The comma-separated list must contain one fewer delay than attempts. Delays in seconds must be positive, strictly increasing and within the grace period. The last setting controls the wait after an uncertain outcome. See the [retry policy](../../apps/control-plane/src/Billing/Application/RenewalDunningPolicy.php). |
+| `CONTROL_PAYMENT_RECONCILIATION_ENABLED`, `CONTROL_PAYMENT_RECONCILIATION_INTERVAL_SECONDS` | Payment reconciliation and run interval. |
+| `CONTROL_REFUND_RECONCILIATION_ENABLED`, `CONTROL_REFUND_RECONCILIATION_INTERVAL_SECONDS` | Refund reconciliation and run interval. |
+| `CONTROL_RECEIPT_RECONCILIATION_ENABLED`, `CONTROL_RECEIPT_RECONCILIATION_INTERVAL_SECONDS` | Receipt reconciliation and run interval. |
+
+### Backups and dedicated deployments
+
+| Settings | Purpose |
+| --- | --- |
+| `BACKUP_ENABLED`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_RETENTION_DAYS`, `BACKUP_MIN_SUCCESSFUL_SETS`, `BACKUP_HEALTH_TIMEOUT_SECONDS` | Use the `backup` profile in [compose.ci.yaml](../../compose.ci.yaml) for the platform backup schedule, retention period, minimum number of successful sets and maximum age of the last successful backup. |
+| `DEPLOYMENT_BACKUP_ENABLED`, `DEPLOYMENT_BACKUP_INTERVAL_SECONDS`, `DEPLOYMENT_BACKUP_BATCH_SIZE`, `DEPLOYMENT_BACKUP_HEALTH_TIMEOUT_SECONDS` | The same profile separately enables backups of dedicated deployments. Options control the interval, batch size and health threshold. |
+| `DEPLOYMENT_BACKUP_RETENTION_DAYS`, `DEPLOYMENT_BACKUP_MIN_SUCCESSFUL_SETS`, `DECOMMISSIONED_DEPLOYMENT_BACKUP_RETENTION_DAYS` | Active deployments use a retention period and minimum set count. The period for decommissioned deployments starts at `archived_at`. Leaving the last setting empty disables automatic purging of those archives. |
+| `PROVISIONER_ENABLED`, `PROVISIONER_PROVIDER`, `PROVISIONER_BATCH_SIZE`, `PROVISIONER_POLL_INTERVAL_SECONDS` | Use the `provisioner` profile in [compose.ci.yaml](../../compose.ci.yaml) for the [provisioning worker](PROVISIONING.en.md). Specify the provider, batch size and polling interval. |
+| `PROVISIONER_MAX_ATTEMPTS`, `PROVISIONER_RETRY_BASE_SECONDS`, `PROVISIONER_HEALTH_TIMEOUT_SECONDS` | Attempt limit, base retry delay and maximum worker heartbeat age. |
+| `PROVISIONER_CONTROL_NETWORK`, `PROVISIONER_BACKUP_NETWORK`, `PROVISIONER_CONTROL_PLANE_URL` | Control Plane and backup networks and the Control Plane URL reachable from the deployment. |
+| `PROVISIONER_MIGRATOR_IMAGE`, `PROVISIONER_RUNTIME_REDIS_IMAGE` | Migrator and Redis images for a dedicated deployment. |
+| `UPDATE_BACKUP_CHECK_INTERVAL_SECONDS`, `DECOMMISSION_BACKUP_CHECK_INTERVAL_SECONDS` | Intervals between checks for a verified backup before update and decommissioning. |
+
 ## Change
 
 ```powershell
@@ -169,7 +294,7 @@ Pass these parameters to the relevant process only. The deployment `.env` does n
 | `scripts/db-status.ps1` | Read the service status and compare both live diagrams, migration history, and DBML. |
 | `scripts/database/migrate.py` | Apply migrations for the arguments `core`, `commercial` or `all` in one-time containers |
 | `scripts/database/provision-runtime-roles.py` | After migrations, provision [PostgreSQL roles](DATABASE_ROLES.en.md) for `core`, `commercial` or `all`. Omitting the argument selects both databases |
-| `python -m unittest scripts.operations.test_compose_runtime` | Check Media and passkey settings in development, production and test configurations. The checks run `docker compose config` with synthetic values without starting containers or reading the local `.env` |
+| `python -m unittest scripts.operations.test_compose_runtime` | Check Media and passkey settings and the shared license directory for development, production and test builds. The checks run `docker compose config` with synthetic values without starting containers or reading the local `.env` |
 | `scripts/change-platform-db-password.ps1` | Agree to change the password and update the dependent services. |
 | `scripts/change-control-db-password.ps1` | Agreed to change the password for Commercial and update the dependent services. |
 | `scripts/restore-db.ps1` | Clearly restore the specified database from a specific dump in a special format of PostgreSQL. |

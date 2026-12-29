@@ -13,6 +13,8 @@ flowchart TD
   Ready -->|Yes| Report[Report readiness and applied sequence]
   Report --> Accept{Operation, credentials, and sequence match?}
   Accept -->|No| Fail
-  Accept -->|Yes| Active[Installation active, operation succeeded, bootstrap grants revoked]
-  Fail --> Retry[Retry or fail permanently under policy]
-  Retry --> Start
+  Accept -->|Yes| Active[Deployment active with entitlements.read and usage.write]
+  Active --> Due[First backup is now due]
+  Fail --> Retry{Retry allowed?}
+  Retry -->|Yes| Start
+  Retry -->|No| Stop[Mark failed and check for resources left behind]

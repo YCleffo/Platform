@@ -2,7 +2,7 @@
 
 [Русский](README.md) · English
 
-English Mermaid sources use `*.en.mmd`, and rendered images use `svg/*.en.svg`. For physical database structure, see the [database reference](../database/README.en.md).
+Russian Mermaid sources use `.mmd` and their images are in `svg/`. The matching English versions use `*.en.mmd` and `svg/*.en.svg`. For physical database structure, see the [database reference](../database/README.en.md).
 
 | Process | Diagram | Code and checks |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ English Mermaid sources use `*.en.mmd`, and rendered images use `svg/*.en.svg`. 
 | Personal data | [Privacy](svg/12-privacy.en.svg) | Consent, representation, requests, legal holds, and erasure |
 | Background jobs and recovery | [Workers](svg/13-workers.en.svg) | [Background jobs](../architecture/BACKGROUND_JOBS.en.md), restart and concurrency tests |
 
-Email and password registration takes place in the Control Plane. On the first [personal sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in) after verification, Core creates the profile and personal workspace. Organizations retain their invitation and activation workflows. Matching emails do not merge records.
+[Registration](../architecture/COMMERCIAL_SECURITY.en.md) starts with an email address in the Control Plane. Valid requests within the rate limit receive the same `202 verification_required` response for new and existing addresses. The recipient uses a one-time link to set the password. Resending invalidates the previous link. On the first [personal sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in) after verification, Core creates the profile and personal workspace. Organizations retain their invitation and activation workflows. Matching emails do not merge records.
 
 Code and SQL constraints validate a new plan. The public catalog reads published plans. `/api/control/operator/catalog` manages drafts and versions and publishes them only for a separately assigned `commercial.catalog_operators` user. Publication locks the terms. The editor is at `/operator/catalog`. Commercial also has customer, billing, usage, analytics, audit, security, and other operator screens.
 

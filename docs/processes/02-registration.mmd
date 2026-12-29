@@ -1,17 +1,17 @@
 flowchart TD
-  Request[Регистрация через API Control Plane] --> Validate[Нормализация почты и правила пароля]
-  Validate --> Limit{Частота и уникальность}
-  Limit -->|Отказ| Error[Контролируемая ошибка]
-  Limit -->|Допуск| Tx[Одна транзакция]
-  Tx --> User[Control User: ожидает подтверждения]
-  Tx --> Verification[Хеш одноразового токена подтверждения]
-  Tx --> Outbox[Исходящая очередь: ID пользователя и подтверждения]
-  Tx --> Audit[Аудит регистрации]
-  Outbox --> Worker[Почтовый обработчик формирует ссылку]
-  Worker --> Mail[SMTP и письмо]
-  Mail --> Confirm[Подтверждение через API Control Plane]
-  Verification --> Confirm
-  Confirm --> Check{Не истёк и не использован?}
-  Check -->|Да| Active[Пользователь активен, подтверждение использовано]
-  Check -->|Нет| Denied[Отказ без новой активации]
-  Active --> Login[Вход по паролю и отдельная сессия]
+  Request[POST /api/control/auth/register] --> Validate{Адрес корректен, лимит не превышен?}
+  Validate -->|Нет| Reject[Ошибка запроса или превышение лимита]
+  Validate -->|Да| New{Новый адрес?}
+  New -->|Нет| Existing[Сохранить прежнюю запись, при необходимости уведомить владельца]
+  Existing --> Response[HTTP 202 verification_required]
+  New -->|Да| Tx[Одна транзакция]
+  Tx --> User[pending_verification, хеш одноразового токена и аудит]
+  Tx --> Outbox[Очередь с user_id, verification_id и locale]
+  Tx --> Response
+  Outbox --> Worker[Проверить актуальность ссылки и отправить письмо]
+  Resend[Повторная отправка аннулирует предыдущую ссылку] --> Outbox
+  Worker --> Confirm[POST /api/control/auth/verify с токеном и выбранным паролем]
+  Confirm --> Check{Ссылка действует, пароль допустим?}
+  Check -->|Нет| Denied[Отказ без активации]
+  Check -->|Да| Active[Погасить токен, сохранить хеш пароля, статус active]
+  Active --> Login[Отдельный вход и создание сессии]

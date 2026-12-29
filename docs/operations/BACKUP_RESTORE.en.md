@@ -1,20 +1,20 @@
-# Reservation and restoration
+# Backup and restore
 
 [Русский](BACKUP_RESTORE.md) · English
 
-Automatic local reservation is turned off. The main Compose does not run the copy processor, restoration process, or temporary PostgreSQL. Reservation of the production installation should be configured separately and verified through restoration before release.
+Automatic local backups are disabled. The main Compose configuration starts no backup worker, restore drill or temporary PostgreSQL instances. Configure production backups separately and verify a restore before release.
 
 ## Format and verification
 
-Use the special PostgreSQL format (`pg_dump -Fc`). Check that the size is non-zero, SHA-256, and `pg_restore --list`. The absence of an error during file creation does not confirm its recoverability. The dump contains personal data, password hashes, and encrypted MFA factors; access and encryption are determined by the installation policy.
+Use a PostgreSQL custom-format archive (`pg_dump -Fc`). Check that the file is nonempty, verify SHA-256 and run `pg_restore --list`. Test an actual restore as well. Dumps contain personal data, password hashes and encrypted MFA factors. Apply the installation’s access and encryption policies.
 
-The `infra/backup` handler publishes a manifest after checking the dump, verifies the size and hash, and creates a backup copy before updating or deleting the selected installation. Connect the handler to the deployment configuration.
+The `infra/backup` worker publishes a manifest after checking the dump. It verifies the size and digest and creates a checkpoint backup before an update or removal of a dedicated installation. Configure the worker as part of deployment.
 
 ## Cold backups of volumes
 
-If the provider’s agreed backup is not available, you can agree a short window and create a copy of the stopped volumes. First, stop incoming traffic and background writers, then properly terminate PostgreSQL and the object store. The PostgreSQL volume archive must include the entire cluster directory, and the self-managed S3 archive should include both the data and metadata from the provider. Copying files from running PostgreSQL using a regular archiver is not a reservation.
+If a coordinated provider snapshot is unavailable, schedule a short maintenance window for a cold backup. Stop incoming traffic and background writers, then shut down PostgreSQL and the object store cleanly. Include the entire PostgreSQL cluster directory and both provider data and metadata for self-managed S3. An ordinary file archive of a running PostgreSQL instance cannot guarantee a consistent backup.
 
-Store the encrypted archives and check sums separately from the key. Restore the archives into empty isolated volumes with compatible versions of PostgreSQL and S3, without external delivery. Verify roles, line numbers, domain endings, and the full S3 listing, including object check sums, versions, and deletion markers. Application configuration secrets remain in a secret repository. Use separate accounts on the test environment.
+Store encrypted archives and checksums separately from the key. Restore into empty, isolated volumes using compatible PostgreSQL and S3 versions. Keep external delivery off. Compare roles, row counts, business totals and the complete S3 inventory, including checksums, versions and delete markers. Keep application secrets in the secret store. Use separate credentials for recovery tests.
 
 ## Recover Core without the source database
 
@@ -27,9 +27,9 @@ Use a separate isolated Compose project with an empty PostgreSQL instance, the r
 
 If erasure was never configured or the verified journal is unavailable, the second command is for offline inspection in quarantine only. The snapshot cannot prove that no erasure happened after it was taken. Check independent evidence. Keep traffic, messaging and workers off until reconciliation and separate authorization to resume service. Resolve replay errors and rerun the journal on the recovered database. The script does not switch connection settings. Production environments still require `-ConfirmProductionRestore`.
 
-## Restore a working database
+## Replace an existing database
 
-`scripts/restore-db.ps1` requires a specific path and explicit indication of the target database. Stop HTTP and all background processes of the corresponding application before execution. For production environments, an additional parameter `-ConfirmProductionRestore` is required.
+`scripts/restore-db.ps1` requires an explicit dump path and target database. Stop HTTP services and all background workers for the affected application first. Production also requires `-ConfirmProductionRestore`.
 
 For Core, regularly export the encrypted journal of completed erasures outside the snapshots. Refresh it after stopping writes. Pin the latest digest in a separate trusted recovery registry. Both export and replay require an active `PRIVACY_AUTOMATION_ACCOUNT_ID` system account, the installation ID and the key of the active destruction evidence policy.
 
@@ -47,22 +47,22 @@ For restore, obtain `$trustedHash` from the independent registry. If journal fre
 ./scripts/restore-db.ps1 -Target Control -DumpPath C:/secure/commercial.dump -Force -AllowLiveRestore -ConfirmProductionRestore
 ```
 
-This is a data replacement for the specified database. After restoration, the migration history, restrictions, financial statements, and deletion of personal data are verified; HTTP and background processors are started after this verification. Migrations are applied [as a separate operation](SAFE_DATABASE_UPGRADE.en.md).
+The commands replace data in the selected database. Before restarting HTTP and background workers, check the migration history, constraints, financial snapshots and personal data erasures. Apply migrations [separately](SAFE_DATABASE_UPGRADE.en.md).
 
-Local dumps and environment materials are excluded from Git and project ZIP. The deletion policy for copies must consider storage duration and legal prohibitions on destruction; deletion of a copy does not constitute destruction of personal data in all systems.
+Git and project ZIP archives exclude local dumps and environment files. Backup retention must account for legal holds. Removing a backup alone does not erase personal data from every system.
 
-## Verification of restoration in CI
+## Restore drills in CI
 
-In Core and Commercial tasks, the `scripts/ci/database-restore-drill.sh` team verifies the Compose tags and the name of the test database. The regular processor writes the archive and manifest to a temporary file system, checks the SHA-256, and restores the archive into a separate database within a one-time test PostgreSQL. The results of verification for each SHA are stored in GitHub Actions.
+In the Core and Commercial jobs, `scripts/ci/database-restore-drill.sh` checks Compose labels and the test database name. The backup worker writes an archive and manifest to temporary storage, verifies SHA-256 and restores the archive to a separate database on the disposable PostgreSQL server. GitHub Actions records the drill result for the tested commit.
 
-## Production operation
+## Production operations
 
-1. Confirm RPO/RTO, schedule, retention period, encryption and access; connect a separate copy processor or external reservation and restoration mechanism at PITR time. The main Compose does not run them.
-2. For enabled Education, save bytes of closed files along with the agreed database state; `pg_dump` contains only file metadata. Verify restoration of downloads with matching SHA-256, size, and active authentication.
-3. Perform restoration training, including PITR, comparison of financial snapshots and re-elimination after copy date until traffic return; check notification delivery when reservation fails.
+1. Agree on the recovery point and time objectives (RPO and RTO), schedule, retention, encryption and access. Configure a separate backup worker or external backup service and point-in-time recovery (PITR). The main Compose configuration does not start them.
+2. When Education is enabled, back up private files consistently with the database snapshot. `pg_dump` contains only file metadata. After restoring, verify authenticated downloads, file sizes and SHA-256 digests.
+3. Rehearse recovery, including PITR, reconciliation of financial snapshots and replay of erasures completed since the backup. Verify these before reopening traffic. Test delivery of backup failure alerts.
 
-See [Education storage](../architecture/EDUCATION_BACKEND.en.md), [Elimination after restoration](../architecture/RETENTION_ERASURE.en.md).
+See [Education storage](../architecture/EDUCATION_BACKEND.en.md) and [erasure after recovery](../architecture/RETENTION_ERASURE.en.md).
 
 ## S3 objects
 
-Save the PostgreSQL dump and S3 object bytes in an agreed encrypted copy. Set the copying schedule to external storage. [S3 copying and restoration](STORAGE_02.en.md).
+Keep the PostgreSQL dump and corresponding S3 objects in a coordinated encrypted backup. Schedule copies to external storage. See [S3 backup and restore](STORAGE_02.en.md).

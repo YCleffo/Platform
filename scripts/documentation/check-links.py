@@ -1,8 +1,9 @@
-"""Check reciprocal language links, local Markdown destinations and health URLs."""
+"""Check bilingual guides, documented settings, diagrams, local links and health URLs."""
 
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -20,7 +21,7 @@ HEALTH_REFERENCE = re.compile(
 )
 
 
-def repository_documents() -> list[Path]:
+def repository_files() -> list[Path]:
     names = (
         subprocess.check_output(
             ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -29,7 +30,10 @@ def repository_documents() -> list[Path]:
         .decode("utf-8")
         .split("\0")
     )
-    paths = {ROOT / name for name in names if name.endswith(".md")}
+    paths = {
+        ROOT / name for name in names
+        if name.endswith(".md") or re.fullmatch(r"\.env(?:\.[\w-]+)*\.example", Path(name).name)
+    }
     return sorted(path for path in paths if path.is_file())
 
 
@@ -95,8 +99,83 @@ def targets(line: str) -> Iterator[str]:
         yield reference[1] or reference[2]
 
 
+def check_process_diagrams(errors: list[str]) -> int:
+    directory = ROOT / "docs/processes"
+    sources = {path.stem for path in directory.glob("*.mmd")}
+    images = {path.stem for path in (directory / "svg").glob("*.svg")}
+    for stem in sorted(sources ^ images):
+        errors.append(f"docs/processes/{stem}: missing Mermaid source or SVG")
+
+    # Process flowcharts use one edge per line and stable node IDs across languages.
+    # Compare labels and paths, ignoring Chromium-specific layout and coordinates.
+    pairs = {stem.removesuffix(".en") for stem in sources}
+    for name in sorted(pairs):
+        paths: set[str] | None = None
+        for stem in (name, f"{name}.en"):
+            source = directory / f"{stem}.mmd"
+            if stem not in sources:
+                errors.append(f"docs/processes/{stem}.mmd: missing language version")
+                continue
+            if stem not in images:
+                continue
+            text = source.read_text(encoding="utf-8")
+            nodes = {
+                match[1]: re.sub(r"^\((.*)\)$", r"\1", match[2])
+                for match in re.finditer(r"(\w+)[\[{]([^\]}]+)[\]}]", text)
+            }
+            edges: dict[str, str] = {}
+            occurrences: Counter[str] = Counter()
+            for match in re.finditer(
+                r"^\s*(\w+)(?:\[.*?\]|\{.*?})? (?:-->(?:\|(.+?)\|)?|-\. (.+?) \.-) (\w+)",
+                text, re.MULTILINE,
+            ):
+                prefix = f"L_{match[1]}_{match[4]}_"
+                edges[f"{prefix}{occurrences[prefix]}"] = match[2] or match[3] or ""
+                occurrences[prefix] += 1
+            if paths is not None and paths != set(edges):
+                errors.append(f"{source.name}: process steps differ from the Russian version")
+            paths = set(edges)
+            image = directory / "svg" / f"{stem}.svg"
+            root = ET.parse(image).getroot()
+            rendered_nodes: dict[str, str] = {}
+            rendered_edges: dict[str, str] = {}
+            for element in root.iter():
+                classes = element.get("class", "").split()
+                if "node" in classes:
+                    node_id = element.attrib["id"].split("-")[-2]
+                    rendered_nodes[node_id] = "".join(element.itertext()).strip()
+                if "flowchart-link" in classes:
+                    rendered_edges.setdefault(element.attrib["data-id"], "")
+                if "edgeLabel" in classes and element.tag.endswith("}g"):
+                    rendered_edges[element[0].attrib["data-id"]] = "".join(element.itertext()).strip()
+            if not nodes or nodes != rendered_nodes or not edges or edges != rendered_edges:
+                errors.append(f"{image.name}: flowchart differs from {source.name}, run npm run render")
+    return len(pairs)
+
+
+def check_environment(examples: list[Path], sources: dict[Path, str], errors: list[str]) -> int:
+    # Only versioned example names are inputs. Never read values from a local .env.
+    settings = {
+        key for example in examples
+        for key in re.findall(r"^([A-Z][A-Z0-9_]*)=", example.read_text(encoding="utf-8-sig"), re.MULTILINE)
+    }
+    for language, english in (("RU", False), ("EN", True)):
+        documented = {
+            key for path, content in sources.items()
+            if path.name.endswith(".en.md") == english
+            and (path.parent != ROOT or path.name in ("README.md", "README.en.md"))
+            and ROOT / "docs/database" not in path.parents
+            for key in re.findall(r"\b[A-Z][A-Z0-9_]*\b", content)
+        }
+        if missing := sorted(settings - documented):
+            errors.append(f"{language}: missing environment documentation for {', '.join(missing)}")
+    return len(settings)
+
+
 def main() -> None:
-    files = repository_documents()
+    inputs = repository_files()
+    files = [path for path in inputs if path.suffix == ".md"]
+    examples = [path for path in inputs if path.suffix == ".example"]
     sources = {path: path.read_text(encoding="utf-8") for path in files}
     heading_ids = {path: anchors(content) for path, content in sources.items()}
     api_paths = {
@@ -142,10 +221,12 @@ def main() -> None:
                     if unquote(fragment) not in ids:
                         errors.append(f"{relative}:{number}: missing heading {target}")
 
+    settings = check_environment(examples, sources, errors)
+    diagrams = check_process_diagrams(errors)
     if errors:
         print("\n".join(errors))
         raise SystemExit(1)
-    print(f"PASS: {len(files) // 2} language pairs, {count} local Markdown links and fragments")
+    print(f"PASS: {len(files) // 2} language pairs, {diagrams} diagram pairs, {settings} settings, {count} local Markdown links and fragments")
 
 
 if __name__ == "__main__":

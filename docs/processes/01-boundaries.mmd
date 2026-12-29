@@ -1,11 +1,11 @@
 flowchart LR
-  Человек[Человек] --> Control[API Symfony Commercial]
-  Человек --> Core[API Yii Core]
+  Person[Человек] --> Control[API Symfony Commercial]
+  Person --> Core[API Yii Core]
   Control --> CDB[(Отдельная БД Commercial)]
-  Core --> KDB[(БД Core: core и platform_runtime)]
+  Core --> KDB[(БД Core со схемами модулей и platform_runtime)]
   Core --> Redis[(Временный Redis)]
   Control --> Provider[Платёжный провайдер]
-  Provider --> Verify[Уведомление и достоверный запрос]
+  Provider --> Verify[Уведомление и сверка состояния у провайдера]
   Verify --> Control
   Control --> Signed[Подписанный документ прав]
   Signed --> Pull[Получение M2M и проверка подписи]

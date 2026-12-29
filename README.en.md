@@ -2,11 +2,11 @@
 
 [Русский](README.md) · English
 
-Platform combines an organization workspace, education portals, and subscription management. Start with the [module map](docs/PROJECT_GUIDE.en.md), the [user guide](docs/USER_GUIDE.en.md), or the [documentation index](docs/README.en.md).
+Platform combines an organization workspace, education portals, and subscription management. Start with the [module map](docs/PROJECT_GUIDE.en.md), the [user guide](docs/USER_GUIDE.en.md), or the [documentation index](docs/README.en.md). See [third-party components and licenses](THIRD_PARTY_NOTICES.en.md).
 
 ## Getting started
 
-On Windows, the local setup requires Docker with Compose Watch, PowerShell, Python 3.12+, and Node.js 24 with npm. Drive uploads and downloads require S3. For local SeaweedFS, follow the [storage setup](docs/operations/STORAGE_02.en.md#local-execution), which includes starting the platform. For a standard start, run this command from the repository root.
+On Windows, the local setup requires Docker with Compose Watch, PowerShell, Python 3.12+, and Node.js 24 with npm. Drive uploads and downloads require S3. For local SeaweedFS, follow the [storage setup](docs/operations/STORAGE_02.en.md#local-setup), which includes starting the platform. For a standard start, run this command from the repository root.
 
 ```powershell
 ./scripts/first-start.ps1

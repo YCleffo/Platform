@@ -1,16 +1,19 @@
 flowchart TD
-  Request[HTTP запрос] --> Context[Контекст клиента и тип учётных данных]
-  Context --> Kind{Человек или сервис?}
-  Kind -->|Человек| Session[Человеческая сессия и статус Person/Account]
-  Kind -->|Сервис| Сервис[Хеш сервисного секрета, срок и полномочия]
-  Session --> Permission[Разрешение RBAC]
-  Permission --> Organization{Нужна область организации?}
-  Organization -->|Да| Membership[Активное членство и допустимая организация]
-  Organization -->|Нет| Allowed
-  Membership --> Allowed[Бизнес-операция]
-  Сервис --> Scope[Проверка сервисных полномочий]
-  Scope --> Allowed
-  Session --> Guard[Защита последнего действующего супер-администратора]
-  Guard --> RoleChange[Изменение критической роли или жизненного цикла аккаунта]
-  Permission -->|Нет права| Forbidden[403 без изменения данных]
-  Scope -->|Нет полномочия| Forbidden
+  Request[Запрос к защищённому API] --> Kind{Человек или сервис?}
+  Kind -->|Человек| Session[Проверить сессию и статус Person и Account]
+  Kind -->|Сервис| Service[Проверить хеш сервисного секрета и срок]
+  Session --> Permission{Есть разрешение RBAC?}
+  Permission -->|Нет| Forbidden[403 без изменения данных]
+  Permission -->|Да| Organization{Какая область доступа нужна?}
+  Organization -->|Организация Core| Context[Активная организация и активный Person]
+  Context --> Super{core.superadmin?}
+  Super -->|Да| Allowed
+  Super -->|Нет| Membership
+  Organization -->|Модуль с assertModuleMember| Membership{Активное членство?}
+  Membership -->|Нет| Forbidden
+  Membership -->|Да| Allowed
+  Organization -->|Без организации| Allowed[Проверить бизнес-правила операции]
+  Service --> Scope{Есть нужные полномочия?}
+  Scope -->|Нет| Forbidden
+  Scope -->|Да| Allowed
+  Allowed -->|Изменение ролей или статуса аккаунта| Guard[Защитить последнего действующего суперадминистратора]

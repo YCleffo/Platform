@@ -1,16 +1,19 @@
 flowchart TD
-  Request[HTTP request] --> Context[Client context and credential type]
-  Context --> Kind{Human or service?}
-  Kind -->|Human| Session[Human session and Person/Account status]
-  Kind -->|Service| Service[Service secret hash, expiry, and grants]
-  Session --> Permission[RBAC permission]
-  Permission --> Organization{Organization scope required?}
-  Organization -->|Yes| Membership[Active membership and authorized organization]
-  Organization -->|No| Allowed
-  Membership --> Allowed[Business operation]
-  Service --> Scope[Check service permissions]
-  Scope --> Allowed
-  Session --> Guard[Protect the last active superadmin]
-  Guard --> RoleChange[Critical role or account lifecycle change]
-  Permission -->|No permission| Forbidden[403 without modifying data]
-  Scope -->|No grant| Forbidden
+  Request[Protected API request] --> Kind{Human or service?}
+  Kind -->|Human| Session[Check session and Person and Account status]
+  Kind -->|Service| Service[Check service secret hash and expiry]
+  Session --> Permission{RBAC permission granted?}
+  Permission -->|No| Forbidden[403 without modifying data]
+  Permission -->|Yes| Organization{Which scope is required?}
+  Organization -->|Core organization| Context[Active organization and Person]
+  Context --> Super{core.superadmin?}
+  Super -->|Yes| Allowed
+  Super -->|No| Membership
+  Organization -->|Module with assertModuleMember| Membership{Active membership?}
+  Membership -->|No| Forbidden
+  Membership -->|Yes| Allowed
+  Organization -->|No organization| Allowed[Check business rules for the operation]
+  Service --> Scope{Service has required scopes?}
+  Scope -->|No| Forbidden
+  Scope -->|Yes| Allowed
+  Allowed -->|Role or account status change| Guard[Protect the last active superadmin]
