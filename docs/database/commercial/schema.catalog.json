@@ -162,6 +162,7 @@
           "name": "audit_events_account_time_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -175,6 +176,7 @@
           "name": "audit_events_event_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -188,6 +190,7 @@
           "name": "audit_events_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -202,6 +205,7 @@
           "name": "audit_late_refund_conflict_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(((action)::text = 'refund.late_provider_conflict'::text) AND ((resource_type)::text = 'refund'::text) AND ((outcome)::text = 'failure'::text))",
@@ -213,10 +217,12 @@
       "triggers": [
         {
           "name": "audit_append_only",
+          "enabled": "O",
           "definition": "CREATE TRIGGER audit_append_only BEFORE DELETE OR UPDATE ON commercial.audit_events FOR EACH ROW EXECUTE FUNCTION commercial.guard_privacy_audit_mutation()"
         },
         {
           "name": "audit_privacy_metadata",
+          "enabled": "O",
           "definition": "CREATE TRIGGER audit_privacy_metadata BEFORE INSERT ON commercial.audit_events FOR EACH ROW EXECUTE FUNCTION commercial.validate_privacy_audit_metadata()"
         }
       ],
@@ -628,6 +634,7 @@
           "name": "background_job_status_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -944,6 +951,7 @@
           "name": "billing_notification_recipients_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -957,6 +965,7 @@
           "name": "billing_recipient_active_deployment",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(revoked_at IS NULL)",
@@ -970,6 +979,7 @@
           "name": "billing_recipient_deployment_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -983,6 +993,7 @@
           "name": "billing_recipient_owner_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -1310,6 +1321,7 @@
           "name": "billing_profile_default_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(is_default AND (archived_at IS NULL))",
@@ -1323,6 +1335,7 @@
           "name": "billing_profiles_account_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -1336,6 +1349,7 @@
           "name": "billing_profiles_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -1654,6 +1668,7 @@
           "name": "catalog_operators_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -1834,6 +1849,7 @@
           "name": "checkout_acceptance_publication_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -1848,6 +1864,7 @@
           "name": "checkout_acceptance_user_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -1861,6 +1878,7 @@
           "name": "checkout_acceptances_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -1872,10 +1890,12 @@
       "triggers": [
         {
           "name": "checkout_acceptance_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER checkout_acceptance_guard BEFORE DELETE OR UPDATE ON commercial.checkout_acceptances FOR EACH ROW EXECUTE FUNCTION commercial.protect_legal_evidence()"
         },
         {
           "name": "checkout_acceptance_insert",
+          "enabled": "O",
           "definition": "CREATE TRIGGER checkout_acceptance_insert BEFORE INSERT ON commercial.checkout_acceptances FOR EACH ROW EXECUTE FUNCTION commercial.validate_checkout_acceptance()"
         }
       ],
@@ -2233,6 +2253,7 @@
           "name": "commercial_account_invitations_account_status_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -2246,6 +2267,7 @@
           "name": "commercial_account_invitations_expires_at_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -2260,6 +2282,7 @@
           "name": "commercial_account_invitations_pending_email_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'pending'::text)",
@@ -2273,6 +2296,7 @@
           "name": "commercial_account_invitations_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -2286,6 +2310,7 @@
           "name": "commercial_account_invitations_token_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -2708,6 +2733,7 @@
           "name": "commercial_account_membership_control_user_id_commercial_ac_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -2721,6 +2747,7 @@
           "name": "commercial_account_memberships_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -2734,6 +2761,7 @@
           "name": "memberships_account_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -2745,6 +2773,7 @@
       "triggers": [
         {
           "name": "commercial_membership_owner_required",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER commercial_membership_owner_required AFTER INSERT OR DELETE OR UPDATE ON commercial.commercial_account_memberships DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.ensure_membership_keeps_owner()"
         }
       ],
@@ -3043,6 +3072,7 @@
           "name": "commercial_accounts_code_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -3056,6 +3086,7 @@
           "name": "commercial_accounts_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -3067,14 +3098,17 @@
       "triggers": [
         {
           "name": "commercial_account_onboarding_transition",
+          "enabled": "O",
           "definition": "CREATE TRIGGER commercial_account_onboarding_transition BEFORE UPDATE ON commercial.commercial_accounts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_onboarding_transition()"
         },
         {
           "name": "commercial_account_owner_required",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER commercial_account_owner_required AFTER INSERT ON commercial.commercial_accounts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.ensure_new_account_has_owner()"
         },
         {
           "name": "commercial_account_transition",
+          "enabled": "O",
           "definition": "CREATE TRIGGER commercial_account_transition BEFORE UPDATE ON commercial.commercial_accounts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_account_transition()"
         }
       ],
@@ -3468,6 +3502,7 @@
           "name": "control_auth_challenge_expiry_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((consumed_at IS NULL) AND (invalidated_at IS NULL))",
@@ -3482,6 +3517,7 @@
           "name": "control_auth_challenge_one_active_login_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(((kind)::text = 'mfa_login'::text) AND (consumed_at IS NULL) AND (invalidated_at IS NULL))",
@@ -3495,6 +3531,7 @@
           "name": "control_auth_challenges_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -3508,6 +3545,7 @@
           "name": "control_auth_challenges_token_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -3521,6 +3559,7 @@
           "name": "control_challenge_passkey_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(passkey_id IS NOT NULL)",
@@ -3534,6 +3573,7 @@
           "name": "control_challenge_session_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(control_session_id IS NOT NULL)",
@@ -3849,6 +3889,7 @@
           "name": "control_session_refresh_history_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -3863,6 +3904,7 @@
           "name": "control_session_refresh_history_session_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -4211,6 +4253,7 @@
           "name": "control_sessions_access_token_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -4224,6 +4267,7 @@
           "name": "control_sessions_cleanup_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -4237,6 +4281,7 @@
           "name": "control_sessions_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -4250,6 +4295,7 @@
           "name": "control_sessions_previous_refresh_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(previous_refresh_token_hash IS NOT NULL)",
@@ -4263,6 +4309,7 @@
           "name": "control_sessions_refresh_token_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -4277,6 +4324,7 @@
           "name": "control_sessions_user_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -4755,6 +4803,7 @@
           "name": "control_user_email_verifications_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -4768,6 +4817,7 @@
           "name": "control_user_email_verifications_token_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -4781,6 +4831,7 @@
           "name": "email_verifications_expiry_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((consumed_at IS NULL) AND (invalidated_at IS NULL))",
@@ -4795,6 +4846,7 @@
           "name": "email_verifications_user_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -5076,6 +5128,7 @@
           "name": "control_passkey_credential_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -5090,6 +5143,7 @@
           "name": "control_passkey_user_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -5103,6 +5157,7 @@
           "name": "control_user_passkeys_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -5322,6 +5377,7 @@
           "name": "control_password_reset_expiry_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((consumed_at IS NULL) AND (invalidated_at IS NULL))",
@@ -5335,6 +5391,7 @@
           "name": "control_password_reset_one_active_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((consumed_at IS NULL) AND (invalidated_at IS NULL))",
@@ -5348,6 +5405,7 @@
           "name": "control_user_password_resets_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -5361,6 +5419,7 @@
           "name": "control_user_password_resets_token_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -5643,6 +5702,7 @@
           "name": "control_recovery_code_lookup_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((consumed_at IS NULL) AND (revoked_at IS NULL))",
@@ -5656,6 +5716,7 @@
           "name": "control_user_recovery_codes_code_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -5669,6 +5730,7 @@
           "name": "control_user_recovery_codes_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -5987,6 +6049,7 @@
           "name": "control_totp_one_active_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'active'::text)",
@@ -6000,6 +6063,7 @@
           "name": "control_totp_one_pending_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'pending'::text)",
@@ -6013,6 +6077,7 @@
           "name": "control_totp_pending_expiry_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'pending'::text)",
@@ -6026,6 +6091,7 @@
           "name": "control_user_totp_factors_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -6383,6 +6449,7 @@
           "name": "control_users_email_normalized_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -6396,6 +6463,7 @@
           "name": "control_users_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -6407,6 +6475,7 @@
       "triggers": [
         {
           "name": "control_user_transition",
+          "enabled": "O",
           "definition": "CREATE TRIGGER control_user_transition BEFORE UPDATE ON commercial.control_users FOR EACH ROW EXECUTE FUNCTION commercial.enforce_control_user_transition()"
         }
       ],
@@ -6752,6 +6821,7 @@
           "name": "deployment_domains_hostname_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -6765,6 +6835,7 @@
           "name": "deployment_domains_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -6778,6 +6849,7 @@
           "name": "deployment_system_domain_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((kind)::text = 'system'::text)",
@@ -6789,6 +6861,7 @@
       "triggers": [
         {
           "name": "system_domain_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER system_domain_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.deployment_domains FOR EACH ROW EXECUTE FUNCTION commercial.protect_system_domain()"
         }
       ],
@@ -7179,6 +7252,7 @@
           "name": "deployment_entitlement_documents_deployment_id_sequence_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -7192,6 +7266,7 @@
           "name": "deployment_entitlement_documents_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -7206,6 +7281,7 @@
           "name": "deployment_entitlement_latest_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -7217,6 +7293,7 @@
       "triggers": [
         {
           "name": "deployment_entitlement_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER deployment_entitlement_immutable BEFORE DELETE OR UPDATE ON commercial.deployment_entitlement_documents FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -7708,6 +7785,7 @@
           "name": "deployment_operations_deployment_id_idempotency_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -7721,6 +7799,7 @@
           "name": "deployment_operations_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -7734,6 +7813,7 @@
           "name": "deployment_operations_retry_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'retry'::text)",
@@ -8146,6 +8226,7 @@
           "name": "deployments_account_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -8159,6 +8240,7 @@
           "name": "deployments_installation_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -8172,6 +8254,7 @@
           "name": "deployments_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -8185,6 +8268,7 @@
           "name": "deployments_system_slug_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -8196,10 +8280,12 @@
       "triggers": [
         {
           "name": "cloud_system_domain_required",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER cloud_system_domain_required AFTER INSERT OR UPDATE ON commercial.deployments DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.enforce_cloud_system_domain()"
         },
         {
           "name": "deployment_no_delete",
+          "enabled": "O",
           "definition": "CREATE TRIGGER deployment_no_delete BEFORE DELETE ON commercial.deployments FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -8710,6 +8796,7 @@
           "name": "external_compensation_approved_transfer_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'approved'::text)",
@@ -8723,6 +8810,7 @@
           "name": "external_compensation_attestations_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -8736,6 +8824,7 @@
           "name": "external_compensation_open_change_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = ANY ((ARRAY['proposed'::character varying, 'approved'::character varying])::text[]))",
@@ -8747,6 +8836,7 @@
       "triggers": [
         {
           "name": "external_compensation_attestation_transition",
+          "enabled": "O",
           "definition": "CREATE TRIGGER external_compensation_attestation_transition BEFORE DELETE OR UPDATE ON commercial.external_compensation_attestations FOR EACH ROW EXECUTE FUNCTION commercial.enforce_external_compensation_attestation_transition()"
         }
       ],
@@ -9210,6 +9300,7 @@
           "name": "features_code_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -9223,6 +9314,7 @@
           "name": "features_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -9234,6 +9326,7 @@
       "triggers": [
         {
           "name": "feature_identity_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER feature_identity_guard BEFORE UPDATE ON commercial.features FOR EACH ROW EXECUTE FUNCTION commercial.protect_feature_identity()"
         }
       ],
@@ -9485,6 +9578,7 @@
           "name": "financial_operators_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -9496,6 +9590,7 @@
       "triggers": [
         {
           "name": "operator_identity_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER operator_identity_immutable BEFORE UPDATE OF control_user_id ON commercial.financial_operators FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -9722,6 +9817,7 @@
           "name": "idempotency_keys_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -9736,6 +9832,7 @@
           "name": "idempotency_keys_scope_idempotency_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -9747,6 +9844,7 @@
       "triggers": [
         {
           "name": "idempotency_plan_change_key_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER idempotency_plan_change_key_guard BEFORE INSERT ON commercial.idempotency_keys FOR EACH ROW EXECUTE FUNCTION commercial.guard_plan_change_idempotency_key()"
         }
       ],
@@ -10038,6 +10136,7 @@
           "name": "integration_secrets_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -10052,6 +10151,7 @@
           "name": "integration_secrets_scope_subject_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -10404,6 +10504,7 @@
           "name": "invoice_lines_invoice_order_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -10417,6 +10518,7 @@
           "name": "invoice_lines_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -10430,6 +10532,7 @@
           "name": "invoice_lines_plan_price_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -10443,6 +10546,7 @@
           "name": "invoice_lines_subscription_item_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -10454,6 +10558,7 @@
       "triggers": [
         {
           "name": "invoice_line_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER invoice_line_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.invoice_lines FOR EACH ROW EXECUTE FUNCTION commercial.enforce_invoice_line_contract()"
         }
       ],
@@ -11111,6 +11216,7 @@
           "name": "invoices_account_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -11126,6 +11232,7 @@
           "name": "invoices_account_subscription_id_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -11139,6 +11246,7 @@
           "name": "invoices_one_current_initial_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(((billing_reason)::text = 'subscription_create'::text) AND ((status)::text = ANY ((ARRAY['issued'::character varying, 'paid'::character varying])::text[])))",
@@ -11154,6 +11262,7 @@
           "name": "invoices_one_current_renewal_period_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": "(((billing_reason)::text = 'subscription_renewal'::text) AND ((status)::text = ANY ((ARRAY['issued'::character varying, 'paid'::character varying])::text[])))",
@@ -11167,6 +11276,7 @@
           "name": "invoices_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -11182,6 +11292,7 @@
           "name": "invoices_subscription_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -11193,6 +11304,7 @@
       "triggers": [
         {
           "name": "invoice_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER invoice_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.invoices FOR EACH ROW EXECUTE FUNCTION commercial.enforce_invoice_contract()"
         }
       ],
@@ -11648,517 +11760,6 @@
     },
     {
       "rls": false,
-      "name": "issued_entitlement_documents",
-      "schema": "commercial",
-      "columns": [
-        {
-          "name": "id",
-          "type": "uuid",
-          "comment": null,
-          "default": "uuidv7()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "license_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "installation_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "document_version",
-          "type": "integer",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "int4",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "sequence",
-          "type": "bigint",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "int8",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "envelope",
-          "type": "bytea",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "bytea",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "envelope_sha256",
-          "type": "bytea",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "bytea",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "signature",
-          "type": "bytea",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "bytea",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "signing_key_id",
-          "type": "character varying(160)",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "varchar",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "issued_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "valid_from",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "valid_until",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": true,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": "now()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        }
-      ],
-      "comment": null,
-      "indexes": [
-        {
-          "keys": [
-            "installation_id",
-            "sequence"
-          ],
-          "name": "issued_entitlement_documents_installation_id_sequence_key",
-          "method": "btree",
-          "unique": true,
-          "primary": false,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX issued_entitlement_documents_installation_id_sequence_key ON commercial.issued_entitlement_documents USING btree (installation_id, sequence)",
-          "attribute_count": 2
-        },
-        {
-          "keys": [
-            "id"
-          ],
-          "name": "issued_entitlement_documents_pkey",
-          "method": "btree",
-          "unique": true,
-          "primary": true,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX issued_entitlement_documents_pkey ON commercial.issued_entitlement_documents USING btree (id)",
-          "attribute_count": 1
-        }
-      ],
-      "policies": [],
-      "triggers": [
-        {
-          "name": "issued_doc_immutable",
-          "definition": "CREATE TRIGGER issued_doc_immutable BEFORE DELETE OR UPDATE ON commercial.issued_entitlement_documents FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
-        }
-      ],
-      "force_rls": false,
-      "constraints": [
-        {
-          "kind": "c",
-          "name": "issued_doc_envelope_check",
-          "columns": [
-            "envelope",
-            "envelope_sha256",
-            "signature"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (octet_length(envelope) > 0 AND octet_length(envelope_sha256) = 32 AND octet_length(signature) = 64)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "issued_doc_interval_check",
-          "columns": [
-            "valid_until",
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (valid_until IS NULL OR valid_until > valid_from)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "issued_doc_sequence_check",
-          "columns": [
-            "sequence"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (sequence > 0)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "issued_doc_version_check",
-          "columns": [
-            "document_version"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (document_version > 0)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_created_at_not_null",
-          "columns": [
-            "created_at"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL created_at",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_document_version_not_null",
-          "columns": [
-            "document_version"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL document_version",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_envelope_not_null",
-          "columns": [
-            "envelope"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL envelope",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_envelope_sha256_not_null",
-          "columns": [
-            "envelope_sha256"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL envelope_sha256",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_id_not_null",
-          "columns": [
-            "id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_installation_id_not_null",
-          "columns": [
-            "installation_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL installation_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "u",
-          "name": "issued_entitlement_documents_installation_id_sequence_key",
-          "columns": [
-            "installation_id",
-            "sequence"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "UNIQUE (installation_id, sequence)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_issued_at_not_null",
-          "columns": [
-            "issued_at"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL issued_at",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "f",
-          "name": "issued_entitlement_documents_license_id_fkey",
-          "columns": [
-            "license_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT",
-          "target_table": "licenses",
-          "target_schema": "commercial",
-          "target_columns": [
-            "id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_license_id_not_null",
-          "columns": [
-            "license_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL license_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "p",
-          "name": "issued_entitlement_documents_pkey",
-          "columns": [
-            "id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "PRIMARY KEY (id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_sequence_not_null",
-          "columns": [
-            "sequence"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL sequence",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_signature_not_null",
-          "columns": [
-            "signature"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL signature",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "f",
-          "name": "issued_entitlement_documents_signing_key_id_fkey",
-          "columns": [
-            "signing_key_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT",
-          "target_table": "signing_keys",
-          "target_schema": "commercial",
-          "target_columns": [
-            "key_id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_signing_key_id_not_null",
-          "columns": [
-            "signing_key_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL signing_key_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "issued_entitlement_documents_valid_from_not_null",
-          "columns": [
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL valid_from",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        }
-      ]
-    },
-    {
-      "rls": false,
       "name": "legal_publications",
       "schema": "commercial",
       "columns": [
@@ -12244,6 +11845,7 @@
           "name": "legal_publications_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -12257,6 +11859,7 @@
           "name": "legal_publications_sha256_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -12268,6 +11871,7 @@
       "triggers": [
         {
           "name": "legal_publication_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER legal_publication_guard BEFORE DELETE OR UPDATE ON commercial.legal_publications FOR EACH ROW EXECUTE FUNCTION commercial.protect_legal_evidence()"
         }
       ],
@@ -12450,854 +12054,6 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL sha256",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        }
-      ]
-    },
-    {
-      "rls": false,
-      "name": "license_installations",
-      "schema": "commercial",
-      "columns": [
-        {
-          "name": "license_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "installation_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "activated_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": "now()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": true,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        }
-      ],
-      "comment": null,
-      "indexes": [
-        {
-          "keys": [
-            "license_id",
-            "installation_id"
-          ],
-          "name": "license_installations_pkey",
-          "method": "btree",
-          "unique": true,
-          "primary": true,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX license_installations_pkey ON commercial.license_installations USING btree (license_id, installation_id)",
-          "attribute_count": 2
-        }
-      ],
-      "policies": [],
-      "triggers": [
-        {
-          "name": "license_installation_limit",
-          "definition": "CREATE TRIGGER license_installation_limit BEFORE INSERT OR UPDATE ON commercial.license_installations FOR EACH ROW EXECUTE FUNCTION commercial.enforce_license_installation_limit()"
-        }
-      ],
-      "force_rls": false,
-      "constraints": [
-        {
-          "kind": "n",
-          "name": "license_installations_activated_at_not_null",
-          "columns": [
-            "activated_at"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL activated_at",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "license_installations_installation_id_not_null",
-          "columns": [
-            "installation_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL installation_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "f",
-          "name": "license_installations_license_id_fkey",
-          "columns": [
-            "license_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT",
-          "target_table": "licenses",
-          "target_schema": "commercial",
-          "target_columns": [
-            "id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "license_installations_license_id_not_null",
-          "columns": [
-            "license_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL license_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "p",
-          "name": "license_installations_pkey",
-          "columns": [
-            "license_id",
-            "installation_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "PRIMARY KEY (license_id, installation_id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        }
-      ]
-    },
-    {
-      "rls": false,
-      "name": "licenses",
-      "schema": "commercial",
-      "columns": [
-        {
-          "name": "id",
-          "type": "uuid",
-          "comment": null,
-          "default": "uuidv7()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "commercial_account_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "kind",
-          "type": "character varying(24)",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "varchar",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "status",
-          "type": "character varying(24)",
-          "comment": null,
-          "default": "'draft'::character varying",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "varchar",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "valid_from",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "valid_until",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": true,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "max_installations",
-          "type": "integer",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "int4",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "policy",
-          "type": "jsonb",
-          "comment": null,
-          "default": "'{}'::jsonb",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "jsonb",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": "now()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": true,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        }
-      ],
-      "comment": null,
-      "indexes": [
-        {
-          "keys": [
-            "commercial_account_id"
-          ],
-          "name": "licenses_account_idx",
-          "method": "btree",
-          "unique": false,
-          "primary": false,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE INDEX licenses_account_idx ON commercial.licenses USING btree (commercial_account_id)",
-          "attribute_count": 1
-        },
-        {
-          "keys": [
-            "id"
-          ],
-          "name": "licenses_pkey",
-          "method": "btree",
-          "unique": true,
-          "primary": true,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX licenses_pkey ON commercial.licenses USING btree (id)",
-          "attribute_count": 1
-        }
-      ],
-      "policies": [],
-      "triggers": [
-        {
-          "name": "license_limit_update",
-          "definition": "CREATE TRIGGER license_limit_update BEFORE UPDATE ON commercial.licenses FOR EACH ROW EXECUTE FUNCTION commercial.enforce_license_limit_update()"
-        },
-        {
-          "name": "license_no_delete",
-          "definition": "CREATE TRIGGER license_no_delete BEFORE DELETE ON commercial.licenses FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
-        }
-      ],
-      "force_rls": false,
-      "constraints": [
-        {
-          "kind": "f",
-          "name": "licenses_commercial_account_id_fkey",
-          "columns": [
-            "commercial_account_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT",
-          "target_table": "commercial_accounts",
-          "target_schema": "commercial",
-          "target_columns": [
-            "id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_commercial_account_id_not_null",
-          "columns": [
-            "commercial_account_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL commercial_account_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_created_at_not_null",
-          "columns": [
-            "created_at"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL created_at",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_id_not_null",
-          "columns": [
-            "id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "licenses_interval_check",
-          "columns": [
-            "valid_until",
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (valid_until IS NULL OR valid_until > valid_from)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "licenses_kind_check",
-          "columns": [
-            "kind"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (kind::text = ANY (ARRAY['subscription'::character varying, 'perpetual'::character varying]::text[]))",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_kind_not_null",
-          "columns": [
-            "kind"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL kind",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "licenses_max_installations_check",
-          "columns": [
-            "max_installations"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (max_installations > 0)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_max_installations_not_null",
-          "columns": [
-            "max_installations"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL max_installations",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "p",
-          "name": "licenses_pkey",
-          "columns": [
-            "id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "PRIMARY KEY (id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "licenses_policy_check",
-          "columns": [
-            "policy"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (jsonb_typeof(policy) = 'object'::text)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_policy_not_null",
-          "columns": [
-            "policy"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL policy",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "licenses_revocation_check",
-          "columns": [
-            "status",
-            "revoked_at"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK ((status::text = 'revoked'::text) = (revoked_at IS NOT NULL))",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "licenses_status_check",
-          "columns": [
-            "status"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (status::text = ANY (ARRAY['draft'::character varying, 'active'::character varying, 'expired'::character varying, 'revoked'::character varying]::text[]))",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_status_not_null",
-          "columns": [
-            "status"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL status",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "licenses_valid_from_not_null",
-          "columns": [
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL valid_from",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        }
-      ]
-    },
-    {
-      "rls": false,
-      "name": "maintenance_contracts",
-      "schema": "commercial",
-      "columns": [
-        {
-          "name": "id",
-          "type": "uuid",
-          "comment": null,
-          "default": "uuidv7()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "license_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "valid_from",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "valid_until",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "status",
-          "type": "character varying(24)",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "varchar",
-          "type_schema": "pg_catalog"
-        }
-      ],
-      "comment": null,
-      "indexes": [
-        {
-          "keys": [
-            "license_id",
-            "valid_from"
-          ],
-          "name": "maintenance_contracts_license_id_valid_from_key",
-          "method": "btree",
-          "unique": true,
-          "primary": false,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX maintenance_contracts_license_id_valid_from_key ON commercial.maintenance_contracts USING btree (license_id, valid_from)",
-          "attribute_count": 2
-        },
-        {
-          "keys": [
-            "id"
-          ],
-          "name": "maintenance_contracts_pkey",
-          "method": "btree",
-          "unique": true,
-          "primary": true,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX maintenance_contracts_pkey ON commercial.maintenance_contracts USING btree (id)",
-          "attribute_count": 1
-        },
-        {
-          "keys": [
-            "license_id"
-          ],
-          "name": "maintenance_license_idx",
-          "method": "btree",
-          "unique": false,
-          "primary": false,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE INDEX maintenance_license_idx ON commercial.maintenance_contracts USING btree (license_id)",
-          "attribute_count": 1
-        }
-      ],
-      "policies": [],
-      "triggers": [
-        {
-          "name": "maintenance_no_delete",
-          "definition": "CREATE TRIGGER maintenance_no_delete BEFORE DELETE ON commercial.maintenance_contracts FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
-        }
-      ],
-      "force_rls": false,
-      "constraints": [
-        {
-          "kind": "n",
-          "name": "maintenance_contracts_id_not_null",
-          "columns": [
-            "id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "f",
-          "name": "maintenance_contracts_license_id_fkey",
-          "columns": [
-            "license_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT",
-          "target_table": "licenses",
-          "target_schema": "commercial",
-          "target_columns": [
-            "id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "maintenance_contracts_license_id_not_null",
-          "columns": [
-            "license_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL license_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "u",
-          "name": "maintenance_contracts_license_id_valid_from_key",
-          "columns": [
-            "license_id",
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "UNIQUE (license_id, valid_from)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "p",
-          "name": "maintenance_contracts_pkey",
-          "columns": [
-            "id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "PRIMARY KEY (id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "maintenance_contracts_status_not_null",
-          "columns": [
-            "status"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL status",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "maintenance_contracts_valid_from_not_null",
-          "columns": [
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL valid_from",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "maintenance_contracts_valid_until_not_null",
-          "columns": [
-            "valid_until"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL valid_until",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "maintenance_interval_check",
-          "columns": [
-            "valid_until",
-            "valid_from"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (valid_until > valid_from)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "c",
-          "name": "maintenance_status_check",
-          "columns": [
-            "status"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "CHECK (status::text = ANY (ARRAY['active'::character varying, 'expired'::character varying, 'revoked'::character varying]::text[]))",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -13501,6 +12257,7 @@
           "name": "outbox_available_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = ANY ((ARRAY['pending'::character varying, 'failed'::character varying])::text[]))",
@@ -13514,6 +12271,7 @@
           "name": "outbox_dead_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'dead'::text)",
@@ -13527,6 +12285,7 @@
           "name": "outbox_events_event_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -13540,6 +12299,7 @@
           "name": "outbox_events_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -13554,6 +12314,7 @@
           "name": "outbox_expired_lease_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'processing'::text)",
@@ -13565,6 +12326,7 @@
       "triggers": [
         {
           "name": "outbox_published_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER outbox_published_guard BEFORE DELETE OR UPDATE ON commercial.outbox_events FOR EACH ROW EXECUTE FUNCTION commercial.guard_published_outbox()"
         }
       ],
@@ -14109,6 +12871,7 @@
           "name": "attempt_renewal_method_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(renewal_method_id IS NOT NULL)",
@@ -14123,6 +12886,7 @@
           "name": "payment_attempts_merchant_reference_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((provider_payment_id IS NOT NULL) OR (observed_provider_payment_id IS NOT NULL))",
@@ -14136,6 +12900,7 @@
           "name": "payment_attempts_one_pending_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'pending'::text)",
@@ -14151,6 +12916,7 @@
           "name": "payment_attempts_payment_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -14164,6 +12930,7 @@
           "name": "payment_attempts_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -14178,6 +12945,7 @@
           "name": "payment_attempts_provider_account_id_provider_request_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -14192,6 +12960,7 @@
           "name": "payment_attempts_reconcile_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(((status)::text = 'pending'::text) AND (provider_payment_id IS NOT NULL))",
@@ -14206,6 +12975,7 @@
           "name": "payment_attempts_unbound_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(((status)::text = 'pending'::text) AND (provider_payment_id IS NULL))",
@@ -14217,18 +12987,22 @@
       "triggers": [
         {
           "name": "checkout_choice_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER checkout_choice_guard BEFORE UPDATE OF save_payment_method ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_checkout_choice()"
         },
         {
           "name": "payment_attempt_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER payment_attempt_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_payment_attempt_contract()"
         },
         {
           "name": "payment_observation_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER payment_observation_guard BEFORE UPDATE OF observed_provider_payment_id, provider_payment_id ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_observed_payment()"
         },
         {
           "name": "renewal_method_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER renewal_method_guard BEFORE INSERT OR UPDATE OF renewal_method_id ON commercial.payment_attempts FOR EACH ROW EXECUTE FUNCTION commercial.protect_renewal_method()"
         }
       ],
@@ -14785,6 +13559,7 @@
           "name": "payment_provider_accounts_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -14798,6 +13573,7 @@
           "name": "provider_publication_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(legal_publication_id IS NOT NULL)",
@@ -14809,6 +13585,7 @@
       "triggers": [
         {
           "name": "payment_provider_account_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER payment_provider_account_guard BEFORE DELETE OR UPDATE ON commercial.payment_provider_accounts FOR EACH ROW EXECUTE FUNCTION commercial.protect_payment_provider_account()"
         }
       ],
@@ -15248,6 +14025,7 @@
           "name": "payment_provider_events_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -15262,6 +14040,7 @@
           "name": "payment_provider_events_provider_account_id_event_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -15276,6 +14055,7 @@
           "name": "payment_provider_events_status_received_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -15287,6 +14067,7 @@
       "triggers": [
         {
           "name": "payment_provider_event_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER payment_provider_event_guard BEFORE DELETE OR UPDATE ON commercial.payment_provider_events FOR EACH ROW EXECUTE FUNCTION commercial.protect_payment_provider_event()"
         }
       ],
@@ -15706,6 +14487,7 @@
           "name": "payments_account_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -15719,6 +14501,7 @@
           "name": "payments_invoice_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -15732,6 +14515,7 @@
           "name": "payments_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -15743,6 +14527,7 @@
       "triggers": [
         {
           "name": "payment_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER payment_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.payments FOR EACH ROW EXECUTE FUNCTION commercial.enforce_payment_contract()"
         }
       ],
@@ -16047,6 +14832,7 @@
           "name": "plan_features_feature_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -16061,6 +14847,7 @@
           "name": "plan_features_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 2,
           "predicate": null,
@@ -16072,6 +14859,7 @@
       "triggers": [
         {
           "name": "plan_features_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER plan_features_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.plan_features FOR EACH ROW EXECUTE FUNCTION commercial.enforce_plan_child()"
         }
       ],
@@ -16261,6 +15049,7 @@
           "name": "plan_prices_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -16276,6 +15065,7 @@
           "name": "plan_prices_plan_id_currency_billing_period_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -16287,6 +15077,7 @@
       "triggers": [
         {
           "name": "plan_prices_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER plan_prices_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.plan_prices FOR EACH ROW EXECUTE FUNCTION commercial.enforce_plan_child()"
         }
       ],
@@ -16590,6 +15381,7 @@
           "name": "plans_code_version_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -16603,6 +15395,7 @@
           "name": "plans_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -16614,6 +15407,7 @@
       "triggers": [
         {
           "name": "plans_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER plans_immutable BEFORE DELETE OR UPDATE ON commercial.plans FOR EACH ROW EXECUTE FUNCTION commercial.prevent_published_plan_mutation()"
         }
       ],
@@ -16918,6 +15712,7 @@
           "name": "privacy_erasure_cases_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -16929,6 +15724,7 @@
       "triggers": [
         {
           "name": "privacy_erasure_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER privacy_erasure_immutable BEFORE DELETE OR UPDATE ON commercial.privacy_erasure_cases FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -17175,6 +15971,7 @@
           "name": "privacy_export_events_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -17186,6 +15983,7 @@
       "triggers": [
         {
           "name": "privacy_export_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER privacy_export_immutable BEFORE DELETE OR UPDATE ON commercial.privacy_export_events FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -17422,6 +16220,7 @@
           "name": "privacy_holds_active_user_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(released_at IS NULL)",
@@ -17435,6 +16234,7 @@
           "name": "privacy_holds_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -17658,6 +16458,7 @@
           "name": "privacy_incident_events_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -17669,6 +16470,7 @@
       "triggers": [
         {
           "name": "privacy_incident_event_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER privacy_incident_event_immutable BEFORE DELETE OR UPDATE ON commercial.privacy_incident_events FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -17984,6 +16786,7 @@
           "name": "privacy_incidents_due_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -17997,6 +16800,7 @@
           "name": "privacy_incidents_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -18326,6 +17130,7 @@
           "name": "privacy_lifecycle_runs_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -18511,6 +17316,7 @@
           "name": "privacy_operators_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -18522,6 +17328,7 @@
       "triggers": [
         {
           "name": "operator_identity_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER operator_identity_immutable BEFORE UPDATE OF control_user_id ON commercial.privacy_operators FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -18681,6 +17488,7 @@
           "name": "privacy_subject_holds_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -19009,6 +17817,7 @@
           "name": "privacy_subject_requests_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -19023,6 +17832,7 @@
           "name": "privacy_subject_requests_status_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -19438,6 +18248,7 @@
           "name": "rate_limit_cleanup_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -19453,6 +18264,7 @@
           "name": "rate_limit_counters_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 3,
           "predicate": null,
@@ -19730,6 +18542,7 @@
           "name": "receipt_fiscal_data_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -19744,6 +18557,7 @@
           "name": "receipt_fiscal_data_storage_number_document_number_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -19755,6 +18569,7 @@
       "triggers": [
         {
           "name": "receipt_fiscal_data_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER receipt_fiscal_data_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.receipt_fiscal_data FOR EACH ROW EXECUTE FUNCTION commercial.enforce_receipt_fiscal_data()"
         }
       ],
@@ -20095,6 +18910,7 @@
           "name": "receipt_items_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -20109,6 +18925,7 @@
           "name": "receipt_items_receipt_id_invoice_line_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -20124,6 +18941,7 @@
           "name": "receipt_items_receipt_order_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -20135,10 +18953,12 @@
       "triggers": [
         {
           "name": "receipt_item_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER receipt_item_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.receipt_items FOR EACH ROW EXECUTE FUNCTION commercial.enforce_receipt_item_contract()"
         },
         {
           "name": "receipt_item_snapshot_check",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER receipt_item_snapshot_check AFTER INSERT ON commercial.receipt_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.validate_receipt_snapshot()"
         }
       ],
@@ -20775,6 +19595,7 @@
           "name": "receipts_external_receipt_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(external_receipt_id IS NOT NULL)",
@@ -20788,6 +19609,7 @@
           "name": "receipts_one_payment_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((receipt_type)::text = 'payment'::text)",
@@ -20801,6 +19623,7 @@
           "name": "receipts_one_refund_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((receipt_type)::text = 'refund'::text)",
@@ -20814,6 +19637,7 @@
           "name": "receipts_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -20828,6 +19652,7 @@
           "name": "receipts_provider_account_id_provider_request_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -20842,6 +19667,7 @@
           "name": "receipts_reconcile_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'pending'::text)",
@@ -20856,6 +19682,7 @@
           "name": "receipts_reconciliation_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'pending'::text)",
@@ -20867,10 +19694,12 @@
       "triggers": [
         {
           "name": "receipt_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER receipt_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.receipts FOR EACH ROW EXECUTE FUNCTION commercial.enforce_receipt_contract()"
         },
         {
           "name": "receipt_snapshot_check",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER receipt_snapshot_check AFTER INSERT OR UPDATE ON commercial.receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.validate_receipt_snapshot()"
         }
       ],
@@ -21593,6 +20422,7 @@
           "name": "refund_items_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -21607,6 +20437,7 @@
           "name": "refund_items_refund_id_invoice_line_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -21622,6 +20453,7 @@
           "name": "refund_items_refund_order_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -21633,10 +20465,12 @@
       "triggers": [
         {
           "name": "refund_item_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER refund_item_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.refund_items FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_item_contract()"
         },
         {
           "name": "refund_item_snapshot_check",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER refund_item_snapshot_check AFTER INSERT ON commercial.refund_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.validate_refund_snapshot()"
         }
       ],
@@ -22044,6 +20878,7 @@
           "name": "refund_late_conflicts_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -22058,6 +20893,7 @@
           "name": "refund_late_conflicts_refund_id_provider_refund_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -22069,6 +20905,7 @@
       "triggers": [
         {
           "name": "refund_late_evidence_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER refund_late_evidence_immutable BEFORE DELETE OR UPDATE ON commercial.refund_late_conflicts FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -22488,6 +21325,7 @@
           "name": "refunds_missing_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(((status)::text = 'canceled'::text) AND ((last_error_code)::text = 'provider_refund_not_found'::text))",
@@ -22503,6 +21341,7 @@
           "name": "refunds_payment_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -22517,6 +21356,7 @@
           "name": "refunds_payment_id_client_request_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -22530,6 +21370,7 @@
           "name": "refunds_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -22544,6 +21385,7 @@
           "name": "refunds_provider_account_id_provider_request_key_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -22558,6 +21400,7 @@
           "name": "refunds_provider_refund_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(provider_refund_id IS NOT NULL)",
@@ -22572,6 +21415,7 @@
           "name": "refunds_reconcile_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'pending'::text)",
@@ -22586,6 +21430,7 @@
           "name": "refunds_reconciliation_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'pending'::text)",
@@ -22600,6 +21445,7 @@
           "name": "refunds_requests_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "(review_status = 'requested'::text)",
@@ -22613,6 +21459,7 @@
           "name": "refunds_single_late_settlement_idx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(settles_refund_id IS NOT NULL)",
@@ -22624,26 +21471,32 @@
       "triggers": [
         {
           "name": "refund_contract_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER refund_contract_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_contract()"
         },
         {
           "name": "refund_dispatch_deadline_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER refund_dispatch_deadline_guard BEFORE UPDATE OF missing_check_after ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.guard_refund_dispatch_deadline()"
         },
         {
           "name": "refund_review_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER refund_review_guard BEFORE INSERT OR UPDATE ON commercial.refunds FOR EACH ROW EXECUTE FUNCTION commercial.enforce_refund_review()"
         },
         {
           "name": "refund_settlement_check",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER refund_settlement_check AFTER INSERT ON commercial.refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (new.settles_refund_id IS NOT NULL) EXECUTE FUNCTION commercial.validate_refund_settlement()"
         },
         {
           "name": "refund_settlement_identity_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER refund_settlement_identity_immutable BEFORE UPDATE OF settles_refund_id, settled_by ON commercial.refunds FOR EACH ROW WHEN (old.settles_refund_id IS DISTINCT FROM new.settles_refund_id OR old.settled_by IS DISTINCT FROM new.settled_by) EXECUTE FUNCTION commercial.reject_mutation()"
         },
         {
           "name": "refund_snapshot_check",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER refund_snapshot_check AFTER INSERT OR UPDATE ON commercial.refunds DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.validate_refund_snapshot()"
         }
       ],
@@ -23218,184 +22071,6 @@
     },
     {
       "rls": false,
-      "name": "release_entitlements",
-      "schema": "commercial",
-      "columns": [
-        {
-          "name": "release_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "feature_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "requirement",
-          "type": "jsonb",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "jsonb",
-          "type_schema": "pg_catalog"
-        }
-      ],
-      "comment": null,
-      "indexes": [
-        {
-          "keys": [
-            "feature_id"
-          ],
-          "name": "release_entitlements_feature_idx",
-          "method": "btree",
-          "unique": false,
-          "primary": false,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE INDEX release_entitlements_feature_idx ON commercial.release_entitlements USING btree (feature_id)",
-          "attribute_count": 1
-        },
-        {
-          "keys": [
-            "release_id",
-            "feature_id"
-          ],
-          "name": "release_entitlements_pkey",
-          "method": "btree",
-          "unique": true,
-          "primary": true,
-          "key_count": 2,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX release_entitlements_pkey ON commercial.release_entitlements USING btree (release_id, feature_id)",
-          "attribute_count": 2
-        }
-      ],
-      "policies": [],
-      "triggers": [
-        {
-          "name": "release_entitlements_guard",
-          "definition": "CREATE TRIGGER release_entitlements_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.release_entitlements FOR EACH ROW EXECUTE FUNCTION commercial.enforce_release_child()"
-        }
-      ],
-      "force_rls": false,
-      "constraints": [
-        {
-          "kind": "f",
-          "name": "release_entitlements_feature_id_fkey",
-          "columns": [
-            "feature_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (feature_id) REFERENCES commercial.features(id) ON DELETE RESTRICT",
-          "target_table": "features",
-          "target_schema": "commercial",
-          "target_columns": [
-            "id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "release_entitlements_feature_id_not_null",
-          "columns": [
-            "feature_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL feature_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "p",
-          "name": "release_entitlements_pkey",
-          "columns": [
-            "release_id",
-            "feature_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "PRIMARY KEY (release_id, feature_id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "f",
-          "name": "release_entitlements_release_id_fkey",
-          "columns": [
-            "release_id"
-          ],
-          "on_delete": "r",
-          "on_update": "a",
-          "deferrable": false,
-          "definition": "FOREIGN KEY (release_id) REFERENCES commercial.releases(id) ON DELETE RESTRICT",
-          "target_table": "releases",
-          "target_schema": "commercial",
-          "target_columns": [
-            "id"
-          ],
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "release_entitlements_release_id_not_null",
-          "columns": [
-            "release_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL release_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "release_entitlements_requirement_not_null",
-          "columns": [
-            "requirement"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL requirement",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        }
-      ]
-    },
-    {
-      "rls": false,
       "name": "releases",
       "schema": "commercial",
       "columns": [
@@ -23565,6 +22240,7 @@
           "name": "releases_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -23578,6 +22254,7 @@
           "name": "releases_version_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -23589,6 +22266,7 @@
       "triggers": [
         {
           "name": "releases_immutable",
+          "enabled": "O",
           "definition": "CREATE TRIGGER releases_immutable BEFORE DELETE OR UPDATE ON commercial.releases FOR EACH ROW EXECUTE FUNCTION commercial.prevent_published_release_mutation()"
         }
       ],
@@ -24048,6 +22726,7 @@
           "name": "renewal_collection_due_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -24061,6 +22740,7 @@
           "name": "renewal_collection_states_invoice_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -24074,6 +22754,7 @@
           "name": "renewal_collection_states_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -24085,6 +22766,7 @@
       "triggers": [
         {
           "name": "renewal_collection_state_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER renewal_collection_state_guard BEFORE DELETE OR UPDATE ON commercial.renewal_collection_states FOR EACH ROW EXECUTE FUNCTION commercial.guard_renewal_collection_state()"
         }
       ],
@@ -24629,6 +23311,7 @@
           "name": "saved_payment_methods_account_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -24642,6 +23325,7 @@
           "name": "saved_payment_methods_one_default_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(is_default AND ((status)::text = 'active'::text))",
@@ -24655,6 +23339,7 @@
           "name": "saved_payment_methods_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -24669,6 +23354,7 @@
           "name": "saved_payment_methods_provider_reference_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -24680,6 +23366,7 @@
       "triggers": [
         {
           "name": "saved_payment_methods_contract",
+          "enabled": "O",
           "definition": "CREATE TRIGGER saved_payment_methods_contract BEFORE DELETE OR UPDATE ON commercial.saved_payment_methods FOR EACH ROW EXECUTE FUNCTION commercial.protect_saved_payment_method()"
         }
       ],
@@ -25127,6 +23814,7 @@
           "name": "service_credentials_cleanup_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(((status)::text <> 'active'::text) OR (expires_at IS NOT NULL))",
@@ -25140,6 +23828,7 @@
           "name": "service_credentials_credential_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -25154,6 +23843,7 @@
           "name": "service_credentials_deployment_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -25167,6 +23857,7 @@
           "name": "service_credentials_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -25545,6 +24236,7 @@
           "name": "signing_keys_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -25556,10 +24248,12 @@
       "triggers": [
         {
           "name": "signing_key_identity_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER signing_key_identity_guard BEFORE UPDATE ON commercial.signing_keys FOR EACH ROW EXECUTE FUNCTION commercial.protect_signing_key_identity()"
         },
         {
           "name": "signing_key_no_delete",
+          "enabled": "O",
           "definition": "CREATE TRIGGER signing_key_no_delete BEFORE DELETE ON commercial.signing_keys FOR EACH ROW EXECUTE FUNCTION commercial.reject_mutation()"
         }
       ],
@@ -25935,6 +24629,7 @@
           "name": "analytics_consent_expiry_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -25948,6 +24643,7 @@
           "name": "analytics_consent_publication_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -25961,6 +24657,7 @@
           "name": "site_analytics_consents_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -25972,6 +24669,7 @@
       "triggers": [
         {
           "name": "analytics_consent_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER analytics_consent_guard BEFORE INSERT OR UPDATE ON commercial.site_analytics_consents FOR EACH ROW EXECUTE FUNCTION commercial.protect_site_consent()"
         }
       ],
@@ -26291,6 +24989,7 @@
           "name": "analytics_publication_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -26304,6 +25003,7 @@
           "name": "site_analytics_providers_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -26613,6 +25313,7 @@
           "name": "subscription_items_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -26626,6 +25327,7 @@
           "name": "subscription_items_plan_price_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -26640,6 +25342,7 @@
           "name": "subscription_items_subscription_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -26651,6 +25354,7 @@
       "triggers": [
         {
           "name": "activated_subscription_item_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER activated_subscription_item_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.subscription_items FOR EACH ROW EXECUTE FUNCTION commercial.protect_activated_subscription_item()"
         }
       ],
@@ -27132,6 +25836,7 @@
           "name": "plan_changes_due_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'scheduled'::text)",
@@ -27145,6 +25850,7 @@
           "name": "plan_changes_one_open_source_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = ANY ((ARRAY['scheduled'::character varying, 'payment_required'::character varying, 'paid_unapplied'::character varying])::text[]))",
@@ -27159,6 +25865,7 @@
           "name": "plan_changes_recovery_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((compensation_status)::text = 'recovery_required'::text)",
@@ -27173,6 +25880,7 @@
           "name": "subscription_plan_changes_commercial_account_id_idempotency_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -27186,6 +25894,7 @@
           "name": "subscription_plan_changes_invoice_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -27199,6 +25908,7 @@
           "name": "subscription_plan_changes_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -27212,6 +25922,7 @@
           "name": "subscription_plan_changes_target_subscription_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -27223,6 +25934,7 @@
       "triggers": [
         {
           "name": "subscription_plan_change_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER subscription_plan_change_guard BEFORE DELETE OR UPDATE ON commercial.subscription_plan_changes FOR EACH ROW EXECUTE FUNCTION commercial.guard_subscription_plan_change()"
         }
       ],
@@ -28026,6 +26738,7 @@
           "name": "subscriptions_account_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -28040,6 +26753,7 @@
           "name": "subscriptions_account_id_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -28054,6 +26768,7 @@
           "name": "subscriptions_billing_due_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((status)::text = 'active'::text)",
@@ -28067,6 +26782,7 @@
           "name": "subscriptions_one_active_per_account_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'active'::text)",
@@ -28080,6 +26796,7 @@
           "name": "subscriptions_one_draft_per_account_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'draft'::text)",
@@ -28093,6 +26810,7 @@
           "name": "subscriptions_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -28104,10 +26822,12 @@
       "triggers": [
         {
           "name": "subscription_transition",
+          "enabled": "O",
           "definition": "CREATE TRIGGER subscription_transition BEFORE UPDATE ON commercial.subscriptions FOR EACH ROW EXECUTE FUNCTION commercial.enforce_subscription_transition()"
         },
         {
           "name": "subscription_usage_period_consistency",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER subscription_usage_period_consistency AFTER INSERT OR UPDATE ON commercial.subscriptions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.assert_subscription_usage_period()"
         }
       ],
@@ -28472,6 +27192,7 @@
           "name": "usage_counters_feature_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -28486,6 +27207,7 @@
           "name": "usage_counters_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 2,
           "predicate": null,
@@ -28497,6 +27219,7 @@
       "triggers": [
         {
           "name": "usage_counter_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER usage_counter_guard BEFORE INSERT OR DELETE OR UPDATE ON commercial.usage_counters FOR EACH ROW EXECUTE FUNCTION commercial.protect_usage_counter()"
         }
       ],
@@ -28728,6 +27451,7 @@
           "name": "usage_periods_one_open_per_subscription_uidx",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text = 'open'::text)",
@@ -28741,6 +27465,7 @@
           "name": "usage_periods_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -28755,6 +27480,7 @@
           "name": "usage_periods_subscription_history_idx",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -28766,10 +27492,12 @@
       "triggers": [
         {
           "name": "usage_period_guard",
+          "enabled": "O",
           "definition": "CREATE TRIGGER usage_period_guard BEFORE DELETE OR UPDATE ON commercial.usage_periods FOR EACH ROW EXECUTE FUNCTION commercial.protect_usage_period()"
         },
         {
           "name": "usage_period_subscription_consistency",
+          "enabled": "O",
           "definition": "CREATE CONSTRAINT TRIGGER usage_period_subscription_consistency AFTER INSERT OR UPDATE ON commercial.usage_periods DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION commercial.assert_subscription_usage_period()"
         }
       ],
@@ -28958,10 +27686,106 @@
           "initially_deferred": false
         }
       ]
+    },
+    {
+      "rls": false,
+      "name": "doctrine_migration_versions",
+      "schema": "public",
+      "columns": [
+        {
+          "name": "version",
+          "type": "character varying(191)",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": false,
+          "generated": "",
+          "type_name": "varchar",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "executed_at",
+          "type": "timestamp(0) without time zone",
+          "comment": null,
+          "default": "NULL::timestamp without time zone",
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "timestamp",
+          "type_schema": "pg_catalog"
+        },
+        {
+          "name": "execution_time",
+          "type": "integer",
+          "comment": null,
+          "default": null,
+          "is_enum": false,
+          "identity": "",
+          "nullable": true,
+          "generated": "",
+          "type_name": "int4",
+          "type_schema": "pg_catalog"
+        }
+      ],
+      "comment": null,
+      "indexes": [
+        {
+          "keys": [
+            "version"
+          ],
+          "name": "doctrine_migration_versions_pkey",
+          "method": "btree",
+          "unique": true,
+          "usable": true,
+          "primary": true,
+          "key_count": 1,
+          "predicate": null,
+          "definition": "CREATE UNIQUE INDEX doctrine_migration_versions_pkey ON public.doctrine_migration_versions USING btree (version)",
+          "attribute_count": 1
+        }
+      ],
+      "policies": [],
+      "triggers": [],
+      "force_rls": false,
+      "constraints": [
+        {
+          "kind": "p",
+          "name": "doctrine_migration_versions_pkey",
+          "columns": [
+            "version"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "PRIMARY KEY (version)",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        },
+        {
+          "kind": "n",
+          "name": "doctrine_migration_versions_version_not_null",
+          "columns": [
+            "version"
+          ],
+          "on_delete": " ",
+          "on_update": " ",
+          "deferrable": false,
+          "definition": "NOT NULL version",
+          "target_table": null,
+          "target_schema": null,
+          "target_columns": null,
+          "initially_deferred": false
+        }
+      ]
     }
   ],
   "schemas": [
-    "commercial"
+    "commercial",
+    "public"
   ],
   "functions": [
     {
@@ -28998,16 +27822,6 @@
       "name": "enforce_invoice_line_contract",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_invoice_line_contract()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE invoice_status text; invoice_subscription uuid; old_invoice_status text;\nBEGIN\n SELECT status, subscription_id INTO invoice_status, invoice_subscription\n FROM commercial.invoices WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.invoice_id ELSE NEW.invoice_id END FOR UPDATE;\n IF invoice_status IS DISTINCT FROM 'draft' THEN\n   RAISE EXCEPTION 'issued invoice lines are immutable' USING ERRCODE = 'check_violation';\n END IF;\n IF TG_OP = 'UPDATE' AND NEW.invoice_id <> OLD.invoice_id THEN\n   SELECT status INTO old_invoice_status FROM commercial.invoices WHERE id = OLD.invoice_id FOR UPDATE;\n   IF old_invoice_status IS DISTINCT FROM 'draft' THEN\n     RAISE EXCEPTION 'issued invoice lines are immutable' USING ERRCODE = 'check_violation';\n   END IF;\n END IF;\n IF TG_OP <> 'DELETE' AND NOT EXISTS (\n   SELECT 1 FROM commercial.subscription_items si\n   WHERE si.id = NEW.subscription_item_id AND si.subscription_id = invoice_subscription AND si.plan_price_id = NEW.plan_price_id\n ) THEN\n   RAISE EXCEPTION 'invoice line subscription contract mismatch' USING ERRCODE = 'check_violation';\n END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\nEND $function$\n"
-    },
-    {
-      "name": "enforce_license_installation_limit",
-      "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_license_installation_limit()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE max_allowed integer; active_count integer; license_status text;\nBEGIN\n SELECT max_installations, status INTO max_allowed, license_status FROM commercial.licenses WHERE id = NEW.license_id FOR UPDATE;\n IF license_status <> 'active' THEN RAISE EXCEPTION 'license is not active' USING ERRCODE = 'check_violation'; END IF;\n IF NEW.revoked_at IS NULL THEN\n   SELECT count(*) INTO active_count FROM commercial.license_installations WHERE license_id = NEW.license_id AND revoked_at IS NULL AND installation_id <> NEW.installation_id;\n   IF active_count >= max_allowed THEN RAISE EXCEPTION 'license installation limit exceeded' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n RETURN NEW;\nEND $function$\n"
-    },
-    {
-      "name": "enforce_license_limit_update",
-      "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_license_limit_update()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE active_count integer;\nBEGIN\n IF NEW.max_installations < OLD.max_installations THEN\n   SELECT count(*) INTO active_count FROM commercial.license_installations WHERE license_id = NEW.id AND revoked_at IS NULL;\n   IF NEW.max_installations < active_count THEN RAISE EXCEPTION 'license installation limit exceeded' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "enforce_onboarding_transition",
@@ -29058,11 +27872,6 @@
       "name": "enforce_refund_review",
       "schema": "commercial",
       "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_refund_review()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n IF TG_OP='INSERT' THEN\n   IF NEW.review_status IN ('approved','rejected') THEN\n     RAISE EXCEPTION 'refund decision requires an existing request' USING ERRCODE='check_violation';\n   END IF;\n ELSIF NEW.requested_by IS DISTINCT FROM OLD.requested_by OR\n   (OLD.review_status IS DISTINCT FROM 'requested' AND\n    (OLD.review_status,OLD.reviewed_by,OLD.reviewed_at) IS DISTINCT FROM\n    (NEW.review_status,NEW.reviewed_by,NEW.reviewed_at)) THEN\n   RAISE EXCEPTION 'refund review is immutable' USING ERRCODE='check_violation';\n END IF;\n RETURN NEW;\nEND $function$\n"
-    },
-    {
-      "name": "enforce_release_child",
-      "schema": "commercial",
-      "definition": "CREATE OR REPLACE FUNCTION commercial.enforce_release_child()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE release_state text;\nBEGIN\n SELECT status INTO release_state FROM commercial.releases WHERE id = CASE WHEN TG_OP = 'DELETE' THEN OLD.release_id ELSE NEW.release_id END FOR UPDATE;\n IF release_state <> 'draft' THEN RAISE EXCEPTION 'published release entitlements are immutable' USING ERRCODE = 'check_violation'; END IF;\n IF TG_OP = 'UPDATE' AND NEW.release_id <> OLD.release_id THEN\n   SELECT status INTO release_state FROM commercial.releases WHERE id = OLD.release_id FOR UPDATE;\n   IF release_state <> 'draft' THEN RAISE EXCEPTION 'published release entitlements are immutable' USING ERRCODE = 'check_violation'; END IF;\n END IF;\n IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;\n RETURN NEW;\nEND $function$\n"
     },
     {
       "name": "enforce_subscription_transition",
@@ -29220,6 +28029,37 @@
       "definition": "CREATE OR REPLACE FUNCTION commercial.validate_refund_snapshot()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nDECLARE target_refund_id uuid; target_payment_id uuid; actual_total numeric; overallocated boolean;\nBEGIN\n IF TG_TABLE_NAME = 'refunds' THEN target_refund_id := (to_jsonb(NEW)->>'id')::uuid;\n ELSE target_refund_id := (to_jsonb(NEW)->>'refund_id')::uuid; END IF;\n SELECT payment_id INTO target_payment_id FROM commercial.refunds WHERE id = target_refund_id;\n SELECT COALESCE(sum(total_minor), 0) INTO actual_total FROM commercial.refund_items WHERE refund_id = target_refund_id;\n IF NOT EXISTS (SELECT 1 FROM commercial.refunds WHERE id = target_refund_id AND amount_minor = actual_total)\n    OR NOT EXISTS (SELECT 1 FROM commercial.refund_items WHERE refund_id = target_refund_id) THEN\n   RAISE EXCEPTION 'refund item allocation is incomplete' USING ERRCODE = 'check_violation';\n END IF;\n SELECT EXISTS (\n   SELECT 1 FROM commercial.refund_items ri\n   JOIN commercial.refunds r ON r.id = ri.refund_id\n   JOIN commercial.invoice_lines il ON il.id = ri.invoice_line_id\n   WHERE r.payment_id = target_payment_id AND r.status IN ('pending','succeeded')\n   GROUP BY ri.invoice_line_id, il.total_minor HAVING sum(ri.total_minor) > il.total_minor\n ) INTO overallocated;\n IF overallocated THEN RAISE EXCEPTION 'refund line allocation exceeds invoice line total' USING ERRCODE = 'check_violation'; END IF;\n RETURN NULL;\nEND $function$\n"
     }
   ],
+  "sequences": [
+    {
+      "name": "audit_events_id_seq",
+      "type": "bigint",
+      "cache": 1,
+      "cycle": false,
+      "start": 1,
+      "schema": "commercial",
+      "maximum": 9223372036854775807,
+      "minimum": 1,
+      "increment": 1,
+      "owner_table": "audit_events",
+      "owner_column": "id",
+      "owner_schema": "commercial"
+    },
+    {
+      "name": "outbox_events_id_seq",
+      "type": "bigint",
+      "cache": 1,
+      "cycle": false,
+      "start": 1,
+      "schema": "commercial",
+      "maximum": 9223372036854775807,
+      "minimum": 1,
+      "increment": 1,
+      "owner_table": "outbox_events",
+      "owner_column": "id",
+      "owner_schema": "commercial"
+    }
+  ],
+  "extensions": [],
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "ControlPlane\\Migrations\\Version20260924000100",
@@ -29283,7 +28123,8 @@
     "ControlPlane\\Migrations\\Version20261228000500",
     "ControlPlane\\Migrations\\Version20261228000600",
     "ControlPlane\\Migrations\\Version20261228000700",
-    "ControlPlane\\Migrations\\Version20261228000800"
+    "ControlPlane\\Migrations\\Version20261228000800",
+    "ControlPlane\\Migrations\\Version20261229000100"
   ],
   "migration_sources": [
     {
@@ -29533,6 +28374,10 @@
     {
       "path": "apps/control-plane/migrations/Version20261228000800.php",
       "sha256": "14bbd3a571c89bd473786aa473532a7556dd8ab934f49a8c93b363505b5fe9ea"
+    },
+    {
+      "path": "apps/control-plane/migrations/Version20261229000100.php",
+      "sha256": "721fb32d12159ffad2d5d9864a812ae20fbaacfa00100f327aba69382f8c3e78"
     }
   ]
 }

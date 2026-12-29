@@ -8,83 +8,57 @@
 
 | Роль | Назначение | Права |
 | --- | --- | --- |
-| Владелец (`owner`) | Владение базой и управление ролями | `CREATEDB`, управление членствами; не используется приложением |
-| Мигратор (`migrator`) | Применение миграций | `CREATE`/`USAGE` на схемах, владение объектами, `ALTER DEFAULT PRIVILEGES` |
-| Прикладная (`runtime`) | HTTP, обработчики и планировщик | `CONNECT`, `USAGE` на схемах, `SELECT/INSERT/UPDATE/DELETE`, `USAGE/SELECT` на последовательностях, `EXECUTE` на прикладных функциях |
-| Служебная (`maintenance`) | Контролируемые команды жизненного цикла и очистки | Отдельные учётные данные; наследует прикладную роль и получает ограниченные права жизненного цикла аудита; не владелец или мигратор |
-| Резервная (`backup`) | Резервное копирование | `CONNECT`, чтение; отдельные учётные данные |
+| Владелец (`owner`) | Администрирование базы и ролей | Управление объектами и членствами |
+| Мигратор (`migrator`) | Применение миграций | `CREATE` и `USAGE` на схемах, владение объектами, `ALTER DEFAULT PRIVILEGES` |
+| Прикладная (`runtime`) | HTTP и обработчики | `CONNECT`, `USAGE` на схемах, чтение и изменение прикладных таблиц с указанными ниже ограничениями, `USAGE/SELECT` на последовательностях, `EXECUTE` на прикладных функциях |
+| Служебная (`maintenance`) | Планировщики и команды жизненного цикла | Наследует прикладную роль и получает ограниченный доступ к аудиту |
+| Резервная (`backup`) | Резервное копирование | Отдельно настроенные `CONNECT` и чтение |
 
-Прикладная роль не получает `CREATE`, `TRUNCATE`, `REFERENCES`, `REPLICATION`, `BYPASSRLS`, членство в
-роли владельца/мигратора, доступ к `pg_read_file`, изменение `doctrine_migration_versions` и таблиц истории
-миграций. Скрипт явно отзывает все членства прикладной роли и требует
-`RUNTIME_ROLE != MIGRATION_ROLE`.
+В локальном Compose владелец выполняет и миграции. Скрипт отзывает прежние членства прикладной роли, проверяет `RUNTIME_ROLE != MIGRATION_ROLE` и запрещает использовать для приложения роль администратора. У прикладной роли нет `CREATE`, `TRUNCATE`, `REFERENCES`, `REPLICATION`, `BYPASSRLS`, доступа к `pg_read_file` и прав на изменение истории миграций.
 
-`MAINTENANCE_ROLE` и `MAINTENANCE_PASSWORD` задаются вместе и отдельно от прикладной роли и владельца.
-Обычная прикладная роль не получает UPDATE/DELETE/TRUNCATE для неизменяемого аудита; служебный доступ используется только с проверками политики жизненного цикла и полномочий CLI.
+Задайте `MAINTENANCE_ROLE` и `MAINTENANCE_PASSWORD` вместе. Используйте отдельные учётные данные. В `core.audit_events` и `commercial.audit_events` прикладной роли доступны чтение и добавление. Служебная роль дополнительно получает `DELETE` для регламентной очистки и `UPDATE(id)` для блокировки `FOR UPDATE`. Триггеры по-прежнему запрещают фактическое изменение записей. Команды CLI проверяют полномочия и политику хранения.
+
 Назначать и отзывать полномочия в `commercial.catalog_operators`, `commercial.financial_operators` и `commercial.privacy_operators` может администратор БД. Приложение читает назначения. Для `SELECT FOR SHARE` при финансовых операциях и работе с персональными данными оно получает `UPDATE(control_user_id)` на двух соответствующих таблицах. Триггеры `operator_identity_immutable` запрещают запись в этот столбец даже без изменения значения. Для `commercial.refund_late_conflicts` приложению доступны только чтение и добавление свидетельств.
 
 ## Новая база Commercial
 
-1. Создать базу и роли владельца, мигратора и приложения средствами администратора.
-2. Выдать мигратору членство во владельце схемы и выполнить миграции.
-3. Проверить и при необходимости отозвать `SECURITY DEFINER` у функций, созданных не мигратором.
-4. Запустить `scripts/operations/provision-db-role.sh` для схем `commercial` и `public`.
-   `public` содержит `doctrine_migration_versions`; прикладная роль получает на неё только `USAGE`
-   и `SELECT`, без DML и DDL.
-5. Подключить приложение с прикладной ролью, мигратор — только для шага миграции.
+1. Создайте базу и настройте доступ владельца и мигратора. Мигратору нужны права на создание объектов и изменение принадлежащих ему объектов. Выполните миграции.
+2. Проверьте функции с `SECURITY DEFINER`. Скрипт автоматически разрешает вызов только функций, работающих с правами вызывающего.
+3. Запустите `scripts/operations/provision-db-role.sh` с `SCHEMAS=commercial,public`. Скрипт создаёт или настраивает роли приложения и обслуживания. В схеме `public` прикладная роль получает `USAGE` на схему и `SELECT` на таблицы.
+4. Проверьте права и настройте подключения. Используйте мигратора только для обновления схемы.
 
-Пример:
+Для ручного запуска заранее передайте `PGADMIN_PASSWORD`, `RUNTIME_PASSWORD` и `MAINTENANCE_PASSWORD` через защищённое окружение. Ниже приведён пример с отдельным мигратором.
 
 ```bash
 PGHOST=db PGPORT=5432 PGADMIN_USER=platform_owner PGDATABASE=platform_commercial \
 SCHEMAS=commercial,public RUNTIME_ROLE=platform_commercial_runtime \
-RUNTIME_PASSWORD='...' MIGRATION_ROLE=platform_commercial_migrator \
+MAINTENANCE_ROLE=platform_commercial_maintenance MIGRATION_ROLE=platform_commercial_migrator \
 bash ./scripts/operations/provision-db-role.sh
 ```
 
-Для Core используются схемы `core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace` и отдельные роли. Пароли и
-членства не хранятся в репозитории; `RUNTIME_PASSWORD` передаётся из хранилища секретов. Скрипт
-читает пароль внутри `psql` через `\getenv`, а не аргументами процесса; промышленные журналы DDL не должны
-включать текст `CREATE/ALTER ROLE ... PASSWORD`.
+Для Core укажите `SCHEMAS=core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace`. Если установлена [Education](../architecture/EDUCATION_BACKEND.md), добавьте `education,device_management`. В локальном Compose `python scripts/database/provision-runtime-roles.py core` обнаруживает эти схемы автоматически. Используйте `commercial` для отдельной базы Commercial или `all` для обеих. Повторяйте выдачу прав после миграций.
 
-После установки Education добавить `education,device_management` в `SCHEMAS` и повторить
-выдачу разрешений с прежними учётными данными владельца, прикладной и служебной ролей.
-Прикладная роль получает доступ только на чтение ко всем журналам `module_migrations`. Порядок установки:
-[серверная часть Education](../architecture/EDUCATION_BACKEND.md).
+Скрипт Bash передаёт пароли ролей в `psql` через `\getenv`. Не записывайте в журналы параметры запуска Docker, развёрнутую конфигурацию Compose или текст `CREATE/ALTER ROLE ... PASSWORD`.
 
 ## Проверка отказа
 
-На изолированной копии выполнить от прикладной роли:
+На изолированной копии Commercial подключитесь от прикладной роли. В результате этого запроса только `can_read` должно быть истинным.
 
 ```sql
-CREATE TABLE commercial.should_fail (id int); -- ОШИБКА: нет прав на схему commercial
-TRUNCATE commercial.commercial_accounts;       -- ОШИБКА: нет прав
-ALTER TABLE commercial.commercial_accounts ADD COLUMN x int; -- ОШИБКА
-DELETE FROM public.doctrine_migration_versions; -- ОШИБКА
-SELECT pg_read_file('/etc/passwd');            -- ОШИБКА
+SELECT has_schema_privilege(current_user, 'commercial', 'CREATE') AS can_create,
+       has_table_privilege(current_user, 'commercial.commercial_accounts', 'SELECT') AS can_read,
+       has_table_privilege(current_user, 'commercial.commercial_accounts', 'TRUNCATE') AS can_truncate,
+       has_table_privilege(current_user, 'public.doctrine_migration_versions', 'DELETE') AS can_delete_history;
 ```
 
-Затем повторить бизнес-операции (создание аккаунта, приглашения, членства, расчёты) от прикладной роли.
-Результат фиксируется в доказательствах выпуска, а не в рабочей базе.
+Для полной проверки прав CI запускает `scripts/ci/db-role-gate.sh core` и `scripts/ci/db-role-gate.sh commercial` на одноразовых БД. Скрипт сверяет атрибуты роли и фактические права. Для `public.platform_migrations`, `public.doctrine_migration_versions` и каждого установленного `module_migrations` требуется чтение. Запись, в том числе на уровне столбцов, создание триггеров и внешних ключей запрещены. Для Education и DeviceManagement включите `EDUCATION_ENABLED=1`.
 
-Скрипт проверен на отдельной базе Commercial: `SELECT` из `commercial` проходит, а `CREATE TABLE`,
-`TRUNCATE` и `DELETE FROM public.doctrine_migration_versions` завершаются `permission denied`.
-Проверка CI `scripts/ci/db-role-gate.sh core|commercial` выполняет это на одноразовых БД:
-создаёт отдельную прикладную роль, проверяет `rolsuper/rolcreatedb/rolcreaterole/rolbypassrls = 0`,
-явно проверяет `has_schema_privilege`/`has_database_privilege`/`has_table_privilege`,
-разрешает чтение прикладной таблицы и требует отказа для DDL, `TRUNCATE`, удаления истории
-миграций (`public.platform_migrations` в Core, `public.doctrine_migration_versions`
-в Commercial) и `pg_read_file`. Каждый отказ обязан быть `SQLSTATE 42501` и выполняется
-в откатываемой транзакции; `0A000` (например, FK-ограничение), ошибки синтаксиса/соединения
-и неожиданный успех делают проверку неуспешной. Это проверка ролей, а не доказательство всех
-сценариев HTTP/обработчиков; полный жизненный цикл под прикладной ролью остаётся обязательной
-проверкой выпуска.
+Каждая отрицательная проверка проходит в отдельной транзакции с откатом. Для DDL, `TRUNCATE`, удаления истории, изменения аудита прикладной ролью, повышения привилегий и `pg_read_file` требуется отказ с `SQLSTATE 42501`. Другой код ошибки, например `0A000` из-за внешнего ключа, тоже означает провал. Отдельно проверяются служебная роль, права операторов Commercial и добавление свидетельств о возвратах.
+
+Перед выпуском повторите бизнес-сценарии создания аккаунта, приглашений, членства и расчётов через HTTP и обработчики с реальными ролями приложения на изолированном стенде.
 
 ## Ограничения
 
 - Если настройка ролей завершается с `already owns database objects`, проверьте `pg_namespace.nspowner` и `pg_class.relowner`, включая `workspace.module_migrations`. После резервирования и остановки писателей передайте только подтверждённые объекты мигратору или владельцу в транзакции. Повторите настройку ролей и убедитесь, что приложение может читать журнал, но не менять его.
-- Скрипт не переключает рабочую установку автоматически: это осознанная операция оператора.
-- Существующие объекты должны принадлежать мигратору или владельцу; `REASSIGN OWNED` не выполняется
-  автоматически.
-- Пароль пользователя начальной настройки Compose остаётся локальным секретом и не должен использоваться
-  промышленным приложением.
+- Переключение подключений приложения выполняет оператор. Скрипт не выполняет `REASSIGN OWNED`. Объекты должны принадлежать мигратору или владельцу.
+- Храните пароль начальной настройки Compose отдельно от учётных данных приложения. Не передавайте его HTTP-сервисам и обработчикам.

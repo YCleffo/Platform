@@ -103,6 +103,7 @@
           "name": "classrooms_id_organization_id_owner_account_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -116,6 +117,7 @@
           "name": "classrooms_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -401,6 +403,7 @@
           "name": "device_commands_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -416,6 +419,7 @@
           "name": "device_commands_poll",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -656,6 +660,7 @@
           "name": "device_credentials_credential_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -669,6 +674,7 @@
           "name": "device_credentials_device",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "(revoked_at IS NULL)",
@@ -682,6 +688,7 @@
           "name": "device_credentials_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -889,6 +896,7 @@
           "name": "device_enrollments_code_hash_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": null,
@@ -902,6 +910,7 @@
           "name": "device_enrollments_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -1113,6 +1122,7 @@
           "name": "device_events_device",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -1126,6 +1136,7 @@
           "name": "device_events_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -1298,6 +1309,7 @@
           "name": "device_heartbeats_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 2,
           "predicate": null,
@@ -1548,6 +1560,7 @@
           "name": "device_sessions_active",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 1,
           "predicate": "((status)::text <> ALL ((ARRAY['CLOSED'::character varying, 'FAILED'::character varying])::text[]))",
@@ -1563,6 +1576,7 @@
           "name": "device_sessions_history",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -1576,6 +1590,7 @@
           "name": "device_sessions_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -1970,6 +1985,7 @@
           "name": "device_management_devices_trgm_idx",
           "method": "gin",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -1984,6 +2000,7 @@
           "name": "devices_classroom_number",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": "((classroom_id IS NOT NULL) AND ((number)::text <> ''::text))",
@@ -1999,6 +2016,7 @@
           "name": "devices_id_organization_id_owner_account_id_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 3,
           "predicate": null,
@@ -2015,6 +2033,7 @@
           "name": "devices_owner",
           "method": "btree",
           "unique": false,
+          "usable": true,
           "primary": false,
           "key_count": 4,
           "predicate": null,
@@ -2028,6 +2047,7 @@
           "name": "devices_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -2357,6 +2377,7 @@
           "name": "module_migrations_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -2423,130 +2444,6 @@
           "on_update": " ",
           "deferrable": false,
           "definition": "NOT NULL sha256",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        }
-      ]
-    },
-    {
-      "rls": false,
-      "name": "privacy_receipts",
-      "schema": "device_management",
-      "columns": [
-        {
-          "name": "item_id",
-          "type": "uuid",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "uuid",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "result",
-          "type": "character varying(32)",
-          "comment": null,
-          "default": null,
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "varchar",
-          "type_schema": "pg_catalog"
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "comment": null,
-          "default": "now()",
-          "is_enum": false,
-          "identity": "",
-          "nullable": false,
-          "generated": "",
-          "type_name": "timestamptz",
-          "type_schema": "pg_catalog"
-        }
-      ],
-      "comment": null,
-      "indexes": [
-        {
-          "keys": [
-            "item_id"
-          ],
-          "name": "privacy_receipts_pkey",
-          "method": "btree",
-          "unique": true,
-          "primary": true,
-          "key_count": 1,
-          "predicate": null,
-          "definition": "CREATE UNIQUE INDEX privacy_receipts_pkey ON device_management.privacy_receipts USING btree (item_id)",
-          "attribute_count": 1
-        }
-      ],
-      "policies": [],
-      "triggers": [],
-      "force_rls": false,
-      "constraints": [
-        {
-          "kind": "n",
-          "name": "privacy_receipts_created_at_not_null",
-          "columns": [
-            "created_at"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL created_at",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "privacy_receipts_item_id_not_null",
-          "columns": [
-            "item_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL item_id",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "p",
-          "name": "privacy_receipts_pkey",
-          "columns": [
-            "item_id"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "PRIMARY KEY (item_id)",
-          "target_table": null,
-          "target_schema": null,
-          "target_columns": null,
-          "initially_deferred": false
-        },
-        {
-          "kind": "n",
-          "name": "privacy_receipts_result_not_null",
-          "columns": [
-            "result"
-          ],
-          "on_delete": " ",
-          "on_update": " ",
-          "deferrable": false,
-          "definition": "NOT NULL result",
           "target_table": null,
           "target_schema": null,
           "target_columns": null,
@@ -2642,6 +2539,7 @@
           "name": "workstations_classroom_id_number_key",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": false,
           "key_count": 2,
           "predicate": null,
@@ -2655,6 +2553,7 @@
           "name": "workstations_pkey",
           "method": "btree",
           "unique": true,
+          "usable": true,
           "primary": true,
           "key_count": 1,
           "predicate": null,
@@ -2830,12 +2729,15 @@
     "device_management"
   ],
   "functions": [],
+  "sequences": [],
+  "extensions": [],
   "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
   "applied_migrations": [
     "001_devices.sql",
     "002_privacy_receipts.sql",
     "003_classroom_lifecycle.sql",
-    "004_session_evidence.sql"
+    "004_session_evidence.sql",
+    "005_retire_unused_privacy_receipts.sql"
   ],
   "migration_sources": [
     {
@@ -2853,6 +2755,10 @@
     {
       "path": "apps/backend/migrations/device_management/004_session_evidence.sql",
       "sha256": "220f9dfce0e6de16b6a79da894deed66738b4b63505913eaf5de47622954df98"
+    },
+    {
+      "path": "apps/backend/migrations/device_management/005_retire_unused_privacy_receipts.sql",
+      "sha256": "d00e81185b29b95764bd3e39fa721acc673c3c4a60d6d8a5a03c10c42cddf5cc"
     }
   ]
 }

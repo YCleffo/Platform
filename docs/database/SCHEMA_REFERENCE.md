@@ -12,9 +12,11 @@
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 71 | 705 | 118 | 308 | 213 | 68 |
-| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
-| `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
+| `public (Core)` | 1 | 2 | 0 | 0 | 1 | 0 |
+| `commercial` | 66 | 670 | 111 | 296 | 203 | 62 |
+| `public (Commercial)` | 1 | 3 | 0 | 0 | 1 | 0 |
+| `education` | 54 | 492 | 83 | 121 | 147 | 11 |
+| `device_management` | 10 | 71 | 9 | 7 | 23 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 36 | 0 |
 | `activity` | 14 | 175 | 16 | 61 | 45 | 0 |
@@ -23,7 +25,7 @@
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 49 | 0 | 13 | 16 | 0 |
 
-Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.
+В схеме `public` каждой БД свой журнал миграций. Общая [диаграмма Core](Platform_Core.dbml) включает Education и DeviceManagement. [Commercial](commercial/Commercial_ControlPlane_v2.dbml) использует отдельную БД.
 Межсистемный идентификатор в подписанном документе не создаёт внешний ключ между базами.
 
 ## Как читать поля
@@ -63,7 +65,7 @@
 | --- | --- | --- | --- | --- |
 | `account_id` | `uuid` | нет | — | — |
 | `settings` | `jsonb` | нет | '{}'::jsonb | Только разрешённые разреженные переопределения; значения сброса null не сохраняются. |
-| `schema_version` | `integer` | нет | 1 | Версия реестра настроек, применённая для проверки сохранённого документа. |
+| `schema_version` | `integer` | нет | 2 | Версия реестра настроек, применённая для проверки сохранённого документа. |
 | `created_at` | `timestamp with time zone` | нет | now() | — |
 | `updated_at` | `timestamp with time zone` | нет | now() | — |
 
@@ -796,8 +798,8 @@
 | `archived_at` | `timestamp with time zone` | да | — | Время архивирования; NULL означает, что запись не архивирована. |
 | `job_title` | `text` | да | — | — |
 | `avatar_jpeg` | `bytea` | да | — | — |
-| `personal_name_pending` | `boolean` | нет | false | Personal registration awaiting a given or family name. Missing components are empty strings. |
-| `public_name` | `text` | да | GENERATED — | Display name or available given and family names. Empty until the person supplies a name. |
+| `personal_name_pending` | `boolean` | нет | false | При личной регистрации ещё не указано имя или фамилия. Отсутствующие части имени хранятся как пустые строки. |
+| `public_name` | `text` | да | GENERATED ALWAYS AS (COALESCE(NULLIF(btrim((display_name)::text), ''::text), btrim((((given_name)::text &#124;&#124; ' '::text) &#124;&#124; (family_name)::text)))) VIRTUAL | Отображаемое имя или указанные имя и фамилия. Поле пустое, пока человек не укажет имя. |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -1423,6 +1425,19 @@
 У этой таблицы нет внешних ключей.
 
 Проверки CHECK: 5, индексы: 2, пользовательские триггеры: 1.
+
+## public.platform_migrations
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `migration_name` | `text` | нет | — | — |
+| `applied_at` | `timestamp with time zone` | нет | now() | — |
+
+**Первичный ключ:** `PRIMARY KEY (migration_name)`.
+
+У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
 
 ## commercial.audit_events
 
@@ -2095,33 +2110,6 @@
 
 Проверки CHECK: 12, индексы: 6, пользовательские триггеры: 1.
 
-## commercial.issued_entitlement_documents
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `license_id` | `uuid` | нет | — | — |
-| `installation_id` | `uuid` | нет | — | — |
-| `document_version` | `integer` | нет | — | — |
-| `sequence` | `bigint` | нет | — | — |
-| `envelope` | `bytea` | нет | — | — |
-| `envelope_sha256` | `bytea` | нет | — | — |
-| `signature` | `bytea` | нет | — | — |
-| `signing_key_id` | `character varying(160)` | нет | — | — |
-| `issued_at` | `timestamp with time zone` | нет | — | — |
-| `valid_from` | `timestamp with time zone` | нет | — | — |
-| `valid_until` | `timestamp with time zone` | да | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-**Внешние ключи:**
-
-- `issued_entitlement_documents_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
-- `issued_entitlement_documents_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
-
-Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 1.
-
 ## commercial.legal_publications
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -2140,64 +2128,6 @@
 - `legal_publications_published_by_fkey`: `FOREIGN KEY (published_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
 Проверки CHECK: 3, индексы: 2, пользовательские триггеры: 1.
-
-## commercial.license_installations
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `license_id` | `uuid` | нет | — | — |
-| `installation_id` | `uuid` | нет | — | — |
-| `activated_at` | `timestamp with time zone` | нет | now() | — |
-| `revoked_at` | `timestamp with time zone` | да | — | — |
-
-**Первичный ключ:** `PRIMARY KEY (license_id, installation_id)`.
-
-**Внешние ключи:**
-
-- `license_installations_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
-
-Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 1.
-
-## commercial.licenses
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `commercial_account_id` | `uuid` | нет | — | — |
-| `kind` | `character varying(24)` | нет | — | — |
-| `status` | `character varying(24)` | нет | 'draft'::character varying | — |
-| `valid_from` | `timestamp with time zone` | нет | — | — |
-| `valid_until` | `timestamp with time zone` | да | — | — |
-| `max_installations` | `integer` | нет | — | — |
-| `policy` | `jsonb` | нет | '{}'::jsonb | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-| `revoked_at` | `timestamp with time zone` | да | — | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-**Внешние ключи:**
-
-- `licenses_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
-
-Проверки CHECK: 6, индексы: 2, пользовательские триггеры: 2.
-
-## commercial.maintenance_contracts
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | нет | uuidv7() | — |
-| `license_id` | `uuid` | нет | — | — |
-| `valid_from` | `timestamp with time zone` | нет | — | — |
-| `valid_until` | `timestamp with time zone` | нет | — | — |
-| `status` | `character varying(24)` | нет | — | — |
-
-**Первичный ключ:** `PRIMARY KEY (id)`.
-
-**Внешние ключи:**
-
-- `maintenance_contracts_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
-
-Проверки CHECK: 2, индексы: 3, пользовательские триггеры: 1.
 
 ## commercial.outbox_events
 
@@ -2768,23 +2698,6 @@
 
 Проверки CHECK: 12, индексы: 10, пользовательские триггеры: 6.
 
-## commercial.release_entitlements
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `release_id` | `uuid` | нет | — | — |
-| `feature_id` | `uuid` | нет | — | — |
-| `requirement` | `jsonb` | нет | — | — |
-
-**Первичный ключ:** `PRIMARY KEY (release_id, feature_id)`.
-
-**Внешние ключи:**
-
-- `release_entitlements_feature_id_fkey`: `FOREIGN KEY (feature_id) REFERENCES commercial.features(id) ON DELETE RESTRICT`.
-- `release_entitlements_release_id_fkey`: `FOREIGN KEY (release_id) REFERENCES commercial.releases(id) ON DELETE RESTRICT`.
-
-Проверки CHECK: 0, индексы: 2, пользовательские триггеры: 1.
-
 ## commercial.releases
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -3088,6 +3001,20 @@
 
 Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 2.
 
+## public.doctrine_migration_versions
+
+| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
+| --- | --- | --- | --- | --- |
+| `version` | `character varying(191)` | нет | — | — |
+| `executed_at` | `timestamp(0) without time zone` | да | NULL::timestamp without time zone | — |
+| `execution_time` | `integer` | да | — | — |
+
+**Первичный ключ:** `PRIMARY KEY (version)`.
+
+У этой таблицы нет внешних ключей.
+
+Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
+
 ## education.achievement_definitions
 
 | Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
@@ -3230,27 +3157,6 @@
 У этой таблицы нет внешних ключей.
 
 Проверки CHECK: 3, индексы: 3, пользовательские триггеры: 0.
-
-## education.activity_exercise_sets
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `code` | `character varying(80)` | нет | — | — |
-| `version` | `integer` | нет | — | — |
-| `activity_code` | `character varying(60)` | нет | — | — |
-| `language` | `character varying(2)` | нет | — | — |
-| `mode` | `character varying(20)` | нет | — | — |
-| `difficulty` | `integer` | нет | — | — |
-| `content` | `jsonb` | нет | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-
-**Первичный ключ:** `PRIMARY KEY (code, version)`.
-
-**Внешние ключи:**
-
-- `activity_exercise_sets_activity_code_fkey`: `FOREIGN KEY (activity_code) REFERENCES education.activity_definitions(code)`.
-
-Проверки CHECK: 4, индексы: 2, пользовательские триггеры: 0.
 
 ## education.activity_journal_sync
 
@@ -4184,7 +4090,7 @@
 | `comment` | `text` | да | — | — |
 | `revised_at` | `timestamp with time zone` | нет | now() | — |
 | `revised_by_account_id` | `uuid` | нет | — | — |
-| `source_activity_attempt_id` | `uuid` | да | — | Activity attempt that produced this revision. Retained as attribution if the attempt is erased. |
+| `source_activity_attempt_id` | `uuid` | да | — | Попытка, на основании которой создана эта редакция. Идентификатор источника сохраняется после стирания попытки. |
 
 **Первичный ключ:** `PRIMARY KEY (id)`.
 
@@ -4493,20 +4399,6 @@
 | `applied_at` | `timestamp with time zone` | нет | now() | — |
 
 **Первичный ключ:** `PRIMARY KEY (name)`.
-
-У этой таблицы нет внешних ключей.
-
-Проверки CHECK: 0, индексы: 1, пользовательские триггеры: 0.
-
-## device_management.privacy_receipts
-
-| Поле | Тип PostgreSQL | Допускает NULL | По умолчанию / вычисляемое | Пояснение к полю БД |
-| --- | --- | --- | --- | --- |
-| `item_id` | `uuid` | нет | — | — |
-| `result` | `character varying(32)` | нет | — | — |
-| `created_at` | `timestamp with time zone` | нет | now() | — |
-
-**Первичный ключ:** `PRIMARY KEY (item_id)`.
 
 У этой таблицы нет внешних ключей.
 
@@ -5099,7 +4991,7 @@
 | `id` | `uuid` | нет | uuidv7() | — |
 | `organization_id` | `uuid` | нет | — | — |
 | `plugin_code` | `character varying(80)` | нет | — | — |
-| `author_person_id` | `uuid` | да | — | Person who authored the activity; NULL for a built-in catalogue entry. |
+| `author_person_id` | `uuid` | да | — | Автор активности. Для встроенной записи каталога значение равно NULL. |
 | `author_account_id` | `uuid` | да | — | — |
 | `title` | `character varying(200)` | нет | — | — |
 | `description` | `text` | нет | ''::text | — |

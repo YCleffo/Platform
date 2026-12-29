@@ -28,6 +28,8 @@ The Core ledger `public.platform_migrations` stores filenames. A full installati
 
 Core `036`, Chat `006` and Storage `007` remove redundant indexes after checking the surviving unique indexes. The constraints stay in place.
 
-DBML shows tables and physical relationships. Consult the catalogs and migrations for complete constraint, trigger and function definitions.
+DeviceManagement `005`, Education `036` and Commercial `Version20261229000100` retire unused tables. If they contain installation-specific data, the upgrade stops for [review](../operations/SAFE_DATABASE_UPGRADE.en.md#retiring-unused-tables). Attempt and grading history, erasure records and signed deployment entitlements remain intact. Education `037` removes the former local fixture’s duplicate ledger only after its history has been adopted and verified. Core `044` updates the default [account settings version](USER_SETTINGS_PRIVACY.en.md) and leaves existing rows intact.
+
+The [full Core diagram](../database/Platform_Core.dbml) combines all schemas including optional modules. The [Commercial diagram](../database/commercial/Commercial_ControlPlane_v2.dbml) represents a separate database. Each includes its own `public` migration ledger. Consult the catalogs and migrations for complete constraint, trigger and function definitions.
 
 [DBML and catalogs](../database/README.en.md) · [Column reference](../database/SCHEMA_REFERENCE.en.md) · [Upgrades](../operations/SAFE_DATABASE_UPGRADE.en.md) · [Invariants](CORE_INVARIANTS.en.md) · [Education](EDUCATION_BACKEND.en.md)

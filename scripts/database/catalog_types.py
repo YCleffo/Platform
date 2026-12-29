@@ -13,6 +13,27 @@ class SchemaDefinition(NamedDefinition):
     schema: str
 
 
+class ExtensionDefinition(TypedDict):
+    schema: str
+    name: str
+    version: str
+
+
+class SequenceDefinition(TypedDict):
+    schema: str
+    name: str
+    type: str
+    start: int
+    increment: int
+    minimum: int
+    maximum: int
+    cache: int
+    cycle: bool
+    owner_schema: str | None
+    owner_table: str | None
+    owner_column: str | None
+
+
 class EnumDefinition(TypedDict):
     schema: str
     name: str
@@ -45,7 +66,12 @@ class ConstraintDefinition(NamedDefinition):
     on_delete: str
 
 
+class TriggerDefinition(NamedDefinition):
+    enabled: str
+
+
 class IndexDefinition(NamedDefinition):
+    usable: bool
     primary: bool
     unique: bool
     predicate: str | None
@@ -71,7 +97,7 @@ class TableDefinition(TypedDict):
     columns: list[ColumnDefinition]
     constraints: list[ConstraintDefinition]
     indexes: list[IndexDefinition]
-    triggers: list[NamedDefinition]
+    triggers: list[TriggerDefinition]
     policies: list[PolicyDefinition]
 
 
@@ -83,6 +109,8 @@ class MigrationSource(TypedDict):
 class Catalog(TypedDict):
     server_version: str
     schemas: list[str]
+    sequences: list[SequenceDefinition]
+    extensions: list[ExtensionDefinition]
     enums: list[EnumDefinition]
     tables: list[TableDefinition]
     views: list[SchemaDefinition]
@@ -98,7 +126,7 @@ def decode_catalog(content: str) -> Catalog:
     if not isinstance(value, dict):
         raise TypeError("PostgreSQL catalog must be a JSON object.")
     catalog = cast(Catalog, value)
-    for field in ("schemas", "enums", "tables", "views", "functions"):
+    for field in ("schemas", "sequences", "extensions", "enums", "tables", "views", "functions"):
         if not isinstance(catalog.get(field), list):
             raise TypeError(f"PostgreSQL catalog field {field!r} must be an array.")
     return catalog

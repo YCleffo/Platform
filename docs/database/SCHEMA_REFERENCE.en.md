@@ -12,9 +12,11 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `core` | 51 | 579 | 86 | 207 | 166 | 20 |
 | `platform_runtime` | 3 | 36 | 1 | 18 | 7 | 2 |
-| `commercial` | 71 | 705 | 118 | 308 | 213 | 68 |
-| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
-| `device_management` | 11 | 74 | 9 | 7 | 24 | 0 |
+| `public (Core)` | 1 | 2 | 0 | 0 | 1 | 0 |
+| `commercial` | 66 | 670 | 111 | 296 | 203 | 62 |
+| `public (Commercial)` | 1 | 3 | 0 | 0 | 1 | 0 |
+| `education` | 54 | 492 | 83 | 121 | 147 | 11 |
+| `device_management` | 10 | 71 | 9 | 7 | 23 | 0 |
 | `media` | 5 | 69 | 8 | 19 | 22 | 0 |
 | `storage` | 15 | 133 | 14 | 34 | 36 | 0 |
 | `activity` | 14 | 175 | 16 | 61 | 45 | 0 |
@@ -23,7 +25,7 @@ The JSON catalogs preserve CHECK constraints, partial and expression indexes, tr
 | `notifications` | 8 | 79 | 5 | 7 | 25 | 1 |
 | `workspace` | 5 | 49 | 0 | 13 | 16 | 0 |
 
-The internal `public.platform_migrations` and `public.doctrine_migration_versions` tables are not business tables and are omitted from this inventory.
+Each database has a migration ledger in its own `public` schema. The [full Core diagram](Platform_Core.dbml) includes Education and DeviceManagement. [Commercial](commercial/Commercial_ControlPlane_v2.dbml) uses a separate database.
 A cross-system identifier in a signed document does not create a foreign key between databases.
 
 ## How to read the columns
@@ -63,7 +65,7 @@ Sparse personal setting overrides. Effective values are resolved by the versione
 | --- | --- | --- | --- | --- |
 | `account_id` | `uuid` | no | — | — |
 | `settings` | `jsonb` | no | '{}'::jsonb | Whitelisted sparse overrides only; null reset values are never persisted. |
-| `schema_version` | `integer` | no | 1 | Version of the settings registry used to validate the stored document. |
+| `schema_version` | `integer` | no | 2 | Version of the settings registry used to validate the stored document. |
 | `created_at` | `timestamp with time zone` | no | now() | — |
 | `updated_at` | `timestamp with time zone` | no | now() | — |
 
@@ -797,7 +799,7 @@ Physical individuals separated from accounts. Core v1 base table (1 of 23). Data
 | `job_title` | `text` | yes | — | — |
 | `avatar_jpeg` | `bytea` | yes | — | — |
 | `personal_name_pending` | `boolean` | no | false | Personal registration awaiting a given or family name. Missing components are empty strings. |
-| `public_name` | `text` | yes | GENERATED — | Display name or available given and family names. Empty until the person supplies a name. |
+| `public_name` | `text` | yes | GENERATED ALWAYS AS (COALESCE(NULLIF(btrim((display_name)::text), ''::text), btrim((((given_name)::text &#124;&#124; ' '::text) &#124;&#124; (family_name)::text)))) VIRTUAL | Display name or available given and family names. Empty until the person supplies a name. |
 
 **Primary key:** `PRIMARY KEY (id)`.
 
@@ -1423,6 +1425,19 @@ CHECK constraints: 7, indexes: 4, user-defined triggers: 1.
 This table has no outgoing foreign keys.
 
 CHECK constraints: 5, indexes: 2, user-defined triggers: 1.
+
+## public.platform_migrations
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `migration_name` | `text` | no | — | — |
+| `applied_at` | `timestamp with time zone` | no | now() | — |
+
+**Primary key:** `PRIMARY KEY (migration_name)`.
+
+This table has no outgoing foreign keys.
+
+CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
 
 ## commercial.audit_events
 
@@ -2095,33 +2110,6 @@ CHECK constraints: 8, indexes: 4, user-defined triggers: 1.
 
 CHECK constraints: 12, indexes: 6, user-defined triggers: 1.
 
-## commercial.issued_entitlement_documents
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | no | uuidv7() | — |
-| `license_id` | `uuid` | no | — | — |
-| `installation_id` | `uuid` | no | — | — |
-| `document_version` | `integer` | no | — | — |
-| `sequence` | `bigint` | no | — | — |
-| `envelope` | `bytea` | no | — | — |
-| `envelope_sha256` | `bytea` | no | — | — |
-| `signature` | `bytea` | no | — | — |
-| `signing_key_id` | `character varying(160)` | no | — | — |
-| `issued_at` | `timestamp with time zone` | no | — | — |
-| `valid_from` | `timestamp with time zone` | no | — | — |
-| `valid_until` | `timestamp with time zone` | yes | — | — |
-| `created_at` | `timestamp with time zone` | no | now() | — |
-
-**Primary key:** `PRIMARY KEY (id)`.
-
-**Foreign keys:**
-
-- `issued_entitlement_documents_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
-- `issued_entitlement_documents_signing_key_id_fkey`: `FOREIGN KEY (signing_key_id) REFERENCES commercial.signing_keys(key_id) ON DELETE RESTRICT`.
-
-CHECK constraints: 4, indexes: 2, user-defined triggers: 1.
-
 ## commercial.legal_publications
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -2140,64 +2128,6 @@ CHECK constraints: 4, indexes: 2, user-defined triggers: 1.
 - `legal_publications_published_by_fkey`: `FOREIGN KEY (published_by) REFERENCES commercial.control_users(id) ON DELETE RESTRICT`.
 
 CHECK constraints: 3, indexes: 2, user-defined triggers: 1.
-
-## commercial.license_installations
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `license_id` | `uuid` | no | — | — |
-| `installation_id` | `uuid` | no | — | — |
-| `activated_at` | `timestamp with time zone` | no | now() | — |
-| `revoked_at` | `timestamp with time zone` | yes | — | — |
-
-**Primary key:** `PRIMARY KEY (license_id, installation_id)`.
-
-**Foreign keys:**
-
-- `license_installations_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
-
-CHECK constraints: 0, indexes: 1, user-defined triggers: 1.
-
-## commercial.licenses
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | no | uuidv7() | — |
-| `commercial_account_id` | `uuid` | no | — | — |
-| `kind` | `character varying(24)` | no | — | — |
-| `status` | `character varying(24)` | no | 'draft'::character varying | — |
-| `valid_from` | `timestamp with time zone` | no | — | — |
-| `valid_until` | `timestamp with time zone` | yes | — | — |
-| `max_installations` | `integer` | no | — | — |
-| `policy` | `jsonb` | no | '{}'::jsonb | — |
-| `created_at` | `timestamp with time zone` | no | now() | — |
-| `revoked_at` | `timestamp with time zone` | yes | — | — |
-
-**Primary key:** `PRIMARY KEY (id)`.
-
-**Foreign keys:**
-
-- `licenses_commercial_account_id_fkey`: `FOREIGN KEY (commercial_account_id) REFERENCES commercial.commercial_accounts(id) ON DELETE RESTRICT`.
-
-CHECK constraints: 6, indexes: 2, user-defined triggers: 2.
-
-## commercial.maintenance_contracts
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `id` | `uuid` | no | uuidv7() | — |
-| `license_id` | `uuid` | no | — | — |
-| `valid_from` | `timestamp with time zone` | no | — | — |
-| `valid_until` | `timestamp with time zone` | no | — | — |
-| `status` | `character varying(24)` | no | — | — |
-
-**Primary key:** `PRIMARY KEY (id)`.
-
-**Foreign keys:**
-
-- `maintenance_contracts_license_id_fkey`: `FOREIGN KEY (license_id) REFERENCES commercial.licenses(id) ON DELETE RESTRICT`.
-
-CHECK constraints: 2, indexes: 3, user-defined triggers: 1.
 
 ## commercial.outbox_events
 
@@ -2768,23 +2698,6 @@ CHECK constraints: 1, indexes: 2, user-defined triggers: 1.
 
 CHECK constraints: 12, indexes: 10, user-defined triggers: 6.
 
-## commercial.release_entitlements
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `release_id` | `uuid` | no | — | — |
-| `feature_id` | `uuid` | no | — | — |
-| `requirement` | `jsonb` | no | — | — |
-
-**Primary key:** `PRIMARY KEY (release_id, feature_id)`.
-
-**Foreign keys:**
-
-- `release_entitlements_feature_id_fkey`: `FOREIGN KEY (feature_id) REFERENCES commercial.features(id) ON DELETE RESTRICT`.
-- `release_entitlements_release_id_fkey`: `FOREIGN KEY (release_id) REFERENCES commercial.releases(id) ON DELETE RESTRICT`.
-
-CHECK constraints: 0, indexes: 2, user-defined triggers: 1.
-
 ## commercial.releases
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -3088,6 +3001,20 @@ CHECK constraints: 1, indexes: 2, user-defined triggers: 1.
 
 CHECK constraints: 3, indexes: 3, user-defined triggers: 2.
 
+## public.doctrine_migration_versions
+
+| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
+| --- | --- | --- | --- | --- |
+| `version` | `character varying(191)` | no | — | — |
+| `executed_at` | `timestamp(0) without time zone` | yes | NULL::timestamp without time zone | — |
+| `execution_time` | `integer` | yes | — | — |
+
+**Primary key:** `PRIMARY KEY (version)`.
+
+This table has no outgoing foreign keys.
+
+CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
+
 ## education.achievement_definitions
 
 | Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
@@ -3230,27 +3157,6 @@ CHECK constraints: 4, indexes: 3, user-defined triggers: 0.
 This table has no outgoing foreign keys.
 
 CHECK constraints: 3, indexes: 3, user-defined triggers: 0.
-
-## education.activity_exercise_sets
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `code` | `character varying(80)` | no | — | — |
-| `version` | `integer` | no | — | — |
-| `activity_code` | `character varying(60)` | no | — | — |
-| `language` | `character varying(2)` | no | — | — |
-| `mode` | `character varying(20)` | no | — | — |
-| `difficulty` | `integer` | no | — | — |
-| `content` | `jsonb` | no | — | — |
-| `created_at` | `timestamp with time zone` | no | now() | — |
-
-**Primary key:** `PRIMARY KEY (code, version)`.
-
-**Foreign keys:**
-
-- `activity_exercise_sets_activity_code_fkey`: `FOREIGN KEY (activity_code) REFERENCES education.activity_definitions(code)`.
-
-CHECK constraints: 4, indexes: 2, user-defined triggers: 0.
 
 ## education.activity_journal_sync
 
@@ -4493,20 +4399,6 @@ CHECK constraints: 2, indexes: 5, user-defined triggers: 0.
 | `applied_at` | `timestamp with time zone` | no | now() | — |
 
 **Primary key:** `PRIMARY KEY (name)`.
-
-This table has no outgoing foreign keys.
-
-CHECK constraints: 0, indexes: 1, user-defined triggers: 0.
-
-## device_management.privacy_receipts
-
-| Column | PostgreSQL type | Nullable | Default or generated value | Database comment |
-| --- | --- | --- | --- | --- |
-| `item_id` | `uuid` | no | — | — |
-| `result` | `character varying(32)` | no | — | — |
-| `created_at` | `timestamp with time zone` | no | now() | — |
-
-**Primary key:** `PRIMARY KEY (item_id)`.
 
 This table has no outgoing foreign keys.
 

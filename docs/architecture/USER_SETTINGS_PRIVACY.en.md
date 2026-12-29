@@ -4,44 +4,44 @@
 
 ## Boundary of responsibility
 
-`Core/AccountSettings` owns storage, default versioned values, validation of allowed fields, deep PATCH merging, user authentication, competitive logging, and auditing. Domain modules may interpret registered values, but do not receive arbitrary JSON space and do not store authentication state, RBAC, sessions, or security here.
+`Core/AccountSettings` owns persistence, versioned defaults, field allowlists, deep PATCH merging, user authorization, concurrent writes and audit. Domain modules interpret their registered values. The store excludes arbitrary JSON, authentication state, RBAC, sessions and security settings.
 
 `locale` and `timezone` remain in `core.accounts` and are changed via `PATCH /api/auth/me/preferences` to avoid creating a second source of truth.
 
 ## Storage and versioning
 
-In `core.account_settings` at most one line per Account. `settings` only stores a sparse document of user-defined overrides. The absence of a line indicates a default value; GET does not create it. The current application version is `schema_version = 2`.
+The `core.account_settings` table holds at most one row per account. Its `settings` field stores only explicit overrides. If there is no row, GET returns the defaults without writing to the database. The registry, API and PostgreSQL column default use `schema_version = 2`. [Core migration 044](../../apps/backend/migrations/sql/044_account_settings_schema_default.sql) changes only the default for new rows.
 
-`SettingsSchemaRegistry::upgradeStored()` removes old overrides for Education in version 1, preserving common preferences. Unknown future versions are rejected.
+When reading version 1 data, `SettingsSchemaRegistry::upgradeStored()` removes the retired `privacy.profile_visibility` fields for `students`, `parents` and `colleagues`, preserving shared preferences. GET leaves the stored row intact. The next successful PATCH saves version 2 or removes the row if no overrides remain. Unknown versions are rejected.
 
-PATCH deeply merges data, preserving adjacent keys. `null` is only allowed in a registered final field and removes the override, returning a versioned default value. An empty result removes the line. A explicitly provided value, even if equal to the default, is preserved as a user choice.
+PATCH merges nested fields and preserves adjacent keys. Setting a registered leaf to `null` removes that override and restores its versioned default. An explicit value equal to the default is still stored as a user choice.
 
 ## Core Registry, version 2
 
 | Path | Type | Default |
 | --- | --- | --- |
-| `interface.animations` | Logical | `true` |
-| `interface.transparency` | Logical | `true` |
-| `notifications.browser` | Logical | `true` |
-| `notifications.sound` | Logical | `true` |
-| `notifications.email` | Logical | `false` |
-| `privacy.show_online_status` | Logical | `false` |
+| `interface.animations` | Boolean | `true` |
+| `interface.transparency` | Boolean | `true` |
+| `notifications.browser` | Boolean | `true` |
+| `notifications.sound` | Boolean | `true` |
+| `notifications.email` | Boolean | `false` |
+| `privacy.show_online_status` | Boolean | `false` |
 
-The registry also supports enumerations, integer ranges, limited typed finite lists for secure module extension. They are passed via `AccountSettingDefinition[]` in the dependency injection `accountSettingsDefinitions` parameter. Education can register paths `education.privacy.*`, but Core does not know them in advance.
+Modules can extend the registry by supplying `AccountSettingDefinition[]` in the `accountSettingsDefinitions` parameter. Alongside booleans the registry supports enumerations, bounded integers and limited lists of typed values. The standard configuration registers the six fields above.
 
 ## API
 
-- `GET /api/auth/me/settings` returns `{settings, schema_version}` with default and user-defined values calculated.
-- `PATCH /api/auth/me/settings` accepts a non-empty JSON object up to 32768 bytes and returns the same efficient contract.
-- Both routes require authentication and take the account from the current security subject. No foreign Account is accepted either in the path or in the body.
+- `GET /api/auth/me/settings` returns `{settings, schema_version}` with effective values computed from defaults and explicit overrides.
+- `PATCH /api/auth/me/settings` accepts a nonempty JSON object up to 32,768 bytes and returns all effective values in the same format.
+- Both routes require authentication. The server uses the account from the current identity. Neither route accepts another account ID in the path or body.
 
-Unknown spaces and paths, incorrect types, arrays instead of objects, keys related to the prototype, excessive nesting, and future versions are rejected. There are no secret spaces or security settings in the registry.
+Validation rejects unknown namespaces and paths, wrong types, arrays in place of objects, prototype-related keys, excessive nesting and unknown versions. The registry excludes secrets and authentication settings.
 
-## Competitive entry and audit
+## Concurrent writes and audit
 
-The transaction first blocks `core.accounts` through `FOR UPDATE`, reads current overrides, combines data, and executes UPSERT/DELETE.. The same blocking serializes the first creation, so two PATCH requests for different fields do not lose each other's changes.
+The transaction locks the account in `core.accounts` with `FOR UPDATE`, reads the overrides, merges the patch and updates, inserts or deletes the row. This lock also serializes first writes, so two concurrent requests can update different fields without losing either change.
 
-The change records `core.account_settings.updated` in the overall transaction. The audit only contains allowed changed paths and their user-defined values before/after; the full document and extraneous data are not copied. A repeat without a change in the override does not create audit events.
+Changing an override or upgrading the stored version records `core.account_settings.updated` in the same transaction. The `metadata.changedPaths` list contains the affected paths. It is empty when only the version changes. The audit event omits the values themselves. Repeating the same PATCH on the current version creates no event.
 
 ## What is not included in the scope
 

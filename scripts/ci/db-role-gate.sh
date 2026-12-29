@@ -92,7 +92,16 @@ check_privilege() {
   echo "Privilege ${label}: ${actual}"
 }
 
+check_read_only_ledger() {
+  local ledger="$1"
+  check_privilege "${ledger} read" "has_table_privilege(current_user, '${ledger}', 'SELECT')" "true"
+  check_privilege "${ledger} write or trigger" \
+    "has_table_privilege(current_user, '${ledger}', 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+       OR has_any_column_privilege(current_user, '${ledger}', 'INSERT, UPDATE, REFERENCES')" "false"
+}
+
 echo "Verifying effective privileges..."
+check_read_only_ledger "${migration_table}"
 if [[ "${plane}" == "core" ]]; then
   check_privilege "Workspace preferences write" "has_table_privilege(current_user, 'workspace.preferences', 'INSERT')" "true"
   check_privilege "Activity attempt read" "has_table_privilege(current_user, 'activity.attempts', 'SELECT')" "true"
@@ -106,22 +115,21 @@ VALUES (uuidv7(), 'role-check', 'presence.changed', uuidv7());
 ROLLBACK;
 SQL
   for module in storage activity realtime notifications chat workspace; do
-    check_privilege "${module} migration insert" "has_table_privilege(current_user, '${module}.module_migrations', 'INSERT')" "false"
+    check_read_only_ledger "${module}.module_migrations"
   done
 fi
 if [[ "${plane}" == "core" && "${EDUCATION_ENABLED:-0}" == "1" ]]; then
   check_privilege "Education data insert" "has_table_privilege(current_user, 'education.groups', 'INSERT')" "true"
   check_privilege "Education schema create" "has_schema_privilege(current_user, 'education', 'CREATE')" "false"
   check_privilege "Education truncate" "has_table_privilege(current_user, 'education.groups', 'TRUNCATE')" "false"
-  check_privilege "Education migration insert" "has_table_privilege(current_user, 'education.module_migrations', 'INSERT')" "false"
+  check_read_only_ledger "education.module_migrations"
+  check_read_only_ledger "device_management.module_migrations"
 fi
 check_privilege "schema usage" "has_schema_privilege(current_user, '${schema}', 'USAGE')" "true"
 check_privilege "schema create" "has_schema_privilege(current_user, '${schema}', 'CREATE')" "false"
 check_privilege "database create" "has_database_privilege(current_user, current_database(), 'CREATE')" "false"
 check_privilege "application select" "has_table_privilege(current_user, '${positive_table}', 'SELECT')" "true"
 check_privilege "application truncate" "has_table_privilege(current_user, '${denied_table}', 'TRUNCATE')" "false"
-check_privilege "migration delete" "has_table_privilege(current_user, '${migration_table}', 'DELETE')" "false"
-check_privilege "migration truncate" "has_table_privilege(current_user, '${migration_table}', 'TRUNCATE')" "false"
 
 echo "Verifying allowed read access..."
 runtime_psql -tA -c "SELECT 1 FROM ${positive_table} LIMIT 1;" >/dev/null

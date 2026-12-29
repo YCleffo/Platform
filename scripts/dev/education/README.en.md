@@ -12,7 +12,7 @@ From the repository root:
 python scripts/dev/education-local.py start
 ```
 
-The launcher generates random development keys under ignored `runtime/education-local` and keeps existing keys on rerun. It waits for the isolated infrastructure, creates both buckets, configures CORS, and applies migrations with checksum verification. The S3 and migration containers are removed on exit. The launcher then starts the backend, checks storage and backend readiness, and seeds the curriculum, homework and parent fixtures. The fixtures preserve existing accounts and edits on rerun. The fictional primary teacher can verify representations. Existing family records remain pending until explicitly confirmed.
+The launcher generates random development keys under ignored `runtime/education-local` and keeps existing keys on rerun. It waits for the isolated infrastructure, creates both buckets, configures CORS, and applies migrations after checking Core names and module checksums. The S3 and migration containers are removed on exit. The launcher then starts the backend, checks storage and backend readiness, and seeds the curriculum, homework and parent fixtures. The fixtures preserve existing accounts and edits on rerun. The fictional primary teacher can verify representations. Existing family records remain pending until explicitly confirmed.
 
 Open `runtime/education-local/data/access.json` locally for the generated teacher, colleague and outsider credentials; the student's credentials are under `curriculum.studentAccount`. Do not publish this file. Seed data includes two groups, four students created through the Core application port, three teachers in two organizations, a program with two modules/four catalog lessons, four actual sessions, saved attendance/results and progress, a private lesson material, an activated student account and two explicitly offline test computers. Test computers never claim native Windows readiness.
 
@@ -27,11 +27,13 @@ $env:VITE_COMMERCIAL_PROXY_TARGET = 'http://127.0.0.1:1'
 npm run dev -- --host 127.0.0.1 --port 5178 --strictPort
 ```
 
-Open `http://127.0.0.1:5178/education/login`. Sign in with the local teacher. Create a group, add a new or existing Core person, create a program/module/lesson, assign the program to the group and schedule a linked lesson. Once the scheduled start has passed, mark attendance, complete the session, save its report/results and open group/student progress. The colleague sees only the explicitly shared group. The outsider's organization demonstrates the initial empty state. The student's separate Core login opens their own cabinet and progress.
+Open [Education sign-in](http://127.0.0.1:5178/education/login). Sign in with the local teacher. Create a group, add a new or existing Core person, create a program/module/lesson, assign the program to the group and schedule a linked lesson. Once the scheduled start has passed, mark attendance, complete the session, save its report/results and open group/student progress. The colleague sees only the explicitly shared group. The outsider's organization demonstrates the initial empty state. The student's separate Core login opens their own cabinet and progress.
 
 The backend uses `http://seaweedfs-test:8333` for server calls and signs browser URLs for `http://127.0.0.1:18338`. Use the signed URL exactly as issued. To change loopback ports, add decimal `EDUCATION_LOCAL_API_PORT`, `EDUCATION_LOCAL_S3_PORT` or `EDUCATION_LOCAL_VITE_PORT` to `runtime/education-local/local.env` and restart the isolated project. Use the new API and Vite ports in your frontend command. `/health/storage` reports a safe reason on failure; `/health/ready` covers backend dependencies without probing S3.
 
-Addressed HTTP checks run from the repository root. They verify the isolated runtime before creating fixtures or uploading objects.
+## Checks from the repository root
+
+The HTTP checks verify the isolated runtime before creating fixtures or uploading objects.
 
 ```powershell
 python scripts/dev/education/homework-api-smoke.py
@@ -60,6 +62,8 @@ docker exec platform-education-local-backend-1 php /education-tools/verify-upgra
 docker exec platform-education-local-backend-1 php vendor/bin/phpunit --no-configuration --bootstrap tests/bootstrap.php tests/Foundation/CurriculumFoundationTest.php tests/Foundation/StudentPortalTest.php
 ```
 
+On older local installations, `start` also checks the SHA-256 values in `public.education_local_migrations` against the Core SQL files. The shared ledger retains the migration names and application times. The [rules for retiring the duplicate](../../../docs/operations/SAFE_DATABASE_UPGRADE.en.md#retiring-unused-tables) also cover installations with both ledgers. If verification fails, preserve the volume and review the release files and both histories. Never edit the checksums by hand.
+
 `reconcile-history.sql` returns aggregate counts for each Education dataset with a canonical projection. Run it on a read-only connection to an upgraded Education database. Review missing records and semantic differences independently, since an authorised change after the import can legitimately produce a difference. The report contains no row IDs or personal data.
 
 Smoke artifacts and measurements are written to ignored `runtime/education-local/smoke`. The script checks four widths, two themes, real Core login, new learning workflows, private file access and student isolation. It creates new test records only after both direct API and UI proxy prove the same isolated nonce. It is not the repository E2E suite.
@@ -67,12 +71,16 @@ Smoke artifacts and measurements are written to ignored `runtime/education-local
 `--baseline` measures the separately started Git HEAD frontend at port 5179, using the same isolated API. That optional frontend must be exported into its own directory with the same dependencies; it is never copied over current source files. Calendar shell readiness and Today content readiness have different timings, so the report compares Today content readiness only.
 
 ```powershell
-python scripts/dev/education-local.py seed   # idempotent; does not reset edited data
+python scripts/dev/education-local.py seed
 python scripts/dev/education-local.py status
-python scripts/dev/education-local.py stop   # keeps containers, files and volumes
+python scripts/dev/education-local.py stop
 ```
 
-Parent checks use the same guarded isolated runtime:
+`seed` preserves edits. `stop` keeps the containers, files and volumes.
+
+## Parent access checks
+
+Use the same guarded isolated runtime.
 
 ```powershell
 docker exec platform-education-local-backend-1 php vendor/bin/phpunit --no-configuration --bootstrap tests/bootstrap.php tests/Foundation/ParentAccessTest.php
@@ -84,4 +92,4 @@ node scripts/dev/education/parent-contract-smoke.mjs
 
 Run the native contract test from the repository root: it reads `contracts/` outside the backend container mount. The HTTP smoke preserves its fictional login only in ignored `runtime/education05/local-parent-access.json`; evidence files contain check names and IDs. The two-process lock check restores its fictional sibling link after proving concurrent revocation. These commands do not run a browser or the full E2E suite. After explicitly removing the disposable test volume, `start` recreates the fixtures; the HTTP smoke replaces credentials associated with the old fictional Person.
 
-The Windows VM scripts, native provider, HTTPS guest trust and recovery matrix are documented in `apps/agent/VM_DEPLOYMENT.md`. Builds and a test-session adapter do not prove real Windows sign-in.
+The Windows VM scripts, native provider, HTTPS guest trust and recovery matrix are documented in [Windows Agent VM guide](../../../apps/agent/VM_DEPLOYMENT.en.md). Builds and a test-session adapter do not prove real Windows sign-in.

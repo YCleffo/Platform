@@ -13,7 +13,17 @@ $db = new PDO('pgsql:host=postgres-test;port=5432;dbname=' . $database, 'educati
     (string) getenv('DB_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($db->query('SELECT current_database()')->fetchColumn() !== $database) throw new RuntimeException('Unexpected database.');
 $timeline = new App\Shared\Database\MigrationTimeline($db, '/app/migrations');
-$timeline->apply();
+// Reproduce a partial run of the original standalone launcher, then a Core-only
+// adoption. An installation that adopted the ledger earlier has both tables.
+$initial = '001_core_schema_and_types.sql';
+$initialSql = (string) file_get_contents('/app/migrations/sql/' . $initial);
+$checksum = hash('sha256', $initialSql);
+$db->exec($initialSql);
+$db->exec('CREATE TABLE public.education_local_migrations
+    (name text PRIMARY KEY, sha256 char(64) NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())');
+$db->prepare("INSERT INTO public.education_local_migrations VALUES (?, ?, '2001-01-01T10:00:00.123456Z')")
+    ->execute([$initial, $checksum]);
+$timeline->apply(adoptEducationFixtureHistory: true);
 $foundation = $db->query("SELECT to_regclass('education.students') IS NULL AND to_regclass('workspace.preferences') IS NOT NULL")->fetchColumn();
 if ($foundation !== true) throw new RuntimeException('Unexpected Core-only schema.');
 $db->beginTransaction();
@@ -25,8 +35,10 @@ try {
     // Set up the old standalone Education state using its exact migration sources.
     $applyLegacy = static function (PDO $db, string $file): void {
         $sql = (string) file_get_contents($file);
+        $schema = basename(dirname($file));
+        if (!in_array($schema, ['education', 'device_management'], true)) throw new RuntimeException('Unexpected fixture schema.');
         $db->exec($sql);
-        $db->prepare('INSERT INTO education.module_migrations(name, sha256) VALUES(?, ?)')
+        $db->prepare("INSERT INTO $schema.module_migrations(name, sha256) VALUES(?, ?)")
             ->execute([basename($file), hash('sha256', $sql)]);
     };
     foreach ($education as $file) if (basename($file) < '008_') $applyLegacy($db, $file);
@@ -165,7 +177,43 @@ try {
 
     $db->exec("UPDATE notifications.items SET read_at='2001-01-01T10:05:00Z' WHERE id='$readStateConflict'");
     $canonicalNotices = $canonicalOrphanNotices();
-    $timeline->apply(true);
+
+    $db->exec('CREATE SCHEMA device_management');
+    $db->exec('CREATE TABLE device_management.module_migrations (LIKE education.module_migrations INCLUDING ALL)');
+    $applyLegacy($db, '/app/migrations/device_management/001_devices.sql');
+    $applyLegacy($db, '/app/migrations/device_management/002_privacy_receipts.sql');
+    $receipt = $db->query("INSERT INTO device_management.privacy_receipts VALUES (uuidv7(), 'fixture') RETURNING item_id")->fetchColumn();
+    $blocked = static function (string $reason, bool $adopt = false) use ($timeline): bool {
+        try {
+            $timeline->apply(true, adoptEducationFixtureHistory: $adopt);
+            return false;
+        } catch (RuntimeException $error) {
+            if (!str_contains(($error->getPrevious() ?? $error)->getMessage(), $reason)) throw $error;
+            return true;
+        }
+    };
+    $receiptProtected = $blocked('Device privacy receipts require retention review')
+        && $db->query("SELECT result FROM device_management.privacy_receipts WHERE item_id='$receipt'")->fetchColumn() === 'fixture';
+    $db->exec("DELETE FROM device_management.privacy_receipts WHERE item_id='$receipt'");
+    $db->exec('CREATE TEMP TABLE original_exercises AS SELECT * FROM education.activity_exercise_sets');
+    $db->exec("UPDATE education.activity_exercise_sets SET content='[\"custom\"]' WHERE code='typing-v2-en-words-1'");
+    $exerciseProtected = $blocked('Custom Education exercise sets require review')
+        && $db->query("SELECT content->>0 FROM education.activity_exercise_sets WHERE code='typing-v2-en-words-1'")->fetchColumn() === 'custom'
+        && $db->query("SELECT to_regclass('device_management.privacy_receipts') IS NOT NULL")->fetchColumn()
+        && $db->query("SELECT NOT EXISTS (SELECT FROM device_management.module_migrations WHERE name LIKE '005_%')")->fetchColumn();
+    $db->exec('UPDATE education.activity_exercise_sets s SET content=o.content FROM original_exercises o
+        WHERE (s.code,s.version)=(o.code,o.version)');
+
+    $ledgerGuard = $blocked('Unverified Education local Core migration history');
+    $db->exec("UPDATE public.education_local_migrations SET sha256 = repeat('0', 64)");
+    $hashGuard = $blocked('Education local Core migration history does not match the artifact', true)
+        && $db->query("SELECT sha256 = repeat('0', 64) FROM public.education_local_migrations")->fetchColumn();
+    $db->prepare("UPDATE public.education_local_migrations SET sha256 = ?, applied_at = applied_at + interval '1 microsecond'")
+        ->execute([$checksum]);
+    $timeGuard = $blocked('Unverified Education local Core migration history', true)
+        && $db->query("SELECT applied_at = '2001-01-01T10:00:00.123457Z' FROM public.education_local_migrations")->fetchColumn();
+    $db->exec("UPDATE public.education_local_migrations SET applied_at = applied_at - interval '1 microsecond'");
+    $timeline->apply(true, adoptEducationFixtureHistory: true);
     $firstAudit = $audit();
     $timeline->apply(true);
     $secondAudit = $audit();
@@ -181,6 +229,16 @@ try {
     }
 
     $checks = [
+        'adoption requires the fixture launcher and exact checksums and timestamps' => $ledgerGuard && $hashGuard && $timeGuard,
+        'duplicate local ledger retired after adoption without changing the original time' => $db->query("SELECT
+            to_regclass('public.education_local_migrations') IS NULL AND EXISTS (
+                SELECT FROM public.platform_migrations WHERE migration_name='$initial' AND applied_at='2001-01-01T10:00:00.123456Z'
+            )")->fetchColumn(),
+        'custom exercise sets abort cleanup and roll back earlier migrations' => $exerciseProtected,
+        'device receipts survive a refused upgrade' => $receiptProtected,
+        'unused seed and empty receipt tables retired' => $db->query("SELECT
+            to_regclass('education.activity_exercise_sets') IS NULL AND
+            to_regclass('device_management.privacy_receipts') IS NULL")->fetchColumn(),
         'historical identity and journal rows' => $before === $snapshot($db),
         'typing result and assignment' => $db->query("SELECT EXISTS (SELECT 1 FROM activity.attempts WHERE id='$attempt'
             AND assignment_id='$activityAssignment' AND participant_person_id='$studentPerson' AND participant_account_id IS NULL

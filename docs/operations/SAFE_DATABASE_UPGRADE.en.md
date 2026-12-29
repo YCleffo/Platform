@@ -94,6 +94,15 @@ ORDER BY command;
 
 The query lists commands for B-tree indexes on `character(n)` and GiST indexes using `gist_trgm_ops`. Review the list and run the commands as the index owner. If GIN searches appear to miss or return incorrect rows, check the affected GIN indexes as described in the release notes. If you use incremental backups, take a new full backup before restarting the chain.
 
+## Retiring unused tables
+
+Check a restored copy before scheduling downtime. Each migration locks its source tables, checks the data and drops the tables with `RESTRICT`. An unexpected record or a dependent view or foreign key stops the migration. Preserve the source and resolve the discrepancy with the data owner before retrying. Do not clear the tables or mark the migration as applied.
+
+- [Education 036](../../apps/backend/migrations/education/036_retire_typing_v2_exercise_sets.sql) accepts an empty `education.activity_exercise_sets` or the 30 original exercises from 014 after the rename in 016. It compares all row content except `created_at`. The Typing plugin generates new exercises. Attempt text, answers, scores and historical projections are preserved.
+- [Education 037](../../apps/backend/migrations/education/037_retire_adopted_local_core_ledger.sql) retires `public.education_local_migrations` on older [isolated installations](../../scripts/dev/education/README.en.md). Only the local launcher verifies the SHA-256 values against the Core files and copies the records into `public.platform_migrations` if that ledger is absent. The migration checks the names and exact application times before dropping the duplicate. An upgrade outside this flow stops if it encounters the old ledger.
+- [DeviceManagement 005](../../apps/backend/migrations/device_management/005_retire_unused_privacy_receipts.sql) requires an empty `device_management.privacy_receipts`. Subject erasure is reconciled through `core.privacy_erasure_items.subject_deleted_at`. Shared device session restrictions still apply. The migration never marks erasure as complete.
+- [Commercial Version20261229000100](../../apps/control-plane/migrations/Version20261229000100.php) requires empty `commercial.licenses`, `commercial.maintenance_contracts`, `commercial.license_installations`, `commercial.issued_entitlement_documents` and `commercial.release_entitlements`. It also removes the three functions dedicated to those tables. The current deployment entitlement history, signing keys and releases stay intact. A Doctrine downgrade restores the empty structures and their guards. Reapply the runtime grants after changing the schema.
+
 ## Checks
 
 Start applications after role provisioning succeeds and the repeated migration plan is empty. The commands below apply to combined Core and Commercial installations. Skip the Core connection check for a separate Commercial upgrade.

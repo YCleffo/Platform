@@ -1,7 +1,6 @@
 """Build the complete bilingual column dictionary from PostgreSQL metadata."""
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -10,10 +9,13 @@ from reference_support import Language, metrics_header, metrics_row, write_refer
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from scripts.database.catalog_types import Catalog, TableDefinition, decode_catalog  # noqa: E402 - direct script execution needs ROOT
-
-COMMENT_TRANSLATIONS: dict[str, str] = json.loads(
-    (ROOT / "docs/database/comment-translations.ru.json").read_text(encoding="utf-8")
+from scripts.database.catalog_types import Catalog, TableDefinition, decode_catalog  # noqa: E402
+from scripts.database.export_schema import (  # noqa: E402
+    COMMENT_TRANSLATIONS,
+    SNAPSHOTS,
+    combine_core,
+    generated_value,
+    render as render_dbml,
 )
 
 
@@ -24,7 +26,7 @@ def cell(value: object) -> str:
 def comment_for(language: Language, original: str | None) -> str:
     if not original:
         return "—"
-    return language.pick(COMMENT_TRANSLATIONS.get(original, original), original)
+    return language.pick(COMMENT_TRANSLATIONS[original], original)
 
 
 def render_table(language: Language, table: TableDefinition) -> list[str]:
@@ -44,7 +46,7 @@ def render_table(language: Language, table: TableDefinition) -> list[str]:
         if column["identity"]:
             default = "IDENTITY " + ("ALWAYS" if column["identity"] == "a" else "BY DEFAULT")
         if column["generated"]:
-            default = "GENERATED " + default
+            default = generated_value(table["name"], column)
         nullable = t("да", "yes") if column["nullable"] else t("нет", "no")
         lines.append(
             f"| `{column['name']}` | `{column['type']}` | {nullable} | {cell(default)} | "
@@ -118,14 +120,17 @@ def render(language: Language, catalogs: list[Catalog]) -> list[str]:
         "",
         *metrics_header(language),
         *(
-            metrics_row(schema, [table for table in catalog["tables"] if table["schema"] == schema])
+            metrics_row(
+                schema if schema != "public" else "public (" + ("Commercial" if "commercial" in catalog["schemas"] else "Core") + ")",
+                [table for table in catalog["tables"] if table["schema"] == schema],
+            )
             for catalog in catalogs
             for schema in catalog["schemas"]
         ),
         "",
         t(
-            "Технические `public.platform_migrations` и `public.doctrine_migration_versions` не являются бизнес-таблицами и не включены в инвентарь.",
-            "The internal `public.platform_migrations` and `public.doctrine_migration_versions` tables are not business tables and are omitted from this inventory.",
+            "В схеме `public` каждой БД свой журнал миграций. Общая [диаграмма Core](Platform_Core.dbml) включает Education и DeviceManagement. [Commercial](commercial/Commercial_ControlPlane_v2.dbml) использует отдельную БД.",
+            "Each database has a migration ledger in its own `public` schema. The [full Core diagram](Platform_Core.dbml) includes Education and DeviceManagement. [Commercial](commercial/Commercial_ControlPlane_v2.dbml) uses a separate database.",
         ),
         t(
             "Межсистемный идентификатор в подписанном документе не создаёт внешний ключ между базами.",
@@ -164,23 +169,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    catalogs = [
-        decode_catalog(
-            (ROOT / "docs/database" / plane / "schema.catalog.json").read_text(encoding="utf-8")
-        )
-        for plane in (
-            "core",
-            "commercial",
-            "education",
-            "device_management",
-            "storage",
-            "activity",
-            "chat",
-            "realtime",
-            "notifications",
-            "workspace",
-        )
-    ]
+    snapshots = {
+        plane: decode_catalog((ROOT / path).read_text(encoding="utf-8"))
+        for plane, path in SNAPSHOTS.items()
+    }
+    catalogs = list(snapshots.values())
+    diagram = ROOT / "docs/database/Platform_Core.dbml"
+    content = render_dbml(combine_core(snapshots), "Platform_Core", combined=True)
+    if args.check:
+        if not diagram.exists() or diagram.read_text(encoding="utf-8") != content:
+            raise SystemExit("Generated diagram drift: " + diagram.name)
+    else:
+        diagram.write_text(content, encoding="utf-8", newline="\n")
     write_reference(
         ROOT / "docs/database/SCHEMA_REFERENCE.md",
         lambda language: render(language, catalogs),

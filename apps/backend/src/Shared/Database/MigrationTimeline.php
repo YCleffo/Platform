@@ -199,23 +199,40 @@ SQL);
 
     private function adoptEducationFixtureHistory(): void
     {
-        $condition = $this->db->query("SELECT to_regclass('public.platform_migrations') IS NULL AND to_regclass('public.education_local_migrations') IS NOT NULL");
-        if ($condition === false || $condition->fetchColumn() !== true) {
+        $condition = $this->db->query("SELECT to_regclass('public.education_local_migrations') IS NOT NULL");
+        if ($condition === false) {
+            throw new RuntimeException('Cannot locate the Education local Core migration history.');
+        }
+        if ($condition->fetchColumn() !== true) {
             return;
         }
+        $this->db->exec('LOCK TABLE public.education_local_migrations IN ACCESS EXCLUSIVE MODE');
         $history = $this->db->query('SELECT name, sha256 FROM public.education_local_migrations');
         if ($history === false) {
             throw new RuntimeException('Cannot read the Education local Core migration history.');
         }
-        foreach ($history->fetchAll(PDO::FETCH_KEY_PAIR) as $name => $expectedHash) {
+        $checksums = $history->fetchAll(PDO::FETCH_KEY_PAIR);
+        foreach ($checksums as $name => $expectedHash) {
             $path = $this->directory . '/sql/' . $name;
             if (!is_string($name) || !preg_match('/\A[0-9]{3}_[a-z0-9_]+\.sql\z/', $name) || !is_file($path)
                 || !is_string($expectedHash) || hash_file('sha256', $path) !== $expectedHash) {
                 throw new RuntimeException('Education local Core migration history does not match the artifact.');
             }
         }
-        $this->db->exec('CREATE TABLE public.platform_migrations (migration_name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
-        $this->db->exec('INSERT INTO public.platform_migrations (migration_name, applied_at) SELECT name, applied_at FROM public.education_local_migrations');
+        // A previous run may already have copied the ledger. Never overwrite a conflicting entry.
+        $exists = $this->db->query("SELECT to_regclass('public.platform_migrations') IS NOT NULL");
+        if ($exists === false) {
+            throw new RuntimeException('Cannot locate the Core migration history.');
+        }
+        if ($exists->fetchColumn() !== true) {
+            $this->db->exec('CREATE TABLE public.platform_migrations (migration_name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+            $this->db->exec('INSERT INTO public.platform_migrations (migration_name, applied_at) SELECT name, applied_at FROM public.education_local_migrations');
+        }
+        // Education 037 also verifies the exact timestamps before retiring the duplicate.
+        $verified = $this->db->prepare("SELECT set_config('platform.education_fixture_checksums', ?, true)");
+        if ($verified === false || !$verified->execute([json_encode((object) $checksums, JSON_THROW_ON_ERROR)])) {
+            throw new RuntimeException('Cannot pass the verified Education fixture history to the migration.');
+        }
     }
 
     private function applyDirectory(string $schema, ?string $before = null, ?string $from = null): void

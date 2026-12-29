@@ -8,58 +8,57 @@ In local Compose, `scripts/database/migrate.py` connects as the database owner t
 
 | Role | Purpose | Rights |
 | --- | --- | --- |
-| Owner (`owner`) | Mastery of the database and role management | `CREATEDB`, membership management; not used by application |
-| Migrator (`migrator`) | Application of migrations | `CREATE`/`USAGE` on schemas, object ownership, `ALTER DEFAULT PRIVILEGES` |
-| Application (`runtime`) | HTTP, handlers, and scheduler | `CONNECT`, `USAGE` on diagrams, `SELECT/INSERT/UPDATE/DELETE`, `USAGE/SELECT` on sequences, `EXECUTE` on application functions |
-| Maintenance (`maintenance`) | Controlled life cycle and cleaning commands | Individual credentials; inherits the application role and receives limited lifecycle rights for auditing; not the owner or migrator |
-| Backup (`backup`) | Backup copying | `CONNECT`, reading; separate account data |
+| Owner (`owner`) | Database and role administration | Manages objects and memberships |
+| Migrator (`migrator`) | Applies migrations | `CREATE` and `USAGE` on schemas, object ownership, `ALTER DEFAULT PRIVILEGES` |
+| Application (`runtime`) | HTTP and workers | `CONNECT`, `USAGE` on schemas, read and write access to application tables subject to the limits below, `USAGE/SELECT` on sequences and `EXECUTE` on application functions |
+| Maintenance (`maintenance`) | Schedulers and lifecycle commands | Inherits the runtime role and receives limited access to audit records |
+| Backup (`backup`) | Backups | Separately configured `CONNECT` and read access |
 
-Application role does not receive `CREATE`, `TRUNCATE`, `REFERENCES`, `REPLICATION`, `BYPASSRLS`, owner/migrator role membership, access to `pg_read_file`, `doctrine_migration_versions` modification, and migration history table. The script explicitly revokes all application role memberships and requires `RUNTIME_ROLE != MIGRATION_ROLE`.
+In local Compose the owner also runs migrations. The script revokes previous runtime role memberships, checks `RUNTIME_ROLE != MIGRATION_ROLE` and rejects the administrator role as a runtime identity. The runtime role lacks `CREATE`, `TRUNCATE`, `REFERENCES`, `REPLICATION`, `BYPASSRLS`, access to `pg_read_file` and permission to change migration history.
 
-`MAINTENANCE_ROLE` and `MAINTENANCE_PASSWORD` are set together and separately from the application role and owner. A regular application role does not receive UPDATE/DELETE/TRUNCATE for immutable audit. Administrative access is used only with lifecycle policy checks and CLI authority.
+Set `MAINTENANCE_ROLE` and `MAINTENANCE_PASSWORD` together. Use separate credentials. The runtime role can read and append records in `core.audit_events` and `commercial.audit_events`. The maintenance role also gets `DELETE` for retention jobs and `UPDATE(id)` for `FOR UPDATE` locks. Triggers still reject actual updates. CLI commands check authorization and retention policy.
 
 A database administrator grants or revokes access in `commercial.catalog_operators`, `commercial.financial_operators` and `commercial.privacy_operators`. The application reads these grants. For `SELECT FOR SHARE` in finance and privacy operations it also receives `UPDATE(control_user_id)` on the corresponding two tables. The `operator_identity_immutable` triggers reject writes to that column, including no-op updates. On `commercial.refund_late_conflicts` the application can only read and append evidence.
 
 ## New Commercial database
 
-1. Create the database and roles for owner, migrator, and application using the administrator.
-2. Issue membership in the owner role of the schema to the migrator and perform migrations.
-3. Check and, if necessary, revoke `SECURITY DEFINER` from functions created by a non-migrator.
-4. Start `scripts/operations/provision-db-role.sh` for schemas `commercial` and `public`. `public` contains `doctrine_migration_versions`; the application role receives only `USAGE` and `SELECT`, without DML and DDL.
-5. Connect the application with an application role, migrator only for the migration step.
+1. Create the database and configure owner and migrator access. The migrator needs permission to create objects and alter the objects it owns. Apply the migrations.
+2. Review `SECURITY DEFINER` functions. The script automatically grants execution only on functions that run with the caller's privileges.
+3. Run `scripts/operations/provision-db-role.sh` with `SCHEMAS=commercial,public`. It creates or configures the runtime and maintenance roles. In `public`, the runtime role gets `USAGE` on the schema and `SELECT` on the tables.
+4. Verify grants and configure the application connections. Use the migrator only for schema changes.
 
-Example:
+For a manual run, supply `PGADMIN_PASSWORD`, `RUNTIME_PASSWORD` and `MAINTENANCE_PASSWORD` through a protected environment first. This example uses a separate migrator.
 
 ```bash
 PGHOST=db PGPORT=5432 PGADMIN_USER=platform_owner PGDATABASE=platform_commercial \
 SCHEMAS=commercial,public RUNTIME_ROLE=platform_commercial_runtime \
-RUNTIME_PASSWORD='...' MIGRATION_ROLE=platform_commercial_migrator \
+MAINTENANCE_ROLE=platform_commercial_maintenance MIGRATION_ROLE=platform_commercial_migrator \
 bash ./scripts/operations/provision-db-role.sh
 ```
 
-For Core, schemas `core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace` and individual roles are used. Passwords and membership are not stored in the repository; `RUNTIME_PASSWORD` is transferred from the secret store. The script reads the password inside `psql` through `\getenv`, not as process arguments; production DDL logs must not include text `CREATE/ALTER ROLE ... PASSWORD`.
+For Core, set `SCHEMAS=core,platform_runtime,public,storage,media,activity,realtime,notifications,chat,workspace`. Add `education,device_management` if [Education](../architecture/EDUCATION_BACKEND.en.md) is installed. In local Compose, `python scripts/database/provision-runtime-roles.py core` discovers these schemas automatically. Use `commercial` for the separate Commercial database or `all` for both. Repeat provisioning after migrations.
 
-After installation of Education, add `education,device_management` in `SCHEMAS` and repeat the permission issuance with the previous owner's account data, application roles, and service roles. The application role has access only to read all logs in `module_migrations`. Installation order: [server side of Education](../architecture/EDUCATION_BACKEND.en.md).
+The Bash script passes role passwords to `psql` via `\getenv`. Keep Docker command arguments, resolved Compose configuration and `CREATE/ALTER ROLE ... PASSWORD` statements out of logs.
 
 ## Verification of rejection
 
-On a isolated copy, perform the operation from the application role:
+Connect to an isolated copy of Commercial as the runtime role. Only `can_read` should be true in this query.
 
 ```sql
-CREATE TABLE commercial.should_fail (id int); -- ERROR: permission denied for schema commercial
-TRUNCATE commercial.commercial_accounts;       -- ERROR: permission denied
-ALTER TABLE commercial.commercial_accounts ADD COLUMN x int; -- ERROR
-DELETE FROM public.doctrine_migration_versions; -- ERROR
-SELECT pg_read_file('/etc/passwd');            -- ERROR
+SELECT has_schema_privilege(current_user, 'commercial', 'CREATE') AS can_create,
+       has_table_privilege(current_user, 'commercial.commercial_accounts', 'SELECT') AS can_read,
+       has_table_privilege(current_user, 'commercial.commercial_accounts', 'TRUNCATE') AS can_truncate,
+       has_table_privilege(current_user, 'public.doctrine_migration_versions', 'DELETE') AS can_delete_history;
 ```
 
-Then repeat the business operations (account creation, invitations, membership, payments) from the application role. The result is recorded in the issuance evidence, not in the working database.
+CI runs `scripts/ci/db-role-gate.sh core` and `scripts/ci/db-role-gate.sh commercial` against disposable databases. The script checks role attributes and effective privileges. It requires read access to `public.platform_migrations`, `public.doctrine_migration_versions` and each installed `module_migrations` ledger. It rejects write access, including column grants, and permission to create triggers or foreign keys on the ledgers. Set `EDUCATION_ENABLED=1` to include Education and DeviceManagement.
 
-Commercial: `SELECT` script has been verified on a separate Commercial: `commercial` database, while `CREATE TABLE`, `TRUNCATE` and `DELETE FROM public.doctrine_migration_versions` complete `permission denied`. CI `scripts/ci/db-role-gate.sh core|commercial` verification performs this on isolated databases: it creates a separate application role, verifies `rolsuper/rolcreatedb/rolcreaterole/rolbypassrls = 0`, explicitly verifies `has_schema_privilege`/`has_database_privilege`/`has_table_privilege`, allows reading of the application table, and requires `TRUNCATE`, deletion of migration history (`public.platform_migrations` in Core, `public.doctrine_migration_versions` in Commercial) and `pg_read_file`. Each rejection must be `SQLSTATE 42501` and executed in a rollback transaction; `0A000` (e.g., FK constraint), syntax/connection errors, and unexpected success make the verification fail. This is a role verification, not a proof of all HTTP/processors scenarios; the full lifecycle under the application role remains a mandatory release verification.
+Each negative check runs in a separate transaction that rolls back. DDL, `TRUNCATE`, history deletion, changes to audit records by the runtime role, privilege escalation and `pg_read_file` must fail with `SQLSTATE 42501`. Another code, such as `0A000` from a foreign key constraint, also fails the test. Separate probes exercise maintenance privileges, Commercial operator grants and append-only refund evidence.
+
+Before release, exercise account creation, invitations, membership and billing through HTTP and workers with the actual application roles in an isolated environment.
 
 ## Limitations
 
 - If provisioning fails with `already owns database objects`, inspect `pg_namespace.nspowner` and `pg_class.relowner`, including `workspace.module_migrations`. Back up the installation and stop writers before transferring only the confirmed objects to the migration role or owner in a transaction. Provision the roles again and verify the application can read the ledger without changing it.
-- The script does not automatically switch the working installation: this is an operator’s conscious action.
-- Existing objects must belong to the migrator or owner; `REASSIGN OWNED` is not executed automatically. ```
-- User password for initial Compose setup remains a local secret and should not be used in a production application.
+- The operator switches the application connections. The script never runs `REASSIGN OWNED`. Objects must belong to the migrator or owner.
+- Keep the initial Compose setup password separate from application credentials. Do not pass it to HTTP services or workers.

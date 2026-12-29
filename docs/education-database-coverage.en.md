@@ -8,7 +8,7 @@ Application tests may call a repository without containing a SQL reference thems
 
 | Schema | Tables | Columns | Foreign keys | CHECK constraints | Indexes | User-defined triggers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
+| `education` | 54 | 492 | 83 | 121 | 147 | 11 |
 
 | Physical table | Direct source references (up to 3) | Direct test references (up to 3) |
 | --- | --- | --- |
@@ -18,7 +18,6 @@ Application tests may call a repository without containing a SQL reference thems
 | `education.activity_assignments` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | No direct SQL reference; see application scenario tests |
 | `education.activity_attempts` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.activity_definitions` | [PostgresEducationStore](../apps/backend/src/Education/Infrastructure/PostgresEducationStore.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
-| `education.activity_exercise_sets` | No direct SQL reference; see application scenario tests | No direct SQL reference; see application scenario tests |
 | `education.activity_journal_sync` | [ParentReadService](../apps/backend/src/Education/Application/ParentReadService.php), [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php), [EducationActivityJournalAdapter](../apps/backend/src/Education/Infrastructure/EducationActivityJournalAdapter.php) | [HomeworkActivitiesTest](../apps/backend/tests/Foundation/HomeworkActivitiesTest.php) |
 | `education.activity_results` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.assessment_attempts` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |

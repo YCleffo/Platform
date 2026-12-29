@@ -25,6 +25,17 @@ def main() -> None:
         load_php([ROOT / "apps/backend/tests"], exclude_generated=True),
     )
 
+    if args.check:
+        core = {table["name"] for table in catalog["tables"] if table["schema"] == "core"}
+        for language in Language:
+            filename = language.pick("CORE_DATA_INVENTORY.md", "CORE_DATA_INVENTORY.en.md")
+            inventory = (ROOT / "docs/privacy" / filename).read_text(encoding="utf-8")
+            missing = sorted(
+                name for name in core if f"`{name}`" not in inventory and f"`core.{name}`" not in inventory
+            )
+            if missing:
+                raise SystemExit(f"{filename}: missing Core tables: {', '.join(missing)}")
+
     def render(language: Language) -> list[str]:
         t = language.pick
         return [

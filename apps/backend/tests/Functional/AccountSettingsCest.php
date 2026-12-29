@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Core\AccountSettings\Application\AccountSettingsRepository;
 use App\Core\AccountSettings\Application\AccountSettingsService;
+use App\Core\AccountSettings\Application\SettingsSchemaRegistry;
 use App\Core\Client\Domain\ClientContext;
 use App\Core\Client\Domain\ClientHints;
 use App\Core\Client\Domain\DeviceInfo;
@@ -60,9 +61,50 @@ final readonly class AccountSettingsCest
         assertTrue(is_array($audit));
         assertTrue(str_contains((string) $audit['metadata'], 'privacy.show_online_status'));
         assertFalse(str_contains((string) $audit['metadata'], 'profile_visibility'));
+        assertSame(['changedPaths' => ['privacy.show_online_status']], json_decode((string) $audit['metadata'], true, flags: JSON_THROW_ON_ERROR));
+        assertNull($audit['before_data']);
+        assertNull($audit['after_data']);
 
         $db->createCommand('DELETE FROM core.accounts WHERE id = CAST(:id AS uuid)', [':id' => $accountId])->execute();
         assertNull($repository->find($accountId));
+    }
+
+    public function databaseDefaultMatchesRegistryAndExistingDocumentsUpgradeOnWrite(FunctionalTester $tester): void
+    {
+        $container = (new HttpApplicationRunner(
+            rootPath: dirname(__DIR__, 2),
+            environment: Environment::appEnv(),
+        ))->getContainer();
+        $db = $container->get(ConnectionInterface::class);
+        $repository = $container->get(AccountSettingsRepository::class);
+        $service = $container->get(AccountSettingsService::class);
+        $account = $this->createAccount($db, 'settings version');
+        $params = [':id' => $account];
+        $db->createCommand('INSERT INTO core.account_settings (account_id) VALUES (CAST(:id AS uuid))', $params)->execute();
+        assertSame(SettingsSchemaRegistry::CURRENT_VERSION, $repository->find($account)?->schemaVersion);
+
+        $legacy = [
+            'privacy' => ['profile_visibility' => ['students' => true]],
+            'notifications' => ['sound' => false],
+        ];
+        $db->createCommand('UPDATE core.account_settings SET schema_version=1, settings=CAST(:settings AS jsonb)
+            WHERE account_id=CAST(:id AS uuid)', $params + [':settings' => json_encode($legacy, JSON_THROW_ON_ERROR)])->execute();
+        $effective = $service->get($account);
+        assertFalse($effective->settings['notifications']['sound']);
+        assertFalse(isset($effective->settings['privacy']['profile_visibility']));
+        assertSame(1, $repository->find($account)?->schemaVersion);
+        assertSame($legacy, $repository->find($account)?->settings);
+
+        $patch = ['notifications' => ['sound' => false]];
+        $service->patch($account, $patch, $this->context());
+        assertSame(SettingsSchemaRegistry::CURRENT_VERSION, $repository->find($account)?->schemaVersion);
+        assertSame($patch, $repository->find($account)?->settings);
+        $service->patch($account, $patch, $this->context());
+        assertSame(1, (int) $db->createCommand(
+            "SELECT count(*) FROM core.audit_events WHERE action='core.account_settings.updated' AND resource_id=:id",
+            $params,
+        )->queryScalar());
+        $db->createCommand('DELETE FROM core.accounts WHERE id=CAST(:id AS uuid)', $params)->execute();
     }
 
     public function concurrentPatchesPreserveBothWriters(FunctionalTester $tester): void

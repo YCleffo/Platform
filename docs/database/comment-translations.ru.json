@@ -1,4 +1,8 @@
 {
+  "Personal registration awaiting a given or family name. Missing components are empty strings.": "При личной регистрации ещё не указано имя или фамилия. Отсутствующие части имени хранятся как пустые строки.",
+  "Display name or available given and family names. Empty until the person supplies a name.": "Отображаемое имя или указанные имя и фамилия. Поле пустое, пока человек не укажет имя.",
+  "Person who authored the activity; NULL for a built-in catalogue entry.": "Автор активности. Для встроенной записи каталога значение равно NULL.",
+  "Activity attempt that produced this revision. Retained as attribution if the attempt is erased.": "Попытка, на основании которой создана эта редакция. Идентификатор источника сохраняется после стирания попытки.",
   "Current role assignments of Accounts.": "Текущие назначения ролей аккаунтам.",
   "Account that assigned the role; NULL for seed/system operation.": "Аккаунт, назначивший роль; NULL для начального заполнения или системной операции.",
   "Optional assignment expiration; NULL means no expiration.": "Необязательный срок назначения; NULL означает бессрочность.",

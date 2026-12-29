@@ -8,6 +8,12 @@ For computed columns, JSON stores the PostgreSQL mode in `generated` and the exp
 
 For [personal Platform sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.md#personal-platform-sign-in), `commercial.control_auth_challenges.control_session_id` points to the session that issued the `workspace_login` code. The Commercial diagram shows this relationship. In Core, `core.auth_external_identities` associates a verified `platform` identity with an account. The opaque `core.auth_sessions.external_session_ref` is checked through the issuer API. There is no cross-database foreign key. The Workspace migration grants `core.member` permissions through data changes, so the diagram gains no new tables.
 
+[Full Core diagram](Platform_Core.dbml) · [Commercial diagram](commercial/Commercial_ControlPlane_v2.dbml)
+
+The full Core diagram includes the optional Education and DeviceManagement schemas. It resolves every foreign key to the full table definition in the owning schema. Import the Commercial diagram separately. Each database has its own `public` schema and migration ledger. The individual diagrams below are useful when working on one module.
+
+Project notes list PostgreSQL sequences, extensions, views and functions. JSON also records sequence settings and column ownership, without reading the current counter. Extension routines such as those provided by `pg_trgm` belong to the extension version in the catalog. An unrecognized application schema stops export until its owner is defined.
+
 | Domain | Diagram | PostgreSQL catalog |
 | --- | --- | --- |
 | Core | [Core_v2.dbml](core/Core_v2.dbml) | [schema.catalog.json](core/schema.catalog.json) |
@@ -23,13 +29,15 @@ For [personal Platform sign-in](../architecture/AUTHENTICATION_AUTHORIZATION.en.
 | Notifications | [Notifications_v1.dbml](notifications/Notifications_v1.dbml) | [schema.catalog.json](notifications/schema.catalog.json) |
 | Workspace | [Workspace_v1.dbml](workspace/Workspace_v1.dbml) | [schema.catalog.json](workspace/schema.catalog.json) |
 
-The [schema inventory](SCHEMA_REFERENCE.en.md#inventory) lists tables, columns, keys and constraints. The two migration ledgers in `public` are outside the diagrams. Each catalog records its applied migrations. [Data model](../core-data-model.en.md) · [Education coverage](../education-database-coverage.en.md) · [Business processes](../processes/README.en.md)
+The [schema inventory](SCHEMA_REFERENCE.en.md#inventory) lists tables, columns, keys and constraints. Each catalog records its applied migrations. [Data model](../core-data-model.en.md) · [Education coverage](../education-database-coverage.en.md) · [Business processes](../processes/README.en.md)
 
 ## Export scope
 
-- `--plane core` covers `core` and `platform_runtime`. `--plane storage` covers `storage` and `media`. All other plane names match the schema. Education and DeviceManagement are installed together with `EDUCATION_ENABLED=1`.
-- For foreign keys into another plane in the same database, the catalog stores target table metadata in `external_tables`. DBML shows only the referenced columns. Storage references `core.persons`, for example, and four Education homework foreign keys reference Activity. After changing a target table, check all referencing catalogs even if the diagrams are unchanged.
+- `--plane core` covers `core`, `platform_runtime` and the Core `public` schema. `--plane storage` covers `storage` and `media`. `--plane commercial` includes the `commercial` and `public` schemas of the Commercial database. Other plane names match the schema. Education and DeviceManagement are installed together with `EDUCATION_ENABLED=1`.
+- For foreign keys into another plane in the same database, the catalog stores target table metadata in `external_tables`. Module diagrams show only the referenced columns of external tables. Storage references `core.persons`, for example, and four Education homework foreign keys reference Activity. After changing a target table, check all referencing catalogs even if the diagrams are unchanged.
 - A live export verifies Core migration names and Commercial Doctrine versions. For `module_migrations` it also verifies SHA-256 against the files and [accepted historical pairs](../../apps/backend/migrations/checksum-compatibility.json). Neither `public.platform_migrations` nor `public.doctrine_migration_versions` stores hashes. Every JSON catalog includes `migration_sources` hashes of repository files normalized to LF.
+
+`triggers[].enabled` records the PostgreSQL firing mode. `O` means normal operation, `D` disabled, `R` replica only and `A` always. For the last three modes the DBML note includes the corresponding `ALTER TABLE` statement alongside the trigger definition. The index flag `usable` checks `indisvalid`, `indisready` and `indislive`. Export stops if an index is unusable, a required schema is missing or a foreign key has no target table.
 
 ## Checking and refreshing catalogs
 

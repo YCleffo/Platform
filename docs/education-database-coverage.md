@@ -8,7 +8,7 @@
 
 | Схема | Таблицы | Столбцы | Внешние ключи | Проверки CHECK | Индексы | Пользовательские триггеры |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `education` | 55 | 500 | 84 | 125 | 149 | 11 |
+| `education` | 54 | 492 | 83 | 121 | 147 | 11 |
 
 | Физическая таблица | Прямые ссылки на исходники (до 3) | Прямые ссылки на тесты (до 3) |
 | --- | --- | --- |
@@ -18,7 +18,6 @@
 | `education.activity_assignments` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | Нет прямой SQL-строки; смотрите прикладные тесты сценариев |
 | `education.activity_attempts` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.activity_definitions` | [PostgresEducationStore](../apps/backend/src/Education/Infrastructure/PostgresEducationStore.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
-| `education.activity_exercise_sets` | Нет прямой SQL-строки; смотрите прикладные тесты сценариев | Нет прямой SQL-строки; смотрите прикладные тесты сценариев |
 | `education.activity_journal_sync` | [ParentReadService](../apps/backend/src/Education/Application/ParentReadService.php), [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php), [EducationActivityJournalAdapter](../apps/backend/src/Education/Infrastructure/EducationActivityJournalAdapter.php) | [HomeworkActivitiesTest](../apps/backend/tests/Foundation/HomeworkActivitiesTest.php) |
 | `education.activity_results` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |
 | `education.assessment_attempts` | [ActivityPrivacy](../apps/backend/src/Education/Infrastructure/ActivityPrivacy.php) | [ActivityPrivacyTest](../apps/backend/tests/Foundation/ActivityPrivacyTest.php) |

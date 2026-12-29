@@ -380,6 +380,12 @@ jobs:
 
       - name: Verify Core migration and required schema objects
         run: |
+          db=$(docker compose --profile test ps -q postgres-test)
+          test -n "$db"
+          for plane in core storage activity realtime notifications chat workspace; do
+            python3 scripts/database/export_schema.py --plane "$plane" --check \
+              --container "$db" --database "$POSTGRES_TEST_DB" --user "$POSTGRES_USER"
+          done
           ready=$(docker compose --profile test exec -T postgres-test psql -U "${POSTGRES_USER}" -d "${POSTGRES_TEST_DB}" -tA -c "SELECT to_regclass('core.accounts') IS NOT NULL AND to_regclass('core.privacy_consents') IS NOT NULL AND to_regclass('core.legal_representations') IS NOT NULL AND to_regclass('core.legal_representation_scopes') IS NOT NULL AND to_regclass('core.organizations') IS NOT NULL AND to_regclass('core.organization_memberships') IS NOT NULL AND to_regclass('core.privacy_cleanup_runs') IS NOT NULL AND to_regclass('platform_runtime.installations') IS NOT NULL AND to_regclass('platform_runtime.entitlement_documents') IS NOT NULL;")
           test "$ready" = "t"
 
@@ -549,6 +555,10 @@ jobs:
       - name: Verify clean migration, repeat and required objects
         run: |
           docker compose --profile control-test run --rm control-plane-test php bin/console doctrine:migrations:migrate --no-interaction
+          db=$(docker compose --profile control-test ps -q control-postgres-test)
+          test -n "$db"
+          python3 scripts/database/export_schema.py --plane commercial --check \
+            --container "$db" --database "$CONTROL_TEST_DB" --user "$CONTROL_TEST_USER"
           ready=$(docker compose --profile control-test exec -T control-postgres-test psql -U "$CONTROL_TEST_USER" -d "$CONTROL_TEST_DB" -tA -c "SELECT to_regclass('commercial.outbox_events') IS NOT NULL AND to_regclass('commercial.refunds') IS NOT NULL AND to_regclass('commercial.privacy_erasure_cases') IS NOT NULL AND to_regclass('commercial.privacy_holds') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'commercial' AND table_name = 'outbox_events' AND column_name = 'lock_token');")
           test "$ready" = "t"
           versions=$(docker compose --profile control-test exec -T control-postgres-test psql -U "$CONTROL_TEST_USER" -d "$CONTROL_TEST_DB" -tA -c "SELECT count(*) FROM public.doctrine_migration_versions;")
@@ -1132,6 +1142,12 @@ jobs:
       - name: Repeat migrations and verify Education PostgreSQL workflows
         run: |
           docker compose --profile test run --rm db-migrate-test 2>&1 | tee apps/backend/tests/_output/migrations-repeat.log
+          db=$(docker compose --profile test ps -q postgres-test)
+          test -n "$db"
+          for plane in core storage activity realtime notifications chat workspace education device_management; do
+            python3 scripts/database/export_schema.py --plane "$plane" --check \
+              --container "$db" --database "$POSTGRES_TEST_DB" --user "$POSTGRES_USER"
+          done
           docker compose --profile test exec -T backend-test php tests/e2e/education-fixture.php enable "$E2E_ISOLATION_PROOF"
           docker compose --profile test exec -T backend-test vendor/bin/phpunit --cache-directory tests/_output/phpunit-cache --log-junit tests/_output/education.xml --bootstrap tests/bootstrap.php tests/Education
           docker compose --profile test exec -T backend-test vendor/bin/phpunit --cache-directory tests/_output/phpunit-cache --log-junit tests/_output/foundation.xml --bootstrap tests/bootstrap.php tests/Foundation
