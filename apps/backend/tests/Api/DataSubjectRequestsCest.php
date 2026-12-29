@@ -311,11 +311,18 @@ final readonly class DataSubjectRequestsCest
         }
         $I->sendPOST('/api/core/privacy/requests/' . $correction . '/correction-evidence', []);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->sendPOST('/api/core/privacy/requests/' . $correction . '/corrections', [
+        $path = '/api/core/privacy/requests/' . $correction . '/corrections';
+        $I->sendPOST($path, [
             'contributorCode' => 'core.person', 'resourceId' => $subject,
-            'changes' => ['givenName' => 'ApiCorrected'],
+            'changes' => ['avatarBase64' => null],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPOST($path, [
+            'contributorCode' => 'core.person', 'resourceId' => $subject,
+            'changes' => ['givenName' => 'ApiCorrected', 'jobTitle' => 'Editor'],
         ]);
         $I->seeResponseCodeIs(HttpCode::OK);
         assertSame('ApiCorrected', $db->createCommand('SELECT given_name FROM core.persons WHERE id = CAST(:id AS uuid)', [':id' => $subject])->queryScalar());
+        assertSame('Editor', $db->createCommand('SELECT job_title FROM core.persons WHERE id = CAST(:id AS uuid)', [':id' => $subject])->queryScalar());
     }
 }

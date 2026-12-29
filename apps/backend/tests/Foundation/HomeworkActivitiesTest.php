@@ -13,6 +13,7 @@ use App\Education\Application\HomeworkActivityService;
 use App\Education\Application\HomeworkService;
 use App\Education\Application\Scope;
 use App\Shared\Application\HttpError;
+use App\Tests\Support\OpenApiResponse;
 use App\Workspace\Application\WorkspaceTrashService;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -712,6 +713,7 @@ SQL)->execute();
     {
         $assignment = $this->typing();
         $started = $this->activities->start($this->learner['scope'], $assignment['id']);
+        OpenApiResponse::assertComponent('education-activities.yaml', 'AttemptExercise', $started);
         self::assertSame(15, $started['exercise']['timeLimitSeconds']);
         self::assertSame('en', $started['exercise']['language']);
         $bound = $this->db->createCommand('SELECT a.assignment_id::text,a.runtime_config,r.activity_assignment_id::text FROM activity.attempts a JOIN education.homework_recipients r ON r.activity_assignment_id=a.assignment_id WHERE a.id=CAST(:id AS uuid)', [':id' => $started['attempt']['id']])->queryOne();
@@ -727,7 +729,9 @@ SQL)->execute();
             'platform-typing',
         ));
         $this->education->write('student_finish_attempt', $this->learner['scope'], ['typed' => $started['exercise']['text'], 'elapsedSeconds' => 15], $started['attempt']['id']);
-        self::assertSame($started['attempt']['id'], $this->detail($assignment['id'])['submission']['selectedActivityAttemptId']);
+        $detail = $this->detail($assignment['id']);
+        self::assertSame($started['attempt']['id'], $detail['submission']['selectedActivityAttemptId']);
+        OpenApiResponse::assertComponent('homework.yaml', 'ActivityResult', $detail['submission']['activityResult']);
 
         $peerAttempt = $this->finish($assignment['id'], $this->peer['scope'], 20);
         $this->rejection(404, fn() => $this->activities->attach($this->learner['scope'], $assignment['id'], $peerAttempt));

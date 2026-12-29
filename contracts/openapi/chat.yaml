@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Platform Chat API",
+    "title": "API чатов Platform / Platform Chat API",
     "version": "22.8.0",
-    "description": "Canonical chat API. Organization membership and room access apply to every room. Media uploads and playback use the Media API. Realtime uses room and user channels. All operations require chat.use and return 404 module_unavailable when chat is disabled. The organization list only includes active memberships."
+    "description": "Основной API чатов. Для каждой комнаты проверяются членство в организации и доступ к комнате. Загрузка и воспроизведение медиа идут через Media API. Realtime использует каналы комнаты и пользователя. Для всех операций требуется chat.use. При отключении чата возвращается 404 module_unavailable. Список организаций учитывает только активное членство.\n\nCanonical chat API. Organization membership and room access apply to every room. Media uploads and playback use the Media API. Realtime uses room and user channels. All operations require chat.use and return 404 module_unavailable when chat is disabled. The organization list only includes active memberships."
   },
   "security": [
     {
@@ -26,7 +26,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -104,13 +104,13 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Return only active organizations available to the current person. No organization header is needed for discovery. A room filter also requires room membership."
+        "description": "Вернуть только доступные текущему человеку активные организации. Для получения списка заголовок организации не требуется. Для фильтрации по комнате нужно также состоять в ней.\n\nReturn only active organizations available to the current person. No organization header is needed for discovery. A room filter also requires room membership."
       }
     },
     "/api/chat/contacts": {
       "get": {
         "operationId": "listChatContacts",
-        "description": "Returns eligible contacts for the current organization and requested context. A family contact is identified by personId, contextType=student and the selected student’s contextId. Preserve separate rows for different children across pages. Send roomType=context and the selected context to create the conversation.",
+        "description": "Вернуть доступные контакты текущей организации для выбранного контекста. Контакт семьи определяется personId, contextType=student и contextId выбранного ученика. Сохраняйте отдельные строки для разных детей при переходе по страницам. Для создания беседы передайте roomType=context и выбранный контекст.\n\nReturns eligible contacts for the current organization and requested context. A family contact is identified by personId, contextType=student and the selected student’s contextId. Preserve separate rows for different children across pages. Send roomType=context and the selected context to create the conversation.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -160,7 +160,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -289,7 +289,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -427,7 +427,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -497,7 +497,7 @@
       },
       "post": {
         "operationId": "createChatRoom",
-        "description": "A student context with a single recipient reuses the active conversation for the same pair and student. Different students have different conversations. The client must retain its idempotency key when retrying the same first message.",
+        "description": "В контексте ученика с одним получателем используется активная беседа той же пары по тому же ученику. Для разных учеников создаются отдельные беседы. При повторной отправке того же первого сообщения клиент сохраняет ключ идемпотентности.\n\nA student context with a single recipient reuses the active conversation for the same pair and student. Different students have different conversations. The client must retain its idempotency key when retrying the same first message.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -505,7 +505,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -571,7 +571,7 @@
                   },
                   "title": {
                     "type": "string",
-                    "description": "An empty or omitted title is generated in the creator's account language. Message notifications use the stored room title.",
+                    "description": "При пустом или пропущенном заголовке название создаётся на языке аккаунта автора беседы. В уведомлениях о сообщениях используется сохранённое название комнаты.\n\nAn empty or omitted title is generated in the creator's account language. Message notifications use the stored room title.",
                     "maxLength": 180
                   },
                   "description": {
@@ -651,7 +651,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -776,7 +776,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -866,7 +866,7 @@
         ],
         "responses": {
           "201": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -983,7 +983,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1089,7 +1089,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1174,7 +1174,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1282,7 +1282,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1388,7 +1388,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1485,7 +1485,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1597,7 +1597,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1712,7 +1712,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1810,7 +1810,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -1922,7 +1922,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2035,7 +2035,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2102,7 +2102,7 @@
     "/api/chat/rooms/{id}/transfer-ownership": {
       "post": {
         "operationId": "transferChatRoomOwnership",
-        "description": "The owner transfers ownership to a different active room participant. A room administrator or designated moderator must supply the recovery version from the room details and may act only when the sole owner has left the organization or is disabled. An applicable processing restriction prevents recovery even with an earlier version. The former owner becomes a member. Self-transfer is forbidden.",
+        "description": "Владелец передаёт права другому активному участнику комнаты. Администратор комнаты или назначенный модератор передаёт версию восстановления из сведений о комнате и может действовать только при выходе единственного владельца из организации или отключении его аккаунта. Действующее ограничение обработки блокирует восстановление и по ранее выданной версии. Прежний владелец становится участником. Передача прав себе запрещена.\n\nThe owner transfers ownership to a different active room participant. A room administrator or designated moderator must supply the recovery version from the room details and may act only when the sole owner has left the organization or is disabled. An applicable processing restriction prevents recovery even with an earlier version. The former owner becomes a member. Self-transfer is forbidden.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2141,7 +2141,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2206,7 +2206,7 @@
     "/api/chat/rooms/{id}/ownership-recovery": {
       "get": {
         "operationId": "getChatRoomOwnershipRecovery",
-        "description": "Exact room ID only. An active member who administers this organization can prepare an explicit transfer. No conversation, room title, owner ID or participant list is returned. Unknown and ineligible rooms both return 404, including when a processing restriction prevents recovery.",
+        "description": "Нужен точный ID комнаты. Активный участник с правами администратора этой организации может подготовить явную передачу прав. Ответ не содержит переписку, название комнаты, ID владельца или список участников. Для неизвестных и неподходящих комнат возвращается 404, в том числе при запрете восстановления из-за ограничения обработки.\n\nExact room ID only. An active member who administers this organization can prepare an explicit transfer. No conversation, room title, owner ID or participant list is returned. Unknown and ineligible rooms both return 404, including when a processing restriction prevents recovery.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2223,7 +2223,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2281,7 +2281,7 @@
       },
       "post": {
         "operationId": "recoverChatRoomOwnership",
-        "description": "An active administrator of this organization confirms transfer to a different active participant when the sole owner is disabled or has left. The organization administrator need not join the room and acquires no access to messages or membership. Direct and archived rooms are ineligible. A processing restriction that takes effect after preview also invalidates the transfer with the same 409 as a stale version.",
+        "description": "Действующий администратор организации подтверждает передачу другому активному участнику, если единственный владелец отключён или вышел из организации. Вступать в комнату администратору не требуется. Он не получает доступа к сообщениям или составу участников. Личные и архивные комнаты исключены. Ограничение обработки, вступившее в силу после предпросмотра, отменяет передачу с тем же кодом 409, что и при устаревшей версии.\n\nAn active administrator of this organization confirms transfer to a different active participant when the sole owner is disabled or has left. The organization administrator need not join the room and acquires no access to messages or membership. Direct and archived rooms are ineligible. A processing restriction that takes effect after preview also invalidates the transfer with the same 409 as a stale version.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2321,7 +2321,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2386,7 +2386,7 @@
     "/api/chat/rooms/{id}/delete": {
       "post": {
         "operationId": "deleteChatRoom",
-        "description": "Close a non-direct room when the caller is the last remaining participant and owns it.",
+        "description": "Закрыть комнату, кроме личной беседы, если текущий пользователь является владельцем и единственным оставшимся участником.\n\nClose a non-direct room when the caller is the last remaining participant and owns it.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2422,7 +2422,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2487,7 +2487,7 @@
     "/api/chat/rooms/{id}/leave": {
       "post": {
         "operationId": "leaveChatRoom",
-        "description": "The last owner cannot leave or remove themselves. The server returns 409 room_owner_required.",
+        "description": "Последний владелец не может выйти или удалить себя. Сервер возвращает 409 room_owner_required.\n\nThe last owner cannot leave or remove themselves. The server returns 409 room_owner_required.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2504,7 +2504,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2593,7 +2593,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2640,7 +2640,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "List active calls and invitations in the current organization. Requires chat.use, realtime.connect, an active session and write access to each room. The list is empty when media is disabled."
+        "description": "Получить активные звонки и приглашения в текущей организации. Нужны chat.use, realtime.connect, активный сеанс и право писать в каждую комнату. При отключённом медиасервисе список пуст.\n\nList active calls and invitations in the current organization. Requires chat.use, realtime.connect, an active session and write access to each room. The list is empty when media is disabled."
       }
     },
     "/api/chat/calls/{id}": {
@@ -2677,7 +2677,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2724,7 +2724,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Read the current authorized call snapshot, including the terminal state. The user channel delivers chat.call.updated with a CallSignal payload. Fetch the snapshot after a newer revision or reconnect."
+        "description": "Получить доступное текущее состояние звонка, включая конечное. Канал пользователя передаёт chat.call.updated с данными CallSignal. Запросите состояние после новой ревизии или восстановления соединения.\n\nRead the current authorized call snapshot, including the terminal state. The user channel delivers chat.call.updated with a CallSignal payload. Fetch the snapshot after a newer revision or reconnect."
       }
     },
     "/api/chat/rooms/{id}/calls": {
@@ -2746,7 +2746,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2793,7 +2793,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Start a call for the eligible members of the room. One open call per room, one joined call per person. Repeat an ambiguous request with the same clientKey and session.",
+        "description": "Начать звонок для доступных участников комнаты. В комнате допускается один открытый звонок. Человек может участвовать только в одном звонке. Если результат запроса неизвестен, повторите его с прежним clientKey в том же сеансе.\n\nStart a call for the eligible members of the room. One open call per room, one joined call per person. Repeat an ambiguous request with the same clientKey and session.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2850,7 +2850,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -2897,7 +2897,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Claim an invitation on one device. Use a new clientKey and the previous media identity to rejoin an active group after leaving. The media ticket is scoped to the current call and session.",
+        "description": "Принять приглашение на одном устройстве. Для повторного входа в продолжающийся групповой звонок передайте новый clientKey и прежний идентификатор участника медиасеанса. Билет действует только для текущих звонка и сеанса.\n\nClaim an invitation on one device. Use a new clientKey and the previous media identity to rejoin an active group after leaving. The media ticket is scoped to the current call and session.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2953,7 +2953,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -3000,7 +3000,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Decline an invitation. Other invited group members may still answer.",
+        "description": "Отклонить приглашение. Другие приглашённые участники группы по-прежнему могут ответить. / Decline an invitation. Other invited group members may still answer.",
         "requestBody": {
           "required": false,
           "content": {
@@ -3043,7 +3043,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -3090,7 +3090,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Leave the current media session. The media identity protects a later join from a delayed departure. A direct call ends when either party leaves.",
+        "description": "Покинуть текущий медиасеанс. Идентификатор участника защищает новое подключение от запоздалой команды выхода. Личный звонок завершается при выходе любой стороны.\n\nLeave the current media session. The media identity protects a later join from a delayed departure. A direct call ends when either party leaves.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3139,7 +3139,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response",
+            "description": "Успешный ответ / Successful response",
             "content": {
               "application/json": {
                 "schema": {
@@ -3186,7 +3186,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "End the call for all participants. Only the joined initiator or a joined room owner, admin or moderator can end it.",
+        "description": "Завершить звонок для всех. Это доступно только подключённому инициатору или подключённому владельцу, администратору либо модератору комнаты.\n\nEnd the call for all participants. Only the joined initiator or a joined room owner, admin or moderator can end it.",
         "requestBody": {
           "required": false,
           "content": {
@@ -3227,18 +3227,18 @@
           "type": "string",
           "format": "uuid"
         },
-        "description": "Required for scoped operations. X-Education-Organization and organizationId cannot replace it. Missing, invalid or conflicting values return HTTP 400 (missing_organization_header, invalid_organization_context or conflicting_organization_context)."
+        "description": "Обязателен для операций в контексте организации. X-Education-Organization и organizationId его не заменяют. Отсутствие значения, ошибка или противоречие дают HTTP 400 (missing_organization_header, invalid_organization_context или conflicting_organization_context).\n\nRequired for scoped operations. X-Education-Organization and organizationId cannot replace it. Missing, invalid or conflicting values return HTTP 400 (missing_organization_header, invalid_organization_context or conflicting_organization_context)."
       }
     },
     "responses": {
       "Error": {
-        "description": "Rejected request. Responses use Cache-Control no-store. Rate limit responses include Retry-After."
+        "description": "Запрос отклонён. В ответах используется Cache-Control no-store. При ограничении частоты ответ содержит Retry-After.\n\nRejected request. Responses use Cache-Control no-store. Rate limit responses include Retry-After."
       }
     },
     "schemas": {
       "Contact": {
         "type": "object",
-        "description": "A directory entry. Multiple student contexts may refer to the same person. Use contextName to present the child’s name. A person ID alone never selects a child.",
+        "description": "Запись справочника. Одному человеку могут соответствовать несколько контекстов учеников. Показывайте имя ребёнка из contextName. По одному ID человека выбрать ребёнка нельзя.\n\nA directory entry. Multiple student contexts may refer to the same person. Use contextName to present the child’s name. A person ID alone never selects a child.",
         "properties": {
           "id": {
             "type": "string",
@@ -3337,7 +3337,7 @@
       "OwnershipRecoveryVersion": {
         "type": "string",
         "pattern": "^[a-f0-9]{64}$",
-        "description": "Opaque version tied to this organization, room, actor and current owner. Authorization and unavailability are checked again on submission. A stale version returns 409."
+        "description": "Непрозрачная версия для конкретных организации, комнаты, инициатора и текущего владельца. При отправке повторно проверяются права и недоступность владельца. Устаревшая версия даёт 409.\n\nOpaque version tied to this organization, room, actor and current owner. Authorization and unavailability are checked again on submission. A stale version returns 409."
       },
       "Room": {
         "type": "object",
@@ -3563,7 +3563,7 @@
           },
           "senderPersonId": {
             "type": ["string", "null"],
-            "description": "Null for a deleted message after authorized erasure of its author.",
+            "description": "Для удалённого сообщения после разрешённого удаления данных автора значение равно null. / Null for a deleted message after authorized erasure of its author.",
             "format": "uuid"
           },
           "senderName": {
@@ -3786,7 +3786,7 @@
             "format": "uuid"
           },
           "roomTitle": {
-            "description": "Visible conversation label. For a direct conversation the current peer name takes precedence over the stored title.",
+            "description": "Отображаемое название беседы. В личной переписке текущее имя собеседника имеет приоритет над сохранённым названием.\n\nVisible conversation label. For a direct conversation the current peer name takes precedence over the stored title.",
             "type": "string"
           },
           "senderName": {
@@ -4046,11 +4046,11 @@
               },
               "endpoint": {
                 "type": "string",
-                "description": "Relative same-origin media signaling path."
+                "description": "Относительный путь для сигнализации медиасеанса на том же источнике. / Relative same-origin media signaling path."
               },
               "token": {
                 "type": "string",
-                "description": "Ephemeral participant credential. Keep only in memory and exclude from logs."
+                "description": "Краткосрочные учётные данные участника. Держите их только в памяти и исключите из журналов. / Ephemeral participant credential. Keep only in memory and exclude from logs."
               }
             },
             "required": [

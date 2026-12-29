@@ -31,10 +31,9 @@ foreach (glob(__DIR__ . '/../../contracts/openapi/*.yaml') ?: [] as $file) {
     if (!is_array($document) || !isset($document['openapi'], $document['paths'])) {
         throw new RuntimeException('Invalid OpenAPI document: ' . basename($file));
     }
-    $pending = [$document];
+    $pending = [[$document, '', false]];
     while ($pending !== []) {
-        $node = array_pop($pending);
-        if (!is_array($node)) continue;
+        [$node, $path, $data] = array_pop($pending);
         $reference = $node['$ref'] ?? null;
         if (is_string($reference) && str_starts_with($reference, '#/')) {
             $target = $document;
@@ -46,7 +45,16 @@ foreach (glob(__DIR__ . '/../../contracts/openapi/*.yaml') ?: [] as $file) {
                 $target = $target[$part];
             }
         }
-        foreach ($node as $child) if (is_array($child)) $pending[] = $child;
+        foreach ($node as $key => $child) {
+            $childPath = $path . '/' . $key;
+            if (is_array($child)) {
+                // Examples and defaults can contain application data named title or description.
+                $pending[] = [$child, $childPath, $data || in_array($key, ['example', 'examples', 'default', 'enum'], true)];
+            } elseif (!$data && is_string($child) && in_array($key, ['title', 'summary', 'description'], true)
+                && preg_match('~\p{Cyrillic}.*(?: / |\n\n).*\p{Latin}~us', $child) !== 1) {
+                throw new RuntimeException('Missing RU/EN text in ' . basename($file) . '#' . $childPath);
+            }
+        }
     }
     echo 'OpenAPI refs OK: ' . basename($file) . PHP_EOL;
 }

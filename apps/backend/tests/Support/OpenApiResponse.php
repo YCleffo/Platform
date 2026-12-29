@@ -13,11 +13,12 @@ use Symfony\Component\Yaml\Yaml;
 
 final class OpenApiResponse
 {
+    private const DIRECTORY = __DIR__ . '/../../../../contracts/openapi/';
+
     public static function see(ApiTester $tester, string $file, string $method, string $path, int $status): void
     {
         $tester->seeResponseCodeIs($status);
-        $directory = dirname(__DIR__, 4) . '/contracts/openapi/';
-        $contract = Yaml::parseFile($directory . $file);
+        $contract = Yaml::parseFile(self::DIRECTORY . $file);
         $response = $contract['paths'][$path][$method]['responses'][$status] ?? null;
         Assert::assertIsArray($response, "Undocumented response: $method $path ($status)");
 
@@ -30,7 +31,21 @@ final class OpenApiResponse
 
         $schema = $response['content']['application/json']['schema'] ?? null;
         Assert::assertIsArray($schema, "Missing JSON schema: $method $path ($status)");
-        $storage = new class ($directory) extends SchemaStorage {
+        self::validate($contract, $schema, $tester->grabResponse());
+    }
+
+    /** Check service DTOs and request payloads against the same schemas as the HTTP tests. */
+    public static function assertComponent(string $file, string $name, array $payload): void
+    {
+        $contract = Yaml::parseFile(self::DIRECTORY . $file);
+        $schema = $contract['components']['schemas'][$name] ?? null;
+        Assert::assertIsArray($schema, "Missing OpenAPI component: $file#$name");
+        self::validate($contract, $schema, json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
+    private static function validate(array $contract, array $schema, string $json): void
+    {
+        $storage = new class (self::DIRECTORY) extends SchemaStorage {
             public function __construct(private readonly string $directory)
             {
                 parent::__construct();
@@ -62,7 +77,7 @@ final class OpenApiResponse
             }
         };
         $schema = $storage->withJsonSchemaTypes($schema + ['components' => $contract['components']]);
-        $body = json_decode($tester->grabResponse(), flags: JSON_THROW_ON_ERROR);
+        $body = json_decode($json, flags: JSON_THROW_ON_ERROR);
         $validator = new Validator(new Factory($storage));
         $validator->validate($body, $schema, Constraint::CHECK_MODE_VALIDATE_SCHEMA);
         Assert::assertTrue($validator->isValid(), json_encode(

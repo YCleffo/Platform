@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Platform Education Homework",
-    "version": "1.2.0",
-    "description": "Core Bearer identity and live Education organization/relationship access. No-store. Immutable answer revisions and transactional notifications/files. DRAFT > PUBLISHED > CLOSED > ARCHIVED. Draft edits survive deadline expiry; late submission requires allowLate. Published recipients are frozen and survive group removal. Client version conflicts use HTTP409 meta.homeworkCode=version_conflict; reused idempotency key with another payload uses idempotency_conflict. Only IN_PROGRESS/RETURNED answers are editable. Returned exercise work requires a fresh verified Activities attempt. Exercise metrics are never accepted in a Homework request."
+    "title": "Домашние задания Platform Education / Platform Education Homework",
+    "version": "1.3.0",
+    "description": "Учётная запись Core подтверждается токеном Bearer. Education проверяет действующее членство в организации и связь с заданием. Ответы имеют no-store. Версии сданных работ неизменяемы. Изменения файлов и уведомлений регистрируются в транзакции. Этапы задания — DRAFT → PUBLISHED → CLOSED → ARCHIVED. Пока задание опубликовано, работать с черновиком можно в состояниях NOT_STARTED, IN_PROGRESS и RETURNED, в том числе после срока. Поздняя сдача требует allowLate. Исключение из группы не удаляет выданное задание. Конфликт версии даёт HTTP 409 и meta.homeworkCode=version_conflict. Повтор ключа с другим содержимым даёт idempotency_conflict. После возврата упражнения нужна новая проверенная попытка Activity. Метрики упражнения из запроса Homework не принимаются.\n\nCore Bearer identity with current Education membership and assignment access checks. Responses use no-store. Submitted revisions are immutable. File and notification changes are recorded transactionally. Assignment stages are DRAFT → PUBLISHED → CLOSED → ARCHIVED. While published, drafts in NOT_STARTED, IN_PROGRESS or RETURNED can be edited even after the deadline. Late submission requires allowLate. Group removal preserves assignments already issued. Version conflicts return HTTP 409 with meta.homeworkCode=version_conflict. Reusing an idempotency key with different content returns idempotency_conflict. Returned exercises require a fresh verified Activity attempt. Homework rejects client-supplied exercise metrics."
   },
   "servers": [
     {
@@ -19,7 +19,7 @@
     "/homework": {
       "get": {
         "operationId": "education_homework_teacher_list",
-        "summary": "teacher list",
+        "summary": "Список заданий преподавателя / List teacher assignments",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -97,7 +97,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -151,7 +151,7 @@
       },
       "post": {
         "operationId": "education_homework_create",
-        "summary": "create",
+        "summary": "Создать задание / Create an assignment",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -162,7 +162,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -228,7 +228,7 @@
     "/homework/progress": {
       "get": {
         "operationId": "education_homework_teacher_summary",
-        "summary": "teacher summary",
+        "summary": "Сводка преподавателя / Get the teacher summary",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -255,7 +255,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -311,7 +311,7 @@
     "/homework/{id}": {
       "get": {
         "operationId": "education_homework_teacher_detail",
-        "summary": "teacher detail",
+        "summary": "Задание для преподавателя / Get teacher assignment details",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -325,7 +325,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -379,7 +379,7 @@
       },
       "put": {
         "operationId": "education_homework_update",
-        "summary": "Versioned conditions edit; published binding/config fixed, maxAttempts can only increase",
+        "summary": "Изменить условия с проверкой версии. После публикации привязка и настройки зафиксированы, maxAttempts можно только увеличивать. / Versioned conditions edit; published binding/config fixed, maxAttempts can only increase",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -393,7 +393,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -459,7 +459,7 @@
     "/homework/{id}/publish": {
       "post": {
         "operationId": "education_homework_publish",
-        "summary": "publish",
+        "summary": "Опубликовать задание / Publish an assignment",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -473,7 +473,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -539,7 +539,7 @@
     "/homework/{id}/close": {
       "post": {
         "operationId": "education_homework_close",
-        "summary": "close",
+        "summary": "Закрыть задание / Close an assignment",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -553,7 +553,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -619,7 +619,7 @@
     "/homework/{id}/archive": {
       "post": {
         "operationId": "education_homework_archive",
-        "summary": "archive",
+        "summary": "Архивировать задание / Archive an assignment",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -633,7 +633,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -699,7 +699,7 @@
     "/homework/{id}/recipients": {
       "post": {
         "operationId": "education_homework_add_recipients",
-        "summary": "add recipients",
+        "summary": "Добавить получателей / Add recipients",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -713,7 +713,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -779,7 +779,7 @@
     "/homework/{id}/history": {
       "get": {
         "operationId": "education_homework_teacher_history",
-        "summary": "teacher history",
+        "summary": "История задания для преподавателя / Get teacher assignment history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -801,7 +801,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -857,7 +857,7 @@
     "/homework/{id}/submissions": {
       "get": {
         "operationId": "education_homework_teacher_submissions",
-        "summary": "teacher submissions",
+        "summary": "Сданные работы для преподавателя / List submissions for the teacher",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -879,7 +879,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -935,7 +935,7 @@
     "/homework/submissions/{id}": {
       "get": {
         "operationId": "education_homework_teacher_submission_detail",
-        "summary": "teacher submission detail",
+        "summary": "Открыть сданную работу для проверки / Get submission details for review",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -949,7 +949,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1005,7 +1005,7 @@
     "/homework/submissions/{id}/review": {
       "post": {
         "operationId": "education_homework_review",
-        "summary": "review",
+        "summary": "Проверить работу / Review a submission",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1019,7 +1019,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1085,7 +1085,7 @@
     "/student/homework": {
       "get": {
         "operationId": "education_homework_student_list",
-        "summary": "student list",
+        "summary": "Список заданий ученика / List student assignments",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1142,7 +1142,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1198,7 +1198,7 @@
     "/student/homework/{id}": {
       "get": {
         "operationId": "education_homework_student_detail",
-        "summary": "student detail",
+        "summary": "Задание для ученика / Get student assignment details",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1212,7 +1212,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1268,7 +1268,7 @@
     "/student/homework/{id}/draft": {
       "put": {
         "operationId": "education_homework_save_draft",
-        "summary": "save draft",
+        "summary": "Сохранить черновик ответа / Save an answer draft",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1282,7 +1282,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1348,7 +1348,7 @@
     "/student/homework/{id}/submit": {
       "post": {
         "operationId": "education_homework_submit",
-        "summary": "Freeze permitted answer; exact replay returns original response",
+        "summary": "Зафиксировать доступный для сдачи ответ. Точный повтор возвращает исходный ответ сервера. / Freeze permitted answer; exact replay returns original response",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1362,7 +1362,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1428,7 +1428,7 @@
     "/homework/{id}/files": {
       "post": {
         "operationId": "education_homework_upload_material",
-        "summary": "Private material; DRAFT only",
+        "summary": "Закрытый материал, только для DRAFT / Private material; DRAFT only",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1442,7 +1442,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1507,7 +1507,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "Content-sniffed PDF/PNG/JPEG/WebP/plain text; 1..10 MiB, maximum20 files."
+                    "description": "От 1 байта до 10 МиБ на файл. До 20 материалов задания или вложений текущего черновика получателя. Сервер проверяет содержимое, включая допустимые изображения, документы, текст, аудио и видео.\n\nFrom 1 byte to 10 MiB per file. Up to 20 assignment materials or attachments in a recipient's current draft. The server checks file contents against supported image, document, text, audio and video types."
                   }
                 }
               }
@@ -1519,7 +1519,7 @@
     "/student/homework/{id}/files": {
       "post": {
         "operationId": "education_homework_upload_submission",
-        "summary": "Own editable draft; immutable bytes retained by submitted revisions",
+        "summary": "Собственный редактируемый черновик. Сданные версии сохраняют неизменяемые байты. / Own editable draft; immutable bytes retained by submitted revisions",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1533,7 +1533,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1598,7 +1598,7 @@
                   "file": {
                     "type": "string",
                     "format": "binary",
-                    "description": "Content-sniffed PDF/PNG/JPEG/WebP/plain text; 1..10 MiB, maximum20 files."
+                    "description": "От 1 байта до 10 МиБ на файл. До 20 материалов задания или вложений текущего черновика получателя. Сервер проверяет содержимое, включая допустимые изображения, документы, текст, аудио и видео.\n\nFrom 1 byte to 10 MiB per file. Up to 20 assignment materials or attachments in a recipient's current draft. The server checks file contents against supported image, document, text, audio and video types."
                   }
                 }
               }
@@ -1610,7 +1610,7 @@
     "/student/homework/{id}/files/{fileId}": {
       "delete": {
         "operationId": "education_homework_unlink_draft_file",
-        "summary": "Unlink own draft file; retain all submitted revision attachments",
+        "summary": "Убрать файл из своего черновика с сохранением вложений всех сданных версий / Unlink own draft file; retain all submitted revision attachments",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1633,7 +1633,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1689,7 +1689,7 @@
     "/student/homework/progress": {
       "get": {
         "operationId": "education_homework_student_summary",
-        "summary": "Own factual Homework progress",
+        "summary": "Собственный прогресс по фактическим результатам домашних заданий / Own factual Homework progress",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1700,7 +1700,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1756,7 +1756,7 @@
     "/student/homework/{id}/activity/start": {
       "post": {
         "operationId": "education_homework_start_activity",
-        "summary": "Start existing Typing with server assignment config and locked total attempt limit",
+        "summary": "Запустить назначенное упражнение с настройками сервера и проверкой общего лимита попыток под блокировкой / Start the assigned exercise with server settings and check its total attempt limit under lock",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1770,7 +1770,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Попытка с зафиксированными настройками задания и упражнением плагина. / Attempt with fixed assignment settings and the plugin exercise.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1793,44 +1793,7 @@
                       ]
                     },
                     "data": {
-                      "type": "object",
-                      "required": [
-                        "attempt",
-                        "exercise"
-                      ],
-                      "properties": {
-                        "attempt": {
-                          "type": "object"
-                        },
-                        "exercise": {
-                          "type": "object",
-                          "required": [
-                            "text",
-                            "durationSeconds",
-                            "language"
-                          ],
-                          "properties": {
-                            "text": {
-                              "type": "string"
-                            },
-                            "durationSeconds": {
-                              "type": "integer",
-                              "enum": [
-                                15,
-                                30,
-                                60
-                              ]
-                            },
-                            "language": {
-                              "type": "string",
-                              "enum": [
-                                "ru",
-                                "en"
-                              ]
-                            }
-                          }
-                        }
-                      }
+                      "$ref": "./education-activities.yaml#/components/schemas/AttemptExercise"
                     }
                   },
                   "additionalProperties": false,
@@ -1863,7 +1826,7 @@
     "/student/homework/{id}/activity/attach": {
       "post": {
         "operationId": "education_homework_attach_activity",
-        "summary": "Own finished assigned attempt only; no client metrics",
+        "summary": "Только собственная завершённая попытка по назначению. Клиентские метрики не принимаются. / Own finished assigned attempt only; no client metrics",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1877,7 +1840,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1953,7 +1916,7 @@
     "/homework/files/{id}": {
       "get": {
         "operationId": "education_homework_download_file",
-        "summary": "Concrete authorized material/answer only; never personal Documents",
+        "summary": "Только конкретный доступный материал или ответ. Личные документы исключены. / Concrete authorized material/answer only; never personal Documents",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1967,7 +1930,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Private result. now uses the server UTC clock.",
+            "description": "Частный результат. Поле now использует время сервера в UTC. / Private result. now uses the server UTC clock.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2018,7 +1981,7 @@
         "name": "X-Platform-Organization",
         "in": "header",
         "required": true,
-        "description": "Current organization UUID. X-Education-Organization is accepted for compatibility. All supplied organization values must agree. Access requires an active session and the appropriate membership.",
+        "description": "UUID текущей организации. Для совместимости поддерживается X-Education-Organization. Все переданные значения организации должны совпадать. Требуются активный сеанс и соответствующее членство.\n\nCurrent organization UUID. X-Education-Organization is accepted for compatibility. All supplied organization values must agree. Access requires an active session and the appropriate membership.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -2036,10 +1999,10 @@
     },
     "responses": {
       "InvalidOrganization": {
-        "description": "The validation.failed error includes conflicting_organization_context or invalid_organization_context under error.meta (educationCode, homeworkCode)."
+        "description": "При ошибке validation.failed поле educationCode или homeworkCode в error.meta содержит conflicting_organization_context или invalid_organization_context.\n\nThe validation.failed error includes conflicting_organization_context or invalid_organization_context under error.meta (educationCode, homeworkCode)."
       },
       "Error": {
-        "description": "Authorization, tenant isolation, invalid lifecycle/version/idempotency, deadline or input error.",
+        "description": "Ошибка прав, изоляции организаций, состояния, версии, идемпотентности, срока или входных данных.\n\nAuthorization, tenant isolation, invalid lifecycle/version/idempotency, deadline or input error.",
         "content": {
           "application/json": {
             "schema": {
@@ -2081,63 +2044,24 @@
         ]
       },
       "ActivityConfig": {
-        "type": "object",
-        "properties": {
-          "durationSeconds": {
-            "type": "integer",
-            "enum": [
-              15,
-              30,
-              60
-            ]
+        "anyOf": [
+          {
+            "$ref": "./education-activities.yaml#/components/schemas/TypingConfig"
           },
-          "language": {
-            "type": "string",
-            "enum": [
-              "ru",
-              "en"
-            ]
+          {
+            "$ref": "./education-activities.yaml#/components/schemas/LogicConfig"
           },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "words",
-              "sentences",
-              "numbers",
-              "code",
-              "accuracy"
-            ]
+          {
+            "$ref": "./education-activities.yaml#/components/schemas/MemoryConfig"
           },
-          "difficulty": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 3
+          {
+            "$ref": "./education-activities.yaml#/components/schemas/MathSprintConfig"
           },
-          "roundCount": {
-            "type": "integer",
-            "enum": [
-              5,
-              10
-            ]
-          },
-          "minAccuracy": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 100
-          },
-          "targetWpm": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 500
-          },
-          "maxAttempts": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 20
+          {
+            "$ref": "./education-activities.yaml#/components/schemas/AssessmentConfig"
           }
-        },
-        "additionalProperties": false,
-        "description": "Activity handler validates code-specific fields. Existing two-field Typing configurations stay supported."
+        ],
+        "description": "Набор полей зависит от activityCode. Если конфигурация опущена, Homework задаёт для Logic 5 раундов на русском с уровнем 1, для остальных активностей — 30 секунд и русский язык. Для плагинов, которым эти поля не подходят, задайте настройки явно. Общий лимит попыток задаёт maxAttempts самого задания, по умолчанию 3.\n\nFields depend on activityCode. With no configuration, Homework uses 5 rounds in Russian at difficulty 1 for Logic, or 30 seconds and Russian for other activities. Supply explicit settings for plugins that do not accept those fields. The assignment-level maxAttempts sets the total limit and defaults to 3."
       },
       "Assignment": {
         "type": "object",
@@ -2281,7 +2205,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Current display name from the authorized teacher recipient list. Omitted on learner reads."
+            "description": "Текущее отображаемое имя в доступном преподавателю списке получателей. При чтении учеником поле пропускается.\n\nCurrent display name from the authorized teacher recipient list. Omitted on learner reads."
           },
           "id": {
             "type": "string",
@@ -2335,7 +2259,7 @@
           },
           "durationSeconds": {
             "type": "integer",
-            "minimum": 15
+            "minimum": 0
           },
           "language": {
             "type": "string",
@@ -2346,11 +2270,11 @@
           },
           "wpm": {
             "type": "number",
-            "description": "May be an estimate when speedMeasured is false. Do not present an estimate as a verified result."
+            "description": "Если speedMeasured равно false, значение может быть приблизительным. Не показывайте оценку скорости как подтверждённое измерение.\n\nMay be an estimate when speedMeasured is false. Do not present an estimate as a verified result."
           },
           "speedMeasured": {
             "type": "boolean",
-            "description": "False for unconfirmed typing speed. Historical imports can lack this flag."
+            "description": "Значение false означает неподтверждённую скорость печати. В исторических импортированных данных флаг может отсутствовать.\n\nFalse for unconfirmed typing speed. Historical imports can lack this flag."
           },
           "accuracy": {
             "type": "number"
@@ -2368,9 +2292,7 @@
             "format": "date-time"
           },
           "score": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1000
+            "type": "number"
           },
           "correctAnswers": {
             "type": "integer",
@@ -2378,10 +2300,8 @@
           },
           "totalRounds": {
             "type": "integer",
-            "enum": [
-              5,
-              10
-            ]
+            "minimum": 3,
+            "maximum": 20
           },
           "passed": {
             "type": "boolean"
@@ -2402,8 +2322,29 @@
               "sentences",
               "numbers",
               "code",
-              "accuracy"
+              "quote",
+              "zen",
+              "accuracy",
+              "custom",
+              "keys",
+              "python",
+              "js"
             ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "maxScore": {
+            "type": "number",
+            "minimum": 0
+          },
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "resultsPublished": {
+            "type": "boolean"
           }
         },
         "additionalProperties": true
@@ -2449,12 +2390,18 @@
             }
           },
           "activityResult": {
-            "allOf": [
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/ActivityResult"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
-            ],
-            "nullable": true
+            ]
           }
         },
         "additionalProperties": false,
@@ -2588,19 +2535,25 @@
             }
           },
           "selectedActivityAttemptId": {
-            "description": "Selected attempt for this answer. After submission it identifies the attempt used by the current version.",
+            "description": "Выбранная попытка для этого ответа. После сдачи указывает на попытку, использованную текущей версией.\n\nSelected attempt for this answer. After submission it identifies the attempt used by the current version.",
             "type": "string",
             "nullable": true,
             "format": "uuid"
           },
           "activityResult": {
-            "description": "Visible result of the selected attempt for this answer. A returned exercise needs a fresh attempt. Previous versions retain their own visible results.",
-            "allOf": [
+            "description": "Доступный результат выбранной попытки для этого ответа. После возврата упражнения нужна новая попытка. В предыдущих версиях остаются результаты соответствующих попыток.\n\nVisible result of the selected attempt for this answer. A returned exercise needs a fresh attempt. Previous versions retain their own visible results.",
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/ActivityResult"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
-            ],
-            "nullable": true
+            ]
           },
           "createdAt": {
             "type": "string",
@@ -2784,7 +2737,15 @@
             "nullable": true
           },
           "activityConfig": {
-            "$ref": "#/components/schemas/ActivityConfig"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivityConfig"
+              },
+              {
+                "type": "object",
+                "minProperties": 1
+              }
+            ]
           },
           "maxAttempts": {
             "type": "integer",
@@ -2860,7 +2821,15 @@
             "nullable": true
           },
           "activityConfig": {
-            "$ref": "#/components/schemas/ActivityConfig"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivityConfig"
+              },
+              {
+                "type": "object",
+                "minProperties": 1
+              }
+            ]
           },
           "maxAttempts": {
             "type": "integer",
@@ -3001,7 +2970,7 @@
           "idempotencyKey",
           "decision"
         ],
-        "description": "Return requires a nonempty comment. Accepted is the completion fact; resultStatus is optional and reuses Education result statuses."
+        "description": "Для возврата нужен непустой комментарий. Принятие фиксирует выполнение. Необязательное поле resultStatus использует статусы результатов Education.\n\nReturn requires a nonempty comment. Accepted is the completion fact; resultStatus is optional and reuses Education result statuses."
       },
       "RecipientRow": {
         "type": "object",

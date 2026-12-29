@@ -1,28 +1,47 @@
 openapi: 3.0.3
 info:
-  title: Platform Notifications API
+  title: API уведомлений Platform / Platform Notifications API
   version: 1.5.0
   description: >-
-    The inbox, unread count and Web Push links require an active account with
-    notifications.use and active organization membership. Message notifications
-    require current chat and room access. A missed call uses category message
-    and kind chat_call_missed. Room muting suppresses missed-call delivery.
-    Supply X-Platform-Student to select
-    a family inbox after the server verifies current guardianship.
-    A disabled notifications module returns 404. The inbox, settings and Web
-    Push links use the module_unavailable error code.
+    Для входящих, счётчика непрочитанных и переходов из Web Push нужны активный аккаунт с notifications.use и
+    действующее членство в организации. Уведомления о сообщениях требуют текущего доступа к чату и комнате. У
+    пропущенного звонка категория message и вид chat_call_missed. Если комната заглушена, уведомление о пропущенном
+    звонке не доставляется. Для семейного списка передайте X-Platform-Student. Сервер проверит действующие
+    полномочия представителя. При выключенных уведомлениях возвращается 404. Для входящих, настроек и переходов из
+    Web Push используется код module_unavailable.
+
+
+    The inbox, unread count and Web Push links require an active account with notifications.use and active
+    organization membership. Message notifications require current chat and room access. A missed call uses category
+    message and kind chat_call_missed. Room muting suppresses missed-call delivery. Supply X-Platform-Student to
+    select a family inbox after the server verifies current guardianship. A disabled notifications module returns
+    404. The inbox, settings and Web Push links use the module_unavailable error code.
 security:
   - bearerAuth: []
 paths:
   /api/notifications/billing-recipients/{organizationId}:
     get:
       operationId: getMyBillingNotificationRecipient
-      description: Requires active membership and notifications.use. Only the authenticated member's own address and matching nomination are returned. Revoking indicates that local delivery is blocked and remote revocation needs a retry.
+      description: >-
+        Нужны действующее членство и notifications.use. Возвращаются только собственный адрес вошедшего
+        участника и совпавшее назначение. Статус revoking означает, что локальная доставка заблокирована, а
+        удалённый отзыв нужно повторить.
+
+
+        Requires active membership and notifications.use. Only the authenticated member's own address and
+        matching nomination are returned. Revoking indicates that local delivery is blocked and remote
+        revocation needs a retry.
       parameters:
         - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Disabled installations return only status inside data. The address encodes installation, organization and account UUIDs separated by colons.
+          description: >-
+            Для отключённых установок в data возвращается только status. Адрес состоит из UUID установки,
+            организации и аккаунта, разделённых двоеточиями.
+
+
+            Disabled installations return only status inside data. The address encodes installation,
+            organization and account UUIDs separated by colons.
           content:
             application/json:
               schema:
@@ -46,18 +65,23 @@ paths:
       - { in: path, name: bindingId, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: confirmBillingNotificationRecipient
-      description: Confirms the binding for the authenticated Core account with active membership and notifications.use permission.
+      description: >-
+        Подтверждает привязку текущего аккаунта Core с действующим членством и правом notifications.use.
+
+
+        Confirms the binding for the authenticated Core account with active membership and notifications.use
+        permission.
       responses:
-        '200': { description: Data contains confirmed true. }
+        '200': { description: "В data поле confirmed равно true. / Data contains confirmed true." }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
     delete:
       operationId: revokeBillingNotificationRecipient
-      description: Revokes the authenticated recipient's local consent before notifying Commercial.
+      description: Отзывает локальное согласие вошедшего получателя до уведомления Commercial. / Revokes the authenticated recipient's local consent before notifying Commercial.
       responses:
-        '200': { description: Data contains revoked true. }
+        '200': { description: "В data поле revoked равно true. / Data contains revoked true." }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
@@ -69,16 +93,29 @@ paths:
     get:
       operationId: notificationsList
       parameters:
-        - { in: query, name: category, description: Comma-separated categories, schema: { type: string } }
+        - { in: query, name: category, description: "Категории через запятую / Comma-separated categories", schema: { type: string } }
         - in: query
           name: q
-          description: Case-insensitive substring of the visible title or body. Hidden text is excluded before counting or paging. Family history uses the event kinds matched by the client against localized labels.
+          description: >-
+            Подстрока видимого заголовка или текста без учёта регистра. Скрытый текст исключается до
+            подсчёта и пагинации. В семейной истории клиент сопоставляет локализованные подписи с видами
+            событий.
+
+
+            Case-insensitive substring of the visible title or body. Hidden text is excluded before counting
+            or paging. Family history uses the event kinds matched by the client against localized labels.
           schema: { type: string, maxLength: 160 }
         - in: query
           name: searchKinds
-          description: Comma-separated event kinds whose localized labels match q. These are alternatives to the text match and apply within the same recipient and filters.
+          description: >-
+            Виды событий через запятую, у которых локализованные подписи совпадают с q. Это дополнительное
+            условие поиска по тем же получателю и фильтрам наряду с текстовым совпадением.
+
+
+            Comma-separated event kinds whose localized labels match q. These are alternatives to the text
+            match and apply within the same recipient and filters.
           schema: { type: string }
-        - { in: query, name: includeTotal, description: Return the total number of results after applying all inbox filters., schema: { type: string, enum: ['1'] } }
+        - { in: query, name: includeTotal, description: "Вернуть общее количество результатов после всех фильтров входящих. / Return the total number of results after applying all inbox filters.", schema: { type: string, enum: ['1'] } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
         - { in: query, name: unreadOnly, schema: { type: boolean } }
@@ -89,7 +126,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/Error' }
         '200':
-          description: The latest page and the total personal unread count across categories.
+          description: Страница последних записей и общее число личных непрочитанных уведомлений по всем категориям. / The latest page and the total personal unread count across categories.
           content:
             application/json:
               schema:
@@ -109,7 +146,7 @@ paths:
       operationId: notificationsUnreadCount
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: Data contains unreadCount for the selected inbox. }
+        '200': { description: "В data находится unreadCount для выбранного списка уведомлений. / Data contains unreadCount for the selected inbox." }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
@@ -140,9 +177,9 @@ paths:
       - $ref: '#/components/parameters/Id'
     get:
       operationId: notificationPushClick
-      description: Rechecks the recipient and current target access. An unavailable target returns 404.
+      description: "Повторно проверяет получателя и текущий доступ к объекту. Для недоступного объекта возвращается 404.\n\nRechecks the recipient and current target access. An unavailable target returns 404."
       responses:
-        '200': { description: 'Data contains the authorized organizationId, notification item and optional parentStudentId.' }
+        '200': { description: "В data возвращаются доступный organizationId, уведомление и при наличии parentStudentId. / Data contains the authorized organizationId, notification item and optional parentStudentId." }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
   /api/notifications/{id}/read:
@@ -154,7 +191,7 @@ paths:
       operationId: notificationMarkRead
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: The inbox item is read and data contains read and unreadCount. }
+        '200': { description: "Уведомление прочитано. В data возвращаются read и unreadCount. / The inbox item is read and data contains read and unreadCount." }
         '404': { $ref: '#/components/responses/Error' }
   /api/notifications/read-all:
     parameters:
@@ -171,7 +208,7 @@ paths:
                 category: { $ref: '#/components/schemas/Category' }
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: Matching items are read and data contains readAll and unreadCount. }
+        '200': { description: "Подходящие уведомления прочитаны. В data возвращаются readAll и unreadCount. / Matching items are read and data contains readAll and unreadCount." }
         '404': { $ref: '#/components/responses/Error' }
   /api/notifications/bulk-read:
     parameters:
@@ -183,7 +220,7 @@ paths:
         $ref: '#/components/requestBodies/BulkSelection'
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: 'Data contains updated (the number changed), ids and unreadCount.' }
+        '200': { description: "В data возвращаются updated (число изменений), ids и unreadCount. / Data contains updated (the number changed), ids and unreadCount." }
         '404': { $ref: '#/components/responses/Error' }
   /api/notifications/bulk-archive:
     parameters:
@@ -195,7 +232,7 @@ paths:
         $ref: '#/components/requestBodies/BulkSelection'
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: 'Data contains archived (the number changed), ids and unreadCount.' }
+        '200': { description: "В data возвращаются archived (число изменений), ids и unreadCount. / Data contains archived (the number changed), ids and unreadCount." }
         '404': { $ref: '#/components/responses/Error' }
   /api/notifications/preferences:
     parameters:
@@ -226,7 +263,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/Error' }
         '200':
-          description: Browser subscription and delivery capability.
+          description: Подписка браузера и доступность доставки. / Browser subscription and delivery capability.
           content:
             application/json:
               schema:
@@ -240,11 +277,17 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: notificationsListPushSubscriptions
-      description: Lists active Push subscriptions for the current account in this organization. Endpoints and encryption keys are never returned.
+      description: >-
+        Список активных подписок Push текущего аккаунта в этой организации. Адреса доставки и ключи шифрования
+        не возвращаются.
+
+
+        Lists active Push subscriptions for the current account in this organization. Endpoints and encryption
+        keys are never returned.
       responses:
         '400': { $ref: '#/components/responses/Error' }
         '200':
-          description: Safe per-device subscription metadata.
+          description: Метаданные подписок по устройствам без секретов. / Safe per-device subscription metadata.
           content:
             application/json:
               schema:
@@ -259,7 +302,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
     post:
       operationId: notificationsRegisterPushSubscription
-      description: Registers this browser for the current account and organization when delivery is configured.
+      description: Регистрирует браузер для текущих аккаунта и организации при настроенной доставке. / Registers this browser for the current account and organization when delivery is configured.
       requestBody:
         required: true
         content:
@@ -277,7 +320,7 @@ paths:
                 deviceLabel: { type: string, maxLength: 120 }
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: Data contains the registered subscription id and registered flag. }
+        '200': { description: "В data возвращаются id подписки и флаг registered. / Data contains the registered subscription id and registered flag." }
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
@@ -289,7 +332,7 @@ paths:
       operationId: notificationsRevokePushSubscription
       responses:
         '400': { $ref: '#/components/responses/Error' }
-        '200': { description: Data contains the idempotent revoked flag. }
+        '200': { description: "В data возвращается идемпотентный признак revoked. / Data contains the idempotent revoked flag." }
         '404': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
@@ -299,13 +342,19 @@ components:
       in: header
       name: X-Platform-Organization
       required: true
-      description: Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also accepted. All supplied values must agree.
+      description: >-
+        Предпочтительный способ передать UUID организации. Допустимы также X-Education-Organization и
+        organizationId в строке запроса или теле. Все переданные значения должны совпадать.
+
+
+        Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also
+        accepted. All supplied values must agree.
       schema: { type: string, format: uuid }
     Student:
       in: header
       name: X-Platform-Student
       required: false
-      description: UUID of a confirmed child whose family inbox the account is authorized to read.
+      description: UUID ребёнка с подтверждённой связью, чьи семейные уведомления аккаунт вправе читать. / UUID of a confirmed child whose family inbox the account is authorized to read.
       schema: { type: string, format: uuid }
     Id:
       in: path
@@ -322,12 +371,12 @@ components:
               ids: { type: array, items: { type: string, format: uuid } }
               category: { $ref: '#/components/schemas/Category' }
               all: { type: boolean }
-              read: { type: boolean, default: true, description: False marks matching active items as unread. }
-              archived: { type: boolean, default: true, description: False returns matching archived items to the inbox. }
-              readOnly: { type: boolean, description: Restricts an archive operation to read items. }
+              read: { type: boolean, default: true, description: "Значение false отмечает подходящие активные уведомления непрочитанными. / False marks matching active items as unread." }
+              archived: { type: boolean, default: true, description: "Значение false возвращает подходящие архивные уведомления во входящие. / False returns matching archived items to the inbox." }
+              readOnly: { type: boolean, description: "Ограничить архивацию прочитанными уведомлениями. / Restricts an archive operation to read items." }
   responses:
     DeliverySettings:
-      description: Account settings for this organization.
+      description: Настройки аккаунта для этой организации. / Account settings for this organization.
       content:
         application/json:
           schema:
@@ -336,9 +385,17 @@ components:
               - properties:
                   data: { $ref: '#/components/schemas/DeliverySettings' }
     Error:
-      description: Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context). Authentication, organization, resource or input error.
+      description: >-
+        Организация не выбрана, неверна или передана с разными значениями (missing_organization_header,
+        invalid_organization_context или conflicting_organization_context). Возможна ошибка аутентификации,
+        организации, ресурса или ввода.
+
+
+        Missing, invalid or conflicting organization scope (missing_organization_header,
+        invalid_organization_context or conflicting_organization_context). Authentication, organization,
+        resource or input error.
     Preferences:
-      description: The complete set of per-category preferences for the requested organization.
+      description: Полный набор настроек по категориям для выбранной организации. / The complete set of per-category preferences for the requested organization.
       content:
         application/json:
           schema:
@@ -360,7 +417,7 @@ components:
         timezone: { type: string, example: Asia/Yekaterinburg }
         displayToasts: { type: boolean }
         vibrate: { type: boolean }
-        emailAvailable: { type: boolean, description: False disables product email switches because the server link base is not configured. }
+        emailAvailable: { type: boolean, description: "При значении false переключатели продуктовых писем отключены, поскольку на сервере не настроен базовый адрес ссылок.\n\nFalse disables product email switches because the server link base is not configured." }
         quiet: { type: boolean, readOnly: true }
     Success:
       type: object
@@ -375,10 +432,10 @@ components:
       required: [items, hasMore, offset, unreadCount, pushStatus]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Item' } }
-        total: { type: integer, minimum: 0, description: Count of results matching the inbox filters. Present when includeTotal is requested. }
+        total: { type: integer, minimum: 0, description: "Число результатов с учётом фильтров входящих. Возвращается при запросе includeTotal. / Count of results matching the inbox filters. Present when includeTotal is requested." }
         groups:
           type: array
-          description: Grouping applies to the current page.
+          description: Группировка применяется на текущей странице. / Grouping applies to the current page.
           items:
             type: object
             required: [groupKey, category, count, unreadCount, latestAt, items]
@@ -409,12 +466,24 @@ components:
         resourcePath: { type: string, nullable: true }
         resourceAvailable:
           type: boolean
-          description: If false, resourcePath, roomId and messageId are null, title and body are empty, and the client must hide the link.
+          description: >-
+            При значении false поля resourcePath, roomId и messageId равны null, title и body пусты. Клиент
+            должен скрыть ссылку.
+
+
+            If false, resourcePath, roomId and messageId are null, title and body are empty, and the client
+            must hide the link.
         fileName:
           type: string
-          description: Current name of an available file owned by the recipient account. Only returned for personal media processing notifications at inbox read time.
+          description: >-
+            Текущее имя доступного файла аккаунта получателя. Возвращается при чтении личных уведомлений об
+            обработке медиа.
+
+
+            Current name of an available file owned by the recipient account. Only returned for personal
+            media processing notifications at inbox read time.
         payload:
-          description: Event details, redacted to an empty array for family notices and unavailable targets.
+          description: Детали события. Для семейных уведомлений и недоступных объектов возвращается пустой массив. / Event details, redacted to an empty array for family notices and unavailable targets.
           oneOf:
             - { type: object, additionalProperties: true }
             - { type: array, items: {}, maxItems: 0 }
@@ -432,7 +501,7 @@ components:
         inApp: { type: boolean }
         realtime: { type: boolean }
         webPush: { type: boolean }
-        email: { type: boolean, description: Product email is never available for Messenger or security; security email is owned by Auth policy. }
+        email: { type: boolean, description: "Продуктовые письма для Messenger и безопасности недоступны. Письмами безопасности управляет политика Auth.\n\nProduct email is never available for Messenger or security; security email is owned by Auth policy." }
         sound: { type: boolean }
     PushStatus:
       type: object

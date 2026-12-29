@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Platform Realtime API
+  title: API событий реального времени Platform / Platform Realtime API
   version: 1.4.0
 security:
   - bearerAuth: []
@@ -11,65 +11,90 @@ paths:
     post:
       operationId: realtimeTicket
       description: >-
-        Use a fresh single-use ticket on each WebSocket connection. Close code 4001
-        means the session or access was revoked. Close code 1013 and HTTP 503 at
-        the WebSocket handshake signal temporary unavailability. Retry with backoff
-        and restore only the subscriptions of the current session and organization.
-        Workspace updates (workspace.operation.updated and workspace.trash.updated)
-        require current workspace.use on both live delivery and replay. Match
-        the organization and operation ID and ignore duplicate or older revisions.
-        For a current Mafia room subscribe to game:<gameId>. A subscribed reply
-        confirms access. After reconnect, load the caller's private HTTP snapshot.
-        A channel_forbidden error or access_revoked unsubscribe ends the subscription.
+        На каждое подключение WebSocket получайте новый одноразовый билет. Код закрытия 4001 означает отзыв
+        сеанса или доступа. Код 1013 или HTTP 503 при установке соединения означает временную недоступность.
+        Повторяйте с растущей задержкой, восстанавливая только подписки текущего сеанса и организации. Для
+        workspace.operation.updated и workspace.trash.updated при прямой доставке и воспроизведении требуется
+        действующее workspace.use. Сверяйте организацию и ID операции, пропускайте повторы и старые ревизии. Для
+        текущей комнаты «Мафии» подпишитесь на game:<gameId>. Ответ subscribed подтверждает доступ. После
+        переподключения загрузите персональное состояние по HTTP. Ошибка channel_forbidden или отписка с
+        access_revoked завершает подписку.
+
+
+        Use a fresh single-use ticket on each WebSocket connection. Close code 4001 means the session or access
+        was revoked. Close code 1013 and HTTP 503 at the WebSocket handshake signal temporary unavailability.
+        Retry with backoff and restore only the subscriptions of the current session and organization. Workspace
+        updates (workspace.operation.updated and workspace.trash.updated) require current workspace.use on both
+        live delivery and replay. Match the organization and operation ID and ignore duplicate or older
+        revisions. For a current Mafia room subscribe to game:<gameId>. A subscribed reply confirms access.
+        After reconnect, load the caller's private HTTP snapshot. A channel_forbidden error or access_revoked
+        unsubscribe ends the subscription.
       responses:
         '400': { $ref: '#/components/responses/OrganizationError' }
-        '200': { description: 'Data contains a short-lived ticket, wsPath, expiresAt, latestSeq and heartbeatMs.' }
-        '403': { description: The active account cannot connect to this organization. }
-        '429': { description: Too many requests. }
+        '200': { description: "В data возвращаются краткосрочный билет, wsPath, expiresAt, latestSeq и heartbeatMs. / Data contains a short-lived ticket, wsPath, expiresAt, latestSeq and heartbeatMs." }
+        '403': { description: "Текущий аккаунт не может подключиться к этой организации. / The active account cannot connect to this organization." }
+        '429': { description: "Слишком много запросов. / Too many requests." }
   /api/realtime/events:
     parameters:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: realtimeEvents
-      description: >
-        Replays the same authorized envelopes used on the realtime channel.
-        Live delivery and replay require the enabled module and its current permission
-        (chat.use or notifications.use). Message notifications require both.
-        Private drafts and chat.call.updated require current room access.
-        A chat.call.updated event on user:<personId> carries roomId, callId and revision.
-        Read the authorized snapshot through GET /api/chat/calls/{id}.
-        Other authorized events on the
-        same user channel remain available.
-        On notification.created, payload.present=false refreshes the inbox silently.
-        A non-family media processing failure may carry payload.kind=media_processing_failed.
-        File names, paths and notification text are not included in that envelope.
-        On org:<organizationId>, activity.modules.changed carries code and enabled
-        for Activity members. On game:<gameId>, game.updated carries only gameId
-        and revision. Live delivery and replay require the same current seat or
-        host permission. Ballot changes are visible only to the voter and host.
-        Clients read roles, votes and investigations from the private snapshot.
-        activity.mafia.lobbies.changed on the organization channel invalidates the
-        online lobby list with an empty payload. Table games remain private.
-        The ephemeral presence.changed event on org:<organizationId> carries a
-        PresenceEntry and is never replayed. A person who does not share the
-        online status produces no events for others. When sharing stops, one event
-        with status hidden withdraws the state shown earlier.
+      description: >-
+        Возвращает те же доступные события, что и канал реального времени. Для прямой доставки и воспроизведения
+        нужны включённый модуль и действующее право chat.use или notifications.use. Уведомления о сообщениях
+        требуют обоих прав. Личные черновики и chat.call.updated требуют доступа к комнате. Событие
+        chat.call.updated в user:<personId> содержит roomId, callId и revision. Получите доступное состояние
+        через GET /api/chat/calls/{id}. Остальные разрешённые события этого канала остаются доступны. В
+        notification.created значение payload.present=false означает тихое обновление списка. Личное уведомление
+        об ошибке обработки медиа может содержать payload.kind=media_processing_failed. Имена файлов, пути и
+        текст уведомления в это событие не входят. В org:<organizationId> участники Activity получают code и
+        enabled в activity.modules.changed. В game:<gameId> событие game.updated содержит только gameId и
+        revision. При прямой доставке и воспроизведении действуют одинаковые требования к текущему месту игрока
+        или правам ведущего. Изменения голосов видят только голосующий и ведущий. Роли, голоса и результаты
+        проверок клиент получает из персонального состояния. В канале организации activity.mafia.lobbies.changed
+        с пустыми данными требует обновить список сетевых комнат. Игры за столом остаются закрытыми. Событие
+        presence.changed в org:<organizationId> содержит PresenceEntry и не воспроизводится. Если человек не
+        показывает сетевой статус, для других событий нет. При отключении показа одно событие со статусом hidden
+        скрывает прежнее состояние.
+
+
+        Replays the same authorized envelopes used on the realtime channel. Live delivery and replay require the
+        enabled module and its current permission (chat.use or notifications.use). Message notifications require
+        both. Private drafts and chat.call.updated require current room access. A chat.call.updated event on
+        user:<personId> carries roomId, callId and revision. Read the authorized snapshot through GET
+        /api/chat/calls/{id}. Other authorized events on the same user channel remain available. On
+        notification.created, payload.present=false refreshes the inbox silently. A non-family media processing
+        failure may carry payload.kind=media_processing_failed. File names, paths and notification text are not
+        included in that envelope. On org:<organizationId>, activity.modules.changed carries code and enabled
+        for Activity members. On game:<gameId>, game.updated carries only gameId and revision. Live delivery and
+        replay require the same current seat or host permission. Ballot changes are visible only to the voter
+        and host. Clients read roles, votes and investigations from the private snapshot.
+        activity.mafia.lobbies.changed on the organization channel invalidates the online lobby list with an
+        empty payload. Table games remain private. The ephemeral presence.changed event on org:<organizationId>
+        carries a PresenceEntry and is never replayed. A person who does not share the online status produces no
+        events for others. When sharing stops, one event with status hidden withdraws the state shown earlier.
       parameters:
         - { in: query, name: channel, required: true, schema: { type: string } }
         - { in: query, name: sinceSeq, schema: { type: integer, minimum: 0, default: 0 } }
         - in: query
           name: resumeSeq
-          description: |
-            Original channel cursor from replay_required. Keep it fixed across HTTP pages
-            while advancing sinceSeq. Older rows are eligible if dispatch is pending or
-            happened no earlier than creation of the cursor event. Missing cursor rows
-            cause all remaining authorized rows to be considered.
+          description: >-
+            Исходный курсор канала из replay_required. Сохраняйте его между страницами HTTP и продвигайте
+            sinceSeq. Более ранние записи могут войти в выборку, если их ещё не отправили или отправили не
+            раньше создания события курсора. Если запись курсора удалена, порог равен времени создания
+            ближайшей предыдущей записи организации по seq минус сутки. Без такой записи порога нет.
+
+
+            Original channel cursor from replay_required. Keep it fixed across HTTP pages while advancing
+            sinceSeq. Older rows are eligible if dispatch is pending or happened no earlier than creation of
+            the cursor event. If the cursor row is gone, use the creation time of the nearest preceding
+            organization row by seq minus one day. With no predecessor, there is no time threshold.
           schema: { type: integer, minimum: 0 }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
       responses:
         '400': { $ref: '#/components/responses/OrganizationError' }
-        '200': { description: Data contains authorized events ordered by sequence and the latest sequence in the organization. }
-        '403': { description: The active account cannot subscribe to this channel. }
+        '200': { description: "В data возвращаются доступные события по порядку последовательности и последний номер в организации.\n\nData contains authorized events ordered by sequence and the latest sequence in the organization." }
+        '403': { description: "Текущий аккаунт не может подписаться на этот канал. / The active account cannot subscribe to this channel." }
   /api/realtime/typing:
     parameters:
       - $ref: '#/components/parameters/Organization'
@@ -87,20 +112,20 @@ paths:
                 typing: { type: boolean }
       responses:
         '400': { $ref: '#/components/responses/OrganizationError' }
-        '200': { description: Typing state was accepted for the current participant. }
-        '403': { description: The active account cannot access this room. }
-        '429': { description: Too many requests. }
+        '200': { description: "Состояние набора текста текущего участника принято. / Typing state was accepted for the current participant." }
+        '403': { description: "У текущего аккаунта нет доступа к комнате. / The active account cannot access this room." }
+        '429': { description: "Слишком много запросов. / Too many requests." }
   /api/realtime/presence:
     parameters:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: realtimePresence
       parameters:
-        - { in: query, name: personIds, description: "Comma-separated person UUIDs. The server uses at most 100 valid UUIDs per request.", schema: { type: string } }
+        - { in: query, name: personIds, description: "UUID людей через запятую. Сервер использует не более 100 допустимых UUID за запрос. / Comma-separated person UUIDs. The server uses at most 100 valid UUIDs per request.", schema: { type: string } }
       responses:
         '400': { $ref: '#/components/responses/OrganizationError' }
         '200':
-          description: Data contains items with one PresenceEntry per requested person in this organization.
+          description: "Поле data содержит items с одной записью PresenceEntry для каждого запрошенного человека в этой организации.\n\nData contains items with one PresenceEntry per requested person in this organization."
           content:
             application/json:
               schema:
@@ -111,7 +136,7 @@ paths:
                     required: [items]
                     properties:
                       items: { type: array, items: { $ref: '#/components/schemas/PresenceEntry' } }
-        '403': { description: The active account cannot access this organization. }
+        '403': { description: "У текущего аккаунта нет доступа к организации. / The active account cannot access this organization." }
     post:
       operationId: realtimeUpdatePresence
       requestBody:
@@ -123,9 +148,9 @@ paths:
                 status: { type: string, enum: [online, offline] }
       responses:
         '400': { $ref: '#/components/responses/OrganizationError' }
-        '200': { description: Presence was updated for the current person. }
-        '403': { description: The active account cannot access this organization. }
-        '429': { description: Too many requests. }
+        '200': { description: "Состояние присутствия текущего человека обновлено. / Presence was updated for the current person." }
+        '403': { description: "У текущего аккаунта нет доступа к организации. / The active account cannot access this organization." }
+        '429': { description: "Слишком много запросов. / Too many requests." }
 components:
   schemas:
     PresenceEntry:
@@ -137,23 +162,39 @@ components:
           type: string
           enum: [online, offline, hidden]
           description: >-
-            hidden is returned unless the person turned on privacy.show_online_status.
-            It is also returned when the setting cannot be read. Callers always see
-            their own state. Treat an unknown value as hidden.
+            Если человек не включил privacy.show_online_status или настройку нельзя прочитать, возвращается
+            hidden. Собственное состояние видно всегда. Неизвестное значение считайте скрытым.
+
+
+            hidden is returned unless the person turned on privacy.show_online_status. It is also returned
+            when the setting cannot be read. Callers always see their own state. Treat an unknown value as
+            hidden.
         lastSeenAt:
           type: string
           format: date-time
           nullable: true
-          description: Always null when the status is hidden.
+          description: При скрытом статусе всегда null. / Always null when the status is hidden.
   responses:
     OrganizationError:
-      description: Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context).
+      description: >-
+        Организация не указана, неверна или передана с разными значениями (missing_organization_header,
+        invalid_organization_context или conflicting_organization_context).
+
+
+        Missing, invalid or conflicting organization scope (missing_organization_header,
+        invalid_organization_context or conflicting_organization_context).
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
   parameters:
     Organization:
       in: header
       name: X-Platform-Organization
-      description: Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also accepted. All supplied values must agree.
+      description: >-
+        Предпочтительный способ передать UUID организации. Допустимы также X-Education-Organization и
+        organizationId в строке запроса или теле. Все переданные значения должны совпадать.
+
+
+        Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also
+        accepted. All supplied values must agree.
       required: true
       schema: { type: string, format: uuid }

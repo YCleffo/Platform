@@ -1,85 +1,85 @@
 openapi: 3.1.0
 info:
-  title: Состояние и обслуживание установки Core
+  title: Состояние и обслуживание установки Core / Core installation status and maintenance
   version: 1.0.0
 paths:
   /:
     get:
       operationId: coreIndex
-      summary: Получить название приложения и версию
+      summary: Получить название приложения и версию / Get the application name and version
       responses:
         '200':
-          description: Метаданные приложения.
+          description: Метаданные приложения. / Application metadata.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Application' }
   /health/live:
     get:
       operationId: coreLiveness
-      summary: Проверить работу процесса
+      summary: Проверить работу процесса / Check process liveness
       responses:
         '200': { $ref: '#/components/responses/Ready' }
   /health/ready:
     get:
       operationId: coreReadiness
-      summary: Проверить готовность зависимостей и фоновых задач
+      summary: Проверить готовность зависимостей и фоновых задач / Check dependency and background job readiness
       responses:
         '200': { $ref: '#/components/responses/Ready' }
         '503':
-          description: Есть неготовые зависимости.
+          description: Есть неготовые зависимости. / Some dependencies are not ready.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/NotReady' }
   /health/storage:
     get:
       operationId: coreStorageReadiness
-      summary: Проверить готовность хранилища
+      summary: Проверить готовность хранилища / Check storage readiness
       responses:
         '200': { $ref: '#/components/responses/Ready' }
         '503':
-          description: Хранилище недоступно.
+          description: Хранилище недоступно. / Storage unavailable.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/StorageFailure' }
   /health:
     get:
       operationId: coreHealth
-      summary: Проверить подключение к БД и наличие обязательных таблиц
+      summary: Проверить подключение к БД и наличие обязательных таблиц / Check database connectivity and required tables
       responses:
         '200':
-          description: База и схема доступны.
+          description: База и схема доступны. / Database and schema available.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DatabaseReady' }
-        '503': { description: База или схема не готова. }
+        '503': { description: "База или схема не готова. / Database or schema not ready." }
   /api/health/isolation:
     get:
       operationId: coreIsolation
-      summary: Проверить изоляцию одноразового тестового окружения
+      summary: Проверить изоляцию одноразового тестового окружения / Verify isolation of the disposable test environment
       responses:
         '200':
-          description: Контрольная сумма одноразового значения тестового окружения.
+          description: Контрольная сумма одноразового значения тестового окружения. / Checksum of the disposable test nonce.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/IsolationProof' }
-        '404': { description: Доказательство изоляции недоступно. }
+        '404': { description: "Доказательство изоляции недоступно. / Isolation proof unavailable." }
   /metrics:
     get:
       operationId: coreMetrics
-      summary: Выгрузить метрики в формате Prometheus
+      summary: Выгрузить метрики в формате Prometheus / Export metrics in Prometheus format
       security: [{ MetricsBearer: [] }]
       responses:
         '200':
-          description: Текстовый формат Prometheus 0.0.4.
+          description: Текстовый формат Prometheus 0.0.4. / Prometheus 0.0.4 text format.
           content:
             text/plain:
               schema: { type: string }
-        '404': { description: Метрики отключены либо доступ не разрешён. }
+        '404': { description: "Метрики отключены либо доступ не разрешён. / Metrics disabled or access denied." }
   /api/m2m/runtime/entitlements/apply:
     post:
       operationId: applyCoreRuntimeEntitlements
-      summary: Применить подписанный документ прав установки
-      description: Необходим scope runtime.entitlements.apply. Размер JSON до 1 500 000 байт.
+      summary: Применить подписанный документ прав установки / Apply a signed installation entitlement document
+      description: Необходим scope runtime.entitlements.apply. Размер JSON до 1 500 000 байт. / Requires runtime.entitlements.apply scope. JSON up to 1 500 000 bytes.
       security: [{ ServiceCredential: [] }]
       requestBody:
         required: true
@@ -88,27 +88,27 @@ paths:
             schema: { $ref: '#/components/schemas/EntitlementEnvelope' }
       responses:
         '200':
-          description: Документ принят.
+          description: Документ принят. / Document accepted.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Applied' }
-        '401': { description: Сервисная аутентификация не пройдена. }
-        '403': { description: Недостаточно прав. }
-        '422': { description: Неприемлемый формат или документ не прошёл проверку. }
+        '401': { description: "Сервисная аутентификация не пройдена. / Service authentication failed." }
+        '403': { description: "Недостаточно прав. / Insufficient permissions." }
+        '422': { description: "Неприемлемый формат или документ не прошёл проверку. / Invalid format or failed document verification." }
 components:
   securitySchemes:
     MetricsBearer:
       type: http
       scheme: bearer
-      description: Отдельный ключ сборщика метрик.
+      description: Отдельный ключ сборщика метрик. / Dedicated metrics collector key.
     ServiceCredential:
       type: apiKey
       in: header
       name: Authorization
-      description: Service <credentialId>.<secret>
+      description: Формат сервисных учётных данных — Service <credentialId>.<secret> / Service credential format — Service <credentialId>.<secret>
   responses:
     Ready:
-      description: Проверка пройдена.
+      description: Проверка пройдена. / Check passed.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Ok' }

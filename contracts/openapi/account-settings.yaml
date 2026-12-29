@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
-  title: API пользовательских настроек и приватности Platform
+  title: API пользовательских настроек и приватности Platform / Platform user settings and privacy API
   version: 2.2.0
-  description: Аутентифицированное самообслуживание настроек аккаунта версии 2, предпочтений и согласий.
+  description: Аутентифицированное самообслуживание настроек аккаунта версии 2, предпочтений и согласий. / Authenticated self-service for account settings v2, preferences and consents.
 paths:
   /api/auth/me/profile:
     get:
       operationId: getOwnPersonProfile
-      summary: Личные данные, должность и аватар текущей учётной записи Core
+      summary: Личные данные, должность и аватар текущей учётной записи Core / Read personal details, job title and avatar for the current Core account
       security:
         - BearerAuth: []
       responses:
@@ -18,13 +18,17 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Активная карточка человека не привязана.
+          description: Активная карточка человека не привязана. / No active person record is linked.
     patch:
       operationId: patchOwnPersonProfile
-      summary: Сохранить личные данные или аватар текущей учётной записи
+      summary: Сохранить личные данные или аватар текущей учётной записи / Save personal details or the current account's avatar
       description: >-
-        Отправляйте только изменённые значения. При регистрации без имени и фамилии можно
-        обновить отображаемое имя или аватар отдельно. Переданные имя и фамилия должны быть непустыми.
+        Отправляйте только изменённые значения. При регистрации без имени и фамилии можно обновить отображаемое
+        имя или аватар отдельно. Переданные имя и фамилия должны быть непустыми.
+
+
+        Send only changed fields. An account registered without a first or last name can update the display name
+        or avatar separately. If supplied, first and last names must be nonempty.
       security:
         - BearerAuth: []
       requestBody:
@@ -46,7 +50,7 @@ paths:
                   contentEncoding: base64
                   contentMediaType: image/jpeg
                   maxLength: 174764
-                  description: JPEG до 128 КиБ и 256 × 256 px. null удаляет аватар.
+                  description: JPEG до 128 КиБ и 256 × 256 px. null удаляет аватар. / JPEG up to 128 KiB and 256 × 256 px. Send null to remove the avatar.
       responses:
         "200":
           $ref: "#/components/responses/OwnPersonProfile"
@@ -55,18 +59,18 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Активная карточка человека не привязана.
+          description: Активная карточка человека не привязана. / No active person record is linked.
         "422":
-          description: Пустое изменение, неизвестное поле, некорректное значение или попытка добавить должность.
+          description: Пустое изменение, неизвестное поле, некорректное значение или попытка добавить должность. / Empty change, unknown field, invalid value or an attempt to set a job title.
   /api/auth/me/settings:
     get:
       operationId: getOwnAccountSettings
-      summary: Прочитать действующие настройки текущего аккаунта
+      summary: Прочитать действующие настройки текущего аккаунта / Read effective settings for the current account
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Версионированные значения по умолчанию, объединённые с разреженными пользовательскими переопределениями.
+          description: Версионированные значения по умолчанию, объединённые с разреженными пользовательскими переопределениями. / Versioned defaults merged with individual user overrides.
           content:
             application/json:
               schema:
@@ -77,11 +81,16 @@ paths:
           $ref: "#/components/responses/Unavailable"
     patch:
       operationId: patchOwnAccountSettings
-      summary: Глубоко объединить настройки текущего аккаунта
+      summary: Глубоко объединить настройки текущего аккаунта / Deep-merge settings for the current account
       description: >-
         Принимает непустой частичный документ до 32768 байт. Пропущенные соседние поля сохраняются. null в
-        зарегистрированном конечном поле удаляет переопределение и возвращает версионированное значение по умолчанию. ID
-        аккаунта и незарегистрированные пространства запрещены.
+        зарегистрированном конечном поле удаляет переопределение и возвращает версионированное значение по
+        умолчанию. ID аккаунта и незарегистрированные пространства запрещены.
+
+
+        Accepts a nonempty partial document of up to 32768 bytes. Omitted sibling fields are preserved. Setting
+        a registered leaf to null removes the override and restores the versioned default. Account IDs and
+        unregistered namespaces are rejected.
       security:
         - BearerAuth: []
       requestBody:
@@ -101,26 +110,26 @@ paths:
                     show_online_status: null
       responses:
         "200":
-          description: Действующие настройки после атомарного объединения.
+          description: Действующие настройки после атомарного объединения. / Effective settings after the atomic merge.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SettingsSuccess"
         "400":
-          description: Некорректный JSON.
+          description: Некорректный JSON. / Malformed JSON.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "503":
           $ref: "#/components/responses/Unavailable"
         "413":
-          description: Содержимое превышает 32768 байт.
+          description: Содержимое превышает 32768 байт. / Payload exceeds 32768 bytes.
         "422":
-          description: Неизвестный путь, неверный тип, пустое изменение или некорректный вложенный объект.
+          description: Неизвестный путь, неверный тип, пустое изменение или некорректный вложенный объект. / Unknown path, incorrect type, empty change or invalid nested object.
   /api/auth/me/preferences:
     patch:
       operationId: patchOwnInternationalPreferences
-      summary: Сохранить язык и часовой пояс IANA текущего аккаунта
-      description: Пропущенные поля атомарно сохраняются; явный null возвращает значения сервиса по умолчанию.
+      summary: Сохранить язык и часовой пояс IANA текущего аккаунта / Save the current account's language and IANA time zone
+      description: Пропущенные поля атомарно сохраняются; явный null возвращает значения сервиса по умолчанию. / The atomic update preserves omitted fields. An explicit null restores service defaults.
       security:
         - BearerAuth: []
       requestBody:
@@ -148,7 +157,7 @@ paths:
                     - Asia/Yekaterinburg
       responses:
         "200":
-          description: Канонические предпочтения после обновления
+          description: Канонические предпочтения после обновления / Canonical preferences after the update
           content:
             application/json:
               schema:
@@ -178,11 +187,11 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "422":
-          description: Неверные или неподдерживаемые язык/часовой пояс
+          description: Неверные или неподдерживаемые язык/часовой пояс / Invalid or unsupported language or time zone
   /api/auth/me/capabilities:
     get:
       operationId: getOwnCapabilities
-      summary: Получить доступность модулей, флаги и квоты без конфигурации и списков пользователей
+      summary: Получить доступность модулей, флаги и квоты без конфигурации и списков пользователей / Read module availability, flags and quotas without configuration or user lists
       security:
         - BearerAuth: []
       parameters:
@@ -191,7 +200,7 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Ограничения установки и настройки показа. Права на операцию проверяются отдельно.
+          description: Ограничения установки и настройки показа. Права на операцию проверяются отдельно. / Installation limits and display settings. Each operation checks permissions separately.
           content:
             application/json:
               schema:
@@ -210,20 +219,20 @@ paths:
                         additionalProperties: { type: boolean }
                       limits: { type: object, additionalProperties: { type: integer, minimum: 0 } }
         "400":
-          description: Противоречивые идентификаторы организации
+          description: Противоречивые идентификаторы организации / Conflicting organization IDs
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Организация недоступна текущему пользователю
+          description: Организация недоступна текущему пользователю / The current user cannot access this organization
   /api/auth/me/consents:
     get:
       operationId: getOwnConsents
-      summary: Прочитать опубликованные определения согласий и последнюю запись каждого кода
+      summary: Прочитать опубликованные определения согласий и последнюю запись каждого кода / Read published consent definitions and the most recent record for each code
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Определения могут отсутствовать; недоступный полный текст имеет значение null
+          description: Определения могут отсутствовать; недоступный полный текст имеет значение null / Definitions may be absent. Unavailable document text is returned as null.
           content:
             application/json:
               schema:
@@ -253,7 +262,7 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "422":
-          description: Аккаунт не связан с человеком Person
+          description: Аккаунт не связан с человеком Person / No person is linked to the account
   /api/auth/me/consents/{code}:
     parameters:
       - name: code
@@ -263,11 +272,16 @@ paths:
           type: string
     post:
       operationId: grantOwnConsent
-      summary: Записать согласие с зарегистрированным документом
+      summary: Записать согласие с зарегистрированным документом / Record consent to a registered document
       description: >-
-        Браузер и приложение передают версию и хеш просмотренного документа. Сервер сверяет их
-        с опубликованным текстом. Несовпадение данных или отсутствие полного текста даёт 409.
-        Версия и SHA-256 обязательны также для прежнего маршрута. Пустой запрос отклоняется с 422.
+        Браузер и приложение передают версию и хеш просмотренного документа. Сервер сверяет их с опубликованным
+        текстом. Несовпадение данных или отсутствие полного текста даёт 409. Версия и SHA-256 обязательны также
+        для прежнего маршрута. Пустой запрос отклоняется с 422.
+
+
+        Browser and app clients supply the version and hash of the document reviewed. The server compares them
+        against the published text. Mismatches and unavailable text return 409. The earlier route also requires
+        the version and SHA-256. An empty request returns 422.
       security:
         - BearerAuth: []
       requestBody:
@@ -278,7 +292,7 @@ paths:
               $ref: "#/components/schemas/ReviewedConsent"
       responses:
         "200":
-          description: Существующее совпавшее или новое действующее согласие
+          description: Существующее совпавшее или новое действующее согласие / Matching existing consent or a newly granted active consent
           content:
             application/json:
               schema:
@@ -296,27 +310,27 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Неизвестный код согласия
+          description: Неизвестный код согласия / Unknown consent code
         "409":
-          description: Просмотренный документ изменился или недоступен
+          description: Просмотренный документ изменился или недоступен / The document reviewed has changed or is unavailable
         "422":
-          description: Неверный ввод или неподходящий аккаунт
+          description: Неверный ввод или неподходящий аккаунт / Invalid input or ineligible account
     delete:
       operationId: withdrawOwnConsent
-      summary: Отозвать активное согласие, если определение разрешает отзыв
+      summary: Отозвать активное согласие, если определение разрешает отзыв / Withdraw active consent if the definition allows withdrawal
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Согласие отозвано; запись остаётся в истории
+          description: Согласие отозвано; запись остаётся в истории / Consent withdrawn. The record remains in the history.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Нет активного согласия
+          description: Нет активного согласия / No active consent
         "422":
-          description: Отзыв запрещён или аккаунт не подходит
+          description: Отзыв запрещён или аккаунт не подходит / Withdrawal is forbidden or the account is ineligible
   /api/v2/auth/me/consents/{code}:
     parameters:
       - name: code
@@ -326,7 +340,7 @@ paths:
           type: string
     post:
       operationId: grantReviewedOwnConsent
-      summary: Подтвердить согласие с обязательной проверкой версии и SHA-256
+      summary: Подтвердить согласие с обязательной проверкой версии и SHA-256 / Confirm consent with mandatory version and SHA-256 verification
       security:
         - BearerAuth: []
       requestBody:
@@ -337,7 +351,7 @@ paths:
               $ref: "#/components/schemas/ReviewedConsent"
       responses:
         "200":
-          description: Существующее совпавшее или новое действующее согласие
+          description: Существующее совпавшее или новое действующее согласие / Matching existing consent or a newly granted active consent
           content:
             application/json:
               schema:
@@ -355,20 +369,23 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Неизвестный код согласия
+          description: Неизвестный код согласия / Unknown consent code
         "409":
-          description: Просмотренный документ изменился или недоступен
+          description: Просмотренный документ изменился или недоступен / The document reviewed has changed or is unavailable
         "422":
-          description: Неверный ввод или неподходящий аккаунт
+          description: Неверный ввод или неподходящий аккаунт / Invalid input or ineligible account
   /api/auth/me/privacy/representations/{representationId}/consents/{code}:
     parameters:
       - name: purpose
         in: query
         schema: { type: string, enum: [child-consent] }
         description: >-
-          Для child-consent требуется подтверждённое полномочие родителя, усыновителя,
-          опекуна или попечителя на соответствующее действие. Без параметра сохраняется
-          общий порядок представительства.
+          Для child-consent требуется подтверждённое полномочие родителя, усыновителя, опекуна или попечителя
+          на соответствующее действие. Без параметра сохраняется общий порядок представительства.
+
+
+          For child-consent, a parent, adoptive parent, guardian or custodian must have verified authority for
+          the action. Omitting the parameter applies the general representation rules.
       - name: code
         in: path
         required: true
@@ -382,7 +399,7 @@ paths:
           format: uuid
     post:
       operationId: grantRepresentedConsent
-      summary: Выдать согласие за представляемого с полномочием privacy.consent.grant
+      summary: Выдать согласие за представляемого с полномочием privacy.consent.grant / Grant consent for a represented person with privacy.consent.grant authority
       security:
         - BearerAuth: []
       requestBody:
@@ -393,7 +410,7 @@ paths:
               $ref: "#/components/schemas/ReviewedConsent"
       responses:
         "200":
-          description: Существующее совпавшее или новое действующее согласие
+          description: Существующее совпавшее или новое действующее согласие / Matching existing consent or a newly granted active consent
           content:
             application/json:
               schema:
@@ -411,27 +428,27 @@ paths:
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Неизвестный код согласия
+          description: Неизвестный код согласия / Unknown consent code
         "409":
-          description: Просмотренный документ изменился или недоступен
+          description: Просмотренный документ изменился или недоступен / The document reviewed has changed or is unavailable
         "422":
-          description: Неверный ввод или неподходящий аккаунт
+          description: Неверный ввод или неподходящий аккаунт / Invalid input or ineligible account
     delete:
       operationId: withdrawRepresentedConsent
-      summary: Отозвать согласие за представляемого с полномочием privacy.consent.withdraw
+      summary: Отозвать согласие за представляемого с полномочием privacy.consent.withdraw / Withdraw consent for a represented person with privacy.consent.withdraw authority
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Согласие отозвано; запись остаётся в истории
+          description: Согласие отозвано; запись остаётся в истории / Consent withdrawn. The record remains in the history.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "503":
           $ref: "#/components/responses/Unavailable"
         "404":
-          description: Нет активного согласия
+          description: Нет активного согласия / No active consent
         "422":
-          description: Отзыв запрещён или аккаунт не подходит
+          description: Отзыв запрещён или аккаунт не подходит / Withdrawal is forbidden or the account is ineligible
 components:
   securitySchemes:
     BearerAuth:
@@ -609,7 +626,7 @@ components:
               type: string
             text:
               type: string
-              description: Обычный текст, SHA-256 которого в UTF-8 совпадает с зарегистрированным хешем документа
+              description: Обычный текст, SHA-256 которого в UTF-8 совпадает с зарегистрированным хешем документа / Plain text whose UTF-8 SHA-256 matches the registered document hash
     ConsentRecord:
       type: object
       required:
@@ -650,7 +667,7 @@ components:
           type: boolean
   responses:
     OwnPersonProfile:
-      description: Профиль связанного активного человека. Должность доступна только для чтения.
+      description: Профиль связанного активного человека. Должность доступна только для чтения. / Linked active person's profile. The job title is read-only.
       content:
         application/json:
           schema:
@@ -668,13 +685,13 @@ components:
                     required: [id, givenName, familyName, middleName, displayName, birthDate, jobTitle]
                     properties:
                       id: { type: string, format: uuid }
-                      givenName: { type: string, description: После личной регистрации строка пуста до первого ввода имени. }
-                      familyName: { type: string, description: После личной регистрации строка пуста до первого ввода фамилии. }
+                      givenName: { type: string, description: "После личной регистрации строка пуста до первого ввода имени. / After personal registration this string stays empty until the first name is supplied." }
+                      familyName: { type: string, description: "После личной регистрации строка пуста до первого ввода фамилии. / After personal registration this string stays empty until the last name is supplied." }
                       middleName: { type: [string, "null"] }
                       displayName: { type: [string, "null"] }
                       birthDate: { type: [string, "null"], format: date }
                       jobTitle: { type: [string, "null"], readOnly: true }
     Unavailable:
-      description: Не удалось проверить связанную сессию Commercial. Повторите запрос после восстановления связи.
+      description: Не удалось проверить связанную сессию Commercial. Повторите запрос после восстановления связи. / The linked Commercial session could not be verified. Retry after connectivity returns.
     Unauthorized:
-      description: Сессия отсутствует, недействительна, истекла или отозвана.
+      description: Сессия отсутствует, недействительна, истекла или отозвана. / The session is missing, invalid, expired or revoked.

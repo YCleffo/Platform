@@ -1,23 +1,31 @@
 openapi: 3.0.3
 info:
-  title: Конфигурация Platform Core
+  title: Конфигурация Platform Core / Platform Core configuration
   version: 1.0.0
   description: >-
-    Жизненный цикл модулей, системные/модульные настройки, флаги, анонимная публикация и диагностика Core. Конфигурация не хранит секреты.
-    Интерфейс не обещает вычислять фактическую доступность возможностей.
+    Жизненный цикл модулей, системные/модульные настройки, флаги, анонимная публикация и диагностика Core.
+    Конфигурация не хранит секреты. Интерфейс не обещает вычислять фактическую доступность возможностей.
+
+
+    Module lifecycle, system and module settings, flags, anonymous publication and Core diagnostics. Configuration
+    stores no secrets. This interface does not compute effective feature availability.
 security:
-  - bearerAuth: {}
+  - bearerAuth: []
 paths:
   /api/core/diagnostics/disk:
     get:
       operationId: getCoreDiskCapacity
-      summary: Свободное и общее место на файловой системе Core
+      summary: Свободное и общее место на файловой системе Core / Get free and total space on the Core filesystem
       description: >-
         Требуется роль core.superadmin. Измеряется файловая система, содержащая каталог runtime процесса Core.
         Ответ не содержит путь, сведения о других файловых системах, объём S3 или квоту аккаунта.
+
+
+        Requires the core.superadmin role. Measures the filesystem containing the Core process runtime
+        directory. The response excludes paths, other filesystems, S3 capacity and account quota.
       responses:
         "200":
-          description: Измерение в байтах
+          description: Измерение в байтах / Measurement in bytes
           headers:
             Cache-Control:
               $ref: "#/components/headers/DiagnosticNoStore"
@@ -38,32 +46,32 @@ paths:
                         type: integer
                         format: int64
                         minimum: 0
-                        description: Байты, доступные процессу Core. Значение не превышает totalBytes.
+                        description: Байты, доступные процессу Core. Значение не превышает totalBytes. / Bytes available to the Core process. Never exceeds totalBytes.
                       totalBytes:
                         type: integer
                         format: int64
                         minimum: 1
         "401":
-          description: Требуется аутентификация Core
+          description: Требуется аутентификация Core / Core authentication required
           headers:
             Cache-Control:
               $ref: "#/components/headers/DiagnosticNoStore"
         "403":
-          description: У пользователя нет роли core.superadmin
+          description: У пользователя нет роли core.superadmin / The user lacks the core.superadmin role
           headers:
             Cache-Control:
               $ref: "#/components/headers/DiagnosticNoStore"
         "503":
-          description: Файловая система недоступна для измерения
+          description: Файловая система недоступна для измерения / Filesystem measurement unavailable
           headers:
             Cache-Control:
               $ref: "#/components/headers/DiagnosticNoStore"
   /api/public/config:
     get:
-      summary: Предпросмотр текущих публичных системных значений без аутентификации
+      summary: Предпросмотр текущих публичных системных значений без аутентификации / Preview current public system values without authentication
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -84,13 +92,13 @@ paths:
                       settings:
                         type: object
                         additionalProperties: {}
-      security: {}
+      security: []
   /api/core/modules:
     get:
-      summary: Список установленных модулей
+      summary: Список установленных модулей / List installed modules
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -108,20 +116,20 @@ paths:
                     items:
                       $ref: "#/components/schemas/Module"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.modules.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.modules.read. / Requires core.modules.read.
   /api/core/modules/{code}:
     get:
-      summary: Прочитать установленный модуль
+      summary: Прочитать установленный модуль / Read an installed module
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -137,14 +145,14 @@ paths:
                   data:
                     $ref: "#/components/schemas/Module"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.modules.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.modules.read. / Requires core.modules.read.
     parameters:
       - in: path
         name: code
@@ -155,10 +163,10 @@ paths:
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
   /api/core/modules/{code}/enable:
     post:
-      summary: Включить установленный модуль
+      summary: Включить установленный модуль / Enable an installed module
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -181,14 +189,14 @@ paths:
                           changed:
                             type: boolean
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.modules.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.modules.manage. / Requires core.modules.manage.
     parameters:
       - in: path
         name: code
@@ -199,10 +207,10 @@ paths:
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
   /api/core/modules/{code}/disable:
     post:
-      summary: Выключить установленный модуль
+      summary: Выключить установленный модуль / Disable an installed module
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -225,14 +233,14 @@ paths:
                           changed:
                             type: boolean
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.modules.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.modules.manage. / Requires core.modules.manage.
     parameters:
       - in: path
         name: code
@@ -243,10 +251,10 @@ paths:
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
   /api/core/settings/system:
     get:
-      summary: Список записей конфигурации
+      summary: Список записей конфигурации / List configuration entries
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -264,20 +272,20 @@ paths:
                     items:
                       $ref: "#/components/schemas/SystemSetting"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.read. / Requires core.settings.read.
   /api/core/settings/system/{key}:
     get:
-      summary: Прочитать текущее значение ключа
+      summary: Прочитать текущее значение ключа / Read the current value of a key
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -293,19 +301,19 @@ paths:
                   data:
                     $ref: "#/components/schemas/SystemSetting"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.read. / Requires core.settings.read.
     put:
-      summary: Атомарно создать или заменить запись конфигурации
+      summary: Атомарно создать или заменить запись конфигурации / Atomically create or replace a configuration entry
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -321,14 +329,14 @@ paths:
                   data:
                     $ref: "#/components/schemas/SystemSetting"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.manage. / Requires core.settings.manage.
       requestBody:
         required: true
         content:
@@ -336,10 +344,10 @@ paths:
             schema:
               $ref: "#/components/schemas/SystemSettingInput"
     delete:
-      summary: Удалить запись конфигурации
+      summary: Удалить запись конфигурации / Delete a configuration entry
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -365,14 +373,14 @@ paths:
                       key:
                         type: string
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.manage. / Requires core.settings.manage.
     parameters:
       - in: path
         name: key
@@ -383,10 +391,10 @@ paths:
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
   /api/core/modules/{moduleCode}/settings:
     get:
-      summary: Список записей конфигурации
+      summary: Список записей конфигурации / List configuration entries
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -404,14 +412,14 @@ paths:
                     items:
                       $ref: "#/components/schemas/ModuleSetting"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.read. / Requires core.settings.read.
     parameters:
       - in: path
         name: moduleCode
@@ -422,10 +430,10 @@ paths:
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
   /api/core/modules/{moduleCode}/settings/{key}:
     get:
-      summary: Прочитать текущее значение ключа
+      summary: Прочитать текущее значение ключа / Read the current value of a key
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -441,19 +449,19 @@ paths:
                   data:
                     $ref: "#/components/schemas/ModuleSetting"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.read. / Requires core.settings.read.
     put:
-      summary: Атомарно создать или заменить запись конфигурации
+      summary: Атомарно создать или заменить запись конфигурации / Atomically create or replace a configuration entry
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -469,14 +477,14 @@ paths:
                   data:
                     $ref: "#/components/schemas/ModuleSetting"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.manage. / Requires core.settings.manage.
       requestBody:
         required: true
         content:
@@ -484,10 +492,10 @@ paths:
             schema:
               $ref: "#/components/schemas/ModuleSettingInput"
     delete:
-      summary: Удалить запись конфигурации
+      summary: Удалить запись конфигурации / Delete a configuration entry
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -513,14 +521,14 @@ paths:
                       key:
                         type: string
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.settings.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.settings.manage. / Requires core.settings.manage.
     parameters:
       - in: path
         name: key
@@ -538,18 +546,18 @@ paths:
           pattern: ^[a-z0-9]+(?:[._-][a-z0-9]+)*$
   /api/core/feature-flags:
     get:
-      summary: Список конфигураций флагов возможностей
+      summary: Список конфигураций флагов возможностей / List feature flag configurations
       parameters:
         - in: query
           name: include
           required: false
-          description: С knownCodes ответ дополнительно содержит коды, которые использует эта установка Core.
+          description: С knownCodes ответ дополнительно содержит коды, которые использует эта установка Core. / With knownCodes, the response also includes the codes this Core installation uses.
           schema:
             type: string
             enum: [knownCodes]
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -579,22 +587,22 @@ paths:
                             uniqueItems: true
                             items:
                               type: string
-                            description: Коды встроенных функций и зарегистрированных модулей и плагинов независимо от их текущей доступности.
+                            description: "Коды встроенных функций и зарегистрированных модулей и плагинов независимо от их текущей доступности.\n\nCodes of built-in features, registered modules and plugins regardless of current availability."
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.feature_flags.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.feature_flags.read. / Requires core.feature_flags.read.
   /api/core/feature-flags/{code}:
     get:
-      summary: Прочитать конфигурацию флага
+      summary: Прочитать конфигурацию флага / Read a flag configuration
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -610,19 +618,19 @@ paths:
                   data:
                     $ref: "#/components/schemas/Flag"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.feature_flags.read.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.feature_flags.read. / Requires core.feature_flags.read.
     put:
-      summary: Атомарно создать или заменить конфигурацию флага
+      summary: Атомарно создать или заменить конфигурацию флага / Atomically create or replace a flag configuration
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -638,14 +646,14 @@ paths:
                   data:
                     $ref: "#/components/schemas/Flag"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.feature_flags.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.feature_flags.manage. / Requires core.feature_flags.manage.
       requestBody:
         required: true
         content:
@@ -653,10 +661,10 @@ paths:
             schema:
               $ref: "#/components/schemas/FlagInput"
     delete:
-      summary: Удалить конфигурацию флага
+      summary: Удалить конфигурацию флага / Delete a flag configuration
       responses:
         "200":
-          description: Успех
+          description: Успех / Success
           content:
             application/json:
               schema:
@@ -682,14 +690,14 @@ paths:
                       code:
                         type: string
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Доступ запрещён
+          description: Доступ запрещён / Access denied
         "404":
-          description: Неизвестный модуль, ключ или флаг
+          description: Неизвестный модуль, ключ или флаг / Unknown module, key or flag
         "422":
-          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON
-      description: Нужно разрешение core.feature_flags.manage.
+          description: Неверный ввод, похожий на секрет ключ или размер более 16384 байт JSON / Invalid input, a key resembling a secret or JSON larger than 16384 bytes
+      description: Нужно разрешение core.feature_flags.manage. / Requires core.feature_flags.manage.
     parameters:
       - in: path
         name: code
@@ -768,7 +776,7 @@ components:
         key:
           type: string
         value:
-          description: Значение JSON до 16384 байт; вложенные ключи, похожие на секреты, запрещены.
+          description: Значение JSON до 16384 байт; вложенные ключи, похожие на секреты, запрещены. / JSON value up to 16384 bytes. Nested keys resembling secrets are forbidden.
         description:
           type: string
           nullable: true
@@ -802,7 +810,7 @@ components:
         key:
           type: string
         value:
-          description: Значение JSON до 16384 байт; вложенные ключи, похожие на секреты, запрещены.
+          description: Значение JSON до 16384 байт; вложенные ключи, похожие на секреты, запрещены. / JSON value up to 16384 bytes. Nested keys resembling secrets are forbidden.
         description:
           type: string
           nullable: true
@@ -866,18 +874,22 @@ components:
               properties:
                 users:
                   type: object
-                  description: Ключом служит UUID аккаунта в нижнем регистре
+                  description: Ключом служит UUID аккаунта в нижнем регистре / Keyed by lowercase account UUID
                   additionalProperties: { type: boolean }
                 organizations:
                   type: object
-                  description: Ключом служит UUID организации в нижнем регистре
+                  description: Ключом служит UUID организации в нижнем регистре / Keyed by lowercase organization UUID
                   additionalProperties: { type: boolean }
               additionalProperties: {}
             - type: array
               maxItems: 0
           description: >-
-            Конфигурация-объект; пустой объект PHP может сериализовать как []. До 16384 байт; ключи, похожие на секреты,
-            запрещены.
+            Конфигурация-объект; пустой объект PHP может сериализовать как []. До 16384 байт; ключи, похожие
+            на секреты, запрещены.
+
+
+            Configuration object. PHP may serialize an empty object as []. Limited to 16384 bytes. Keys
+            resembling secrets are forbidden.
         description:
           type: string
           nullable: true
@@ -917,8 +929,12 @@ components:
             - type: array
               maxItems: 0
           description: >-
-            Конфигурация-объект; пустой объект PHP может сериализовать как []. До 16384 байт; ключи, похожие на секреты,
-            запрещены.
+            Конфигурация-объект; пустой объект PHP может сериализовать как []. До 16384 байт; ключи, похожие
+            на секреты, запрещены.
+
+
+            Configuration object. PHP may serialize an empty object as []. Limited to 16384 bytes. Keys
+            resembling secrets are forbidden.
         description:
           type: string
           nullable: true

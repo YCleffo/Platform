@@ -1,24 +1,35 @@
 openapi: 3.0.3
 info:
-  title: Platform Universal Workspace API
-  version: 1.2.0
+  title: API единого рабочего пространства Platform / Platform Universal Workspace API
+  version: 1.3.0
   description: >-
-    Сводка, поиск, настройки, операции и корзина используют текущий Bearer Core.
-    Для работы в организации нужны активное членство, workspace.use и доступ к ресурсу.
-    Передавайте X-Platform-Organization. Совместимые источники — X-Education-Organization,
-    organizationId в строке запроса или теле. Все явно заданные значения должны совпадать.
-    Контекст и личные настройки доступны без выбранной организации.
-    Содержимое ответов относится к текущей сессии, учётной записи и выбранной организации.
+    Сводка, поиск, настройки, операции и корзина используют текущий Bearer Core. Для работы в организации нужны
+    активное членство, workspace.use и доступ к ресурсу. Передавайте X-Platform-Organization. Совместимые источники
+    — X-Education-Organization, organizationId в строке запроса или теле. Все явно заданные значения должны
+    совпадать. Контекст и личные настройки доступны без выбранной организации. Содержимое ответов относится к
+    текущей сессии, учётной записи и выбранной организации.
+
+
+    The dashboard, search, preferences, operations and trash use the current Core bearer token. Working in an
+    organization requires active membership, workspace.use and access to the resource. Send X-Platform-Organization.
+    Compatible sources include X-Education-Organization and organizationId in the query string or body. All explicit
+    values must agree. Context and personal preferences are available without selecting an organization. Response
+    data belongs to the current session, account and selected organization.
 security:
   - bearerAuth: []
 paths:
   /api/workspace/context:
     get:
-      summary: Получить свои организации и включённые модули без выбора организации
-      description: Возвращает только активные членства пользователя. Доступ к функциям каждого модуля проверяется отдельно.
+      summary: Получить свои организации и включённые модули без выбора организации / List my organizations and enabled modules without selecting an organization
+      description: >-
+        Возвращает только активные членства пользователя. Доступ к функциям каждого модуля проверяется отдельно.
+
+
+        Returns only active memberships for the current user. Access to each module's features is checked
+        separately.
       responses:
         "200":
-          description: Активные членства текущей учётной записи Core и коды включённых модулей
+          description: Активные членства текущей учётной записи Core и коды включённых модулей / Active memberships of the current Core account and enabled module codes
           content:
             application/json:
               schema:
@@ -42,35 +53,63 @@ paths:
                             name: { type: string }
                       availableModules:
                         type: array
-                        description: Модули, доступные аккаунту или хотя бы одному из его активных членств. Выбранная организация дополнительно проверяется через /api/auth/me/capabilities.
+                        description: >-
+                          Модули, доступные аккаунту или хотя бы одному из его активных членств.
+                          Выбранная организация дополнительно проверяется через
+                          /api/auth/me/capabilities.
+
+
+                          Modules available to the account or at least one of its active
+                          memberships. The selected organization is checked separately via
+                          /api/auth/me/capabilities.
                         items: { type: string }
                       notificationsAvailable:
                         type: boolean
-                        description: Готовность уведомлений и зависимостей чата. Отображение центра уведомлений требует notifications.use.
+                        description: >-
+                          Готовность уведомлений и зависимостей чата. Отображение центра уведомлений
+                          требует notifications.use.
+
+
+                          Readiness of notifications and chat dependencies. Displaying the
+                          notification center requires notifications.use.
         "401": { $ref: '#/components/responses/Unauthenticated' }
         "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/dashboard:
     parameters:
       - $ref: '#/components/parameters/Organization'
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
     get:
-      summary: Получить сводку по доступным разделам
+      summary: Получить сводку по доступным разделам / Get an overview of accessible sections
       description: >-
-        Без параметров сводка объединяет разрешённые виджеты организации.
-        В режиме ученика или родителя возвращаются только учебные блоки и доступные уведомления.
-        Для ученика обязателен виджет education.student, для родителя education.overview.
-        Недоступные дополнительные поставщики перечислены в unavailableProviders.
+        Без параметров сводка объединяет разрешённые виджеты организации. В режиме ученика или родителя
+        возвращаются только учебные блоки и доступные уведомления. Для ученика обязателен виджет
+        education.student, для родителя education.overview. Недоступные дополнительные поставщики перечислены в
+        unavailableProviders. Заголовки виджетов, быстрые действия и системные подписи уведомлений
+        используют язык запроса. В items виджета notifications.unread поле displayTitle содержит
+        подпись для показа, а title сохраняет доступную после проверки прав тему. Для предупреждений
+        об устройствах badge содержит перевод статуса, поле status хранит его код.
+
+
+        Without parameters, the dashboard combines permitted organization widgets. Student and parent views
+        include only educational sections and accessible notifications. Students require the education.student
+        widget and parents require education.overview. Unavailable optional providers are listed in
+        unavailableProviders. Widget titles, quick action labels and system notification headings use
+        the request locale. Each notifications.unread item includes a localized displayTitle and keeps
+        the subject that the reader may access in title. Device alerts include a localized badge and
+        retain the code in status.
       parameters:
         - in: query
           name: view
-          description: Выбрать собственный учебный обзор по действующей привязке ученика.
+          description: Выбрать собственный учебный обзор по действующей привязке ученика. / Select your own learning overview using the active student link.
           schema: { type: string, enum: [student] }
         - in: query
           name: studentId
-          description: Выбрать ребёнка с подтверждённым доступом родителя. Используется отдельно от view=student.
+          description: Выбрать ребёнка с подтверждённым доступом родителя. Используется отдельно от view=student. / Select a child with verified parental access. Use separately from view=student.
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Сводка и состояние поставщиков данных
+          description: Сводка и состояние поставщиков данных / Overview and data provider status
           content:
             application/json:
               schema:
@@ -85,25 +124,44 @@ paths:
         "403": { $ref: '#/components/responses/Forbidden' }
         "404": { $ref: '#/components/responses/NotFound' }
         "422":
-          description: Одновременно переданы view=student и studentId (invalid_input) или указан некорректный UUID (invalid_uuid).
+          description: >-
+            Одновременно переданы view=student и studentId (invalid_input) или указан некорректный UUID
+            (invalid_uuid).
+
+
+            Both view=student and studentId were supplied (invalid_input), or the UUID is invalid
+            (invalid_uuid).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/search:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
     get:
-      summary: Найти доступные объекты и разделы
+      summary: Найти доступные объекты и разделы / Search accessible objects and sections
       description: >-
-        Права и доступ к ресурсу проверяются до подсчёта результатов.
-        Для перехода используйте route результата и его organizationId.
-        Уточните запрос после первых 200 совпадений.
+        Права и доступ к ресурсу проверяются до подсчёта результатов. Для перехода используйте route результата
+        и его organizationId. Уточните запрос после первых 200 совпадений. Язык запроса определяет подписи,
+        названия разделов и стандартные описания встроенных активностей. Поиск по разделам учитывает оба языка.
+
+
+        Permissions and resource access are checked before counting results. Navigate using the result's route
+        and organizationId. Refine the query after the first 200 matches. The request locale determines labels,
+        section names and default built-in activity descriptions. Section search matches both languages.
       parameters:
         - in: query
           name: q
           required: true
-          description: Поиск использует первые 200 символов после удаления крайних пробелов. Пустая строка даёт пустой результат.
+          description: >-
+            Поиск использует первые 200 символов после удаления крайних пробелов. Пустая строка даёт пустой
+            результат.
+
+
+            Search uses the first 200 characters after trimming leading and trailing whitespace. An empty
+            string returns no results.
           schema: { type: string }
         - in: query
           name: category
@@ -112,12 +170,24 @@ paths:
             личный Диск и учебные документы. Параметр files ограничивает поиск учебными файлами Storage.
             Совместимые имена users, orgs и tests соответствуют people, organizations и activities.
             Параметры students, teachers, groups, lessons и homework выбирают конкретный тип Education.
+
+
+            Omit the filter or use all to search every accessible category. The documents filter combines
+            personal Drive and educational documents. The files filter limits search to educational files in
+            Storage. The aliases users, orgs and tests correspond to people, organizations and activities.
+            Use students, teachers, groups, lessons or homework to select a specific Education type.
           schema:
             type: string
             enum: [all, sections, people, organizations, education, activities, documents, chats, messages, devices, users, orgs, tests, files, students, teachers, groups, lessons, homework]
         - in: query
           name: scope
-          description: organization и current_org выбирают текущую организацию. global и all охватывают только организации с активным членством пользователя.
+          description: >-
+            organization и current_org выбирают текущую организацию. global и all охватывают только
+            организации с активным членством пользователя.
+
+
+            organization and current_org select the current organization. global and all include only
+            organizations where the user has an active membership.
           schema: { type: string, enum: [organization, global, current_org, all], default: organization }
         - in: query
           name: limit
@@ -125,7 +195,7 @@ paths:
         - $ref: '#/components/parameters/Offset'
       responses:
         "200":
-          description: Страница результатов и счётчики доступных категорий
+          description: Страница результатов и счётчики доступных категорий / Result page and counts for accessible categories
           content:
             application/json:
               schema:
@@ -145,11 +215,17 @@ paths:
       - in: header
         name: X-Platform-Organization
         required: false
-        description: Опускается для личных настроек аккаунта. Настройки организации требуют действующего членства и права workspace.use.
+        description: >-
+          Опускается для личных настроек аккаунта. Настройки организации требуют действующего членства и права
+          workspace.use.
+
+
+          Omit for personal account preferences. Organization preferences require active membership and
+          workspace.use.
         schema: { type: string, format: uuid }
     get:
-      summary: Прочитать настройки рабочего пространства пользователя
-      description: Без организации возвращает только личные настройки текущего аккаунта.
+      summary: Прочитать настройки рабочего пространства пользователя / Read the user's workspace preferences
+      description: Без организации возвращает только личные настройки текущего аккаунта. / Without an organization, only personal preferences for the current account are returned.
       responses:
         "200": { $ref: '#/components/responses/Preferences' }
         "400": { $ref: '#/components/responses/InvalidOrganization' }
@@ -157,8 +233,14 @@ paths:
         "403": { $ref: '#/components/responses/Forbidden' }
         "503": { $ref: '#/components/responses/Unavailable' }
     put:
-      summary: Сохранить личную настройку или настройку текущей организации
-      description: Без организации укажите scope=global. Настройка организации с тем же ключом имеет приоритет при чтении этой организации.
+      summary: Сохранить личную настройку или настройку текущей организации / Save a personal or current organization preference
+      description: >-
+        Без организации укажите scope=global. Настройка организации с тем же ключом имеет приоритет при чтении
+        этой организации.
+
+
+        Use scope=global when no organization is specified. The organization preference with the same key takes
+        precedence when reading that organization's preferences.
       requestBody:
         required: true
         content:
@@ -176,14 +258,20 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Organization'
     post:
-      summary: Выполнить действие или поставить его в очередь
+      summary: Выполнить действие или поставить его в очередь / Execute or queue an action
       description: >-
         Для workspace.preference.set, notifications.mark_read, notifications.archive, trash.move и chat.pin
-        доступны все режимы. Для trash.purge и trash.empty обязательно явное подтверждение,
-        а режимы reversible и deferred запрещены. Ответ содержит саму операцию в data.
-        При deferred статус pending подтверждает только постановку в очередь.
-        Для загрузки используйте Media и POST /api/workspace/operations.
-        Вход, выход, управление сессиями, платежи и экспорт выполняют соответствующие сервисы.
+        доступны все режимы. Для trash.purge и trash.empty обязательно явное подтверждение, а режимы reversible
+        и deferred запрещены. Ответ содержит саму операцию в data. При deferred статус pending подтверждает
+        только постановку в очередь. Для загрузки используйте Media и POST /api/workspace/operations. Вход,
+        выход, управление сессиями, платежи и экспорт выполняют соответствующие сервисы.
+
+
+        All modes are available for workspace.preference.set, notifications.mark_read, notifications.archive,
+        trash.move and chat.pin. trash.purge and trash.empty require explicit confirmation and prohibit
+        reversible and deferred modes. The response contains the operation in data. In deferred mode, pending
+        confirms only that the action is queued. Use Media and POST /api/workspace/operations for uploads.
+        Sign-in, sign-out, session management, payments and exports are handled by their respective services.
       requestBody:
         required: true
         content:
@@ -222,11 +310,16 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Organization'
     get:
-      summary: Прочитать личный журнал операций в выбранной организации
+      summary: Прочитать личный журнал операций в выбранной организации / Read my operation history in the selected organization
       description: >-
-        Сначала возвращаются активные записи — pending, running и undoable до undoDeadline. За ними идёт история.
-        Обе группы сортируются по createdAt и id в убывающем порядке. Для подгрузки следующей страницы
+        Сначала возвращаются активные записи — pending, running и undoable до undoDeadline. За ними идёт
+        история. Обе группы сортируются по createdAt и id в убывающем порядке. Для подгрузки следующей страницы
         используйте offset и hasMore. Сопоставляйте ответы HTTP и события Realtime по id и revision.
+
+
+        Active entries come first, including pending, running and undoable before undoDeadline. History follows.
+        Both groups are sorted by createdAt and id in descending order. Use offset and hasMore to load the next
+        page. Match HTTP responses and Realtime events by id and revision.
       parameters:
         - name: status
           in: query
@@ -237,7 +330,7 @@ paths:
         - $ref: '#/components/parameters/Offset'
       responses:
         "200":
-          description: Личные операции, смещение и признак следующей страницы
+          description: Личные операции, смещение и признак следующей страницы / Personal operations, offset and next-page indicator
           content:
             application/json:
               schema:
@@ -253,16 +346,24 @@ paths:
         "422": { $ref: '#/components/responses/InvalidInput' }
         "503": { $ref: '#/components/responses/Unavailable' }
     post:
-      summary: Отслеживать свою загрузку Media или сохранить завершённую партию в истории
+      summary: Отслеживать свою загрузку Media или сохранить завершённую партию в истории / Track my Media upload or record a completed batch in history
       description: >-
-        Для media.asset укажите entityId принадлежащего вам ресурса или operationId ранее связанной с ним операции.
-        Сервер сверяет состояние в Media. Можно опустить status или передать ожидаемый статус.
-        Для текущей загрузки допустимы pending и running. Подтверждение, отмена и истечение срока
-        сессии обновляют связанную операцию на сервере.
-        Для workspace.upload используйте один entityId на завершённую партию и status=completed.
-        Повтор той же учётной записи в той же организации возвращает прежнюю запись.
-        Историю партии нельзя изменить через operationId. Имена файлов, payload, result и произвольная
-        диагностика клиента в журнал загрузок не переносятся.
+        Для media.asset укажите entityId принадлежащего вам ресурса или operationId ранее связанной с ним
+        операции. Сервер сверяет состояние в Media. Можно опустить status или передать ожидаемый статус. Для
+        текущей загрузки допустимы pending и running. Подтверждение, отмена и истечение срока сессии обновляют
+        связанную операцию на сервере. Для workspace.upload используйте один entityId на завершённую партию и
+        status=completed. Повтор той же учётной записи в той же организации возвращает прежнюю запись. Историю
+        партии нельзя изменить через operationId. Имена файлов, payload, result и произвольная диагностика
+        клиента в журнал загрузок не переносятся.
+
+
+        For media.asset, specify the entityId of your asset or the operationId of a previously linked operation.
+        The server verifies the state in Media. Omit status or send the expected status. Ongoing uploads accept
+        pending and running. Confirmation, cancellation and session expiry update the linked operation on the
+        server. For workspace.upload, use one entityId per completed batch and status=completed. A replay by the
+        same account in the same organization returns the existing entry. Batch history cannot be changed
+        through operationId. File names, payload, result and arbitrary client diagnostics are excluded from
+        upload history.
       requestBody:
         required: true
         content:
@@ -290,12 +391,16 @@ paths:
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
-      summary: Откатить обратимое действие в течение десяти секунд
+      summary: Откатить обратимое действие в течение десяти секунд / Undo a reversible action within ten seconds
       description: >-
-        Требуется собственная операция в статусе undoable с действующим undoDeadline.
-        При успехе статус меняется на undone. При конфликте с более свежей записью
-        или невозможности полного отката уведомлений возвращается 409 operation_conflict.
-        Изменение и запись об откате фиксируются одной транзакцией.
+        Требуется собственная операция в статусе undoable с действующим undoDeadline. При успехе статус меняется
+        на undone. При конфликте с более свежей записью или невозможности полного отката уведомлений
+        возвращается 409 operation_conflict. Изменение и запись об откате фиксируются одной транзакцией.
+
+
+        Requires your own operation with status undoable and an unexpired undoDeadline. Success sets the status
+        to undone. A conflict with a newer entry or an inability to roll back all notifications returns 409
+        operation_conflict. The change and undo record commit in one transaction.
       responses:
         "200": { $ref: '#/components/responses/Operation' }
         "400": { $ref: '#/components/responses/InvalidOrganization' }
@@ -310,10 +415,14 @@ paths:
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
-      summary: Отменить ожидающее действие или текущую загрузку
+      summary: Отменить ожидающее действие или текущую загрузку / Cancel a pending action or an ongoing upload
       description: >-
-        Ориентируйтесь на canCancel. Для операции deferred отмена доступна до фиксации результата.
-        Для media.asset запрос отменяет саму загрузку в Media. Успешный ответ содержит статус cancelled.
+        Ориентируйтесь на canCancel. Для операции deferred отмена доступна до фиксации результата. Для
+        media.asset запрос отменяет саму загрузку в Media. Успешный ответ содержит статус cancelled.
+
+
+        Check canCancel. A deferred operation can be cancelled until the result is committed. For media.asset,
+        the request cancels the upload itself in Media. Success returns status cancelled.
       responses:
         "200": { $ref: '#/components/responses/Operation' }
         "400": { $ref: '#/components/responses/InvalidOrganization' }
@@ -328,11 +437,16 @@ paths:
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
-      summary: Сразу повторить доступное отложенное действие
+      summary: Сразу повторить доступное отложенное действие / Retry an eligible deferred action immediately
       description: >-
-        Требуется canRetry у собственной операции deferred со статусом failed или cancelled.
-        Сервер заново проверяет права и выполняет действие в рамках той же записи.
-        Для повторной загрузки файла начните новую сессию Media.
+        Требуется canRetry у собственной операции deferred со статусом failed или cancelled. Сервер заново
+        проверяет права и выполняет действие в рамках той же записи. Для повторной загрузки файла начните новую
+        сессию Media.
+
+
+        Requires canRetry on your own deferred operation with status failed or cancelled. The server rechecks
+        permissions and executes the action using the same record. Start a new Media session to retry a file
+        upload.
       responses:
         "200": { $ref: '#/components/responses/Operation' }
         "400": { $ref: '#/components/responses/InvalidOrganization' }
@@ -344,13 +458,20 @@ paths:
         "503": { $ref: '#/components/responses/Unavailable' }
   /api/workspace/trash:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
     get:
-      summary: Прочитать корзину выбранной организации
+      summary: Прочитать корзину выбранной организации / Read the selected organization's trash
       description: >-
-        Обычно видны записи текущего пользователя. Администраторы Core и обладатели workspace.manage
-        могут управлять всей корзиной этой организации. Фильтры category и entityType применяются вместе.
+        Обычно видны записи текущего пользователя. Администраторы Core и обладатели workspace.manage могут
+        управлять всей корзиной этой организации. Фильтры category и entityType применяются вместе.
         Несовместимые или неизвестные значения дают пустую страницу с total=0.
+
+
+        Users normally see their own entries. Core administrators and holders of workspace.manage can manage the
+        entire organization's trash. The category and entityType filters apply together. Incompatible or unknown
+        values yield an empty page with total=0.
       parameters:
         - name: category
           in: query
@@ -358,12 +479,17 @@ paths:
             files объединяет storage.file и media.asset, documents сохраняет выбор только media.asset.
             activities и tests выбирают activity.definition, homework выбирает education.homework.
             Поддерживаются также точные типы объектов.
+
+
+            files combines storage.file and media.asset, while documents selects only media.asset.
+            activities and tests select activity.definition, and homework selects education.homework. Exact
+            entity types are also supported.
           schema:
             type: string
             enum: [all, files, documents, activities, tests, homework, storage.file, media.asset, activity.definition, activity.item, education.homework]
         - name: entityType
           in: query
-          description: Для фильтрации activity.item также принимается как имя activity.definition.
+          description: Для фильтрации activity.item также принимается как имя activity.definition. / Filtering also accepts activity.item as an alias for activity.definition.
           schema: { type: string, enum: [storage.file, media.asset, activity.definition, activity.item, education.homework] }
         - name: limit
           in: query
@@ -371,7 +497,7 @@ paths:
         - $ref: '#/components/parameters/Offset'
       responses:
         "200":
-          description: Доступные записи и число совпадений после фильтрации
+          description: Доступные записи и число совпадений после фильтрации / Accessible entries and match count after filtering
           content:
             application/json:
               schema:
@@ -387,8 +513,14 @@ paths:
         "422": { $ref: '#/components/responses/InvalidInput' }
         "503": { $ref: '#/components/responses/Unavailable' }
     post:
-      summary: Переместить объект в корзину
-      description: Поставщик соответствующего типа проверяет доступ и возможность удаления. Для обратимого действия используйте trash.move в режиме reversible.
+      summary: Переместить объект в корзину / Move an object to trash
+      description: >-
+        Поставщик соответствующего типа проверяет доступ и возможность удаления. Для обратимого действия
+        используйте trash.move в режиме reversible.
+
+
+        The provider for the corresponding type checks access and whether removal is allowed. To allow undo, use
+        trash.move in reversible mode.
       requestBody:
         required: true
         content:
@@ -401,7 +533,7 @@ paths:
                 entityId: { type: string, format: uuid }
       responses:
         "201":
-          description: Запись корзины с собственным идентификатором
+          description: Запись корзины с собственным идентификатором / Trash entry with its own identifier
           content:
             application/json:
               schema:
@@ -423,10 +555,10 @@ paths:
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     get:
-      summary: Миниатюра медиафайла в корзине для владельца файла
+      summary: Миниатюра медиафайла в корзине для владельца файла / Trash thumbnail for the media file owner
       responses:
         "200":
-          description: Готовая миниатюра с запретом кеширования
+          description: Готовая миниатюра с запретом кеширования / Ready thumbnail with caching disabled
           content:
             image/jpeg:
               schema: { type: string, format: binary }
@@ -445,10 +577,14 @@ paths:
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
-      summary: Восстановить объект по идентификатору записи корзины
+      summary: Восстановить объект по идентификатору записи корзины / Restore an object by trash entry ID
       description: >-
-        При конфликте имени или пути проверьте error.code=restore_conflict и error.meta.
-        Если пользователь согласился на предложенное переименование, повторите запрос с renameOnConflict=true.
+        При конфликте имени или пути проверьте error.code=restore_conflict и error.meta. Если пользователь
+        согласился на предложенное переименование, повторите запрос с renameOnConflict=true.
+
+
+        For a name or path conflict, check error.code=restore_conflict and error.meta. If the user accepts the
+        suggested rename, retry with renameOnConflict=true.
       requestBody:
         content:
           application/json:
@@ -458,7 +594,7 @@ paths:
                 renameOnConflict: { type: boolean, default: false }
       responses:
         "200":
-          description: Восстановленный объект и его итоговое имя
+          description: Восстановленный объект и его итоговое имя / Restored object and its final name
           content:
             application/json:
               schema:
@@ -480,11 +616,17 @@ paths:
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     delete:
-      summary: Окончательно удалить объект по идентификатору записи корзины
-      description: Необратимое удаление. Физическая очистка проверяет оставшиеся ссылки на объект после фиксации удаления в базе.
+      summary: Окончательно удалить объект по идентификатору записи корзины / Permanently delete an object by trash entry ID
+      description: >-
+        Необратимое удаление. Физическая очистка проверяет оставшиеся ссылки на объект после фиксации удаления в
+        базе.
+
+
+        Deletion is irreversible. Physical cleanup checks for remaining references after deletion commits in the
+        database.
       responses:
         "200":
-          description: Подтверждённое удаление и фактически очищенные ключи хранилища
+          description: Подтверждённое удаление и фактически очищенные ключи хранилища / Confirmed deletion and storage keys actually cleaned up
           content:
             application/json:
               schema:
@@ -505,13 +647,17 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Organization'
     post:
-      summary: Очистить личную корзину пользователя в текущей организации
+      summary: Очистить личную корзину пользователя в текущей организации / Empty my personal trash in the current organization
       description: >-
-        Даже у администратора удаляются только его личные записи на момент начала очистки, даже если
-        их больше 200. Последующие добавления сохраняются. Фильтры списка не ограничивают эту операцию.
+        Даже у администратора удаляются только его личные записи на момент начала очистки, даже если их больше
+        200. Последующие добавления сохраняются. Фильтры списка не ограничивают эту операцию.
+
+
+        Even for administrators, only their personal entries present when cleanup starts are deleted, including
+        those beyond the first 200. Later additions are preserved. List filters do not limit this operation.
       responses:
         "200":
-          description: Количество обработанных записей и фактически очищенные ключи хранилища
+          description: Количество обработанных записей и фактически очищенные ключи хранилища / Number of processed entries and storage keys actually cleaned up
           content:
             application/json:
               schema:
@@ -532,13 +678,18 @@ paths:
     parameters:
       - $ref: '#/components/parameters/Organization'
     post:
-      summary: Очистить общую корзину организации с записью в аудит
+      summary: Очистить общую корзину организации с записью в аудит / Empty the organization's shared trash and record an audit entry
       description: >-
-        Требуются активное членство в организации, действующая роль core.admin или core.superadmin
-        и явное назначение workspace.trash.empty_organization через действующую роль.
-        Неявные права суперадминистратора и workspace.manage не заменяют эти условия.
-        Удаляются все записи, явно отмеченные провайдером как общие, независимо от фильтров.
-        Личные корзины участников сохраняются.
+        Требуются активное членство в организации, действующая роль core.admin или core.superadmin и явное
+        назначение workspace.trash.empty_organization через действующую роль. Неявные права суперадминистратора
+        и workspace.manage не заменяют эти условия. Удаляются все записи, явно отмеченные провайдером как общие,
+        независимо от фильтров. Личные корзины участников сохраняются.
+
+
+        Requires active organization membership, an active core.admin or core.superadmin role and an explicit
+        workspace.trash.empty_organization grant through an active role. Implicit superadmin privileges and
+        workspace.manage do not satisfy these requirements. All entries explicitly marked as shared by the
+        provider are removed regardless of filters. Members' personal trash is preserved.
       requestBody:
         required: true
         content:
@@ -550,7 +701,7 @@ paths:
                 confirmed: { type: boolean, enum: [true] }
       responses:
         "200":
-          description: Результат очистки общей корзины
+          description: Результат очистки общей корзины / Result of emptying shared trash
           content:
             application/json:
               schema:
@@ -572,7 +723,12 @@ components:
       name: X-Platform-Organization
       in: header
       required: true
-      description: Канонический UUID активной организации. Сервер также принимает согласованные источники из описания API.
+      description: >-
+        Канонический UUID активной организации. Сервер также принимает согласованные источники из описания API.
+
+
+        Canonical UUID of the active organization. The server also accepts consistent sources listed in the API
+        description.
       schema: { type: string, format: uuid }
     Id:
       name: id
@@ -601,9 +757,9 @@ components:
               properties:
                 conflictField: { type: string }
                 existingId: { type: string, format: uuid }
-                suggestedName: { type: string, description: Свободное имя с пометкой на языке учётной записи пользователя }
+                suggestedName: { type: string, description: "Свободное имя с пометкой на языке учётной записи пользователя / Available name with a suffix in the user's account language" }
     Fields:
-      description: Объект свойств. Пустое значение также может сериализоваться как пустой массив.
+      description: Объект свойств. Пустое значение также может сериализоваться как пустой массив. / Property object. An empty value may also serialize as an empty array.
       oneOf:
         - { type: object, additionalProperties: true }
         - { type: array, maxItems: 0, items: {} }
@@ -622,7 +778,13 @@ components:
             isSuperadmin: { type: boolean }
             isOrgAdmin:
               type: boolean
-              description: Управление рабочей областью в этой организации. Права на ресурсы каждого модуля проверяются отдельно.
+              description: >-
+                Управление рабочей областью в этой организации. Права на ресурсы каждого модуля
+                проверяются отдельно.
+
+
+                Workspace management in this organization. Resource permissions are checked separately
+                for each module.
             education:
               type: object
               required: [teacher, student, parent, admin]
@@ -630,7 +792,7 @@ components:
                 teacher: { type: boolean }
                 student: { type: boolean }
                 parent: { type: boolean }
-                admin: { type: boolean, description: Признак управления рабочей областью. }
+                admin: { type: boolean, description: "Признак управления рабочей областью. / Indicates workspace management access." }
         availableModules: { type: array, items: { type: string } }
         unavailableProviders: { type: array, items: { type: string } }
         summary: { $ref: '#/components/schemas/Fields' }
@@ -675,10 +837,10 @@ components:
         category: { type: string, nullable: true }
         limit: { type: integer }
         offset: { type: integer }
-        total: { type: integer, minimum: 0, description: Все доступные совпадения до ограничения окна выдачи. }
+        total: { type: integer, minimum: 0, description: "Все доступные совпадения до ограничения окна выдачи. / All accessible matches before limiting the result window." }
         hasMore:
           type: boolean
-          description: Следующая страница доступна в пределах первых 200 результатов ранжирования.
+          description: Следующая страница доступна в пределах первых 200 результатов ранжирования. / Another page is available within the first 200 ranked results.
         facets:
           oneOf:
             - type: object
@@ -692,10 +854,10 @@ components:
             properties:
               id: { type: string }
               entityType: { type: string }
-              entityId: { type: string, description: Идентификатор объекта или код раздела. }
+              entityId: { type: string, description: "Идентификатор объекта или код раздела. / Object ID or section code." }
               category: { type: string }
               title: { type: string }
-              subtitle: { type: string }
+              subtitle: { type: string, description: "Системные подписи локализованы. Имена, пути и пользовательский текст сохраняются. / System labels use the request locale. Names, paths and user text are preserved." }
               snippet: { type: string }
               route: { type: string }
               module: { type: string }
@@ -718,7 +880,7 @@ components:
       required: [preferences, items]
       properties:
         preferences:
-          description: Словарь по ключам. Пустой словарь или последовательные числовые ключи могут сериализоваться массивом.
+          description: "Словарь по ключам. Пустой словарь или последовательные числовые ключи могут сериализоваться массивом.\n\nKeyed dictionary. An empty dictionary or consecutive numeric keys may serialize as an array."
           oneOf:
             - { type: object, additionalProperties: true }
             - { type: array, items: {} }
@@ -739,15 +901,26 @@ components:
       type: string
       enum: [immediate, reversible, deferred, background, irreversible, confirmed]
       description: >-
-        По умолчанию выбран immediate. Режимы immediate и background выполняют действие сразу. Завершённый эффект получает completed.
-        reversible сразу применяет эффект и открывает окно undoable на 10 секунд.
+        По умолчанию выбран immediate. Режимы immediate и background выполняют действие сразу. Завершённый
+        эффект получает completed. reversible сразу применяет эффект и открывает окно undoable на 10 секунд.
         deferred создаёт pending до executeAt. Для confirmed и irreversible нужно явное подтверждение.
+
+
+        The default is immediate. Both immediate and background execute the action right away. A finished action
+        receives completed. reversible applies the change immediately and opens a 10-second undoable window.
+        deferred creates a pending entry until executeAt. confirmed and irreversible require explicit
+        confirmation.
     ActionInput:
       type: object
       description: >-
-        Для workspace.preference.set передайте key и value. Для уведомлений передайте ids или entityId.
-        Для chat.pin укажите roomId или entityId комнаты, а также messageId закрепляемого сообщения.
-        Явное значение null у messageId снимает закрепление.
+        Для workspace.preference.set передайте key и value. Для уведомлений передайте ids или entityId. Для
+        chat.pin укажите roomId или entityId комнаты, а также messageId закрепляемого сообщения. Явное значение
+        null у messageId снимает закрепление.
+
+
+        For workspace.preference.set, supply key and value. For notifications, supply ids or entityId. For
+        chat.pin, provide the room's roomId or entityId and the messageId to pin. An explicit null messageId
+        unpins the message.
       properties:
         key: { $ref: '#/components/schemas/PreferenceKey' }
         value: {}
@@ -758,10 +931,16 @@ components:
     ActionRequest:
       type: object
       description: >-
-        Канонические поля — actionKey, payload, entityType, entityId и confirmDangerous.
-        Для совместимости поддерживаются actionCode, params, targetType, targetId и confirmed соответственно.
-        Для trash.move требуется тип и UUID объекта, для trash.purge требуется UUID записи корзины.
-        Для trash.empty подтверждается удаление только личных записей текущей организации.
+        Канонические поля — actionKey, payload, entityType, entityId и confirmDangerous. Для совместимости
+        поддерживаются actionCode, params, targetType, targetId и confirmed соответственно. Для trash.move
+        требуется тип и UUID объекта, для trash.purge требуется UUID записи корзины. Для trash.empty
+        подтверждается удаление только личных записей текущей организации.
+
+
+        Canonical fields are actionKey, payload, entityType, entityId and confirmDangerous. Compatible aliases
+        are actionCode, params, targetType, targetId and confirmed respectively. trash.move requires the object
+        type and UUID. trash.purge requires the trash entry UUID. trash.empty confirms removal of personal
+        entries in the current organization only.
       anyOf:
         - required: [actionKey]
         - required: [actionCode]
@@ -783,12 +962,16 @@ components:
       maxLength: 80
       pattern: '^[a-z0-9]+([._-][a-z0-9]+)*$'
       not: { enum: [workspace.upload] }
-      description: Значение workspace.upload зарезервировано для записи партии через POST /operations.
+      description: Значение workspace.upload зарезервировано для записи партии через POST /operations. / workspace.upload is reserved for recording a batch via POST /operations.
     TrackMedia:
       type: object
       description: >-
-        Отслеживание собственного ресурса Media. Если указаны оба идентификатора, они должны относиться к одной загрузке.
-        В запросе по операции допустимо совместимое имя id вместо operationId.
+        Отслеживание собственного ресурса Media. Если указаны оба идентификатора, они должны относиться к одной
+        загрузке. В запросе по операции допустимо совместимое имя id вместо operationId.
+
+
+        Track your own Media asset. If both identifiers are supplied, they must refer to the same upload. When
+        querying by operation, id is accepted as an alias for operationId.
       anyOf:
         - required: [entityId]
         - required: [operationId]
@@ -810,22 +993,26 @@ components:
       properties:
         actionKey: { type: string, enum: [media.upload], default: media.upload }
         entityType: { type: string, enum: [workspace.upload] }
-        entityId: { type: string, format: uuid, description: Стабильный идентификатор партии. }
+        entityId: { type: string, format: uuid, description: "Стабильный идентификатор партии. / Stable batch identifier." }
         status: { type: string, enum: [completed] }
     OperationStatus:
       type: string
       enum: [pending, running, undoable, committed, completed, undone, cancelled, failed]
       description: >-
-        committed означает истечение окна обратимого действия, undone — успешный откат.
-        completed подтверждает завершение операции или регистрацию завершённой партии.
-        pending и running обозначают незавершённую работу.
+        committed означает истечение окна обратимого действия, undone — успешный откат. completed подтверждает
+        завершение операции или регистрацию завершённой партии. pending и running обозначают незавершённую
+        работу.
+
+
+        committed means the undo window has expired and undone indicates successful rollback. completed confirms
+        operation completion or registration of a finished batch. pending and running indicate unfinished work.
     Operation:
       type: object
       required: [id, organizationId, actionKey, entityType, mode, status, revision, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         organizationId: { type: string, format: uuid }
-        actionKey: { type: string, description: Код исходного действия или media.upload. }
+        actionKey: { type: string, description: "Код исходного действия или media.upload. / Original action code or media.upload." }
         entityType: { type: string }
         entityId: { type: string, format: uuid, nullable: true }
         mode: { $ref: '#/components/schemas/ActionMode' }
@@ -837,7 +1024,7 @@ components:
         updatedAt: { type: string }
         finalizedAt: { type: string, nullable: true }
         errorCode: { type: string, nullable: true }
-        errorMessage: { type: string, nullable: true, description: Показывайте локализованный текст по коду errorCode. }
+        errorMessage: { type: string, nullable: true, description: "Показывайте локализованный текст по коду errorCode. / Display localized text based on errorCode." }
         canCancel: { type: boolean }
         canRetry: { type: boolean }
         accountId: { type: string, format: uuid }
@@ -860,14 +1047,14 @@ components:
       type: object
       required: [id, organizationId, entityType, entityId, title, restoreStatus, deletedAt, expiresAt]
       properties:
-        id: { type: string, format: uuid, description: Идентификатор записи корзины. }
+        id: { type: string, format: uuid, description: "Идентификатор записи корзины. / Trash entry ID." }
         organizationId: { type: string, format: uuid }
         entityType: { $ref: '#/components/schemas/TrashEntityType' }
-        entityId: { type: string, format: uuid, description: Идентификатор исходного объекта. }
+        entityId: { type: string, format: uuid, description: "Идентификатор исходного объекта. / Original object ID." }
         moduleCode: { type: string }
         title: { type: string }
-        subtitle: { type: string }
-        deletedByAccountId: { type: [string, "null"], format: uuid }
+        subtitle: { type: string, description: "Подпись активности, медиафайла или домашнего задания формируется из сохранённых метаданных на языке запроса. / Activity, media and homework labels are rendered from the stored metadata in the request locale." }
+        deletedByAccountId: { type: string, nullable: true, format: uuid }
         deletedByPersonId: { type: string, format: uuid, nullable: true }
         deletedAt: { type: string }
         expiresAt: { type: string }
@@ -875,14 +1062,20 @@ components:
         metadata: { $ref: '#/components/schemas/Fields' }
         thumbnailAvailable:
           type: boolean
-          description: В списке отмечает готовую миниатюру медиа, доступную владельцу. При отсутствии поля используйте значок типа файла.
+          description: >-
+            В списке отмечает готовую миниатюру медиа, доступную владельцу. При отсутствии поля используйте
+            значок типа файла.
+
+
+            In a list, indicates a ready media thumbnail accessible to the owner. Use a file-type icon if
+            the field is absent.
     TrashPage:
       type: object
       required: [items, total, hasMore, offset]
       properties:
         canEmptyOrganizationTrash:
           type: boolean
-          description: Доступна отдельная очистка общей корзины и в выборке есть общие записи.
+          description: Доступна отдельная очистка общей корзины и в выборке есть общие записи. / Separate shared trash cleanup is available and the selection contains shared entries.
         items:
           type: array
           items: { $ref: '#/components/schemas/TrashItem' }
@@ -896,7 +1089,7 @@ components:
         id: { type: string, format: uuid }
         entityType: { $ref: '#/components/schemas/TrashEntityType' }
         entityId: { type: string, format: uuid }
-        restoredTitle: { type: string, description: Итоговое название после восстановления. Для файлов без пути к каталогу. }
+        restoredTitle: { type: string, description: "Итоговое название после восстановления. Для файлов без пути к каталогу. / Final name after restore. For files, the directory path is omitted." }
         renamed: { type: boolean }
         restoreStatus: { type: string, enum: [restored] }
     PurgeResult:
@@ -919,6 +1112,10 @@ components:
       description: >-
         Текущее состояние операции. Для интерфейса используйте статус, сроки, canCancel, canRetry и revision.
         Данные для отката хранятся на сервере. События Realtime опускают payload и result.
+
+
+        Current operation state. Use status, deadlines, canCancel, canRetry and revision in the UI. Undo data
+        stays on the server. Realtime events omit payload and result.
       content:
         application/json:
           schema:
@@ -928,7 +1125,7 @@ components:
               status: { type: string, enum: [success] }
               data: { $ref: '#/components/schemas/Operation' }
     Preferences:
-      description: Настройки организации имеют приоритет над глобальными. В items сохранены оба значения.
+      description: Настройки организации имеют приоритет над глобальными. В items сохранены оба значения. / Organization preferences override global ones. Both values are retained in items.
       content:
         application/json:
           schema:
@@ -942,12 +1139,19 @@ components:
       description: >-
         Организация не указана, контекст задан неверно или источники расходятся (missing_organization_header,
         invalid_organization_context, conflicting_organization_context).
+
+
+        The organization is missing, the context is invalid or the sources disagree
+        (missing_organization_header, invalid_organization_context, conflicting_organization_context).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Unauthenticated:
       description: >-
         Сессия Core отсутствует, истекла или отозвана (auth.required).
+
+
+        The Core session is missing, expired or revoked (auth.required).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -955,6 +1159,10 @@ components:
       description: >-
         Недостаточно прав, нет активного членства в организации или доступ к объекту запрещён (access_denied,
         organization_access_denied).
+
+
+        Insufficient permissions, no active organization membership or access to the object is denied
+        (access_denied, organization_access_denied).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -963,6 +1171,11 @@ components:
         Объект не найден или недоступен. Возможны not_found, operation_not_found, trash_item_not_found,
         source_entity_missing и module_unavailable. Для действий с уведомлениями not_found означает, что ни одну
         доступную запись изменить не удалось.
+
+
+        The object was not found or is inaccessible. Possible codes are not_found, operation_not_found,
+        trash_item_not_found, source_entity_missing and module_unavailable. For notification actions, not_found
+        means no accessible entry could be changed.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -973,6 +1186,13 @@ components:
         и operation_not_undoable. Для корзины возможны already_trashed, restore_conflict, quota_exceeded,
         activity_active_cannot_trash, homework_active_cannot_trash, trash_item_not_restorable и
         trash_item_already_finalized. При restore_conflict проверьте error.meta.
+
+
+        The state has changed. Operation codes include operation_status_conflict, operation_state_conflict,
+        operation_conflict, operation_cannot_cancel, operation_cannot_retry, already_undone, undo_window_expired
+        and operation_not_undoable. Trash codes include already_trashed, restore_conflict, quota_exceeded,
+        activity_active_cannot_trash, homework_active_cannot_trash, trash_item_not_restorable and
+        trash_item_already_finalized. For restore_conflict, check error.meta.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -982,6 +1202,12 @@ components:
         unsupported_action_key, invalid_action_mode, action_mode_not_allowed, confirmation_required,
         invalid_delay_seconds, trash_id_required, entity_required, notification_id_required, room_id_required и
         unsupported_trash_entity_type.
+
+
+        Possible codes include invalid_uuid, invalid_preference_key, invalid_operation, invalid_action_key,
+        unsupported_action_key, invalid_action_mode, action_mode_not_allowed, confirmation_required,
+        invalid_delay_seconds, trash_id_required, entity_required, notification_id_required, room_id_required
+        and unsupported_trash_entity_type.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -989,6 +1215,10 @@ components:
       description: >-
         Временно недоступна проверка связанной сессии (auth.login_unavailable) или хранилище
         (storage_unavailable). Перед повтором изменения сверьте текущее состояние.
+
+
+        Linked session verification (auth.login_unavailable) or storage (storage_unavailable) is temporarily
+        unavailable. Check current state before retrying a change.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

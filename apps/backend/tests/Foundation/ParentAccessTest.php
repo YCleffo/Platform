@@ -13,6 +13,7 @@ use App\Core\Module\Application\ModuleRepository;
 use App\Activity\Application\DefaultActivityDomainPolicy;
 use App\Chat\Application\ChatService;
 use App\Shared\Application\HttpError;
+use App\Tests\Support\OpenApiResponse;
 use App\Notifications\Application\NotificationRequest;
 use App\Notifications\Application\NotificationsService;
 use App\Core\Auth\Application\AuthenticatedIdentity;
@@ -88,6 +89,7 @@ final class ParentAccessTest extends HomeworkFixture
         $this->sameResponse($result, $this->education->write('student_finish_attempt', $this->learner['scope'], ['answers' => $answers], $logic['attempt']['id']));
         $period = ['from' => gmdate('Y-m-d', time() - 86400),'to' => gmdate('Y-m-d', time() + 86400)];
         $progress = $this->parents->read('progress', $scope, $period);
+        OpenApiResponse::assertComponent('education-parent.yaml', 'Progress', $progress);
         self::assertSame(1, $progress['activityProgress']['typing']['attempts']);
         self::assertSame(1, $progress['activityProgress']['logic']['attempts']);
         self::assertEquals($result['score'], $progress['activityProgress']['logic']['bestScore']);

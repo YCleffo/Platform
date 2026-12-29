@@ -1,24 +1,24 @@
 openapi: 3.1.0
 info:
-  title: Platform Superadmin Organizations & Accounts API
+  title: API организаций и учётных записей для суперадминистратора Platform / Platform Superadmin Organizations & Accounts API
   version: 1.2.0
-  description: Организации, физические лица, учётные записи и журнал действий Core.
+  description: Организации, физические лица, учётные записи и журнал действий Core. / Organizations, people, accounts and the Core audit log.
 paths:
   /api/core/audit-events:
     get:
       operationId: listCoreAuditEvents
-      summary: Просмотреть журнал действий по убыванию номера записи
-      description: Требуется роль core.superadmin.
+      summary: Просмотреть журнал действий по убыванию номера записи / Read the audit log in descending entry number order
+      description: Требуется роль core.superadmin. / Requires the core.superadmin role.
       security: [{ BearerAuth: [] }]
       parameters:
-        - { in: query, name: action, description: Буквальный префикс кода действия., schema: { type: string, maxLength: 180, pattern: '^[^\x00-\x1F\x7F]*$' } }
+        - { in: query, name: action, description: "Буквальный префикс кода действия. / Literal action code prefix.", schema: { type: string, maxLength: 180, pattern: '^[^\x00-\x1F\x7F]*$' } }
         - { in: query, name: success, schema: { type: boolean } }
         - { in: query, name: actorAccountId, schema: { type: string, format: uuid } }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
         '200':
-          description: Страница событий с учётом всех фильтров.
+          description: Страница событий с учётом всех фильтров. / Page of events matching all filters.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditPage' }
@@ -28,8 +28,14 @@ paths:
   /api/core/accounts/{id}/invite:
     post:
       operationId: inviteCoreAccount
-      summary: Отправить приглашение для активации учётной записи
-      description: Требуется core.accounts.manage. При стороннем сборе адреса отсутствие политики administrator_invitation отменяет запись и возвращает 503 privacy.collection_notice_missing.
+      summary: Отправить приглашение для активации учётной записи / Send an account activation invitation
+      description: >-
+        Требуется core.accounts.manage. При стороннем сборе адреса отсутствие политики administrator_invitation
+        отменяет запись и возвращает 503 privacy.collection_notice_missing.
+
+
+        Requires core.accounts.manage. When an address is obtained from a third party, a missing
+        administrator_invitation policy aborts the write and returns 503 privacy.collection_notice_missing.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/EntityId' }
@@ -40,7 +46,7 @@ paths:
             schema: { $ref: '#/components/schemas/Invitation' }
       responses:
         '202':
-          description: Приглашение поставлено в очередь.
+          description: Приглашение поставлено в очередь. / Invitation queued.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InvitationResult' }
@@ -55,15 +61,15 @@ paths:
   /api/core/persons:
     get:
       operationId: listCorePersons
-      summary: Получить список физических лиц
-      description: Требуется core.persons.read.
+      summary: Получить список физических лиц / List people
+      description: Требуется core.persons.read. / Requires core.persons.read.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Offset' }
       responses:
         '200':
-          description: Страница карточек.
+          description: Страница карточек. / Page of person records.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PersonPage' }
@@ -72,8 +78,8 @@ paths:
         '422': { $ref: '#/components/responses/InvalidInput' }
     post:
       operationId: createCorePerson
-      summary: Зарегистрировать физическое лицо
-      description: Требуется core.persons.manage.
+      summary: Зарегистрировать физическое лицо / Register a person
+      description: Требуется core.persons.manage. / Requires core.persons.manage.
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true
@@ -88,8 +94,8 @@ paths:
   /api/core/persons/{id}/archive:
     post:
       operationId: archiveCorePerson
-      summary: Архивировать карточку физического лица
-      description: Требуется core.persons.manage.
+      summary: Архивировать карточку физического лица / Archive a person record
+      description: Требуется core.persons.manage. / Requires core.persons.manage.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/EntityId' }
@@ -103,14 +109,14 @@ paths:
   /api/core/persons/{id}/contacts:
     get:
       operationId: listCorePersonContacts
-      summary: Получить контакты физического лица
-      description: Требуется core.persons.read.
+      summary: Получить контакты физического лица / Get a person's contacts
+      description: Требуется core.persons.read. / Requires core.persons.read.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/EntityId' }
       responses:
         '200':
-          description: Все доступные контакты.
+          description: Все доступные контакты. / All accessible contacts.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContactList' }
@@ -120,8 +126,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       operationId: createCorePersonContact
-      summary: Добавить контакт физического лица
-      description: Требуется core.persons.manage.
+      summary: Добавить контакт физического лица / Add a contact for a person
+      description: Требуется core.persons.manage. / Requires core.persons.manage.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/EntityId' }
@@ -132,7 +138,7 @@ paths:
             schema: { $ref: '#/components/schemas/NewContact' }
       responses:
         '201':
-          description: Контакт добавлен.
+          description: Контакт добавлен. / Contact added.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContactResult' }
@@ -145,8 +151,8 @@ paths:
   /api/core/persons/{id}:
     get:
       operationId: getCorePerson
-      summary: Получить карточку физического лица
-      description: Требуется core.persons.read.
+      summary: Получить карточку физического лица / Get a person record
+      description: Требуется core.persons.read. / Requires core.persons.read.
       security: [{ BearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/EntityId' }
@@ -159,8 +165,13 @@ paths:
     patch:
       operationId: patchCorePerson
       security: [{ BearerAuth: [] }]
-      summary: Изменить карточку человека
-      description: Требуется core.persons.manage. Изменять собственную должность в этом методе может только core.superadmin.
+      summary: Изменить карточку человека / Update a person record
+      description: >-
+        Требуется core.persons.manage. Изменять собственную должность в этом методе может только
+        core.superadmin.
+
+
+        Requires core.persons.manage. Only a core.superadmin may update their own job title through this method.
       parameters:
         - in: path
           name: id
@@ -185,23 +196,29 @@ paths:
         "200":
           $ref: '#/components/responses/PersonRecord'
         "401":
-          description: Требуется аутентификация.
+          description: Требуется аутентификация. / Authentication required.
         "403":
-          description: Недостаточно прав или должность защищена от самостоятельного изменения.
+          description: Недостаточно прав или должность защищена от самостоятельного изменения. / Insufficient permissions or protected self-service job title change.
         "404":
-          description: Карточка не найдена или архивирована.
+          description: Карточка не найдена или архивирована. / Person record not found or archived.
         "422":
-          description: Некорректное поле.
+          description: Некорректное поле. / Invalid field.
   /api/core/organizations:
     get:
       operationId: listOrganizations
-      summary: Список доступных активных организаций Core
-      description: Суперадминистратор видит активные организации, остальные аккаунты видят организации своих активных членств. Возвращается массив без пагинации, до 1000 записей по коду организации.
+      summary: Список доступных активных организаций Core / List accessible active Core organizations
+      description: >-
+        Суперадминистратор видит активные организации, остальные аккаунты видят организации своих активных
+        членств. Возвращается массив без пагинации, до 1000 записей по коду организации.
+
+
+        Superadmins see all active organizations. Other accounts see organizations with active memberships.
+        Returns an unpaginated array of up to 1000 entries ordered by organization code.
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Список организаций
+          description: Список организаций / Organization list
           content:
             application/json:
               schema:
@@ -215,7 +232,7 @@ paths:
                           $ref: "#/components/schemas/Organization"
     post:
       operationId: createOrganization
-      summary: Создать новую организацию
+      summary: Создать новую организацию / Create an organization
       security:
         - BearerAuth: []
       requestBody:
@@ -237,7 +254,7 @@ paths:
                   pattern: '^[a-z0-9]+([._-][a-z0-9]+)*$'
       responses:
         "201":
-          description: Организация создана
+          description: Организация создана / Organization created
           content:
             application/json:
               schema:
@@ -249,14 +266,29 @@ paths:
   /api/core/organizations/page:
     get:
       operationId: pageOrganizations
-      summary: Постраничный список организаций для панели Core
-      description: Поиск и сортировка выполняются до пагинации. Список и общее число учитывают действующие членства и ограничения обработки данных. Доступ суперадминистратора и разрешение core.organizations.read не меняются.
+      summary: Постраничный список организаций для панели Core / Paginated organization list for the Core console
+      description: >-
+        Поиск и сортировка выполняются до пагинации. Список и общее число учитывают действующие членства и
+        ограничения обработки данных. Доступ суперадминистратора и разрешение core.organizations.read не
+        меняются.
+
+
+        Search and sorting precede pagination. Both the list and total respect active memberships and data
+        processing restrictions. Superadmin access and the core.organizations.read permission remain unchanged.
       security:
         - BearerAuth: []
       parameters:
         - name: restorePreferences
           in: query
-          description: При значении 1 сервер заполняет неуказанные параметры сохранённой сортировкой и пагинацией и возвращает глобальные настройки текущего аккаунта. Если сохранённая страница исчезла, сервер возвращает последнюю доступную.
+          description: >-
+            При значении 1 сервер заполняет неуказанные параметры сохранённой сортировкой и пагинацией и
+            возвращает глобальные настройки текущего аккаунта. Если сохранённая страница исчезла, сервер
+            возвращает последнюю доступную.
+
+
+            Set to 1 to fill omitted sorting and pagination parameters from saved preferences and return the
+            current account's global settings. If the saved page no longer exists, the server returns the
+            last available page.
           schema: { type: integer, enum: [1] }
         - name: limit
           in: query
@@ -266,7 +298,7 @@ paths:
           schema: { type: integer, minimum: 0, default: 0 }
         - name: q
           in: query
-          description: Подстрока названия или кода организации без учёта регистра.
+          description: Подстрока названия или кода организации без учёта регистра. / Case-insensitive substring of the organization name or code.
           schema: { type: string, maxLength: 160 }
         - name: sort
           in: query
@@ -276,7 +308,7 @@ paths:
           schema: { type: string, enum: [asc, desc], default: asc }
       responses:
         "200":
-          description: Страница и число доступных записей по запросу.
+          description: Страница и число доступных записей по запросу. / Page and count of accessible records matching the query.
           content:
             application/json:
               schema:
@@ -302,19 +334,24 @@ paths:
                           workspacePreferences:
                             $ref: "./workspace.yaml#/components/schemas/WorkspacePreferences"
         "401":
-          description: Требуется сессия Core.
+          description: Требуется сессия Core. / Core session required.
         "403":
-          description: Нет разрешения на чтение организаций.
+          description: Нет разрешения на чтение организаций. / No permission to read organizations.
         "422":
-          description: Неподдерживаемые параметры поиска, сортировки или пагинации.
+          description: Неподдерживаемые параметры поиска, сортировки или пагинации. / Unsupported search, sort or pagination parameters.
   /api/core/organizations/{id}/members:
     get:
       operationId: listOrganizationMembers
-      summary: Список участников организации
-      description: >
-        С limit или offset возвращает страницу видимых записей в порядке joinedAt и id.
-        Без параметров сохраняется массив до 1000 записей с общим числом в X-Total-Count.
-        Если есть продолжение, ссылка Link ведёт на следующую страницу.
+      summary: Список участников организации / List organization members
+      description: >-
+        С limit или offset возвращает страницу видимых записей в порядке joinedAt и id. Без параметров
+        сохраняется массив до 1000 записей с общим числом в X-Total-Count. Если есть продолжение, ссылка Link
+        ведёт на следующую страницу.
+
+
+        With limit or offset, returns a page of visible entries ordered by joinedAt and id. Without these
+        parameters, returns an array of up to 1000 entries and the total in X-Total-Count. If there are more
+        entries, the Link header points to the next page.
       security:
         - BearerAuth: []
       parameters:
@@ -328,7 +365,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200":
-          description: Участники
+          description: Участники / Members
           headers:
             X-Total-Count:
               schema: { type: integer, minimum: 0 }
@@ -358,7 +395,7 @@ paths:
                                 $ref: "#/components/schemas/Pagination"
     post:
       operationId: addOrganizationMember
-      summary: Добавить участника в организацию
+      summary: Добавить участника в организацию / Add a member to the organization
       security:
         - BearerAuth: []
       parameters:
@@ -382,7 +419,7 @@ paths:
                   format: uuid
       responses:
         "201":
-          description: Участник добавлен
+          description: Участник добавлен / Member added
           content:
             application/json:
               schema:
@@ -390,7 +427,7 @@ paths:
   /api/core/organizations/{id}/members/{personId}/leave:
     post:
       operationId: removeOrganizationMember
-      summary: Исключить участника из организации
+      summary: Исключить участника из организации / Remove a member from the organization
       security:
         - BearerAuth: []
       parameters:
@@ -408,7 +445,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Действующее членство завершено
+          description: Действующее членство завершено / Active membership ended
           content:
             application/json:
               schema:
@@ -416,17 +453,29 @@ paths:
   /api/core/accounts:
     get:
       operationId: listPlatformAccounts
-      summary: Глобальный реестр аккаунтов пользователей
+      summary: Глобальный реестр аккаунтов пользователей / Global user account directory
       security:
         - BearerAuth: []
       parameters:
         - name: includeStatusCounts
           in: query
-          description: При значении `1` вернуть количество неархивных аккаунтов по каждому статусу с учётом поиска, до пагинации.
+          description: >-
+            При значении `1` вернуть количество неархивных аккаунтов по каждому статусу с учётом поиска, до
+            пагинации.
+
+
+            Set to `1` to return non-archived account counts for each status after search and before
+            pagination.
           schema: { type: string, enum: ['1'] }
         - name: q
           in: query
-          description: Подстрока названия или идентификатора учётной записи без учёта регистра. Отбор применяется до пагинации и подсчёта общего числа записей.
+          description: >-
+            Подстрока названия или идентификатора учётной записи без учёта регистра. Отбор применяется до
+            пагинации и подсчёта общего числа записей.
+
+
+            Case-insensitive substring of the account name or identifier. Filtering precedes pagination and
+            counting.
           schema: { type: string, maxLength: 160 }
         - name: limit
           in: query
@@ -443,7 +492,7 @@ paths:
             default: 0
       responses:
         "200":
-          description: Страница неархивированных учётных записей Core
+          description: Страница неархивированных учётных записей Core / Page of non-archived Core accounts
           content:
             application/json:
               schema:
@@ -462,7 +511,7 @@ paths:
                             $ref: "#/components/schemas/Pagination"
                           statusCounts:
                             type: array
-                            description: Присутствует при `includeStatusCounts=1`. Сумма значений совпадает с `pagination.total`.
+                            description: Присутствует при `includeStatusCounts=1`. Сумма значений совпадает с `pagination.total`. / Present with `includeStatusCounts=1`. The values sum to `pagination.total`.
                             items:
                               type: object
                               required: [status, count]
@@ -474,8 +523,8 @@ paths:
                                   minimum: 1
     post:
       operationId: createPlatformAccount
-      summary: Создать учётную запись Core
-      description: Для человеческой учётной записи требуется идентификатор уже существующего Person.
+      summary: Создать учётную запись Core / Create a Core account
+      description: Для человеческой учётной записи требуется идентификатор уже существующего Person. / A human account requires an existing Person ID.
       security:
         - BearerAuth: []
       requestBody:
@@ -498,7 +547,7 @@ paths:
                   maxLength: 160
       responses:
         "201":
-          description: Учётная запись создана
+          description: Учётная запись создана / Account created
           content:
             application/json:
               schema:
@@ -506,7 +555,7 @@ paths:
   /api/core/accounts/{id}:
     get:
       operationId: getPlatformAccount
-      summary: Детальный профиль пользователя
+      summary: Детальный профиль пользователя / Detailed user profile
       security:
         - BearerAuth: []
       parameters:
@@ -518,7 +567,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Карточка аккаунта
+          description: Карточка аккаунта / Account details
           content:
             application/json:
               schema:
@@ -526,7 +575,7 @@ paths:
   /api/core/accounts/{id}/approve:
     post:
       operationId: approveAccount
-      summary: Одобрить регистрацию аккаунта
+      summary: Одобрить регистрацию аккаунта / Approve account registration
       security:
         - BearerAuth: []
       parameters:
@@ -542,7 +591,7 @@ paths:
   /api/core/accounts/{id}/disable:
     post:
       operationId: disableAccount
-      summary: Заблокировать аккаунт
+      summary: Заблокировать аккаунт / Block an account
       security:
         - BearerAuth: []
       parameters:
@@ -558,7 +607,7 @@ paths:
   /api/core/accounts/{id}/enable:
     post:
       operationId: enableAccount
-      summary: Разблокировать аккаунт
+      summary: Разблокировать аккаунт / Unblock an account
       security:
         - BearerAuth: []
       parameters:
@@ -574,7 +623,7 @@ paths:
   /api/core/accounts/{id}/archive:
     post:
       operationId: archiveAccount
-      summary: Архивация аккаунта
+      summary: Архивация аккаунта / Archive an account
       security:
         - BearerAuth: []
       parameters:
@@ -604,52 +653,52 @@ components:
       schema: { type: integer, minimum: 0, default: 0 }
   responses:
     PersonRecord:
-      description: Карточка физического лица.
+      description: Карточка физического лица. / Person details.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/PersonResult' }
     InvalidId:
-      description: Некорректный идентификатор.
+      description: Некорректный идентификатор. / Invalid ID.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     Unauthorized:
-      description: Необходима авторизация.
+      description: Необходима авторизация. / Authorization required.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     Forbidden:
-      description: Недостаточно прав.
+      description: Недостаточно прав. / Insufficient permissions.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     NotFound:
-      description: Запись не найдена.
+      description: Запись не найдена. / Record not found.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     Conflict:
-      description: Конфликт состояния или дублирование записи.
+      description: Конфликт состояния или дублирование записи. / State conflict or duplicate record.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     InvalidInput:
-      description: Запрос не прошёл проверку.
+      description: Запрос не прошёл проверку. / Request validation failed.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     RateLimited:
-      description: Превышен лимит попыток.
+      description: Превышен лимит попыток. / Attempt limit exceeded.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     Unavailable:
-      description: Отправка временно недоступна.
+      description: Отправка временно недоступна. / Delivery temporarily unavailable.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CoreError' }
     AccountLifecycleChanged:
-      description: Текущее состояние аккаунта и количество завершённых сессий
+      description: Текущее состояние аккаунта и количество завершённых сессий / Current account status and number of sessions terminated
       content:
         application/json:
           schema:
@@ -699,11 +748,16 @@ components:
         metadata:
           type: object
           description: >-
-            Для новых событий core.rbac.permissions_updated возвращаются код роли roleCode,
-            итоговое число разрешений permissionCount и числа выданных и снятых разрешений
-            grantedCount и revokedCount. При единичном изменении соответствующего вида
-            grantedPermission или revokedPermission содержит код длиной до 120 символов.
-            Отклонённая замена прав не создаёт запись об успешной операции.
+            Для новых событий core.rbac.permissions_updated возвращаются код роли roleCode, итоговое число
+            разрешений permissionCount и числа выданных и снятых разрешений grantedCount и revokedCount. При
+            единичном изменении соответствующего вида grantedPermission или revokedPermission содержит код
+            длиной до 120 символов. Отклонённая замена прав не создаёт запись об успешной операции.
+
+
+            New core.rbac.permissions_updated events include the role code roleCode, final permission count
+            permissionCount and counts of granted and removed permissions grantedCount and revokedCount. For
+            a single change of either type, grantedPermission or revokedPermission contains the
+            corresponding code of up to 120 characters. A rejected replacement creates no success entry.
     AuditPage:
       allOf:
         - { $ref: '#/components/schemas/SuccessEnvelope' }

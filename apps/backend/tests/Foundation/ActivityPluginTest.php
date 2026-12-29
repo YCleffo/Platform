@@ -32,6 +32,43 @@ final class ActivityPluginTest extends TestCase
         }
     }
 
+    public function testEducationDocumentsTheCurrentPluginConfigAndStartFields(): void
+    {
+        $contract = json_decode(
+            (string) file_get_contents(dirname(__DIR__, 4) . '/contracts/openapi/education-activities.yaml'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+        $schemas = $contract['components']['schemas'];
+        foreach (['Typing', 'Logic', 'Memory', 'MathSprint', 'Assessment'] as $name) {
+            $code = 'platform-' . strtolower((string) preg_replace('/(?<!^)[A-Z]/', '-$0', $name));
+            $plugin = $this->registry->get($code);
+            $fields = $schemas[$name . 'Config']['properties'];
+            $start = $schemas[$name . 'Start']['properties'];
+            $extras = match ($name) {
+                'Assessment' => ['assessmentId', 'maxAttempts'],
+                'MathSprint' => ['targetScore', 'language', 'maxAttempts'],
+                default => ['maxAttempts'],
+            };
+            self::assertEqualsCanonicalizing([...array_keys($plugin->configSchema()), ...$extras], array_keys($fields));
+            self::assertEqualsCanonicalizing([...array_keys($fields), 'source', 'assignmentId'], array_keys($start));
+            foreach ($plugin->configSchema() as $key => $rule) {
+                $field = $fields[$key];
+                self::assertSame('#/components/schemas/' . $name . 'Config/properties/' . $key, $start[$key]['$ref']);
+                self::assertSame($plugin->defaultConfig()[$key], $field['default'] ?? null, $code . '.' . $key);
+                self::assertSame(match ($rule['type']) {
+                    'enum' => 'string',
+                    'multi_enum' => 'array',
+                    default => $rule['type'],
+                }, $field['type']);
+                self::assertSame($rule['values'] ?? null, $field['enum'] ?? $field['items']['enum'] ?? null);
+                self::assertSame($rule['min'] ?? null, $field['minimum'] ?? null);
+                self::assertSame($rule['max'] ?? null, $field['maximum'] ?? null);
+                self::assertSame($rule['maxLength'] ?? null, $field['maxLength'] ?? null);
+            }
+        }
+    }
+
     public function testConfigValidationAcceptsOnlyCanonicalPluginSchemas(): void
     {
         $typing = ActivityCode::toCanonicalConfig($this->registry, 'platform-typing', [

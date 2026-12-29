@@ -1,44 +1,44 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Platform installation branding",
+    "title": "Оформление установки Platform / Platform installation branding",
     "version": "1.0.0"
   },
   "paths": {
     "/api/branding": {
       "get": {
         "operationId": "branding_read",
-        "description": "Public name and relative favicon URL.",
+        "description": "Публичное название и относительный URL значка сайта. / Public name and relative favicon URL.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         }
       },
       "put": {
         "operationId": "branding_name",
-        "description": "Save {name}: 1-100 characters, no markup or controls. Requires core.settings.manage.",
+        "description": "Сохранить {name} длиной от 1 до 100 символов без разметки и управляющих символов. Требуется core.settings.manage.\n\nSave {name}: 1-100 characters, no markup or controls. Requires core.settings.manage.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "security": [
@@ -51,19 +51,19 @@
     "/api/branding/favicon": {
       "post": {
         "operationId": "branding_start",
-        "description": "Start {sizeBytes, sha256}, max 512 KiB. Signed PUT, then server content verification: PNG or ICO, max 1024px. Requires core.settings.manage.",
+        "description": "Начать загрузку с {sizeBytes, sha256} до 512 КиБ. После подписанного PUT сервер проверяет содержимое. Допустимы PNG и ICO до 1024 пикселей. Требуется core.settings.manage.\n\nStart {sizeBytes, sha256}, max 512 KiB. Signed PUT, then server content verification: PNG or ICO, max 1024px. Requires core.settings.manage.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "security": [
@@ -74,19 +74,19 @@
       },
       "delete": {
         "operationId": "branding_remove",
-        "description": "Remove current icon. Requires core.settings.manage.",
+        "description": "Удалить текущий значок. Требуется core.settings.manage. / Remove current icon. Requires core.settings.manage.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "security": [
@@ -99,19 +99,19 @@
     "/api/branding/favicon/{id}": {
       "get": {
         "operationId": "branding_icon",
-        "description": "Current verified public icon bytes.",
+        "description": "Байты текущего проверенного публичного значка. / Current verified public icon bytes.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -130,19 +130,19 @@
     "/api/branding/favicon/{id}/refresh": {
       "post": {
         "operationId": "branding_refresh",
-        "description": "Refresh signed upload request during durable one-hour session. Requires core.settings.manage.",
+        "description": "Обновить подписанный запрос загрузки в течение часового сеанса. Требуется core.settings.manage.\n\nRefresh signed upload request during durable one-hour session. Requires core.settings.manage.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "security": [
@@ -166,19 +166,19 @@
     "/api/branding/favicon/{id}/complete": {
       "post": {
         "operationId": "branding_complete",
-        "description": "Verify full S3 content and publish; replay returns durable receipt. Requires core.settings.manage.",
+        "description": "Проверить содержимое S3 целиком и опубликовать. Повтор возвращает сохранённое подтверждение. Требуется core.settings.manage.\n\nVerify full S3 content and publish; replay returns durable receipt. Requires core.settings.manage.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "security": [
@@ -202,19 +202,19 @@
     "/api/branding/favicon/{id}/abort": {
       "post": {
         "operationId": "branding_abort",
-        "description": "Cancel pending publication, preserving committed icon. Requires core.settings.manage.",
+        "description": "Отменить ожидающую публикацию с сохранением действующего значка. Требуется core.settings.manage.\n\nCancel pending publication, preserving committed icon. Requires core.settings.manage.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Успешно / Success"
           },
           "403": {
-            "description": "Permission denied"
+            "description": "Доступ запрещён / Permission denied"
           },
           "422": {
-            "description": "Invalid input"
+            "description": "Неверные данные / Invalid input"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "security": [

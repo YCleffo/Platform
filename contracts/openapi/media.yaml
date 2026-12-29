@@ -1,13 +1,18 @@
 openapi: 3.0.3
 info:
-  title: Platform Media API
+  title: API медиаресурсов Platform / Platform Media API
   version: 1.5.0
   description: >-
-    Supply the organization UUID in X-Platform-Organization. X-Education-Organization,
-    the org or organizationId query parameter and organizationId in a JSON body are
-    also accepted. An authenticated playback ticket supplies its organization.
-    All nonempty values must agree, including the organization in the ticket.
-    Organization selection never grants membership or access to an asset.
+    Передайте UUID организации в X-Platform-Organization. Допустимы также X-Education-Organization, параметры org
+    или organizationId в строке запроса и organizationId в теле JSON. Проверенный билет воспроизведения указывает
+    свою организацию. Все непустые значения, включая организацию билета, должны совпадать. Выбор организации не даёт
+    членства или доступа к файлу.
+
+
+    Supply the organization UUID in X-Platform-Organization. X-Education-Organization, the org or organizationId
+    query parameter and organizationId in a JSON body are also accepted. An authenticated playback ticket supplies
+    its organization. All nonempty values must agree, including the organization in the ticket. Organization
+    selection never grants membership or access to an asset.
 paths:
   /api/media/folders:
     parameters:
@@ -17,11 +22,16 @@ paths:
       - { $ref: '#/components/parameters/OrgQuery' }
     post:
       operationId: media_create_folder
-      summary: Save a folder in the caller's Drive
+      summary: Сохранить папку на Диске текущего пользователя / Save a folder in the caller's Drive
       description: >-
-        Requires current membership in the selected organization. Saving the same path again
-        succeeds without duplicates. Saving a path already implied by files keeps the folder
-        visible when those files leave. Parent paths are inferred.
+        Нужно действующее членство в выбранной организации. Повторное сохранение пути не создаёт дубликатов.
+        Если путь уже виден благодаря файлам, сохранение оставит папку видимой после их перемещения.
+        Родительские пути определяются автоматически.
+
+
+        Requires current membership in the selected organization. Saving the same path again succeeds without
+        duplicates. Saving a path already implied by files keeps the folder visible when those files leave.
+        Parent paths are inferred.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -39,11 +49,16 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
     delete:
       operationId: media_delete_folder
-      summary: Remove an empty saved folder from the caller's Drive
+      summary: Удалить пустую сохранённую папку с Диска текущего пользователя / Remove an empty saved folder from the caller's Drive
       description: >-
-        Requires current membership in the selected organization. An absent path succeeds.
-        A visible file or saved subfolder at any depth prevents deletion. This operation
-        never moves files to Trash or removes descendant folders.
+        Нужно действующее членство в выбранной организации. Отсутствие пути считается успехом. Видимый файл или
+        сохранённая подпапка на любой глубине блокирует удаление. Операция не перемещает файлы в корзину и не
+        удаляет вложенные папки.
+
+
+        Requires current membership in the selected organization. An absent path succeeds. A visible file or
+        saved subfolder at any depth prevents deletion. This operation never moves files to Trash or removes
+        descendant folders.
       security: [{ bearerAuth: [] }]
       parameters:
         - in: query
@@ -57,14 +72,14 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: The path contains a visible file or a saved subfolder (folder_not_empty).
+          description: Путь содержит видимый файл или сохранённую подпапку (folder_not_empty). / The path contains a visible file or a saved subfolder (folder_not_empty).
         '422': { $ref: '#/components/responses/InvalidFolderPath' }
         '500': { $ref: '#/components/responses/DatabaseError' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/reserve:
     post:
       operationId: media_reserve
-      summary: Reserve an upload for the caller and the current organization
+      summary: Зарезервировать загрузку для текущего пользователя и организации / Reserve an upload for the caller and the current organization
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Organization' }
@@ -78,7 +93,7 @@ paths:
             schema: { $ref: '#/components/schemas/ReservationInput' }
       responses:
         '200':
-          description: Upload session and URLs. The original must be verified before playback.
+          description: Сеанс загрузки и URL. До воспроизведения нужно проверить оригинал. / Upload session and URLs. The original must be verified before playback.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReservationResult' }
@@ -91,7 +106,7 @@ paths:
   /api/media/upload/{id}:
     post:
       operationId: media_upload
-      summary: Verify and store the raw file body for a reservation
+      summary: Проверить и сохранить исходные байты файла по резервированию / Verify and store the raw file body for a reservation
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
@@ -106,7 +121,7 @@ paths:
             schema: { type: string, format: binary }
       responses:
         '200':
-          description: Verified bytes stored and queued for processing.
+          description: Проверенные байты сохранены и поставлены в очередь на обработку. / Verified bytes stored and queued for processing.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UploadResult' }
@@ -121,13 +136,18 @@ paths:
   /api/media/{id}/confirm:
     post:
       operationId: media_confirm
-      summary: Confirm the original object and attach media metadata
+      summary: Подтвердить исходный объект и добавить метаданные медиа / Confirm the original object and attach media metadata
       description: >-
-        Direct upload already verifies the original. This optional call can recover after a
-        storage write or fill missing media properties. A missing original leaves a valid
-        reservation intact (422 storage_object_missing). Inconsistent size or checksum returns
-        422 size_mismatch or checksum_mismatch. Any metadata.folderPath is ignored,
-        including on replay after a move.
+        Прямая загрузка уже проверяет оригинал. Этот необязательный запрос позволяет завершить операцию после
+        записи в хранилище или заполнить свойства медиа. При отсутствии оригинала действующий резерв сохраняется
+        (422 storage_object_missing). Несовпадение размера или контрольной суммы даёт 422 size_mismatch или
+        checksum_mismatch. Значение metadata.folderPath игнорируется, в том числе при повторе после перемещения.
+
+
+        Direct upload already verifies the original. This optional call can recover after a storage write or
+        fill missing media properties. A missing original leaves a valid reservation intact (422
+        storage_object_missing). Inconsistent size or checksum returns 422 size_mismatch or checksum_mismatch.
+        Any metadata.folderPath is ignored, including on replay after a move.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
@@ -153,7 +173,7 @@ paths:
   /api/media/{id}/cancel:
     post:
       operationId: media_cancel
-      summary: Cancel an unfinished upload owned by the active person
+      summary: Отменить незавершённую загрузку текущего владельца / Cancel an unfinished upload owned by the active person
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
@@ -163,7 +183,7 @@ paths:
         - { $ref: '#/components/parameters/OrgQuery' }
       responses:
         '200':
-          description: Pending upload cancelled and related operations stopped.
+          description: Загрузка отменена, связанные операции остановлены. / Pending upload cancelled and related operations stopped.
           content:
             application/json:
               schema:
@@ -189,7 +209,7 @@ paths:
   /api/media/{id}/rename:
     post:
       operationId: media_rename
-      summary: Change the original filename
+      summary: Изменить исходное имя файла / Change the original filename
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
@@ -213,7 +233,7 @@ paths:
   /api/media/{id}/move:
     post:
       operationId: media_move
-      summary: Change the folder of an owned asset
+      summary: Переместить собственный файл в другую папку / Change the folder of an owned asset
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
@@ -237,8 +257,14 @@ paths:
   /api/media/{id}/copy:
     post:
       operationId: media_copy
-      summary: Copy an owned asset to the current or a specified folder
-      description: The copy suffix uses the caller's account language. The original name and extension are preserved. If the extension alone leaves no room for a suffix, the copy retains the original name.
+      summary: Скопировать собственный файл в текущую или указанную папку / Copy an owned asset to the current or a specified folder
+      description: >-
+        Суффикс копии выбирается по языку аккаунта. Исходное имя и расширение сохраняются. Если из-за длины
+        расширения суффикс не помещается, копия получает исходное имя.
+
+
+        The copy suffix uses the caller's account language. The original name and extension are preserved. If
+        the extension alone leaves no room for a suffix, the copy retains the original name.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/AssetId' }
@@ -267,11 +293,16 @@ paths:
       - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_list
-      summary: List the caller's media assets with processing state and derivative URLs
+      summary: Получить свои медиафайлы с состоянием обработки и адресами производных версий / List the caller's media assets with processing state and derivative URLs
       description: >-
-        Only the caller's files in the selected organization appear. Deleted, CANCELLED and
-        EXPIRED files are excluded from items, counts, byte totals and inferred folders.
-        Saved folders do not count as files or consume file bytes.
+        Показываются только файлы текущего пользователя в выбранной организации. Удалённые файлы и файлы со
+        статусами CANCELLED и EXPIRED исключаются из списка, счётчиков, общего объёма и автоматически
+        определяемых папок. Сохранённые папки не учитываются в количестве и объёме файлов.
+
+
+        Only the caller's files in the selected organization appear. Deleted, CANCELLED and EXPIRED files are
+        excluded from items, counts, byte totals and inferred folders. Saved folders do not count as files or
+        consume file bytes.
       security:
         - bearerAuth: []
       parameters:
@@ -281,11 +312,17 @@ paths:
             type: string
         - in: query
           name: folder
-          description: Direct directory path. Use / for root. Omit for the flat feed. Directory audio and video filters also include voice and video notes.
+          description: >-
+            Путь к папке. Для корня укажите /. Пропустите параметр для общего списка. Фильтры звука и видео
+            в папке также включают голосовые сообщения и видеозаметки.
+
+
+            Direct directory path. Use / for root. Omit for the flat feed. Directory audio and video filters
+            also include voice and video notes.
           schema: { $ref: '#/components/schemas/DrivePath' }
         - in: query
           name: q
-          description: Case-insensitive literal filename substring across the owner's folders.
+          description: Буквальная подстрока имени файла без учёта регистра во всех папках владельца. / Case-insensitive literal filename substring across the owner's folders.
           schema: { type: string, maxLength: 500 }
         - in: query
           name: sort
@@ -304,7 +341,7 @@ paths:
             default: 0
       responses:
         '200':
-          description: Owner-scoped page of media assets
+          description: Страница медиафайлов текущего владельца / Owner-scoped page of media assets
           content:
             application/json:
               schema:
@@ -328,26 +365,31 @@ paths:
                         type: integer
                       total:
                         type: integer
-                        description: File count after directory and search filters, before pagination.
+                        description: Число файлов после фильтров папки и поиска, до пагинации. / File count after directory and search filters, before pagination.
                       fileCount:
                         type: integer
-                        description: Count of visible files owned by the caller in the selected organization before filters.
+                        description: Число видимых файлов пользователя в выбранной организации до фильтрации. / Count of visible files owned by the caller in the selected organization before filters.
                       totalBytes:
                         type: integer
                         format: int64
-                        description: Total size of the same owner's files before filtering.
+                        description: Общий размер файлов того же владельца до фильтрации. / Total size of the same owner's files before filtering.
                       folders:
                         type: array
                         items: { type: string }
                         uniqueItems: true
                         description: >-
+                          Имена непосредственных подпапок по сохранённым папкам и путям видимых
+                          файлов, независимо от фильтров файлов и пагинации. Если folder не задан,
+                          список пуст.
+
+
                           Immediate child names from saved folders and visible file paths,
                           independent of file filters and pagination. Empty if folder is omitted.
         '422':
-          description: Invalid directory, search, sorting or pagination parameters.
+          description: Некорректные параметры папки, поиска, сортировки или пагинации. / Invalid directory, search, sorting or pagination parameters.
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Authentication required
+          description: Требуется аутентификация / Authentication required
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}:
@@ -359,23 +401,23 @@ paths:
       - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_asset
-      summary: Read one authorized media asset
+      summary: Прочитать доступный медиафайл / Read one authorized media asset
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Asset metadata, media state and derivative URLs
+          description: Метаданные файла, состояние медиа и ссылки на производные версии / Asset metadata, media state and derivative URLs
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MediaAssetResult'
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Authentication required
+          description: Требуется аутентификация / Authentication required
         '403':
-          description: Access denied
+          description: Доступ запрещён / Access denied
         '404':
-          description: Asset not found
+          description: Медиафайл не найден / Asset not found
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}/playback:
 
@@ -387,24 +429,30 @@ paths:
       - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_playback
-      summary: Issue a session-bound playback URL for an authorized ready asset
+      summary: Выдать привязанный к сеансу URL воспроизведения доступного готового файла / Issue a session-bound playback URL for an authorized ready asset
       security:
         - bearerAuth: []
       parameters:
         - in: query
           name: variant
-          description: Explicit derivative key (thumbnail, preview, playback, waveform). Omit for automatic playback selection.
+          description: >-
+            Явный ключ версии (thumbnail, preview, playback, waveform). Пропустите для автоматического
+            выбора.
+
+
+            Explicit derivative key (thumbnail, preview, playback, waveform). Omit for automatic playback
+            selection.
           schema:
             type: string
         - in: query
           name: original
-          description: Force the verified original object instead of an automatically selected playback derivative.
+          description: "Принудительно выбрать проверенный оригинал вместо автоматического выбора производной версии.\n\nForce the verified original object instead of an automatically selected playback derivative."
           schema:
             type: boolean
             default: false
       responses:
         '200':
-          description: A private playback URL and its expiration
+          description: Закрытый URL воспроизведения и срок его действия / A private playback URL and its expiration
           content:
             application/json:
               schema:
@@ -437,11 +485,11 @@ paths:
                         nullable: true
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Authentication required
+          description: Требуется аутентификация / Authentication required
         '403':
-          description: The viewer cannot read the asset
+          description: У пользователя нет права читать файл / The viewer cannot read the asset
         '404':
-          description: Asset or requested variant unavailable
+          description: Файл или запрошенная версия недоступны / Asset or requested variant unavailable
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/stream/{id}:
     parameters:
@@ -452,7 +500,7 @@ paths:
       - { $ref: '#/components/parameters/OrgQuery' }
     get:
       operationId: media_stream
-      summary: Stream the full representation or one byte range with a live access check
+      summary: Передать файл целиком или один диапазон байтов с проверкой текущего доступа / Stream the full representation or one byte range with a live access check
       security:
         - playbackTicket: []
         - bearerAuth: []
@@ -468,7 +516,13 @@ paths:
             enum: ['1']
       responses:
         '200':
-          description: Full representation with the verified media type. Document responses are attachments and can be fetched by the application viewer.
+          description: >-
+            Полное содержимое с подтверждённым типом. Документы возвращаются как вложения, которые может
+            запрашивать встроенный просмотрщик.
+
+
+            Full representation with the verified media type. Document responses are attachments and can be
+            fetched by the application viewer.
           headers:
             Content-Disposition:
               schema:
@@ -478,7 +532,7 @@ paths:
                 type: string
                 enum: [bytes]
         '206':
-          description: Single byte range with Content-Range and Content-Length
+          description: Один диапазон байтов с Content-Range и Content-Length / Single byte range with Content-Range and Content-Length
           headers:
             Content-Range:
               schema:
@@ -488,13 +542,13 @@ paths:
                 type: string
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Missing authentication, invalid or expired ticket, session mismatch or session no longer active
+          description: "Нет аутентификации, билет неверен или просрочен, сеанс не совпадает или уже недействителен\n\nMissing authentication, invalid or expired ticket, session mismatch or session no longer active"
         '403':
-          description: Access denied or revoked
+          description: Доступ запрещён или отозван / Access denied or revoked
         '404':
-          description: Asset or requested variant unavailable
+          description: Файл или запрошенная версия недоступны / Asset or requested variant unavailable
         '416':
-          description: Unsatisfiable range with Content-Range giving the full size
+          description: Недопустимый диапазон. Заголовок Content-Range сообщает полный размер. / Unsatisfiable range with Content-Range giving the full size
           headers:
             Content-Range:
               schema:
@@ -502,13 +556,13 @@ paths:
         '503': { $ref: '#/components/responses/Unavailable' }
     head:
       operationId: media_stream_headers
-      summary: Return the permitted representation metadata without a body
+      summary: Вернуть метаданные доступной версии без тела / Return the permitted representation metadata without a body
       security:
         - playbackTicket: []
         - bearerAuth: []
       responses:
         '200':
-          description: Representation headers
+          description: Заголовки представления / Representation headers
           headers:
             Content-Length:
               schema:
@@ -520,11 +574,11 @@ paths:
                 enum: [bytes]
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Missing authentication, invalid or expired ticket, session mismatch or session no longer active
+          description: "Нет аутентификации, билет неверен или просрочен, сеанс не совпадает или уже недействителен\n\nMissing authentication, invalid or expired ticket, session mismatch or session no longer active"
         '403':
-          description: Access denied or revoked
+          description: Доступ запрещён или отозван / Access denied or revoked
         '404':
-          description: Asset or requested variant unavailable
+          description: Файл или запрошенная версия недоступны / Asset or requested variant unavailable
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/media/{id}/reprocess:
     parameters:
@@ -535,12 +589,12 @@ paths:
       - { $ref: '#/components/parameters/OrgQuery' }
     post:
       operationId: media_reprocess
-      summary: Queue a fresh canonical processing pass for an owned verified asset
+      summary: Поставить собственный проверенный файл в очередь на повторную обработку / Queue a fresh canonical processing pass for an owned verified asset
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: The asset row with its updated media processing state
+          description: Запись файла с обновлённым состоянием обработки медиа / The asset row with its updated media processing state
           content:
             application/json:
               schema:
@@ -583,49 +637,67 @@ paths:
                         nullable: true
         '400': { $ref: '#/components/responses/MissingOrganization' }
         '401':
-          description: Authentication required
+          description: Требуется аутентификация / Authentication required
         '403':
-          description: The caller does not own the asset
+          description: Текущий пользователь не владеет файлом / The caller does not own the asset
         '404':
-          description: Asset not found
+          description: Медиафайл не найден / Asset not found
         '409':
-          description: The original upload is not verified
+          description: Оригинал загрузки не проверен / The original upload is not verified
         '422':
-          description: Documents are not processed by the media engine
+          description: Медиадвижок не обрабатывает документы / Documents are not processed by the media engine
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
   responses:
     FolderResult:
-      description: Normalized folder path, including when the request was a repeat.
+      description: Нормализованный путь папки, включая повторные запросы. / Normalized folder path, including when the request was a repeat.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/FolderResult' }
           example: { status: success, data: { folderPath: 'Art/Album' } }
     InvalidFolderPath:
-      description: Missing, invalid or root folder path (invalid_folder_path).
+      description: Путь папки отсутствует, недопустим или указывает на корень (invalid_folder_path). / Missing, invalid or root folder path (invalid_folder_path).
     MediaResult:
-      description: Updated or copied asset.
+      description: Обновлённый файл или его копия. / Updated or copied asset.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/MediaAssetResult' }
     MissingOrganization:
-      description: Missing, invalid or conflicting organization (missing_organization_header, invalid_organization_context or conflicting_organization_context).
+      description: >-
+        Организация не указана, неверна или передана с противоречивыми значениями (missing_organization_header,
+        invalid_organization_context или conflicting_organization_context).
+
+
+        Missing, invalid or conflicting organization (missing_organization_header, invalid_organization_context
+        or conflicting_organization_context).
     Unauthorized:
-      description: Authentication required.
+      description: Требуется аутентификация. / Authentication required.
     Forbidden:
-      description: No active membership or insufficient access to the asset.
+      description: Нет действующего членства или недостаточно прав на файл. / No active membership or insufficient access to the asset.
     NotFound:
-      description: Asset unavailable in the current organization.
+      description: Файл недоступен в текущей организации. / Asset unavailable in the current organization.
     Conflict:
-      description: Upload session or asset in an incompatible state.
+      description: Состояние сеанса загрузки или файла не допускает эту операцию. / Upload session or asset in an incompatible state.
     TooLarge:
-      description: Upload exceeds the allowed size.
+      description: Размер загрузки превышает допустимый. / Upload exceeds the allowed size.
     InvalidInput:
-      description: Invalid folder path (invalid_folder_path), metadata, name, media type, size, checksum or original object.
+      description: >-
+        Некорректный путь папки (invalid_folder_path), метаданные, имя, тип, размер, контрольная сумма или
+        исходный объект.
+
+
+        Invalid folder path (invalid_folder_path), metadata, name, media type, size, checksum or original
+        object.
     DatabaseError:
-      description: Database operation failed.
+      description: Не удалось выполнить операцию с базой данных. / Database operation failed.
     Unavailable:
-      description: A required storage, ticket or authorization service is temporarily unavailable. Retry without clearing the user's session.
+      description: >-
+        Хранилище, служба билетов или проверка доступа временно недоступны. Повторите запрос, сохранив сеанс
+        пользователя.
+
+
+        A required storage, ticket or authorization service is temporarily unavailable. Retry without clearing
+        the user's session.
   schemas:
     MediaKind:
       type: string
@@ -636,12 +708,18 @@ components:
     DrivePath:
       type: string
       description: >-
-        Case-sensitive path with up to 500 characters after normalization. Backslashes map
-        to slashes. Repeated and outer separators, dots used as whole segments and surrounding
-        whitespace on each segment are removed. A parent segment (..), control characters
-        and whitespace-only segments are invalid. An empty string or / denotes the root.
+        Путь учитывает регистр. До 500 символов после нормализации. Обратная косая черта заменяется на прямую.
+        Повторные и внешние разделители, отдельные сегменты с точкой и пробелы по краям сегментов удаляются.
+        Сегмент .., управляющие символы и сегменты из одних пробелов запрещены. Пустая строка и / обозначают
+        корень.
+
+
+        Case-sensitive path with up to 500 characters after normalization. Backslashes map to slashes. Repeated
+        and outer separators, dots used as whole segments and surrounding whitespace on each segment are
+        removed. A parent segment (..), control characters and whitespace-only segments are invalid. An empty
+        string or / denotes the root.
     ExplicitFolderPath:
-      description: A non-root path after normalization.
+      description: После нормализации путь должен отличаться от корня. / A non-root path after normalization.
       allOf:
         - { $ref: '#/components/schemas/DrivePath' }
         - { type: string, minLength: 1, not: { enum: ['/'] } }
@@ -667,13 +745,17 @@ components:
       properties:
         kind: { $ref: '#/components/schemas/MediaKind' }
         name: { type: string }
-        originalName: { type: string, description: Alternative to name. }
+        originalName: { type: string, description: "Альтернатива полю name. / Alternative to name." }
         folderPath:
           allOf:
             - { $ref: '#/components/schemas/DrivePath' }
           description: >-
-            Drive folder recorded on reservation before the bytes arrive. Omit for the root folder.
-            Invalid paths produce HTTP 422 invalid_folder_path. A repeated confirmation cannot move a file.
+            Папка Диска, записанная при резервировании до загрузки байтов. Для корня пропустите поле.
+            Неверный путь даёт HTTP 422 invalid_folder_path. Повторное подтверждение не перемещает файл.
+
+
+            Drive folder recorded on reservation before the bytes arrive. Omit for the root folder. Invalid
+            paths produce HTTP 422 invalid_folder_path. A repeated confirmation cannot move a file.
         mime: { type: string }
         sizeBytes: { type: integer, format: int64, minimum: 1 }
         sha256: { $ref: '#/components/schemas/Checksum' }
@@ -775,7 +857,7 @@ components:
           enum: [PENDING, READY, FAILED]
         url:
           type: string
-          description: Short-lived playback ticket URL; no storage key is exposed
+          description: Краткосрочный URL с билетом воспроизведения без раскрытия ключа хранилища / Short-lived playback ticket URL; no storage key is exposed
     MediaAsset:
       type: object
       required: [id, kind, originalName, originalMime, sizeBytes, status, mediaState]
@@ -811,7 +893,7 @@ components:
           nullable: true
         status:
           type: string
-          description: Verified storage lifecycle state
+          description: Подтверждённое состояние объекта в хранилище / Verified storage lifecycle state
         mediaState:
           type: string
           enum: [NONE, PENDING, PROCESSING, READY, FAILED, CANCELLED]
@@ -829,7 +911,7 @@ components:
           properties:
             folderPath:
               type: string
-              description: Optional private Drive path. Omitted for recipients with shared read access.
+              description: Необязательный личный путь на Диске. Скрыт от получателей с общим доступом на чтение. / Optional private Drive path. Omitted for recipients with shared read access.
           additionalProperties: true
         variants:
           type: array
@@ -864,12 +946,12 @@ components:
     Organization:
       in: header
       name: X-Platform-Organization
-      description: Preferred organization UUID. Required unless an alternative or playback ticket supplies it.
+      description: "Предпочтительный UUID организации. Обязателен, если его не задают другой параметр или билет воспроизведения.\n\nPreferred organization UUID. Required unless an alternative or playback ticket supplies it."
       schema: { type: string, format: uuid }
     EducationOrganization:
       in: header
       name: X-Education-Organization
-      description: Compatible organization header.
+      description: Заголовок организации для совместимости. / Compatible organization header.
       schema: { type: string, format: uuid }
     OrganizationQuery:
       in: query
@@ -888,8 +970,14 @@ components:
       in: query
       name: ticket
       description: >-
-        Opaque, private ticket for this asset, variant, organization, account,
-        person and session. The maximum lifetime is two hours. Recheck session,
-        membership and access on every GET, HEAD and byte range. If a Bearer token
-        is also sent, it must belong to the same session. Obtain a fresh URL from
-        the playback endpoint after expiry or rejection of an older ticket.
+        Непрозрачный закрытый билет для конкретных файла, версии, организации, аккаунта, человека и сеанса.
+        Максимальный срок действия — два часа. Каждый GET, HEAD и запрос диапазона байтов требует повторной
+        проверки сеанса, членства и прав. Если передан также токен Bearer, он должен принадлежать тому же
+        сеансу. При истечении срока или отклонении старого билета получите новый URL через маршрут
+        воспроизведения.
+
+
+        Opaque, private ticket for this asset, variant, organization, account, person and session. The maximum
+        lifetime is two hours. Recheck session, membership and access on every GET, HEAD and byte range. If a
+        Bearer token is also sent, it must belong to the same session. Obtain a fresh URL from the playback
+        endpoint after expiry or rejection of an older ticket.

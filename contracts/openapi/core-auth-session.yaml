@@ -1,12 +1,22 @@
 openapi: 3.0.3
 info:
-  title: Вход, сессии, подтверждение личности и восстановление доступа Core
+  title: Вход, сессии, подтверждение личности и восстановление доступа Core / Core sign-in, sessions, identity verification and account recovery
   version: 1.4.0
+  description: >-
+    Для локализованных ответов Core использует X-Client-Locale, затем язык аккаунта, Accept-Language и
+    APP_DEFAULT_LOCALE. Content-Language содержит выбранную локаль.
+
+
+    Core resolves localized responses using X-Client-Locale, then the account preference, Accept-Language and
+    APP_DEFAULT_LOCALE. Content-Language reports the selected locale.
 paths:
   /api/auth/login:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreLogin
-      summary: Войти по паролю
+      summary: Войти по паролю / Sign in with a password
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
         - { $ref: '#/components/parameters/ClientInstance' }
@@ -22,18 +32,27 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/workspace-login:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreWorkspaceLogin
-      summary: Открыть рабочее пространство в текущем сеансе Platform
+      summary: Открыть рабочее пространство в текущем сеансе Platform / Open the workspace under the current Platform session
       description: >-
-        Браузер передаёт одноразовую cookie __Secure-platform-workspace-<UUID вкладки>
-        после POST /api/control/me/workspace-login с того же источника.
-        Core проверяет код у доверенного сервера и сопоставляет подтверждённый идентификатор
-        с учётной записью. При первом входе создаётся личное пространство с ролью core.member.
-        Проверка второго фактора и обязательная смена пароля сохраняются.
-        До подтверждения кода действует лимит по IP, после подтверждения — по
-        идентификатору пользователя. Успешные обмены в общей сети освобождают
-        резерв по IP. При 429 запросите новый код после окончания окна.
+        Браузер передаёт одноразовую cookie __Secure-platform-workspace-<UUID вкладки> после POST
+        /api/control/me/workspace-login с того же источника. Core проверяет код у доверенного сервера и
+        сопоставляет подтверждённый идентификатор с учётной записью. При первом входе создаётся личное
+        пространство с ролью core.member. Проверка второго фактора и обязательная смена пароля сохраняются. До
+        подтверждения кода действует лимит по IP, после подтверждения — по идентификатору пользователя. Успешные
+        обмены в общей сети освобождают резерв по IP. При 429 запросите новый код после окончания окна.
+
+
+        After a same-origin POST /api/control/me/workspace-login, the browser sends the single-use
+        __Secure-platform-workspace-<tab UUID> cookie. Core validates the code with the trusted server and maps
+        the verified ID to an account. First sign-in creates a personal workspace with the core.member role. MFA
+        and mandatory password changes still apply. Requests are rate-limited by IP before verification and by
+        user ID afterwards. Successful exchanges on shared networks release the IP reservation. After 429, wait
+        for the window to end and request a new code.
       parameters:
         - { $ref: '#/components/parameters/ClientInstance' }
         - name: X-Platform-Browser-Tab
@@ -60,18 +79,29 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/workspace-login/native:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreNativeWorkspaceLogin
-      summary: Продолжить вход из нативного приложения по одноразовому коду Commercial
+      summary: Продолжить вход из нативного приложения по одноразовому коду Commercial / Continue native app sign-in with a single-use Commercial code
       description: >-
-        Для requestId используйте UUIDv4 из запроса к POST /api/control/me/workspace-login/native.
-        Передайте code и platformUserId из ответа (code и user_id). Не передавайте пароль, Bearer,
-        cookie и заголовки браузерного входа. Обмен доступен до 60 секунд, пока действуют
-        исходная сессия Commercial и её токен доступа.
-        Успешный обмен использует ту же учётную запись, права и обязательные шаги MFA, что и браузер.
-        Оба способа входа используют общие лимиты для IP и подтверждённого
-        пользователя. После 429 дождитесь окончания окна и запросите новый код.
-        Завершение исходной сессии Commercial прекращает доступ к связанной сессии Core.
+        Для requestId используйте UUIDv4 из запроса к POST /api/control/me/workspace-login/native. Передайте
+        code и platformUserId из ответа (code и user_id). Не передавайте пароль, Bearer, cookie и заголовки
+        браузерного входа. Обмен доступен до 60 секунд, пока действуют исходная сессия Commercial и её токен
+        доступа. Успешный обмен использует ту же учётную запись, права и обязательные шаги MFA, что и браузер.
+        Оба способа входа используют общие лимиты для IP и подтверждённого пользователя. После 429 дождитесь
+        окончания окна и запросите новый код. Завершение исходной сессии Commercial прекращает доступ к
+        связанной сессии Core.
+
+
+        Use the UUIDv4 from the POST /api/control/me/workspace-login/native request as requestId. Supply code
+        and platformUserId from the code and user_id response fields. Omit passwords, Bearer tokens, cookies and
+        browser sign-in headers. Exchange is available for up to 60 seconds while the original Commercial
+        session and access token are valid. A successful exchange uses the same account, permissions and
+        required MFA steps as browser sign-in. Both methods share IP and verified user limits. After 429, wait
+        for the window to end and request a new code. Ending the original Commercial session ends access to the
+        linked Core session.
       security: []
       parameters:
         - { $ref: '#/components/parameters/ClientInstance' }
@@ -89,7 +119,7 @@ paths:
                 platformUserId: { type: string, format: uuid }
       responses:
         '200':
-          description: Данные сессии Core или обязательный следующий шаг входа. Cookie не устанавливаются.
+          description: Данные сессии Core или обязательный следующий шаг входа. Cookie не устанавливаются. / Core session data or the next required sign-in step. No cookies are set.
           headers:
             Cache-Control:
               schema: { type: string, pattern: 'no-store' }
@@ -101,33 +131,42 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/me:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     get:
       operationId: coreIdentity
-      summary: Получить текущую учётную запись и права сессии
+      summary: Получить текущую учётную запись и права сессии / Get the current account and session permissions
       security: [{ CoreBearer: [] }]
       responses:
         '200':
-          description: Идентификаторы и эффективные права.
+          description: Идентификаторы и эффективные права. / IDs and effective permissions.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/IdentityResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/logout:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreLogout
-      summary: Завершить текущую сессию
+      summary: Завершить текущую сессию / End the current session
       security: [{ CoreBearer: [] }]
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
       responses:
-        '204': { description: Сессия завершена. Cookie вкладки при наличии удалена. }
+        '204': { description: "Сессия завершена. Cookie вкладки при наличии удалена. / Session ended. The tab cookie was removed if present." }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/password/change-required:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreCompletePasswordChange
-      summary: Выполнить обязательную смену пароля при входе
+      summary: Выполнить обязательную смену пароля при входе / Complete a mandatory password change during sign-in
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
         - { $ref: '#/components/parameters/ClientInstance' }
@@ -141,9 +180,12 @@ paths:
         '422': { $ref: '#/components/responses/InvalidInput' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/external/{provider}/start:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreExternalLogin
-      summary: Начать вход у внешнего провайдера
+      summary: Начать вход у внешнего провайдера / Start sign-in with an external provider
       parameters:
         - { $ref: '#/components/parameters/Provider' }
       responses:
@@ -152,9 +194,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/external/{provider}/callback:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     get:
       operationId: coreCompleteExternalLogin
-      summary: Обменять код авторизации у внешнего провайдера
+      summary: Обменять код авторизации у внешнего провайдера / Exchange an external provider authorization code
       parameters:
         - { $ref: '#/components/parameters/Provider' }
         - { $ref: '#/components/parameters/OAuthState' }
@@ -168,9 +213,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/activate:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreActivate
-      summary: Установить пароль по приглашению
+      summary: Установить пароль по приглашению / Set a password using an invitation
       requestBody:
         required: true
         content:
@@ -178,16 +226,19 @@ paths:
             schema: { $ref: '#/components/schemas/TokenPassword' }
       responses:
         '200':
-          description: Учётная запись активирована.
+          description: Учётная запись активирована. / Account activated.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ActivationResult' }
         '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
         '422': { $ref: '#/components/responses/InvalidInput' }
   /api/auth/password-reset/request:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreRequestPasswordReset
-      summary: Запросить восстановление пароля
+      summary: Запросить восстановление пароля / Request password recovery
       requestBody:
         required: true
         content:
@@ -195,7 +246,7 @@ paths:
             schema: { $ref: '#/components/schemas/Email' }
       responses:
         '202':
-          description: Запрос принят.
+          description: Запрос принят. / Request accepted.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ResetAccepted' }
@@ -203,9 +254,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/password-reset/confirm:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreResetPassword
-      summary: Задать новый пароль по одноразовой ссылке
+      summary: Задать новый пароль по одноразовой ссылке / Set a new password with a single-use link
       requestBody:
         required: true
         content:
@@ -213,28 +267,34 @@ paths:
             schema: { $ref: '#/components/schemas/TokenPassword' }
       responses:
         '200':
-          description: Пароль изменён.
+          description: Пароль изменён. / Password changed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ResetResult' }
         '400': { $ref: '#/components/responses/InvalidTokenOrCode' }
         '422': { $ref: '#/components/responses/InvalidInput' }
   /api/auth/mfa:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     get:
       operationId: coreMfaStatus
-      summary: Получить состояние второго фактора и количество резервных кодов
+      summary: Получить состояние второго фактора и количество резервных кодов / Get second-factor status and the number of recovery codes
       security: [{ CoreBearer: [] }]
       responses:
         '200':
-          description: Состояние MFA текущего пользователя.
+          description: Состояние MFA текущего пользователя. / Current user's MFA status.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MfaStatusResult' }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /api/auth/mfa/verify:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreVerifyMfa
-      summary: Завершить вход кодом приложения или резервным кодом
+      summary: Завершить вход кодом приложения или резервным кодом / Complete sign-in with an authenticator or recovery code
       parameters:
         - { $ref: '#/components/parameters/BrowserTab' }
         - { $ref: '#/components/parameters/ClientInstance' }
@@ -250,9 +310,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/totp/setup:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreStartTotp
-      summary: Начать подключение приложения-аутентификатора
+      summary: Начать подключение приложения-аутентификатора / Start authenticator app enrollment
       security: [{ CoreBearer: [] }]
       requestBody:
         required: true
@@ -261,7 +324,7 @@ paths:
             schema: { $ref: '#/components/schemas/SetupInput' }
       responses:
         '200':
-          description: Секрет и URI для привязки до истечения срока настройки.
+          description: Секрет и URI для привязки до истечения срока настройки. / Secret and URI for enrollment before setup expires.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SetupResult' }
@@ -272,9 +335,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/totp/confirm:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreConfirmTotp
-      summary: Подтвердить привязку первым кодом
+      summary: Подтвердить привязку первым кодом / Confirm enrollment with the first code
       security: [{ CoreBearer: [] }]
       requestBody:
         required: true
@@ -290,9 +356,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/totp:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     delete:
       operationId: coreDisableTotp
-      summary: Отключить приложение-аутентификатор
+      summary: Отключить приложение-аутентификатор / Disable the authenticator app
       security: [{ CoreBearer: [] }]
       requestBody:
         required: true
@@ -301,7 +370,7 @@ paths:
             schema: { $ref: '#/components/schemas/DisableInput' }
       responses:
         '200':
-          description: Второй фактор отключён.
+          description: Второй фактор отключён. / Second factor disabled.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DisabledResult' }
@@ -312,9 +381,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/recovery-codes/regenerate:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreRegenerateCodes
-      summary: Заменить резервные коды
+      summary: Заменить резервные коды / Replace recovery codes
       security: [{ CoreBearer: [] }]
       requestBody:
         required: true
@@ -330,9 +402,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/recovery/request:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreRequestMfaRecovery
-      summary: Запросить восстановление второго фактора
+      summary: Запросить восстановление второго фактора / Request second-factor recovery
       requestBody:
         required: true
         content:
@@ -340,7 +415,7 @@ paths:
             schema: { $ref: '#/components/schemas/Email' }
       responses:
         '202':
-          description: Запрос принят.
+          description: Запрос принят. / Request accepted.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MfaRecoveryAccepted' }
@@ -348,9 +423,12 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/recovery/confirm:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreConfirmMfaRecovery
-      summary: Проверить ссылку восстановления второго фактора
+      summary: Проверить ссылку восстановления второго фактора / Validate a second-factor recovery link
       requestBody:
         required: true
         content:
@@ -358,7 +436,7 @@ paths:
             schema: { $ref: '#/components/schemas/MfaRecoveryInput' }
       responses:
         '200':
-          description: Результат проверки или параметры повторного входа.
+          description: Результат проверки или параметры повторного входа. / Validation result or reauthentication options.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RecoveryDecision' }
@@ -366,9 +444,12 @@ paths:
         '422': { $ref: '#/components/responses/InvalidInput' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/recovery/external/{provider}/start:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
       operationId: coreExternalMfaRecovery
-      summary: Начать повторный вход для восстановления второго фактора
+      summary: Начать повторный вход для восстановления второго фактора / Start reauthentication for second-factor recovery
       parameters:
         - { $ref: '#/components/parameters/Provider' }
       requestBody:
@@ -383,16 +464,19 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/mfa/recovery/external/{provider}/callback:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     get:
       operationId: coreCompleteExternalMfaRecovery
-      summary: Подтвердить восстановление через внешнего провайдера
+      summary: Подтвердить восстановление через внешнего провайдера / Confirm recovery through an external provider
       parameters:
         - { $ref: '#/components/parameters/Provider' }
         - { $ref: '#/components/parameters/OAuthState' }
         - { $ref: '#/components/parameters/AuthorizationCode' }
       responses:
         '200':
-          description: Восстановление завершено.
+          description: Восстановление завершено. / Recovery complete.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RecoveryCompleted' }
@@ -401,15 +485,23 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/refresh:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
-      summary: Ротация учётных данных существующей сессии
-      description: >
-        Явный токен обновления сохраняет прежний контракт. В своей вкладке браузер
-        может использовать привязанную к вкладке защищённую HttpOnly cookie.
-        Сервер принимает её только при Sec-Fetch-Site со значением same-origin.
-        Восстановление не создаёт новую сессию и не меняет абсолютный срок её жизни.
-        Необязательный поиск сессии из той же вкладки может запросить ответ 204,
-        если действующей сессии нет. По умолчанию в этом случае возвращается 401.
+      summary: Ротация учётных данных существующей сессии / Rotate credentials for an existing session
+      description: >-
+        Явный токен обновления сохраняет прежний контракт. В своей вкладке браузер может использовать
+        привязанную к вкладке защищённую HttpOnly cookie. Сервер принимает её только при Sec-Fetch-Site со
+        значением same-origin. Восстановление не создаёт новую сессию и не меняет абсолютный срок её жизни.
+        Необязательный поиск сессии из той же вкладки может запросить ответ 204, если действующей сессии нет. По
+        умолчанию в этом случае возвращается 401.
+
+
+        An explicit refresh token follows the existing contract. A browser tab can use a secure HttpOnly cookie
+        bound to that tab. The server accepts it only with Sec-Fetch-Site set to same-origin. Restoring a
+        session neither creates a new session nor changes its absolute expiry. A same-tab session lookup can opt
+        into a 204 response when no active session exists. The default response is 401.
       parameters:
         - $ref: '#/components/parameters/BrowserTab'
       requestBody:
@@ -430,14 +522,19 @@ paths:
                     allowMissingSession:
                       type: boolean
                       default: false
-                      description: Не считать отсутствие действующей сессии ошибкой при восстановлении из той же вкладки.
+                      description: Не считать отсутствие действующей сессии ошибкой при восстановлении из той же вкладки. / Treat the absence of an active session as a normal result when restoring from the same tab.
                   additionalProperties: false
       responses:
         '200':
-          description: Обновлённые учётные данные. Режим browserSession также возвращает текущие данные пользователя, как /api/auth/me.
+          description: >-
+            Обновлённые учётные данные. Режим browserSession также возвращает текущие данные пользователя,
+            как /api/auth/me.
+
+
+            Rotated credentials. The browserSession mode also returns current user data as in /api/auth/me.
           headers:
             Set-Cookie:
-              description: Обновлённая cookie вкладки, если браузер передал допустимый заголовок.
+              description: Обновлённая cookie вкладки, если браузер передал допустимый заголовок. / Rotated tab cookie if the browser supplied a valid header.
               schema: { type: string }
           content:
             application/json:
@@ -458,32 +555,38 @@ paths:
                       sessionId: { type: string, format: uuid }
                       identity: { $ref: '#/components/schemas/Identity' }
         '204':
-          description: В режиме allowMissingSession действующей сессии нет. Учётные данные не возвращаются.
+          description: В режиме allowMissingSession действующей сессии нет. Учётные данные не возвращаются. / No active session in allowMissingSession mode. No credentials are returned.
           headers:
             Set-Cookie:
-              description: Удаляет cookie этой вкладки.
+              description: Удаляет cookie этой вкладки. / Deletes the cookie for this tab.
               schema: { type: string }
         '401':
-          description: Сессия отсутствует, истекла, отозвана или учётные данные не подходят.
+          description: Сессия отсутствует, истекла, отозвана или учётные данные не подходят. / Session missing, expired or revoked, or credentials do not match.
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/auth/me/security-confirmation:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     get:
-      summary: Получить состояние подтверждения личности для текущей сессии
+      summary: Получить состояние подтверждения личности для текущей сессии / Get identity verification status for the current session
       security:
         - CoreBearer: []
       responses:
         '200':
           $ref: '#/components/responses/SecurityConfirmation'
         '401':
-          description: Активная сессия Core обязательна.
+          description: Активная сессия Core обязательна. / An active Core session is required.
         '403':
-          description: Текущая сессия или учётная запись не подходит для подтверждения.
+          description: Текущая сессия или учётная запись не подходит для подтверждения. / The current session or account is ineligible for verification.
     post:
-      summary: Подтвердить личность текущим паролем
-      description: >
-        Подтверждение действует только для текущей сессии и текущей версии её учётных
-        данных. Дополнительную проверку MFA не заменяет. Без пароля используется
-        недавний вход существующим способом.
+      summary: Подтвердить личность текущим паролем / Confirm identity with the current password
+      description: >-
+        Подтверждение действует только для текущей сессии и текущей версии её учётных данных. Дополнительную
+        проверку MFA не заменяет. Без пароля используется недавний вход существующим способом.
+
+
+        Verification applies only to the current session and its current credential version. Additional MFA
+        checks still apply. Passwordless accounts rely on recent sign-in with an existing method.
       security:
         - CoreBearer: []
       requestBody:
@@ -500,23 +603,30 @@ paths:
         '200':
           $ref: '#/components/responses/SecurityConfirmation'
         '401':
-          description: Активная сессия Core обязательна.
+          description: Активная сессия Core обязательна. / An active Core session is required.
         '403':
-          description: Текущая сессия или учётная запись не подходит для подтверждения.
+          description: Текущая сессия или учётная запись не подходит для подтверждения. / The current session or account is ineligible for verification.
         '422':
-          description: Запрос не прошёл валидацию или пароль неверен.
+          description: Запрос не прошёл валидацию или пароль неверен. / Validation failed or password incorrect.
         '429':
-          description: Достигнут предел попыток проверки пароля.
+          description: Достигнут предел попыток проверки пароля. / Password verification attempt limit reached.
         '503':
-          description: Временно невозможно безопасно проверить пароль.
+          description: Временно невозможно безопасно проверить пароль. / Password verification is temporarily unavailable.
   /api/auth/me/password/change:
+    parameters:
+      - { $ref: '#/components/parameters/ClientLocale' }
+      - { $ref: '#/components/parameters/AcceptedLanguages' }
     post:
-      summary: Изменить свой пароль Core
-      description: >
-        Если текущий пароль не передан, сервер требует действующее подтверждение
-        текущим паролем для этой сессии. Переданный текущий пароль проверяется по
-        прежнему контракту с требованием недавней аутентификации. При смене пароля
-        другие сессии отзываются, а версия учётных данных текущей меняется.
+      summary: Изменить свой пароль Core / Change your Core password
+      description: >-
+        Если текущий пароль не передан, сервер требует действующее подтверждение текущим паролем для этой
+        сессии. Переданный текущий пароль проверяется по прежнему контракту с требованием недавней
+        аутентификации. При смене пароля другие сессии отзываются, а версия учётных данных текущей меняется.
+
+
+        If the current password is omitted, the server requires valid password confirmation for this session. A
+        supplied current password follows the existing contract requiring recent authentication. Changing the
+        password revokes other sessions and updates the current session's credential version.
       security:
         - CoreBearer: []
       requestBody:
@@ -532,13 +642,13 @@ paths:
               additionalProperties: false
       responses:
         '200':
-          description: Пароль изменён, подтверждение в текущей сессии больше не действует.
+          description: Пароль изменён, подтверждение в текущей сессии больше не действует. / Password changed. Confirmation in the current session has expired.
         '401':
-          description: Активная сессия Core обязательна.
+          description: Активная сессия Core обязательна. / An active Core session is required.
         '403':
-          description: Требуется недавнее подтверждение личности.
+          description: Требуется недавнее подтверждение личности. / Recent identity verification required.
         '422':
-          description: Пароль неверен или не соответствует требованиям.
+          description: Пароль неверен или не соответствует требованиям. / Password incorrect or does not meet requirements.
 components:
   schemas:
     LoginInput:
@@ -585,7 +695,13 @@ components:
             platformUserId:
               type: string
               format: uuid
-              description: Подтверждённый владелец связанной сессии браузера или нативного приложения. Отсутствует при самостоятельном входе Core.
+              description: >-
+                Подтверждённый владелец связанной сессии браузера или нативного приложения. Отсутствует
+                при самостоятельном входе Core.
+
+
+                Verified owner of the linked browser or native application session. Absent for
+                standalone Core sign-in.
         roles: { type: array, items: { type: string } }
         permissions: { type: array, items: { type: string } }
         locale: { type: string, nullable: true }
@@ -693,7 +809,7 @@ components:
       type: object
       additionalProperties: false
       required: [challengeToken]
-      description: Передайте один код. Второе поле можно опустить или передать в нём null.
+      description: Передайте один код. Второе поле можно опустить или передать в нём null. / Send one code. Omit the other field or set it to null.
       properties:
         challengeToken: { type: string, minLength: 1 }
         totpCode: { type: string, nullable: true, writeOnly: true }
@@ -711,7 +827,7 @@ components:
       type: object
       additionalProperties: false
       properties:
-        label: { type: string, maxLength: 160, nullable: true, deprecated: true, description: Название формирует сервер. }
+        label: { type: string, maxLength: 160, nullable: true, deprecated: true, description: "Название формирует сервер. / The server generates the name." }
     ConfirmInput:
       type: object
       additionalProperties: false
@@ -843,18 +959,38 @@ components:
           properties:
             status: { type: string, enum: [completed] }
   parameters:
+    ClientLocale:
+      name: X-Client-Locale
+      in: header
+      description: Явный выбор языка для запроса. / Explicit language choice for this request.
+      schema: { type: string, example: ru-RU }
+    AcceptedLanguages:
+      name: Accept-Language
+      in: header
+      description: Предпочитаемые языки клиента. / Client language preferences.
+      schema: { type: string, example: 'en-US, ru;q=0.7' }
     ClientInstance:
       name: X-Client-Instance-ID
       in: header
       description: >-
-        Необязательный UUID экземпляра клиента. До завершения MFA или обязательной смены пароля
-        сохраняйте исходные User-Agent и тип клиента. Если передали UUID в начале входа,
-        используйте его без изменений на каждом шаге. Если опустили, не добавляйте позднее.
+        Необязательный UUID экземпляра клиента. До завершения MFA или обязательной смены пароля сохраняйте
+        исходные User-Agent и тип клиента. Если передали UUID в начале входа, используйте его без изменений на
+        каждом шаге. Если опустили, не добавляйте позднее.
+
+
+        Optional client instance UUID. Keep the original User-Agent and client type until MFA or the mandatory
+        password change is complete. If a UUID was supplied at the start, reuse it unchanged at every step. If
+        omitted, do not add it later.
       schema: { type: string, format: uuid }
     BrowserTab:
       name: X-Platform-Browser-Tab
       in: header
-      description: Случайный UUIDv4 вкладки для защищённой cookie при Sec-Fetch-Site same-origin. Обязателен для browserSession.
+      description: >-
+        Случайный UUIDv4 вкладки для защищённой cookie при Sec-Fetch-Site same-origin. Обязателен для
+        browserSession.
+
+
+        Random tab UUIDv4 for the secure cookie when Sec-Fetch-Site is same-origin. Required for browserSession.
       schema:
         type: string
         format: uuid
@@ -863,7 +999,7 @@ components:
       name: provider
       in: path
       required: true
-      description: Код провайдера из /api/auth/providers.
+      description: Код провайдера из /api/auth/providers. / Provider code from /api/auth/providers.
       schema: { type: string, minLength: 1 }
     OAuthState:
       name: state
@@ -881,51 +1017,51 @@ components:
       scheme: bearer
   responses:
     LoginFlow:
-      description: Сессия или обязательный следующий шаг входа.
+      description: Сессия или обязательный следующий шаг входа. / Session or next required sign-in step.
       headers:
         Set-Cookie:
-          description: Cookie вкладки при успешном входе с допустимым заголовком браузера.
+          description: Cookie вкладки при успешном входе с допустимым заголовком браузера. / Tab cookie on successful sign-in with a valid browser header.
           schema: { type: string }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/LoginResult' }
     SignedIn:
-      description: Сессия после второго фактора.
+      description: Сессия после второго фактора. / Session after second-factor verification.
       headers:
         Set-Cookie:
-          description: Cookie вкладки при успешном входе с допустимым заголовком браузера.
+          description: Cookie вкладки при успешном входе с допустимым заголовком браузера. / Tab cookie on successful sign-in with a valid browser header.
           schema: { type: string }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/SignedInResult' }
     Authorization:
-      description: Адрес авторизации и срок действия запроса.
+      description: Адрес авторизации и срок действия запроса. / Authorization URL and request expiry.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/AuthorizationResult' }
     Codes:
-      description: Новый набор резервных кодов. Повторный просмотр недоступен.
+      description: Новый набор резервных кодов. Повторный просмотр недоступен. / New set of recovery codes. They cannot be viewed again.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/CodesResult' }
     InvalidTokenOrCode:
-      description: Недействительная ссылка или код.
+      description: Недействительная ссылка или код. / Invalid link or code.
     Unauthorized:
-      description: Неверные учётные данные либо недействительная сессия.
+      description: Неверные учётные данные либо недействительная сессия. / Invalid credentials or session.
     ConfirmationRequired:
-      description: Необходимо недавнее подтверждение личности.
+      description: Необходимо недавнее подтверждение личности. / Recent identity verification is required.
     UnavailableProvider:
-      description: Провайдер недоступен.
+      description: Провайдер недоступен. / Provider unavailable.
     AlreadyConfigured:
-      description: Подключение недоступно в текущем состоянии.
+      description: Подключение недоступно в текущем состоянии. / Linking is unavailable in the current state.
     InvalidInput:
-      description: Запрос не прошёл проверку.
+      description: Запрос не прошёл проверку. / Request validation failed.
     RateLimited:
-      description: Превышен лимит попыток.
+      description: Превышен лимит попыток. / Attempt limit exceeded.
     Unavailable:
-      description: Сервис временно недоступен.
+      description: Сервис временно недоступен. / Service temporarily unavailable.
     SecurityConfirmation:
-      description: Состояние подтверждения личности.
+      description: Состояние подтверждения личности. / Identity verification status.
       content:
         application/json:
           schema:

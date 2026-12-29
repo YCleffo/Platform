@@ -1,14 +1,14 @@
 openapi: 3.1.0
 info:
-  title: Platform Core RBAC API
+  title: API ролевого доступа Platform Core / Platform Core RBAC API
   version: 1.0.0
-  description: Управление ролями, разрешениями и ролевыми назначениями Core.
+  description: Управление ролями, разрешениями и ролевыми назначениями Core. / Manage Core roles, permissions and role assignments.
 paths:
   /api/core/roles:
     get:
       operationId: listRoles
-      summary: Список ролей с пагинацией
-      description: Требуется разрешение `core.rbac.read`.
+      summary: Список ролей с пагинацией / List roles with pagination
+      description: Требуется разрешение `core.rbac.read`. / Requires `core.rbac.read`.
       security:
         - BearerAuth: []
       parameters:
@@ -16,7 +16,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200":
-          description: Список ролей платформы
+          description: Список ролей платформы / Platform roles
           content:
             application/json:
               schema:
@@ -32,13 +32,13 @@ paths:
                                 items:
                                   $ref: "#/components/schemas/Role"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Недостаточно прав
+          description: Недостаточно прав / Insufficient permissions
     post:
       operationId: createRole
-      summary: Создать новую кастомную роль
-      description: Требуется разрешение `core.rbac.manage`.
+      summary: Создать новую кастомную роль / Create a custom role
+      description: Требуется разрешение `core.rbac.manage`. / Requires `core.rbac.manage`.
       security:
         - BearerAuth: []
       requestBody:
@@ -53,12 +53,12 @@ paths:
         "200":
           $ref: "#/components/responses/RoleSaved"
         "409":
-          description: Роль с таким кодом уже существует
+          description: Роль с таким кодом уже существует / A role with this code already exists
   /api/core/roles/{id}:
     patch:
       operationId: updateRole
-      summary: Обновить кастомную роль
-      description: Требуется разрешение `core.rbac.manage`.
+      summary: Обновить кастомную роль / Update a custom role
+      description: Требуется разрешение `core.rbac.manage`. / Requires `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -79,8 +79,8 @@ paths:
           $ref: "#/components/responses/RoleSaved"
     delete:
       operationId: deleteRole
-      summary: Удалить кастомную роль
-      description: Требуется разрешение `core.rbac.manage`.
+      summary: Удалить кастомную роль / Delete a custom role
+      description: Требуется разрешение `core.rbac.manage`. / Requires `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -92,7 +92,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Роль удалена
+          description: Роль удалена / Role deleted
           content:
             application/json:
               schema:
@@ -106,12 +106,12 @@ paths:
                           deleted:
                             const: true
         "409":
-          description: Нельзя удалить системную роль или роль с активными назначениями
+          description: Нельзя удалить системную роль или роль с активными назначениями / System roles and roles with active assignments cannot be deleted
   /api/core/roles/{id}/permissions:
     get:
       operationId: getRolePermissions
-      summary: Получить список разрешений роли
-      description: Требуется разрешение `core.rbac.manage`.
+      summary: Получить список разрешений роли / List permissions assigned to the role
+      description: Требуется разрешение `core.rbac.manage`. / Requires `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -125,11 +125,11 @@ paths:
         "200":
           $ref: "#/components/responses/RolePermissions"
         "403":
-          description: Недостаточно прав
+          description: Недостаточно прав / Insufficient permissions
     put:
       operationId: updateRolePermissions
-      summary: Переназначить разрешения для роли
-      description: Требуется разрешение `core.rbac.manage`. Системные и защищённые роли недоступны для изменения.
+      summary: Переназначить разрешения для роли / Replace the permissions assigned to a role
+      description: Требуется разрешение `core.rbac.manage`. Системные и защищённые роли недоступны для изменения. / Requires `core.rbac.manage`. System and protected roles are read-only.
       security:
         - BearerAuth: []
       parameters:
@@ -149,14 +149,14 @@ paths:
         "200":
           $ref: "#/components/responses/RolePermissions"
         "403":
-          description: Недостаточно прав
+          description: Недостаточно прав / Insufficient permissions
         "409":
-          description: Роль недоступна для изменения или разрешения изменились с момента чтения
+          description: Роль недоступна для изменения или разрешения изменились с момента чтения / Role cannot be changed or permissions have changed since they were read
   /api/core/permissions:
     get:
       operationId: listPermissions
-      summary: Реестр разрешений с пагинацией
-      description: Требуется разрешение `core.rbac.read`.
+      summary: Реестр разрешений с пагинацией / Paginated permission registry
+      description: Требуется разрешение `core.rbac.read`. / Requires `core.rbac.read`.
       security:
         - BearerAuth: []
       parameters:
@@ -164,7 +164,7 @@ paths:
         - $ref: "#/components/parameters/Offset"
       responses:
         "200":
-          description: Справочник привилегий
+          description: Справочник привилегий / Privilege directory
           content:
             application/json:
               schema:
@@ -182,8 +182,8 @@ paths:
   /api/core/accounts/{id}/roles:
     get:
       operationId: getAccountRoles
-      summary: Список ролей, назначенных аккаунту
-      description: Требуется разрешение `core.rbac.manage`.
+      summary: Список ролей, назначенных аккаунту / List roles assigned to an account
+      description: Требуется разрешение `core.rbac.manage`. / Requires `core.rbac.manage`.
       security:
         - BearerAuth: []
       parameters:
@@ -195,7 +195,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Назначенные роли
+          description: Назначенные роли / Assigned roles
           content:
             application/json:
               schema:
@@ -209,8 +209,8 @@ paths:
   /api/core/accounts/{id}/roles/{roleId}:
     post:
       operationId: assignAccountRole
-      summary: Назначить роль аккаунту
-      description: Требуется разрешение `core.rbac.manage`. Защищённые роли может назначать только суперадминистратор.
+      summary: Назначить роль аккаунту / Assign a role to an account
+      description: Требуется разрешение `core.rbac.manage`. Защищённые роли может назначать только суперадминистратор. / Requires `core.rbac.manage`. Only a superadmin may assign protected roles.
       security:
         - BearerAuth: []
       parameters:
@@ -231,8 +231,8 @@ paths:
           $ref: "#/components/responses/RoleAssignmentChanged"
     delete:
       operationId: revokeAccountRole
-      summary: Отозвать роль у аккаунта
-      description: Требуется разрешение `core.rbac.manage`. Защищённые роли может отзывать только суперадминистратор.
+      summary: Отозвать роль у аккаунта / Revoke a role from an account
+      description: Требуется разрешение `core.rbac.manage`. Защищённые роли может отзывать только суперадминистратор. / Requires `core.rbac.manage`. Only a superadmin may revoke protected roles.
       security:
         - BearerAuth: []
       parameters:
@@ -270,7 +270,7 @@ components:
         default: 0
   responses:
     RoleSaved:
-      description: Роль сохранена
+      description: Роль сохранена / Role saved
       content:
         application/json:
           schema:
@@ -280,7 +280,7 @@ components:
                   data:
                     $ref: "#/components/schemas/Role"
     RolePermissions:
-      description: Назначенные роли разрешения
+      description: Разрешения, назначенные роли / Permissions assigned to the role
       content:
         application/json:
           schema:
@@ -290,7 +290,7 @@ components:
                   data:
                     $ref: "#/components/schemas/RolePermissions"
     RoleAssignmentChanged:
-      description: Ролевое назначение обработано. `changed` указывает, изменился ли набор ролей аккаунта.
+      description: "Ролевое назначение обработано. `changed` указывает, изменился ли набор ролей аккаунта.\n\nRole assignment processed. The `changed` flag indicates whether the account's role set changed."
       content:
         application/json:
           schema:
@@ -375,7 +375,7 @@ components:
           type: string
           pattern: "^[a-z0-9]+([._-][a-z0-9]+)*$"
           maxLength: 120
-          description: Префикс `core.` зарезервирован.
+          description: Префикс `core.` зарезервирован. / The `core.` prefix is reserved.
         name:
           type: string
           minLength: 1
@@ -393,7 +393,13 @@ components:
           items:
             type: string
         expectedPermissions:
-          description: Исходный набор из GET. При передаче сервер под блокировкой сверяет набор без учёта порядка. Несовпадение возвращает 409 без записи.
+          description: >-
+            Исходный набор из GET. При передаче сервер под блокировкой сверяет набор без учёта порядка.
+            Несовпадение возвращает 409 без записи.
+
+
+            Original set from GET. If supplied, the server compares the sets under lock regardless of order.
+            A mismatch returns 409 without writing.
           writeOnly: true
           type: array
           uniqueItems: true

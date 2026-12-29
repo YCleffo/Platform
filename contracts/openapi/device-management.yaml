@@ -1,15 +1,15 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Platform DeviceManagement API",
+    "title": "API управления устройствами Platform / Platform DeviceManagement API",
     "version": "1.3.0",
-    "description": "Управление учебными компьютерами и сеансами. Преподавателям требуется право education.devices.manage в Core. Агент получает Bearer-ключ устройства при регистрации. Ключ действует до отзыва или замены. Подтверждение входа в Windows относится только к работе с профилем Windows."
+    "description": "Управление учебными компьютерами и сеансами. Преподавателям требуется право education.devices.manage в Core. Агент получает Bearer-ключ устройства при регистрации. Ключ действует до отзыва или замены. Подтверждение входа в Windows относится только к работе с профилем Windows.\n\nManage classroom computers and sessions. Teachers need the education.devices.manage permission in Core. The agent receives a device Bearer key at enrollment. The key stays valid until revoked or replaced. Windows sign-in confirmation applies only to the Windows profile workflow."
   },
   "paths": {
     "/classrooms": {
       "get": {
         "operationId": "device_classrooms",
-        "summary": "Учебные классы",
+        "summary": "Учебные классы / Classrooms",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -42,7 +42,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -99,7 +99,7 @@
       },
       "post": {
         "operationId": "device_create_classroom",
-        "summary": "Создать класс",
+        "summary": "Создать класс / Create a classroom",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -110,7 +110,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -180,7 +180,7 @@
     "/devices": {
       "get": {
         "operationId": "device_devices",
-        "summary": "Компьютеры организации",
+        "summary": "Компьютеры организации / Organization computers",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -219,7 +219,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -276,7 +276,7 @@
       },
       "post": {
         "operationId": "device_create_device",
-        "summary": "Зарегистрировать компьютер",
+        "summary": "Зарегистрировать компьютер / Register a computer",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -287,7 +287,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -357,7 +357,7 @@
     "/devices/{id}": {
       "get": {
         "operationId": "device_device",
-        "summary": "Компьютер и его сессии",
+        "summary": "Компьютер и его сессии / Computer and its sessions",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -377,7 +377,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -434,7 +434,7 @@
       },
       "put": {
         "operationId": "device_update_device",
-        "summary": "Обновить параметры устройства или переместить между классами",
+        "summary": "Обновить параметры устройства или переместить между классами / Update device settings or move the device between classrooms",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -464,7 +464,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Устройство обновлено",
+            "description": "Устройство обновлено / Device updated",
             "content": {
               "application/json": {
                 "schema": {
@@ -514,7 +514,7 @@
     "/devices/{id}/enroll": {
       "post": {
         "operationId": "device_enroll",
-        "summary": "Одноразовый код регистрации",
+        "summary": "Одноразовый код регистрации / One-time enrollment code",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -534,7 +534,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -606,7 +606,7 @@
     "/devices/{id}/revoke": {
       "post": {
         "operationId": "device_revoke",
-        "summary": "Отозвать регистрацию",
+        "summary": "Отозвать регистрацию / Revoke enrollment",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -626,7 +626,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -698,7 +698,7 @@
     "/devices/{id}/events": {
       "get": {
         "operationId": "device_events",
-        "summary": "Журнал событий компьютера",
+        "summary": "Журнал событий компьютера / Computer event log",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -728,7 +728,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -788,7 +788,7 @@
     "/devices/{id}/session": {
       "post": {
         "operationId": "device_start_session",
-        "summary": "Назначить ученика на компьютер",
+        "summary": "Назначить ученика на компьютер / Assign a student to a computer",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -808,7 +808,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -878,7 +878,7 @@
     "/devices/{id}/session/end": {
       "post": {
         "operationId": "device_end_session",
-        "summary": "Штатно завершить сессию",
+        "summary": "Штатно завершить сессию / End a session normally",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -898,7 +898,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -968,11 +968,11 @@
     "/agent/enroll": {
       "post": {
         "operationId": "device_agent_enroll",
-        "summary": "Агент подтверждает регистрацию по коду",
+        "summary": "Агент подтверждает регистрацию по коду / Agent confirms enrollment using a code",
         "parameters": [],
         "responses": {
           "201": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1042,11 +1042,11 @@
     "/agent/heartbeat": {
       "post": {
         "operationId": "device_agent_heartbeat",
-        "summary": "Состояние агента",
+        "summary": "Состояние агента / Agent status",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1116,11 +1116,11 @@
     "/agent/commands": {
       "get": {
         "operationId": "device_agent_commands",
-        "summary": "Одноразовые команды для агента",
+        "summary": "Одноразовые команды для агента / Single-use commands for the agent",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1180,7 +1180,7 @@
     "/agent/commands/{id}/ack": {
       "post": {
         "operationId": "device_agent_command_ack",
-        "summary": "Подтверждение исполнения команды",
+        "summary": "Подтверждение исполнения команды / Command execution acknowledgment",
         "parameters": [
           {
             "name": "id",
@@ -1194,7 +1194,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1266,11 +1266,11 @@
     "/agent/session": {
       "get": {
         "operationId": "device_agent_session",
-        "summary": "Текущая открытая сессия агента",
+        "summary": "Текущая открытая сессия агента / Current open agent session",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1330,7 +1330,7 @@
     "/agent/session/{id}/state": {
       "post": {
         "operationId": "device_agent_session_state",
-        "summary": "Переход состояния сессии",
+        "summary": "Переход состояния сессии / Session state transition",
         "parameters": [
           {
             "name": "id",
@@ -1344,7 +1344,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1414,12 +1414,12 @@
     "/agent/events": {
       "post": {
         "operationId": "device_agent_event",
-        "summary": "Событие агента",
-        "description": "Событие assignment_cancelled создаётся только сервером при отмене назначения и отклоняется в этом запросе с 422.",
+        "summary": "Событие агента / Agent event",
+        "description": "Событие assignment_cancelled создаётся только сервером при отмене назначения и отклоняется в этом запросе с 422.\n\nThe server alone creates assignment_cancelled when cancelling an assignment. This request rejects that event with 422.",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1489,7 +1489,7 @@
     "/classrooms/{id}": {
       "put": {
         "operationId": "device_update_classroom",
-        "summary": "Обновить учебный класс",
+        "summary": "Обновить учебный класс / Update a classroom",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1519,7 +1519,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Класс успешно обновлён",
+            "description": "Класс успешно обновлён / Classroom updated successfully",
             "content": {
               "application/json": {
                 "schema": {
@@ -1569,7 +1569,7 @@
     "/classrooms/{id}/archive": {
       "post": {
         "operationId": "device_archive_classroom",
-        "summary": "Архивировать учебный класс",
+        "summary": "Архивировать учебный класс / Archive a classroom",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1601,7 +1601,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Класс архивирован",
+            "description": "Класс архивирован / Classroom archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -1651,8 +1651,8 @@
     "/devices/{id}/sessions": {
       "get": {
         "operationId": "device_sessions",
-        "summary": "История сессий устройства",
-        "description": "До разбиения истории на страницы сервер проверяет доступ к ученику, ограничения обработки данных устройств и запреты для конкретных сеансов.",
+        "summary": "История сессий устройства / Device session history",
+        "description": "До разбиения истории на страницы сервер проверяет доступ к ученику, ограничения обработки данных устройств и запреты для конкретных сеансов.\n\nBefore paginating history, the server checks student access, device data processing restrictions and blocks on specific sessions.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1680,7 +1680,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Список сессий устройства",
+            "description": "Список сессий устройства / List of device sessions",
             "content": {
               "application/json": {
                 "schema": {
@@ -1730,7 +1730,7 @@
     "/devices/{id}/commands": {
       "get": {
         "operationId": "device_commands",
-        "summary": "Журнал событий компьютера",
+        "summary": "Журнал событий компьютера / Computer event log",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1760,7 +1760,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1820,8 +1820,8 @@
     "/devices/{id}/session/cancel": {
       "post": {
         "operationId": "device_cancel_assignment",
-        "summary": "Отменить назначение до начала подготовки устройства",
-        "description": "Отменяет назначение в состоянии AUTHORIZED. Для начатой или штатно завершённой сессии возвращает 409 assignment_already_started. Для ещё не отменённого назначения устаревшая версия устройства возвращает 409 state_version_conflict.",
+        "summary": "Отменить назначение до начала подготовки устройства / Cancel an assignment before device preparation starts",
+        "description": "Отменяет назначение в состоянии AUTHORIZED. Для начатой или штатно завершённой сессии возвращает 409 assignment_already_started. Для ещё не отменённого назначения устаревшая версия устройства возвращает 409 state_version_conflict.\n\nCancels an assignment in AUTHORIZED state. A started or normally completed session returns 409 assignment_already_started. A stale device version returns 409 state_version_conflict for an assignment still awaiting cancellation.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1841,7 +1841,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Назначение отменено. Повтор запроса возвращает тот же результат для ранее отменённого назначения, даже если версия устройства изменилась.",
+            "description": "Назначение отменено. Повтор запроса возвращает тот же результат для ранее отменённого назначения, даже если версия устройства изменилась.\n\nAssignment cancelled. Repeating the request for a previously cancelled assignment returns the same result even if the device version has changed.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1911,7 +1911,7 @@
     "/devices/{id}/recovery/retry": {
       "post": {
         "operationId": "device_retry_recovery",
-        "summary": "Штатно завершить сессию",
+        "summary": "Штатно завершить сессию / End a session normally",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1931,7 +1931,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2001,7 +2001,7 @@
     "/classrooms/{id}/restore": {
       "post": {
         "operationId": "device_restore_classroom",
-        "summary": "Архивировать учебный класс",
+        "summary": "Архивировать учебный класс / Archive a classroom",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2033,7 +2033,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Класс архивирован",
+            "description": "Класс архивирован / Classroom archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -2083,7 +2083,7 @@
     "/agent/session/{id}/end": {
       "post": {
         "operationId": "agent_session_end",
-        "summary": "Переход состояния сессии",
+        "summary": "Переход состояния сессии / Session state transition",
         "parameters": [
           {
             "name": "id",
@@ -2097,7 +2097,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны.",
+            "description": "Изменение применено целиком; повторные сообщения агента идемпотентны. / Change applied in full. Repeated agent messages are idempotent.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2172,7 +2172,7 @@
       "Search": {
         "name": "search",
         "in": "query",
-        "description": "Поиск по названию класса или по имени и номеру компьютера. Пустая строка снимает фильтр. Строка 0 участвует в поиске.",
+        "description": "Поиск по названию класса или по имени и номеру компьютера. Пустая строка снимает фильтр. Строка 0 участвует в поиске.\n\nSearch by classroom name or computer name and number. An empty string clears the filter. The string 0 is a search term.",
         "schema": {
           "type": "string",
           "maxLength": 80
@@ -2182,7 +2182,7 @@
         "name": "X-Platform-Organization",
         "in": "header",
         "required": true,
-        "description": "UUID текущей организации. Для совместимости сервер принимает X-Education-Organization. Все переданные значения организации должны совпадать. Права проверяются по активной сессии и членству.",
+        "description": "UUID текущей организации. Для совместимости сервер принимает X-Education-Organization. Все переданные значения организации должны совпадать. Права проверяются по активной сессии и членству.\n\nCurrent organization UUID. The server also accepts X-Education-Organization for compatibility. All supplied organization values must agree. Access checks use the active session and membership.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -2193,15 +2193,15 @@
       "AgentBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Ключ устройства, выданный при подтверждении регистрации."
+        "description": "Ключ устройства, выданный при подтверждении регистрации. / Device key issued on enrollment confirmation."
       }
     },
     "responses": {
       "InvalidOrganization": {
-        "description": "Ошибка validation.failed. Поле error.meta.deviceCode содержит conflicting_organization_context или invalid_organization_context."
+        "description": "Ошибка validation.failed. Поле error.meta.deviceCode содержит conflicting_organization_context или invalid_organization_context.\n\nA validation.failed error. The error.meta.deviceCode field contains conflicting_organization_context or invalid_organization_context."
       },
       "Error": {
-        "description": "Ошибка",
+        "description": "Ошибка / Error",
         "content": {
           "application/json": {
             "schema": {
@@ -2406,7 +2406,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "При сохранении null или отсутствие поля означает компьютер без класса."
+            "description": "При сохранении null или отсутствие поля означает компьютер без класса. / When saving, null or an omitted field means the computer has no classroom."
           },
           "name": {
             "type": "string",
@@ -2473,7 +2473,7 @@
           },
           "studentName": {
             "type": "string",
-            "description": "Текущее публичное имя. Пустая строка означает, что пользователь пока не указал имя."
+            "description": "Текущее публичное имя. Пустая строка означает, что пользователь пока не указал имя. / Current public name. An empty string means the user has not supplied a name yet."
           },
           "status": {
             "type": "string",
@@ -2590,7 +2590,7 @@
             "items": {
               "$ref": "#/components/schemas/DeviceSession"
             },
-            "description": "Доступная текущему пользователю история. Отсутствие записи не означает, что устройство свободно."
+            "description": "Доступная текущему пользователю история. Отсутствие записи не означает, что устройство свободно.\n\nHistory accessible to the current user. A missing record does not imply the device is free."
           },
           "stateVersion": {
             "type": "integer",
@@ -2648,12 +2648,12 @@
           },
           "testAdapter": {
             "type": "boolean",
-            "description": "Explicit safe test adapter mode; this is not proof of Windows interactive logon."
+            "description": "Явно выбранный безопасный режим тестового адаптера. Он не подтверждает интерактивный вход в Windows. / Explicit safe test adapter mode; this is not proof of Windows interactive logon."
           },
           "activeSession": {
             "type": "object",
             "nullable": true,
-            "description": "Техническое состояние открытого сеанса устройства. Сохраняет доступные действия управления, когда сведения об ученике скрыты. null означает отсутствие активного сеанса.",
+            "description": "Техническое состояние открытого сеанса устройства. Сохраняет доступные действия управления, когда сведения об ученике скрыты. null означает отсутствие активного сеанса.\n\nTechnical state of the open device session. Preserves available management actions when student information is hidden. Null means no active session.",
             "additionalProperties": false,
             "properties": {
               "id": {
@@ -2725,7 +2725,7 @@
           "online",
           "agentVersion"
         ],
-        "description": "Для скрытого сеанса счётчики синхронизации progress недоступны. Поля lastError.code и lastError.message содержат только категорию ошибки без исходного текста, путей или имён файлов."
+        "description": "Для скрытого сеанса счётчики синхронизации progress недоступны. Поля lastError.code и lastError.message содержат только категорию ошибки без исходного текста, путей или имён файлов.\n\nFor a hidden session, sync counters in progress are unavailable. The lastError.code and lastError.message fields contain only the error category and exclude raw messages, paths and filenames."
       },
       "DeviceEnrollment": {
         "type": "object",
@@ -2781,11 +2781,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "Неизвестный тип события отображается как agent_event."
+            "description": "Неизвестный тип события отображается как agent_event. / Unknown event types appear as agent_event."
           },
           "payload": {
             "type": "object",
-            "description": "В журнале оператора для session_state видны только распознанные переходы. Для остальных событий передаётся пустой объект.",
+            "description": "В журнале оператора для session_state видны только распознанные переходы. Для остальных событий передаётся пустой объект.\n\nThe operator log shows only recognized transitions for session_state. Other events return an empty object.",
             "additionalProperties": false,
             "properties": {
               "from": {
@@ -2954,7 +2954,7 @@
         "properties": {
           "state": {
             "type": "object",
-            "description": "Состояние клиента. Готовность к назначению, регистрация устройства и вход в ОС проверяются независимо. Дополнительные поля телеметрии допускаются.",
+            "description": "Состояние клиента. Готовность к назначению, регистрация устройства и вход в ОС проверяются независимо. Дополнительные поля телеметрии допускаются.\n\nClient status. Assignment readiness, device enrollment and OS sign-in are checked independently. Additional telemetry fields are allowed.",
             "additionalProperties": true,
             "properties": {
               "version": {
@@ -2963,11 +2963,11 @@
               },
               "testAdapter": {
                 "type": "boolean",
-                "description": "Режим изолированной проверки. Не подтверждает вход пользователя в ОС."
+                "description": "Режим изолированной проверки. Не подтверждает вход пользователя в ОС. / Isolated test mode. Does not verify OS sign-in."
               },
               "machineReady": {
                 "type": "boolean",
-                "description": "Клиент готов к новому назначению, только если нет незавершённых документов и текущего сеанса."
+                "description": "Клиент готов к новому назначению, только если нет незавершённых документов и текущего сеанса.\n\nThe client is ready for a new assignment only when there are no unfinished documents and no current session."
               },
               "hasUnfinishedDocuments": {
                 "type": "boolean"
@@ -3121,7 +3121,7 @@
           },
           "payload": {
             "type": "object",
-            "description": "Команда start_session содержит sessionId и studentId. Для end_session нужен только sessionId. Сервер применяет те же правила к командам, которые уже стояли в очереди.",
+            "description": "Команда start_session содержит sessionId и studentId. Для end_session нужен только sessionId. Сервер применяет те же правила к командам, которые уже стояли в очереди.\n\nThe start_session command includes sessionId and studentId. Only sessionId is required for end_session. The same rules apply to commands already in the queue.",
             "properties": {
               "sessionId": {
                 "type": "string",
@@ -3143,7 +3143,7 @@
               "queued",
               "delivered"
             ],
-            "description": "Состояние команды на момент выборки. Неподтверждённая команда может быть доставлена повторно после 30 секунд."
+            "description": "Состояние команды на момент выборки. Неподтверждённая команда может быть доставлена повторно после 30 секунд.\n\nCommand state at retrieval. An unacknowledged command may be redelivered after 30 seconds."
           }
         },
         "required": [
@@ -3335,7 +3335,7 @@
           "offset",
           "nextOffset"
         ],
-        "description": "История с учётом прав на учеников в выбранной организации. Смещение и следующая страница учитывают только доступные записи."
+        "description": "История с учётом прав на учеников в выбранной организации. Смещение и следующая страница учитывают только доступные записи.\n\nHistory filtered by student access in the selected organization. Offset and next page count only accessible records."
       },
       "DeviceCommand": {
         "type": "object",
@@ -3350,7 +3350,7 @@
           },
           "payload": {
             "type": "object",
-            "description": "Сведения о команде для оператора устройства без идентификаторов ученика и человека. Агент получает данные по отдельному контракту.",
+            "description": "Сведения о команде для оператора устройства без идентификаторов ученика и человека. Агент получает данные по отдельному контракту.\n\nCommand details for a device operator without student or person identifiers. The agent receives data under a separate contract.",
             "additionalProperties": false,
             "properties": {
               "sessionId": {

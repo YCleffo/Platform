@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Education платформы Platform",
-    "version": "1.2.0",
-    "description": "Необязательный модуль Yii. Каждый запрос проверяет Bearer-пользователя Core, текущие разрешения, активное членство организации и явное назначение преподавателя. X-Platform-Organization определяет область запроса. Личные ответы no-store. Дни учитывают IANA-пояс аккаунта. Пагинация по 50 с nextOffset. Для диалогов используется общий API чатов."
+    "title": "Учебный модуль Platform / Platform Education",
+    "version": "1.3.0",
+    "description": "Необязательный модуль Yii. Для защищённых запросов Core проверяет пользователя, права и членство в организации. Область задаёт X-Platform-Organization. Для доступа преподавателя требуется назначение. При активации ученика организацию задаёт приглашение. Личные ответы имеют no-store. Даты учитывают часовой пояс IANA аккаунта. Постраничные списки используют 50 записей и nextOffset. Беседы работают через общий API чатов.\n\nOptional Yii module. Core verifies the user, permissions and organization membership for protected requests. X-Platform-Organization selects the scope. Teachers need an assignment. During student activation the invitation determines the organization. Private responses use no-store. Dates use the account's IANA time zone. Paginated lists use 50 entries and nextOffset. Conversations use the shared Chat API."
   },
   "servers": [
     {
@@ -85,11 +85,11 @@
     "/context": {
       "get": {
         "operationId": "education_context",
-        "summary": "Контекст",
+        "summary": "Контекст / Education context",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -148,12 +148,12 @@
     "/today/header": {
       "get": {
         "operationId": "education_header",
-        "summary": "Заголовок",
+        "summary": "Заголовок / Workspace header",
         "parameters": [
           {
             "name": "includeUnread",
             "in": "query",
-            "description": "При значении 0 поле unreadCount не возвращается. Интерфейс с общим центром уведомлений запрашивает счётчик отдельно.",
+            "description": "При значении 0 поле unreadCount не возвращается. Интерфейс с общим центром уведомлений запрашивает счётчик отдельно.\n\nSet to 0 to omit unreadCount. Clients with the shared notification center request the count separately.",
             "schema": {
               "type": "string",
               "enum": [
@@ -172,7 +172,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -231,8 +231,8 @@
     "/schedule": {
       "get": {
         "operationId": "education_schedule",
-        "summary": "Расписание",
-        "description": "Возвращает занятия и события, пересекающие выбранные даты. Конец интервала события и граница следующего дня исключаются при проверке пересечения.",
+        "summary": "Расписание / Schedule",
+        "description": "Возвращает занятия и события, пересекающие выбранные даты. Конец интервала события и граница следующего дня исключаются при проверке пересечения.\n\nReturns lessons and events overlapping the selected dates. The overlap test excludes the event end and the start of the following day.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -245,7 +245,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе аккаунта. Допускается до 93 календарных дней вместе с начальной датой, чтобы покрыть период до трёх календарных месяцев."
+            "description": "Включительная локальная дата в часовом поясе аккаунта. Допускается до 93 календарных дней вместе с начальной датой, чтобы покрыть период до трёх календарных месяцев.\n\nInclusive local date in the account time zone. Up to 93 calendar days including the first day, covering at most three calendar months."
           },
           {
             "name": "to",
@@ -255,7 +255,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе аккаунта. Максимум 93 календарных дня вместе с начальной датой."
+            "description": "Включительная локальная дата в часовом поясе аккаунта. Максимум 93 календарных дня вместе с начальной датой.\n\nInclusive local date in the account time zone. Maximum 93 calendar days including the first day."
           }
         ],
         "responses": {
@@ -263,7 +263,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -322,7 +322,7 @@
     "/timeline": {
       "get": {
         "operationId": "education_timeline",
-        "summary": "Хронология",
+        "summary": "Хронология / Timeline",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -342,7 +342,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -401,7 +401,7 @@
     "/attention": {
       "get": {
         "operationId": "education_attention",
-        "summary": "Требует внимания",
+        "summary": "Требует внимания / Needs attention",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -412,7 +412,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -471,7 +471,7 @@
     "/lessons/next": {
       "get": {
         "operationId": "education_next",
-        "summary": "Следующее",
+        "summary": "Следующее / Next lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -482,7 +482,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -593,7 +593,7 @@
     "/lessons/current": {
       "get": {
         "operationId": "education_current",
-        "summary": "Текущее",
+        "summary": "Текущее / Current lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -604,7 +604,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -715,7 +715,7 @@
     "/lessons": {
       "post": {
         "operationId": "education_create_lesson",
-        "summary": "Создать занятие",
+        "summary": "Создать занятие / Create a lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -726,7 +726,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -795,7 +795,7 @@
     "/lessons/{id}/participants": {
       "get": {
         "operationId": "education_participants",
-        "summary": "Участники",
+        "summary": "Участники / Members",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -815,7 +815,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -874,7 +874,7 @@
     "/lessons/{id}/materials": {
       "get": {
         "operationId": "education_materials",
-        "summary": "Материалы",
+        "summary": "Материалы / Lesson materials",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -904,7 +904,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -963,7 +963,7 @@
     "/lessons/{id}/participants/{studentId}": {
       "put": {
         "operationId": "education_mark_attendance",
-        "summary": "Отметить посещаемость",
+        "summary": "Отметить посещаемость / Record attendance",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -992,7 +992,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1061,7 +1061,7 @@
     "/lessons/{id}": {
       "get": {
         "operationId": "education_lesson",
-        "summary": "Занятие",
+        "summary": "Занятие / Lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1081,7 +1081,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1138,7 +1138,7 @@
       },
       "put": {
         "operationId": "education_update_lesson",
-        "summary": "Изменить занятие",
+        "summary": "Изменить занятие / Update a lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1158,7 +1158,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1227,7 +1227,7 @@
     "/groups": {
       "get": {
         "operationId": "education_groups",
-        "summary": "Группы",
+        "summary": "Группы / Groups",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1253,7 +1253,7 @@
               ],
               "default": 0
             },
-            "description": "1 исключает архивные группы до пагинации."
+            "description": "1 исключает архивные группы до пагинации. / Set to 1 to exclude archived groups before pagination."
           },
           {
             "name": "q",
@@ -1262,7 +1262,7 @@
               "type": "string",
               "maxLength": 160
             },
-            "description": "Поиск подстроки в названии без учёта регистра до пагинации."
+            "description": "Поиск подстроки в названии без учёта регистра до пагинации. / Case-insensitive substring search by name before pagination."
           },
           {
             "name": "id",
@@ -1271,7 +1271,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Точный ID для проверки ранее выбранной доступной группы."
+            "description": "Точный ID для проверки ранее выбранной доступной группы. / Exact ID for checking access to a previously selected group."
           },
           {
             "name": "excludeId",
@@ -1280,7 +1280,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Исключить группу из выбора."
+            "description": "Исключить группу из выбора. / Exclude a group from selection."
           },
           {
             "name": "sameOwnerAs",
@@ -1289,7 +1289,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Только группы того же владельца, что и доступная исходная группа."
+            "description": "Только группы того же владельца, что и доступная исходная группа. / Only groups with the same owner as the accessible source group."
           },
           {
             "name": "studentId",
@@ -1298,7 +1298,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Только группы владельца доступного ученика, в которых он ещё не состоит."
+            "description": "Только группы владельца доступного ученика, в которых он ещё не состоит. / Only groups owned by the accessible student's owner that the student has not yet joined."
           }
         ],
         "responses": {
@@ -1306,7 +1306,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1363,7 +1363,7 @@
       },
       "post": {
         "operationId": "education_create_group",
-        "summary": "Создать группу",
+        "summary": "Создать группу / Create a group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1374,7 +1374,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1438,13 +1438,13 @@
             }
           }
         },
-        "description": "Необязательный ID клиента позволяет повторить создание с тем же именем без второй группы. При неизвестном результате сначала прочитайте группу по этому ID. Повтор с другим именем или в другом scope возвращает 409."
+        "description": "Необязательный ID клиента позволяет повторить создание с тем же именем без второй группы. При неизвестном результате сначала прочитайте группу по этому ID. Повтор с другим именем или в другом scope возвращает 409.\n\nAn optional client-generated ID lets you repeat creation with the same name without creating another group. If the result is uncertain, read the group by this ID first. Repeating with another name or scope returns 409."
       }
     },
     "/groups/{id}": {
       "get": {
         "operationId": "education_group",
-        "summary": "Группа",
+        "summary": "Группа / Group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1464,7 +1464,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1521,7 +1521,7 @@
       },
       "put": {
         "operationId": "education_update_group",
-        "summary": "Переименовать группу",
+        "summary": "Переименовать группу / Rename a group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1541,7 +1541,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1610,8 +1610,8 @@
     "/students": {
       "get": {
         "operationId": "education_students",
-        "summary": "Ученики",
-        "description": "Список доступных преподавателю учеников. При поиске смещение относится к совпадениям после проверки доступа.",
+        "summary": "Ученики / Students",
+        "description": "Список доступных преподавателю учеников. При поиске смещение относится к совпадениям после проверки доступа.\n\nStudents accessible to the teacher. Search offset counts matches after access checks.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1635,7 +1635,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1692,7 +1692,7 @@
       },
       "post": {
         "operationId": "education_enroll_student",
-        "summary": "Зачислить ученика",
+        "summary": "Зачислить ученика / Enroll a student",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1703,7 +1703,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1772,7 +1772,7 @@
     "/people/candidates": {
       "get": {
         "operationId": "education_candidates",
-        "summary": "Кандидаты",
+        "summary": "Кандидаты / Candidates",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1793,7 +1793,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1852,7 +1852,7 @@
     "/events": {
       "post": {
         "operationId": "education_create_event",
-        "summary": "Создать событие",
+        "summary": "Создать событие / Create an event",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1863,7 +1863,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1932,7 +1932,7 @@
     "/events/{id}/time": {
       "put": {
         "operationId": "education_move_note",
-        "summary": "Перенести личную заметку с сохранением длительности",
+        "summary": "Перенести личную заметку с сохранением длительности / Reschedule a personal note while preserving its duration",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1952,7 +1952,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2021,7 +2021,7 @@
     "/files": {
       "get": {
         "operationId": "education_files",
-        "summary": "Файлы",
+        "summary": "Файлы / Files",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2042,7 +2042,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2099,7 +2099,7 @@
       },
       "post": {
         "operationId": "education_upload_file",
-        "summary": "Загрузить файл",
+        "summary": "Загрузить файл / Upload a file",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2110,7 +2110,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2201,7 +2201,7 @@
     "/files/{id}": {
       "get": {
         "operationId": "education_file_download",
-        "summary": "Скачать файл",
+        "summary": "Скачать файл / Download a file",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2221,7 +2221,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2263,7 +2263,7 @@
       },
       "delete": {
         "operationId": "education_delete_file",
-        "summary": "Удалить материал с сохранением истории завершённых занятий",
+        "summary": "Удалить материал с сохранением истории завершённых занятий / Remove material while preserving completed lesson history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2283,7 +2283,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2342,7 +2342,7 @@
     "/profile": {
       "get": {
         "operationId": "education_profile",
-        "summary": "Профиль",
+        "summary": "Профиль / Profile",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2353,7 +2353,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2410,7 +2410,7 @@
       },
       "put": {
         "operationId": "education_save_profile",
-        "summary": "Сохранить профиль",
+        "summary": "Сохранить профиль / Save profile",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2421,7 +2421,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2490,7 +2490,7 @@
     "/groups/{id}/archive": {
       "post": {
         "operationId": "education_archive_group",
-        "summary": "Архивировать группу с сохранением истории",
+        "summary": "Архивировать группу с сохранением истории / Archive a group while preserving history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2510,7 +2510,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2569,8 +2569,8 @@
     "/groups/{id}/students": {
       "get": {
         "operationId": "education_group_students",
-        "summary": "Состав группы",
-        "description": "Поиск среди доступных преподавателю учеников этой группы. Смещение отсчитывается по совпадениям после проверки доступа.",
+        "summary": "Состав группы / Group roster",
+        "description": "Поиск среди доступных преподавателю учеников этой группы. Смещение отсчитывается по совпадениям после проверки доступа.\n\nSearch this group's students who are accessible to the teacher. Offset counts matches after access checks.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2603,7 +2603,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2662,7 +2662,7 @@
     "/groups/{id}/students/{studentId}": {
       "delete": {
         "operationId": "education_remove_group_student",
-        "summary": "Исключить ученика из группы без удаления Core Person",
+        "summary": "Исключить ученика из группы без удаления Core Person / Remove a student from a group while preserving the Core Person",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2691,7 +2691,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2750,7 +2750,7 @@
     "/groups/{id}/students/{studentId}/transfer": {
       "post": {
         "operationId": "education_transfer_student",
-        "summary": "Перевести ученика в другую группу",
+        "summary": "Перевести ученика в другую группу / Transfer a student to a different group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2779,7 +2779,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2848,7 +2848,7 @@
     "/lessons/{id}/complete": {
       "post": {
         "operationId": "education_complete_lesson",
-        "summary": "Завершить занятие",
+        "summary": "Завершить занятие / Complete a lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2868,7 +2868,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2927,7 +2927,7 @@
     "/lessons/{id}/cancel": {
       "post": {
         "operationId": "education_cancel_lesson",
-        "summary": "Отменить занятие",
+        "summary": "Отменить занятие / Cancel a lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2947,7 +2947,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3006,7 +3006,7 @@
     "/lessons/{id}/results": {
       "get": {
         "operationId": "education_lesson_results",
-        "summary": "Результаты занятия",
+        "summary": "Результаты занятия / Lesson results",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3026,7 +3026,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3085,7 +3085,7 @@
     "/lessons/{id}/report": {
       "put": {
         "operationId": "education_save_lesson_report",
-        "summary": "Итоги занятия",
+        "summary": "Итоги занятия / Lesson report",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3105,7 +3105,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3174,7 +3174,7 @@
     "/lessons/{id}/results/{studentId}": {
       "put": {
         "operationId": "education_save_lesson_result",
-        "summary": "Результат ученика",
+        "summary": "Результат ученика / Student result",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3203,7 +3203,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3272,7 +3272,7 @@
     "/groups/{id}/links": {
       "get": {
         "operationId": "education_group_links",
-        "summary": "Получить доступные связанные группы",
+        "summary": "Получить доступные связанные группы / Get accessible related groups",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3302,7 +3302,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3356,13 +3356,13 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Постранично по видимым соседям. Записи могут включать архивные группы для навигации к истории."
+        "description": "Постранично по видимым соседям. Записи могут включать архивные группы для навигации к истории.\n\nPaginates visible related groups. Entries may include archived groups for navigating history."
       }
     },
     "/groups/{id}/links/{groupId}": {
       "put": {
         "operationId": "education_link_group",
-        "summary": "Связать две активные группы",
+        "summary": "Связать две активные группы / Link two active groups",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3391,7 +3391,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3445,11 +3445,11 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Двусторонняя навигационная связь, одна запись на пару. Требуется доступ к обеим группам. Повтор идемпотентен."
+        "description": "Двусторонняя навигационная связь, одна запись на пару. Требуется доступ к обеим группам. Повтор идемпотентен.\n\nTwo-way navigation link with one record per pair. Requires access to both groups. Repeats are idempotent."
       },
       "delete": {
         "operationId": "education_unlink_group",
-        "summary": "Разорвать навигационную связь двух групп",
+        "summary": "Разорвать навигационную связь двух групп / Remove the navigation link between two groups",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3478,7 +3478,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком. Повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. Repetition is idempotent where stated in the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3532,13 +3532,13 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Требуется доступ к обеим группам. Не меняет их состав, расписание, права или историю."
+        "description": "Требуется доступ к обеим группам. Не меняет их состав, расписание, права или историю. / Requires access to both groups. Preserves their membership, schedule, permissions and history."
       }
     },
     "/groups/{id}/scheduled-lessons": {
       "get": {
         "operationId": "education_group_scheduled_lessons",
-        "summary": "Найти незакрытые занятия, блокирующие архив",
+        "summary": "Найти незакрытые занятия, блокирующие архив / Find open lessons preventing archival",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3568,7 +3568,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3627,7 +3627,7 @@
     "/groups/{id}/attendance": {
       "get": {
         "operationId": "education_group_attendance",
-        "summary": "Посещаемость группы за неделю",
+        "summary": "Посещаемость группы за неделю / Weekly group attendance",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3649,7 +3649,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Первая включительная локальная дата."
+            "description": "Первая включительная локальная дата. / First local date, inclusive."
           },
           {
             "name": "to",
@@ -3659,7 +3659,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Последняя включительная локальная дата. Не более семи календарных дней."
+            "description": "Последняя включительная локальная дата. Не более семи календарных дней. / Last local date, inclusive. Maximum seven calendar days."
           },
           {
             "name": "offset",
@@ -3677,7 +3677,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3731,13 +3731,13 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Участники берутся из снимков занятий. Занятия фильтруются по группе до ограничения страницы, без чтения остального расписания организации."
+        "description": "Участники берутся из снимков занятий. Занятия фильтруются по группе до ограничения страницы, без чтения остального расписания организации.\n\nParticipants come from lesson snapshots. The group filter applies before the page limit without reading the rest of the organization's schedule."
       }
     },
     "/groups/{id}/journal": {
       "get": {
         "operationId": "education_group_journal",
-        "summary": "Журнал группы",
+        "summary": "Журнал группы / Group gradebook",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3758,7 +3758,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Необязательная включительная локальная дата периода."
+            "description": "Необязательная включительная локальная дата периода. / Optional inclusive local date within the period."
           },
           {
             "name": "to",
@@ -3767,7 +3767,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Необязательная включительная локальная дата периода."
+            "description": "Необязательная включительная локальная дата периода. / Optional inclusive local date within the period."
           },
           {
             "name": "studentId",
@@ -3776,7 +3776,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Фильтр по ученику."
+            "description": "Фильтр по ученику. / Filter by student."
           },
           {
             "name": "offset",
@@ -3796,7 +3796,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Программа снимка, с которым связано занятие."
+            "description": "Программа снимка, с которым связано занятие. / Program of the snapshot linked to the lesson."
           },
           {
             "name": "resultStatus",
@@ -3810,7 +3810,7 @@
                 "needs_support"
               ]
             },
-            "description": "Результат урока. Список занятий фильтруется по совпадению до пагинации; не означает статус посещаемости."
+            "description": "Результат урока. Список занятий фильтруется по совпадению до пагинации; не означает статус посещаемости.\n\nLearning outcome. Filters lessons before pagination. Independent of attendance status."
           }
         ],
         "responses": {
@@ -3818,7 +3818,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3872,13 +3872,13 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Завершённые занятия. Период задаётся обеими включительными датами в часовом поясе пользователя, максимум 371 календарный день."
+        "description": "Завершённые занятия. Период задаётся обеими включительными датами в часовом поясе пользователя, максимум 371 календарный день.\n\nCompleted lessons. Supply both inclusive dates in the user's time zone, up to 371 calendar days."
       }
     },
     "/students/{id}": {
       "get": {
         "operationId": "education_student",
-        "summary": "Карточка ученика",
+        "summary": "Карточка ученика / Student details",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3898,7 +3898,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -3957,7 +3957,7 @@
     "/students/{id}/attendance": {
       "get": {
         "operationId": "education_student_attendance",
-        "summary": "Посещаемость ученика",
+        "summary": "Посещаемость ученика / Student attendance",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -3979,7 +3979,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день."
+            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день. / Inclusive local date in the Core user's time zone. Maximum 31 calendar days."
           },
           {
             "name": "to",
@@ -3989,7 +3989,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день."
+            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день. / Inclusive local date in the Core user's time zone. Maximum 31 calendar days."
           },
           {
             "name": "offset",
@@ -4008,7 +4008,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4067,7 +4067,7 @@
     "/students/{id}/results": {
       "get": {
         "operationId": "education_student_results",
-        "summary": "Результаты ученика",
+        "summary": "Результаты ученика / Student results",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4098,7 +4098,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4157,7 +4157,7 @@
     "/students/{id}/progress": {
       "get": {
         "operationId": "education_student_progress",
-        "summary": "Сводка прогресса ученика",
+        "summary": "Сводка прогресса ученика / Student progress summary",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4179,7 +4179,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день."
+            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день. / Inclusive local date in the Core user's time zone. Maximum 31 calendar days."
           },
           {
             "name": "to",
@@ -4189,7 +4189,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день."
+            "description": "Включительная локальная дата в часовом поясе Core пользователя; максимум 31 календарный день. / Inclusive local date in the Core user's time zone. Maximum 31 calendar days."
           }
         ],
         "responses": {
@@ -4197,7 +4197,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4256,7 +4256,7 @@
     "/students/{id}/invite": {
       "post": {
         "operationId": "education_invite_student",
-        "summary": "Приглашение ученика для активации аккаунта",
+        "summary": "Приглашение ученика для активации аккаунта / Student invitation for account activation",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4276,7 +4276,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. A repeat is idempotent where specified by the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4347,7 +4347,7 @@
     "/students/{id}/revoke-account": {
       "post": {
         "operationId": "education_revoke_student_account",
-        "summary": "Отзыв аккаунта ученика",
+        "summary": "Отзыв аккаунта ученика / Revoke a student's account",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4367,7 +4367,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. A repeat is idempotent where specified by the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4438,14 +4438,14 @@
     "/student-activate": {
       "post": {
         "operationId": "education_activate_invite",
-        "summary": "Активация аккаунта ученика по коду",
+        "summary": "Активация аккаунта ученика по коду / Activate a student account by code",
         "parameters": [
           {
             "name": "X-Education-Organization",
             "in": "header",
             "required": false,
             "deprecated": true,
-            "description": "Для активации организация определяется приглашением. Заголовок игнорируется.",
+            "description": "Для активации организация определяется приглашением. Заголовок игнорируется. / During activation, the invitation determines the organization. The header is ignored.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4454,7 +4454,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом.",
+            "description": "Изменение применено целиком; повторная операция идемпотентна там, где это определено контрактом. / Change applied in full. A repeat is idempotent where specified by the contract.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4523,12 +4523,12 @@
     "/activities/assignments": {
       "get": {
         "operationId": "education_activity_assignments",
-        "summary": "Назначенные активности",
+        "summary": "Назначенные активности / Assigned activities",
         "parameters": [
           {
             "name": "groupId",
             "in": "query",
-            "description": "Filter before paging to assignments for a group taught by the caller and personal assignments of its current students.",
+            "description": "До пагинации отобрать назначения для группы текущего преподавателя и личные назначения её действующих учеников.\n\nFilter before paging to assignments for a group taught by the caller and personal assignments of its current students.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -4554,7 +4554,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4616,7 +4616,7 @@
     "/groups/{id}/activity-results": {
       "get": {
         "operationId": "education_group_activity_results",
-        "summary": "Результаты активности группы",
+        "summary": "Результаты активности группы / Group activity results",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4683,7 +4683,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4742,7 +4742,7 @@
     "/student/home": {
       "get": {
         "operationId": "education_student_home",
-        "summary": "Главная кабинета ученика",
+        "summary": "Главная кабинета ученика / Student home",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4753,7 +4753,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4812,8 +4812,8 @@
     "/student/schedule": {
       "get": {
         "operationId": "education_student_schedule",
-        "summary": "Расписание ученика",
-        "description": "Включает доступные занятия, которые частично или полностью приходятся на выбранные локальные даты. Конец занятия точно на границе начала периода исключает пересечение.",
+        "summary": "Расписание ученика / Student schedule",
+        "description": "Включает доступные занятия, которые частично или полностью приходятся на выбранные локальные даты. Конец занятия точно на границе начала периода исключает пересечение.\n\nIncludes accessible lessons that overlap the selected local dates in whole or in part. A lesson ending exactly at the start of the period is excluded.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4826,7 +4826,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя."
+            "description": "Включительная локальная дата в часовом поясе Core пользователя. / Inclusive local date in the Core user's time zone."
           },
           {
             "name": "to",
@@ -4836,7 +4836,7 @@
               "type": "string",
               "format": "date"
             },
-            "description": "Включительная локальная дата в часовом поясе Core пользователя."
+            "description": "Включительная локальная дата в часовом поясе Core пользователя. / Inclusive local date in the Core user's time zone."
           }
         ],
         "responses": {
@@ -4844,7 +4844,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4903,7 +4903,7 @@
     "/student/lessons": {
       "get": {
         "operationId": "education_student_lessons",
-        "summary": "История занятий ученика",
+        "summary": "История занятий ученика / Student lesson history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -4925,7 +4925,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -4984,7 +4984,7 @@
     "/student/lessons/{id}": {
       "get": {
         "operationId": "education_student_lesson",
-        "summary": "Занятие ученика с посещаемостью, результатом и материалами",
+        "summary": "Занятие ученика с посещаемостью, результатом и материалами / Student lesson with attendance, result and materials",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5004,7 +5004,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5066,7 +5066,7 @@
     "/student/activities/{id}": {
       "get": {
         "operationId": "education_student_activity_config",
-        "summary": "Конфигурация активности с назначениями",
+        "summary": "Конфигурация активности с назначениями / Activity configuration and assignments",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5086,7 +5086,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5151,7 +5151,7 @@
     "/student/attempts": {
       "get": {
         "operationId": "education_student_attempt_history",
-        "summary": "История попыток ученика",
+        "summary": "История попыток ученика / Student attempt history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5173,7 +5173,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5232,7 +5232,7 @@
     "/student/typing": {
       "get": {
         "operationId": "education_student_typing_history",
-        "summary": "Результаты тренажёра ученика и личный рекорд",
+        "summary": "Результаты тренажёра ученика и личный рекорд / Student typing results and personal best",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5254,7 +5254,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5313,7 +5313,7 @@
     "/programs": {
       "get": {
         "operationId": "education_programs",
-        "summary": "Каталог учебных программ",
+        "summary": "Каталог учебных программ / Curriculum catalog",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5332,7 +5332,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5389,7 +5389,7 @@
       },
       "post": {
         "operationId": "education_create_program",
-        "summary": "Создать учебную программу",
+        "summary": "Создать учебную программу / Create a program",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5400,7 +5400,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5469,7 +5469,7 @@
     "/programs/{id}": {
       "get": {
         "operationId": "education_program",
-        "summary": "Программа с упорядоченными модулями и уроками",
+        "summary": "Программа с упорядоченными модулями и уроками / Program with ordered modules and lessons",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5489,7 +5489,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5546,7 +5546,7 @@
       },
       "put": {
         "operationId": "education_update_program",
-        "summary": "Изменить или архивировать программу с сохранением истории",
+        "summary": "Изменить или архивировать программу с сохранением истории / Update or archive a program while retaining history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5566,7 +5566,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5635,7 +5635,7 @@
     "/programs/{id}/modules": {
       "post": {
         "operationId": "education_create_curriculum_module",
-        "summary": "Добавить учебный модуль",
+        "summary": "Добавить учебный модуль / Add a curriculum module",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5655,7 +5655,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5724,7 +5724,7 @@
     "/curriculum-modules/{id}": {
       "get": {
         "operationId": "education_curriculum_module",
-        "summary": "Учебный модуль и его уроки",
+        "summary": "Учебный модуль и его уроки / Curriculum module and its lessons",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5744,7 +5744,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5801,7 +5801,7 @@
       },
       "put": {
         "operationId": "education_update_curriculum_module",
-        "summary": "Изменить порядок, описание или архивировать модуль",
+        "summary": "Изменить порядок, описание или архивировать модуль / Reorder a module, edit its description or archive it",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5821,7 +5821,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5890,7 +5890,7 @@
     "/curriculum-modules/{id}/lessons": {
       "post": {
         "operationId": "education_create_curriculum_lesson",
-        "summary": "Добавить урок программы",
+        "summary": "Добавить урок программы / Add a curriculum lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5910,7 +5910,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -5979,7 +5979,7 @@
     "/curriculum-lessons/{id}": {
       "get": {
         "operationId": "education_curriculum_lesson",
-        "summary": "Урок программы",
+        "summary": "Урок программы / Curriculum lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -5999,7 +5999,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6056,7 +6056,7 @@
       },
       "put": {
         "operationId": "education_update_curriculum_lesson",
-        "summary": "Изменить или архивировать урок программы",
+        "summary": "Изменить или архивировать урок программы / Update or archive a curriculum lesson",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6076,7 +6076,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6145,7 +6145,7 @@
     "/groups/{id}/programs": {
       "get": {
         "operationId": "education_group_programs",
-        "summary": "Назначенные версии программы группы",
+        "summary": "Назначенные версии программы группы / Program versions assigned to a group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6165,7 +6165,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6222,7 +6222,7 @@
       },
       "post": {
         "operationId": "education_assign_program",
-        "summary": "Назначить группе неизменяемый снимок программы",
+        "summary": "Назначить группе неизменяемый снимок программы / Assign an immutable program snapshot to a group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6242,7 +6242,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6311,7 +6311,7 @@
     "/groups/{id}/progress": {
       "get": {
         "operationId": "education_group_progress",
-        "summary": "Прогресс группы по фактам завершённых занятий",
+        "summary": "Прогресс группы по фактам завершённых занятий / Group progress based on completed lessons",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6331,7 +6331,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6390,7 +6390,7 @@
     "/students/{id}/curriculum-progress": {
       "get": {
         "operationId": "education_student_curriculum_progress",
-        "summary": "Прогресс ученика по сохранённым результатам освоения",
+        "summary": "Прогресс ученика по сохранённым результатам освоения / Student progress based on recorded learning outcomes",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6410,7 +6410,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6469,7 +6469,7 @@
     "/student/curriculum-progress": {
       "get": {
         "operationId": "education_own_curriculum_progress",
-        "summary": "Собственный прогресс из идентичности Core",
+        "summary": "Собственный прогресс из идентичности Core / Own progress determined by Core identity",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6480,7 +6480,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6539,7 +6539,7 @@
     "/groups/{id}/teachers": {
       "get": {
         "operationId": "education_group_teachers",
-        "summary": "Преподаватели и возможности назначения",
+        "summary": "Преподаватели и возможности назначения / Teachers and assignment options",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6559,7 +6559,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6616,7 +6616,7 @@
       },
       "put": {
         "operationId": "education_set_group_teachers",
-        "summary": "Владелец назначает преподавателей той же организации",
+        "summary": "Владелец назначает преподавателей той же организации / Owner assigns teachers from the same organization",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6636,7 +6636,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6705,7 +6705,7 @@
     "/students/new": {
       "post": {
         "operationId": "education_create_student",
-        "summary": "Создать ученика через Core и зачислить в группу",
+        "summary": "Создать ученика через Core и зачислить в группу / Create a student through Core and enroll them in a group",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6716,7 +6716,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "201": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные, а не подстановку. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -6785,7 +6785,7 @@
     "/file-transfers": {
       "post": {
         "operationId": "education_transfer_start",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -6796,7 +6796,7 @@
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6821,10 +6821,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "requestBody": {
@@ -6842,13 +6842,13 @@
     "/homework/{id}/file-transfers": {
       "post": {
         "operationId": "education_transfer_material",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6873,10 +6873,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -6908,13 +6908,13 @@
     "/student/homework/{id}/file-transfers": {
       "post": {
         "operationId": "education_transfer_submission",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6939,10 +6939,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -6974,13 +6974,13 @@
     "/file-transfers/{id}": {
       "get": {
         "operationId": "education_transfer_status",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7005,10 +7005,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -7030,13 +7030,13 @@
     "/file-transfers/{id}/complete": {
       "post": {
         "operationId": "education_transfer_complete",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7061,10 +7061,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -7097,13 +7097,13 @@
     "/file-transfers/{id}/abort": {
       "post": {
         "operationId": "education_transfer_abort",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7128,10 +7128,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -7164,13 +7164,13 @@
     "/files/{id}/transfer": {
       "get": {
         "operationId": "education_transfer_download",
-        "description": "Issues a signed download for an authorized teacher or for a student with access to the lesson material. Lesson and file processing restrictions apply before a URL is issued.",
+        "description": "Выдать подписанный запрос на скачивание преподавателю с правами или ученику с доступом к материалу занятия. Перед выдачей URL проверяются ограничения обработки занятия и файла.\n\nIssues a signed download for an authorized teacher or for a student with access to the lesson material. Lesson and file processing restrictions apply before a URL is issued.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7195,10 +7195,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -7220,13 +7220,13 @@
     "/homework/files/{id}/transfer": {
       "get": {
         "operationId": "education_transfer_homework_download",
-        "description": "Current actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
+        "description": "Нужны действующие права пользователя на организацию и ресурс. Для загрузки передайте name, sizeBytes (1..10485760), sha256 и при необходимости avatar или lessonId. Завершение и отмена принимают {}. В прямые запросы к S3 учётные данные Core не передаются.\n\nCurrent actor, organization and resource permissions required. Upload: name, sizeBytes (1..10485760), sha256, optional avatar or lessonId. Complete and abort accept {}. Direct S3 requests never carry Core credentials.",
         "responses": {
           "400": {
             "$ref": "#/components/responses/InvalidOrganization"
           },
           "200": {
-            "description": "Actor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
+            "description": "Метаданные передачи для текущего пользователя (id, status, expectedSize, expectedSha256, expiresAt, подписанный запрос, результат) или скачивания (name, mime, sizeBytes, sha256, подписанный запрос).\n\nActor-bound transfer metadata (id, status, expectedSize, expectedSha256, expiresAt, signed request, result), or download (name, mime, sizeBytes, sha256, signed request).",
             "content": {
               "application/json": {
                 "schema": {
@@ -7251,10 +7251,10 @@
             }
           },
           "403": {
-            "description": "Access denied"
+            "description": "Доступ запрещён / Access denied"
           },
           "503": {
-            "description": "Object storage unavailable"
+            "description": "Объектное хранилище недоступно / Object storage unavailable"
           }
         },
         "parameters": [
@@ -7280,7 +7280,7 @@
         "name": "X-Platform-Organization",
         "in": "header",
         "required": true,
-        "description": "UUID текущей организации. Для совместимости сервер принимает X-Education-Organization. Все переданные значения организации должны совпадать. Права проверяются по активной сессии и членству.",
+        "description": "UUID текущей организации. Для совместимости сервер принимает X-Education-Organization. Все переданные значения организации должны совпадать. Права проверяются по активной сессии и членству.\n\nCurrent organization UUID. The server also accepts X-Education-Organization for compatibility. All supplied organization values must agree. Access checks use the active session and membership.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -7293,7 +7293,7 @@
           "type": "string",
           "maxLength": 160
         },
-        "description": "Поиск по части отображаемого имени или ID ученика без учёта регистра. Пустой запрос возвращает список без фильтрации."
+        "description": "Поиск по части отображаемого имени или ID ученика без учёта регистра. Пустой запрос возвращает список без фильтрации.\n\nCase-insensitive search by part of the student's display name or ID. An empty query returns the unfiltered list."
       }
     },
     "securitySchemes": {
@@ -7303,19 +7303,6 @@
       }
     },
     "schemas": {
-      "Id": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
       "Updated": {
         "type": "object",
         "additionalProperties": false,
@@ -7572,7 +7559,7 @@
             "type": "object",
             "nullable": true,
             "additionalProperties": true,
-            "description": "Immutable lesson, module and program labels at scheduling time."
+            "description": "Неизменяемые названия урока, модуля и программы на момент планирования. / Immutable lesson, module and program labels at scheduling time."
           }
         },
         "required": [
@@ -7623,7 +7610,7 @@
           "noteText": {
             "type": "string",
             "maxLength": 4000,
-            "description": "Текст личной заметки. При создании доступен только для kind=note."
+            "description": "Текст личной заметки. При создании доступен только для kind=note. / Personal note text. Available at creation only for kind=note."
           }
         },
         "required": [
@@ -7890,39 +7877,6 @@
           "items"
         ]
       },
-      "Notification": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "threadId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "subject": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "readAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "threadId",
-          "subject",
-          "createdAt",
-          "readAt"
-        ]
-      },
       "GroupPage": {
         "type": "object",
         "additionalProperties": false,
@@ -8147,39 +8101,6 @@
           "nextOffset"
         ]
       },
-      "NotificationPage": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Notification"
-            }
-          },
-          "limit": {
-            "type": "integer",
-            "enum": [
-              50
-            ]
-          },
-          "offset": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "nextOffset": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 0
-          }
-        },
-        "required": [
-          "items",
-          "limit",
-          "offset",
-          "nextOffset"
-        ]
-      },
       "GroupCreate": {
         "type": "object",
         "additionalProperties": false,
@@ -8192,7 +8113,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Устойчивый ID команды создания, используемый для проверки результата и безопасного повтора."
+            "description": "Устойчивый ID команды создания, используемый для проверки результата и безопасного повтора. / Stable creation command ID for verifying the result and retrying safely."
           }
         },
         "required": [
@@ -8231,7 +8152,7 @@
             ]
           }
         ],
-        "description": "Передайте либо активную Core Person, либо ID доступного ученика того же владельца. Добавление не меняет состав других групп."
+        "description": "Передайте либо активную Core Person, либо ID доступного ученика того же владельца. Добавление не меняет состав других групп.\n\nProvide either an active Core Person or an accessible student ID under the same owner. Enrollment preserves membership in other groups."
       },
       "LessonCreate": {
         "type": "object",
@@ -8263,7 +8184,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Lesson in the active group program snapshot. An unassigned or foreign lesson is rejected."
+            "description": "Урок из действующего снимка программы группы. Неназначенный или чужой урок отклоняется. / Lesson in the active group program snapshot. An unassigned or foreign lesson is rejected."
           }
         },
         "required": [
@@ -8307,7 +8228,7 @@
           "noteText": {
             "type": "string",
             "maxLength": 4000,
-            "description": "Текст личной заметки. При создании доступен только для kind=note."
+            "description": "Текст личной заметки. При создании доступен только для kind=note. / Personal note text. Available at creation only for kind=note."
           }
         },
         "required": [
@@ -8355,43 +8276,6 @@
           "avatarFileId"
         ]
       },
-      "ReactionToggle": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "messageId",
-          "emoji"
-        ],
-        "properties": {
-          "messageId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "emoji": {
-            "type": "string",
-            "maxLength": 16
-          }
-        }
-      },
-      "ReactionResult": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "reacted",
-          "reactions"
-        ],
-        "properties": {
-          "reacted": {
-            "type": "boolean"
-          },
-          "reactions": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          }
-        }
-      },
       "Error": {
         "type": "object",
         "required": [
@@ -8423,19 +8307,6 @@
           }
         }
       },
-      "ReadCursor": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "lastSeenMessageId"
-        ],
-        "properties": {
-          "lastSeenMessageId": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      },
       "Deleted": {
         "type": "object",
         "additionalProperties": false,
@@ -8454,19 +8325,6 @@
         "required": [
           "id",
           "deleted"
-        ]
-      },
-      "GroupTransfer": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "groupId": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "groupId"
         ]
       },
       "LessonReport": {
@@ -8557,7 +8415,11 @@
                 "$ref": "#/components/schemas/LessonReport"
               },
               {
-                "type": "null"
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ]
           },
@@ -8697,7 +8559,7 @@
               "present",
               "absent"
             ],
-            "description": "Факт посещаемости из снимка состава, независимо от результата урока."
+            "description": "Факт посещаемости из снимка состава, независимо от результата урока. / Attendance from the roster snapshot, independent of the learning outcome."
           }
         },
         "required": [
@@ -8754,7 +8616,11 @@
                 "$ref": "#/components/schemas/LessonReport"
               },
               {
-                "type": "null"
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ]
           },
@@ -9363,11 +9229,11 @@
         "properties": {
           "canRevoke": {
             "type": "boolean",
-            "description": "Whether this caller may revoke the assignment through Activity. False for assignments created by homework."
+            "description": "Может ли текущий пользователь отозвать назначение через Activity. Для назначений из домашних заданий значение равно false.\n\nWhether this caller may revoke the assignment through Activity. False for assignments created by homework."
           },
           "studentName": {
             "type": "string",
-            "description": "Visible recipient name for a personal assignment in a group-filtered list."
+            "description": "Доступное имя получателя личного назначения в списке с фильтром по группе. / Visible recipient name for a personal assignment in a group-filtered list."
           },
           "id": {
             "type": "string",
@@ -9398,7 +9264,7 @@
           },
           "effectiveConfig": {
             "type": "object",
-            "description": "Validated Typing or Logic settings with defaults filled, returned in the student's activity detail."
+            "description": "Проверенные настройки Typing или Logic с заполненными значениями по умолчанию в сведениях об активности ученика.\n\nValidated Typing or Logic settings with defaults filled, returned in the student's activity detail."
           },
           "groupName": {
             "type": "string",
@@ -9411,12 +9277,14 @@
           },
           "opensAt": {
             "type": "string",
-            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}(?::?\\d{2})?)$",
+            "description": "Время с часовым поясом в текстовом формате PostgreSQL или ISO 8601. / Timestamp with a time zone in PostgreSQL text format or ISO 8601.",
             "nullable": true
           },
           "dueAt": {
             "type": "string",
-            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}(?::?\\d{2})?)$",
+            "description": "Время с часовым поясом в текстовом формате PostgreSQL или ISO 8601. / Timestamp with a time zone in PostgreSQL text format or ISO 8601.",
             "nullable": true
           },
           "completion": {
@@ -9425,7 +9293,8 @@
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}(?::?\\d{2})?)$",
+            "description": "Время с часовым поясом в текстовом формате PostgreSQL или ISO 8601. / Timestamp with a time zone in PostgreSQL text format or ISO 8601."
           },
           "origin": {
             "type": "string",
@@ -9433,7 +9302,7 @@
               "learning",
               "homework"
             ],
-            "description": "Student assignment source. Homework attempts start through the homework resource."
+            "description": "Источник назначения ученику. Попытки по домашнему заданию запускаются через само задание. / Student assignment source. Homework attempts start through the homework resource."
           }
         },
         "required": [
@@ -9443,26 +9312,6 @@
           "activityName",
           "groupId",
           "studentId",
-          "config"
-        ]
-      },
-      "AssignmentSave": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "groupId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "studentId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "config": {
-            "type": "object"
-          }
-        },
-        "required": [
           "config"
         ]
       },
@@ -9525,7 +9374,8 @@
               "finished",
               "expired",
               "failed",
-              "revoked"
+              "revoked",
+              "pending_review"
             ]
           },
           "source": {
@@ -9726,7 +9576,11 @@
                 "$ref": "#/components/schemas/StudentDiaryLesson"
               },
               {
-                "type": "null"
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ]
           },
@@ -9760,7 +9614,11 @@
                 "$ref": "#/components/schemas/TypingResult"
               },
               {
-                "type": "null"
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ]
           }
@@ -9972,196 +9830,6 @@
           "assignments"
         ]
       },
-      "AttemptStartRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "durationSeconds": {
-            "type": "integer",
-            "enum": [
-              15,
-              30,
-              60
-            ]
-          },
-          "language": {
-            "type": "string",
-            "enum": [
-              "ru",
-              "en"
-            ]
-          },
-          "assignmentId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "An available learning assignment scoped to the student. The supplied exercise settings must match the assignment."
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "words",
-              "sentences",
-              "numbers",
-              "code",
-              "accuracy",
-              "keys",
-              "python",
-              "js"
-            ]
-          },
-          "difficulty": {
-            "type": "integer",
-            "enum": [
-              1,
-              2,
-              3
-            ]
-          },
-          "minAccuracy": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 100
-          },
-          "targetWpm": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 500
-          },
-          "maxAttempts": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 20
-          },
-          "roundCount": {
-            "type": "integer",
-            "enum": [
-              5,
-              10
-            ]
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "browser",
-              "managed-device",
-              "native-app"
-            ]
-          }
-        },
-        "description": "Exercise parameters vary by activity. Omitted parameters use that activity's defaults."
-      },
-      "TypingExercise": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "attempt": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "status": {
-                "type": "string"
-              },
-              "startedAt": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "required": [
-              "id",
-              "status",
-              "startedAt"
-            ]
-          },
-          "exercise": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "text": {
-                "type": "string"
-              },
-              "durationSeconds": {
-                "type": "integer",
-                "enum": [
-                  15,
-                  30,
-                  60
-                ]
-              },
-              "language": {
-                "type": "string",
-                "enum": [
-                  "ru",
-                  "en"
-                ]
-              }
-            },
-            "required": [
-              "text",
-              "durationSeconds",
-              "language"
-            ]
-          }
-        },
-        "required": [
-          "attempt",
-          "exercise"
-        ]
-      },
-      "TypingFinishRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "typed": {
-            "type": "string",
-            "maxLength": 2500
-          },
-          "durationSeconds": {
-            "type": "integer",
-            "enum": [
-              15,
-              30,
-              60
-            ]
-          }
-        },
-        "required": [
-          "typed",
-          "durationSeconds"
-        ]
-      },
-      "PendingActivityResult": {
-        "type": "object",
-        "additionalProperties": false,
-        "description": "A submission persisted by the Activity engine without a visible grade. No score or answer key is returned before publication.",
-        "properties": {
-          "attemptId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "PENDING_REVIEW",
-              "EVALUATED",
-              "COMPLETED",
-              "EXPIRED"
-            ]
-          },
-          "resultsPublished": {
-            "type": "boolean",
-            "const": false
-          }
-        },
-        "required": [
-          "attemptId",
-          "state",
-          "resultsPublished"
-        ]
-      },
       "TypingResult": {
         "type": "object",
         "additionalProperties": false,
@@ -10169,19 +9837,7 @@
           "createdAt": {
             "type": "string",
             "format": "date-time",
-            "description": "Время опубликованного результата в истории тренировок."
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "EVALUATED",
-              "COMPLETED",
-              "EXPIRED"
-            ]
-          },
-          "resultsPublished": {
-            "type": "boolean",
-            "const": true
+            "description": "Время опубликованного результата в истории тренировок. / Timestamp of a published result in training history."
           },
           "attemptId": {
             "type": "string",
@@ -10190,7 +9846,7 @@
           "durationSeconds": {
             "type": "integer",
             "minimum": 0,
-            "description": "Elapsed seconds of the completed attempt."
+            "description": "Продолжительность завершённой попытки в секундах. / Elapsed seconds of the completed attempt."
           },
           "language": {
             "type": "string",
@@ -10214,12 +9870,11 @@
           "speedMeasured": {
             "type": "boolean",
             "nullable": true,
-            "description": "False for an unobserved typing start. In that case wpm is a personal estimate or zero and cannot set a record. Historical results may omit this field."
+            "description": "Если сервер не наблюдал начало печати, значение равно false. В этом случае wpm содержит личную оценку или ноль и не учитывается как рекорд. У старых результатов поле может отсутствовать.\n\nFalse for an unobserved typing start. In that case wpm is a personal estimate or zero and cannot set a record. Historical results may omit this field."
           },
           "wpm": {
             "type": "number",
-            "minimum": 0,
-            "maximum": 500
+            "minimum": 0
           },
           "accuracy": {
             "type": "number",
@@ -10235,7 +9890,8 @@
           "correctChars",
           "errors",
           "wpm",
-          "accuracy"
+          "accuracy",
+          "createdAt"
         ]
       },
       "ActivityAttemptSummary": {
@@ -10300,6 +9956,61 @@
           },
           "accuracy": {
             "type": "number",
+            "nullable": true
+          },
+          "durationSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "language": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "correctAnswers": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "totalRounds": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "score": {
+            "type": "integer",
+            "nullable": true
+          },
+          "passed": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "rawScore": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "description": "Число в виде строки из проекции истории PostgreSQL. До публикации значение равно null. / Numeric string returned by the PostgreSQL history projection. Null before publication."
+          },
+          "maxScore": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "description": "Число в виде строки из проекции истории PostgreSQL. До публикации значение равно null. / Numeric string returned by the PostgreSQL history projection. Null before publication."
+          },
+          "educationalGrade": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "mastered",
+              "developing",
+              "needs_support",
+              null
+            ],
             "nullable": true
           }
         },
@@ -10378,7 +10089,11 @@
                 "$ref": "#/components/schemas/TypingResult"
               },
               {
-                "type": "null"
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
               }
             ]
           }
@@ -10570,7 +10285,7 @@
           "version": {
             "type": "integer",
             "minimum": 1,
-            "description": "Expected current revision; a stale version returns 409."
+            "description": "Ожидаемая текущая ревизия. Устаревшее значение даёт 409. / Expected current revision; a stale version returns 409."
           }
         },
         "required": [
@@ -10596,7 +10311,7 @@
           "version": {
             "type": "integer",
             "minimum": 1,
-            "description": "Expected current revision; a stale version returns 409."
+            "description": "Ожидаемая текущая ревизия. Устаревшее значение даёт 409. / Expected current revision; a stale version returns 409."
           },
           "position": {
             "type": "integer",
@@ -10627,7 +10342,7 @@
           "version": {
             "type": "integer",
             "minimum": 1,
-            "description": "Expected current revision; a stale version returns 409."
+            "description": "Ожидаемая текущая ревизия. Устаревшее значение даёт 409. / Expected current revision; a stale version returns 409."
           },
           "position": {
             "type": "integer",
@@ -10937,7 +10652,7 @@
           "familyName",
           "groupId"
         ],
-        "description": "Requires education.students.create. Creates Core Person and organization membership, then enrolls in an accessible group atomically. No independent identity or credentials."
+        "description": "Требуется education.students.create. В одной транзакции создаются Core Person, членство в организации и зачисление в доступную группу. Отдельная личность и учётные данные не создаются.\n\nRequires education.students.create. Creates Core Person and organization membership, then enrolls in an accessible group atomically. No independent identity or credentials."
       },
       "SignedObjectRequest": {
         "type": "object",
@@ -11053,7 +10768,7 @@
           "result": {
             "type": "object",
             "nullable": true,
-            "description": "Existing File or HomeworkFile DTO returned by publication."
+            "description": "Существующий DTO File или HomeworkFile, возвращаемый при публикации. / Existing File or HomeworkFile DTO returned by publication."
           }
         }
       },
@@ -11108,10 +10823,10 @@
     },
     "responses": {
       "InvalidOrganization": {
-        "description": "Ошибка validation.failed. Поле error.meta.educationCode содержит conflicting_organization_context или invalid_organization_context."
+        "description": "Ошибка validation.failed. Поле error.meta.educationCode содержит conflicting_organization_context или invalid_organization_context.\n\nA validation.failed error. The error.meta.educationCode field contains conflicting_organization_context or invalid_organization_context."
       },
       "Error": {
-        "description": "Оболочка ошибки Core; необязательный meta.educationCode задаёт причину модуля. Ошибка никогда не превращается в пустую коллекцию.",
+        "description": "Оболочка ошибки Core; необязательный meta.educationCode задаёт причину модуля. Ошибка никогда не превращается в пустую коллекцию.\n\nCore error envelope. The optional meta.educationCode specifies the module reason. Errors never turn into empty collections.",
         "headers": {
           "Cache-Control": {
             "schema": {
@@ -11133,7 +10848,7 @@
     }
   },
   "externalDocs": {
-    "description": "Typing 2.0, Logic, versioned attempts, progress and achievements. Existing legacy routes remain compatible.",
+    "description": "Попытки Typing и Logic, прогресс и достижения. Маршруты Education используют общий движок Activity.\n\nTyping and Logic attempts, progress and achievements. Education routes use the shared Activity engine.",
     "url": "./education-activities.yaml"
   }
 }

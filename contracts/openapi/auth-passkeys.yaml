@@ -1,22 +1,29 @@
 openapi: 3.1.0
 info:
-  title: API учётных данных и личных сеансов Platform Core
+  title: API учётных данных и личных сеансов Platform Core / Platform Core credentials and personal sessions API
   version: 1.1.0
   description: >-
     Самообслуживание учётных данных Core. WebAuthn требует проверки пользователя, обнаруживаемых учётных данных и
-    настроенных RP/источника. Внешняя привязка связана с исходными аккаунтом/сессией, state и PKCE. Обратный вызов SPA
-    передаёт одноразовый код провайдера исходному авторизованному окну; токены Core не передаются всплывающему окну.
-    Операции с сеансами ограничены аутентифицированным аккаунтом, включая сеанс самого запроса.
+    настроенных RP/источника. Внешняя привязка связана с исходными аккаунтом/сессией, state и PKCE. Обратный вызов
+    SPA передаёт одноразовый код провайдера исходному авторизованному окну; токены Core не передаются всплывающему
+    окну. Операции с сеансами ограничены аутентифицированным аккаунтом, включая сеанс самого запроса.
+
+
+    Self-service management of Core credentials. WebAuthn requires user verification, discoverable credentials and a
+    configured RP and origin. External account linking is bound to the initiating account and session, state and
+    PKCE. The SPA callback passes the provider's one-time code to the original authenticated window. Core tokens
+    stay out of the popup. Session operations are restricted to the authenticated account, including the session
+    making the request.
 paths:
   /api/auth/sessions:
     get:
       operationId: listOwnSessions
-      summary: Активные сеансы текущего аккаунта
+      summary: Активные сеансы текущего аккаунта / List active sessions for the current account
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Список личных сеансов без токенов и отпечатков
+          description: Список личных сеансов без токенов и отпечатков / Personal sessions without tokens or fingerprints
           content:
             application/json:
               schema:
@@ -32,7 +39,7 @@ paths:
   /api/auth/sessions/{id}:
     delete:
       operationId: revokeOwnSession
-      summary: Завершить сеанс текущего аккаунта
+      summary: Завершить сеанс текущего аккаунта / Terminate a session belonging to the current account
       security:
         - BearerAuth: []
       parameters:
@@ -44,7 +51,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: Сеанс завершён
+          description: Сеанс завершён / Session terminated
           content:
             application/json:
               schema:
@@ -54,20 +61,20 @@ paths:
                       data:
                         type: 'null'
         "400":
-          description: Некорректный идентификатор сеанса
+          description: Некорректный идентификатор сеанса / Invalid session ID
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: Активный сеанс текущего аккаунта с таким идентификатором не найден
+          description: Активный сеанс текущего аккаунта с таким идентификатором не найден / No active session with this ID was found for the current account
   /api/auth/sessions/revoke-others:
     post:
       operationId: revokeOtherOwnSessions
-      summary: Завершить все личные сеансы, кроме текущего
+      summary: Завершить все личные сеансы, кроме текущего / Terminate all personal sessions except the current one
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Количество завершённых сеансов текущего аккаунта
+          description: Количество завершённых сеансов текущего аккаунта / Number of sessions terminated for the current account
           content:
             application/json:
               schema:
@@ -84,13 +91,23 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/auth/passkeys/registration/start:
+    parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
     post:
       operationId: startPasskeyRegistration
+      description: >-
+        В параметрах Core поле user.displayName содержит общую подпись на языке запроса. При смене языка
+        идентификатор user.id и псевдоним user.name той же учётной записи сохраняются.
+
+
+        Core returns a generic user.displayName in the request locale. Changing the language preserves
+        the user.id and user.name alias for the same account.
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Новые параметры регистрации, привязанные к сессии
+          description: Новые параметры регистрации, привязанные к сессии / New registration options bound to the session
           content:
             application/json:
               schema:
@@ -131,7 +148,7 @@ paths:
                   maxLength: 160
       responses:
         "201":
-          description: Зарегистрированные учётные данные; закрытый ключ не отправляется серверу
+          description: Зарегистрированные учётные данные; закрытый ключ не отправляется серверу / Registered credential. The private key remains on the device.
           content:
             application/json:
               schema:
@@ -141,27 +158,27 @@ paths:
                       data:
                         $ref: "#/components/schemas/PasskeyCreated"
         "400":
-          description: "auth.passkey.invalid: неверное, истёкшее или повторное подтверждение, UV, RP или источник"
+          description: "auth.passkey.invalid: неверное, истёкшее или повторное подтверждение, UV, RP или источник / auth.passkey.invalid: invalid, expired or reused response, or invalid UV, RP or origin"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/RecentRequired"
         "409":
-          description: "auth.passkey.conflict: учётные данные уже зарегистрированы"
+          description: "auth.passkey.conflict: учётные данные уже зарегистрированы / auth.passkey.conflict: credential already registered"
         "413":
-          description: Запрос превышает 32768 байт
+          description: Запрос превышает 32768 байт / Request exceeds 32768 bytes
         "422":
-          description: Неверные учётные данные или метка
+          description: Неверные учётные данные или метка / Invalid credential or label
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
-          description: Ограничитель безопасности недоступен; действие запрещено
+          description: Ограничитель безопасности недоступен; действие запрещено / The security rate limiter is unavailable. The action is blocked.
   /api/auth/passkeys/authentication/start:
     post:
       operationId: startPasskeyAuthentication
       responses:
         "200":
-          description: Вход с обнаруживаемыми данными без идентификатора аккаунта
+          description: Вход с обнаруживаемыми данными без идентификатора аккаунта / Sign in with a discoverable credential without supplying an account ID
           content:
             application/json:
               schema:
@@ -173,7 +190,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
-          description: Ограничитель безопасности недоступен; действие запрещено
+          description: Ограничитель безопасности недоступен; действие запрещено / The security rate limiter is unavailable. The action is blocked.
   /api/auth/passkeys/authentication/complete:
     post:
       operationId: completePasskeyAuthentication
@@ -195,7 +212,7 @@ paths:
                     - response
       responses:
         "200":
-          description: Продолжение аутентификации как при пароле или внешнем входе
+          description: Продолжение аутентификации как при пароле или внешнем входе / Continue the same authentication flow as for password or external sign-in
           content:
             application/json:
               schema:
@@ -205,13 +222,13 @@ paths:
                       data:
                         $ref: "#/components/schemas/AuthenticationResult"
         "401":
-          description: Неверное/истёкшее подтверждение, источник/RP/UV/идентификатор пользователя или отозванные учётные данные
+          description: "Неверное/истёкшее подтверждение, источник/RP/UV/идентификатор пользователя или отозванные учётные данные\n\nInvalid or expired response, invalid origin, RP, UV or user handle, or revoked credential"
         "413":
-          description: Запрос превышает 32768 байт
+          description: Запрос превышает 32768 байт / Request exceeds 32768 bytes
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
-          description: Ограничитель безопасности недоступен; действие запрещено
+          description: Ограничитель безопасности недоступен; действие запрещено / The security rate limiter is unavailable. The action is blocked.
   /api/auth/me/passkeys:
     get:
       operationId: listOwnPasskeys
@@ -219,7 +236,7 @@ paths:
         - BearerAuth: []
       responses:
         "200":
-          description: Только активные учётные данные текущего аккаунта
+          description: Только активные учётные данные текущего аккаунта / Active credentials belonging to the current account only
           content:
             application/json:
               schema:
@@ -264,26 +281,26 @@ paths:
                   maxLength: 160
       responses:
         "200":
-          description: Оболочка успеха с PasskeySummary; null удаляет метку
+          description: Оболочка успеха с PasskeySummary; null удаляет метку / Success envelope containing PasskeySummary. A null value removes the label.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: Учётные данные отсутствуют или принадлежат другому аккаунту
+          description: Учётные данные отсутствуют или принадлежат другому аккаунту / The credential is missing or belongs to another account
         "422":
-          description: Неверная метка
+          description: Неверная метка / Invalid label
     delete:
       operationId: revokeOwnPasskey
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Успешный ответ с data.status=revoked; история сохраняется
+          description: Успешный ответ с data.status=revoked; история сохраняется / Success response with data.status=revoked. History is preserved.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/RecentRequired"
         "404":
-          description: Учётные данные отсутствуют или принадлежат другому аккаунту
+          description: Учётные данные отсутствуют или принадлежат другому аккаунту / The credential is missing or belongs to another account
         "409":
           $ref: "#/components/responses/LastMethod"
   /api/auth/providers:
@@ -292,8 +309,12 @@ paths:
       responses:
         "200":
           description: >-
-            Успешный ответ с data.items: code, displayName, loginEnabled. Включённый провайдер с loginEnabled=false
-            может разрешать привязку.
+            Успешный ответ с data.items: code, displayName, loginEnabled. Включённый провайдер с
+            loginEnabled=false может разрешать привязку.
+
+
+            Success response with code, displayName and loginEnabled in data.items. An enabled provider with
+            loginEnabled=false may allow linking.
   /api/auth/me/identities:
     get:
       operationId: listOwnExternalIdentities
@@ -301,7 +322,7 @@ paths:
         - BearerAuth: []
       responses:
         "200":
-          description: Безопасные привязанные записи; без внешнего субъекта, утверждений и токенов OAuth
+          description: Безопасные привязанные записи; без внешнего субъекта, утверждений и токенов OAuth / Linked records without an external subject ID, claims or OAuth tokens
           content:
             application/json:
               schema:
@@ -328,19 +349,19 @@ paths:
         - BearerAuth: []
       responses:
         "200":
-          description: Успешный ответ с data.authorizationUrl и data.expiresAt
+          description: Успешный ответ с data.authorizationUrl и data.expiresAt / Success response with data.authorizationUrl and data.expiresAt
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/RecentRequired"
         "404":
-          description: Провайдер недоступен
+          description: Провайдер недоступен / Provider unavailable
         "409":
-          description: "auth.identity.conflict: провайдер уже привязан"
+          description: "auth.identity.conflict: провайдер уже привязан / auth.identity.conflict: provider already linked"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
-          description: Ограничитель безопасности недоступен; действие запрещено
+          description: Ограничитель безопасности недоступен; действие запрещено / The security rate limiter is unavailable. The action is blocked.
   /api/auth/me/identities/{provider}/link/callback:
     parameters:
       - $ref: "#/components/parameters/Provider"
@@ -356,20 +377,20 @@ paths:
           type: string
     get:
       operationId: completeOwnExternalIdentityLink
-      description: Вызывается исходным аутентифицированным окном SPA после обратного вызова всплывающего окна провайдера.
+      description: "Вызывается исходным аутентифицированным окном SPA после обратного вызова всплывающего окна провайдера.\n\nCalled by the original authenticated SPA window after the callback in the provider popup."
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Успешный ответ с ExternalIdentity
+          description: Успешный ответ с ExternalIdentity / Success response containing ExternalIdentity
         "401":
-          description: Неверная аутентификация, state, обратный вызов, PKCE или доказательство провайдера
+          description: Неверная аутентификация, state, обратный вызов, PKCE или доказательство провайдера / Invalid authentication, state, callback, PKCE or provider proof
         "403":
           $ref: "#/components/responses/RecentRequired"
         "409":
-          description: "auth.identity.conflict: внешняя учётная запись уже принадлежит другому аккаунту"
+          description: "auth.identity.conflict: внешняя учётная запись уже принадлежит другому аккаунту / auth.identity.conflict: the external identity already belongs to another account"
         "503":
-          description: Ограничитель безопасности недоступен; действие запрещено
+          description: Ограничитель безопасности недоступен; действие запрещено / The security rate limiter is unavailable. The action is blocked.
   /api/auth/me/identities/{provider}:
     parameters:
       - $ref: "#/components/parameters/Provider"
@@ -379,13 +400,13 @@ paths:
         - BearerAuth: []
       responses:
         "200":
-          description: Успешный ответ с data.status=unlinked
+          description: Успешный ответ с data.status=unlinked / Success response with data.status=unlinked
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/RecentRequired"
         "404":
-          description: auth.provider.not_linked
+          description: auth.provider.not_linked — внешний аккаунт не привязан / auth.provider.not_linked — external account is not linked
         "409":
           $ref: "#/components/responses/LastMethod"
 components:
@@ -474,9 +495,13 @@ components:
             - id
             - name
             - displayName
+          properties:
+            id: { type: string }
+            name: { type: string }
+            displayName: { type: string }
         challenge:
           type: string
-          description: Байты в кодировке Base64url
+          description: Байты в кодировке Base64url / Base64url-encoded bytes
         pubKeyCredParams:
           type: array
           items:
@@ -643,10 +668,16 @@ components:
           format: date-time
   responses:
     Unauthorized:
-      description: Требуется аутентификация
+      description: Требуется аутентификация / Authentication required
     RecentRequired:
-      description: "auth.recent_required: подтвердите текущий пароль или войдите заново доступным способом, если у аккаунта нет пароля"
+      description: >-
+        auth.recent_required: подтвердите текущий пароль или войдите заново доступным способом, если у аккаунта
+        нет пароля
+
+
+        auth.recent_required: confirm your current password or sign in again using an available method if the
+        account has no password
     LastMethod:
-      description: "auth.identity.last_method: сохраните хотя бы один действующий способ входа"
+      description: "auth.identity.last_method: сохраните хотя бы один действующий способ входа / auth.identity.last_method: keep at least one active sign-in method"
     RateLimited:
-      description: "auth.rate_limited: не повторяйте процедуру аутентификатора автоматически"
+      description: "auth.rate_limited: не повторяйте процедуру аутентификатора автоматически / auth.rate_limited: do not automatically repeat the authenticator ceremony"

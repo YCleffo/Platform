@@ -1,39 +1,51 @@
 openapi: 3.1.0
 info:
-  title: Персональные данные и присутствие Platform Core
+  title: Персональные данные и присутствие Platform Core / Platform Core personal data and presence
   version: 1.4.0
   description: >-
-    Самообслуживание человеческого аккаунта. Действующее проверенное представительство проверяется при каждой операции
-    представителя. Административные маршруты имеют отдельные разрешения. GET выдачи записывает доказательства и
-    завершает запрос: операция изменяет состояние, одноразовая и НЕ ДОЛЖНА повторяться после временной/сетевой ошибки.
+    Самообслуживание человеческого аккаунта. Действующее проверенное представительство проверяется при каждой
+    операции представителя. Административные маршруты имеют отдельные разрешения. GET выдачи записывает
+    доказательства и завершает запрос: операция изменяет состояние, одноразовая и НЕ ДОЛЖНА повторяться после
+    временной/сетевой ошибки.
+
+
+    Self-service for a human account. Every representative action checks current verified authority. Administrative
+    routes have separate permissions. The delivery GET records evidence and closes the request. This operation
+    changes state, is single-use and MUST NOT be retried after a transient or network error.
 security:
   - BearerAuth: []
 paths:
   /api/auth/me/privacy/collection-notices:
     get:
       operationId: listOwnCollectionNotices
-      summary: Получить до 50 неподтверждённых уведомлений текущего субъекта
+      summary: Получить до 50 неподтверждённых уведомлений текущего субъекта / Get up to 50 unacknowledged notices for the current data subject
       responses:
         "200":
-          description: Сначала самые ранние уведомления. После подтверждения обновите список.
+          description: Сначала самые ранние уведомления. После подтверждения обновите список. / Oldest notices first. Refresh the list after acknowledgment.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CollectionNoticePage"
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Нет привязанного субъекта
+          description: Нет привязанного субъекта / No linked data subject
   /api/core/persons/{personId}/collection-notices:
     get:
       operationId: listOfflineCollectionNotices
-      summary: Получить ожидающие выдачи уведомления человека без аккаунта
-      description: Нужны core.persons.read и core.privacy.requests.manage. Возвращаются до 50 записей в порядке получения. Чтение не подтверждает выдачу.
+      summary: Получить ожидающие выдачи уведомления человека без аккаунта / Get pending notices for a person without an account
+      description: >-
+        Нужны core.persons.read и core.privacy.requests.manage. Возвращаются до 50 записей в порядке получения.
+        Чтение не подтверждает выдачу.
+
+
+        Requires core.persons.read and core.privacy.requests.manage. Returns up to 50 entries in order of
+        receipt. Reading does not acknowledge delivery.
       parameters:
         - $ref: "#/components/parameters/NoticePersonId"
       responses:
         "200":
-          description: Уведомления либо пустой список, если нет доступных для выдачи документов.
+          description: Уведомления либо пустой список, если нет доступных для выдачи документов. / Notices or an empty list when there are no documents available for delivery.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CollectionNoticePage" }
@@ -43,8 +55,14 @@ paths:
   /api/core/persons/{personId}/collection-notices/{id}/issue:
     post:
       operationId: issueOfflineCollectionNotice
-      summary: Зафиксировать состоявшуюся выдачу уведомления человеку без аккаунта
-      description: Нужны core.persons.read и core.privacy.requests.manage. Повтор с тем же оператором, документом и ссылкой не изменяет дату выдачи. Подтверждение не является согласием.
+      summary: Зафиксировать состоявшуюся выдачу уведомления человеку без аккаунта / Record completed delivery of a notice to a person without an account
+      description: >-
+        Нужны core.persons.read и core.privacy.requests.manage. Повтор с тем же оператором, документом и ссылкой
+        не изменяет дату выдачи. Подтверждение не является согласием.
+
+
+        Requires core.persons.read and core.privacy.requests.manage. Repeating with the same operator, document
+        and reference preserves the delivery date. Acknowledgment does not constitute consent.
       parameters:
         - $ref: "#/components/parameters/NoticePersonId"
         - $ref: "#/components/parameters/RequestId"
@@ -61,12 +79,12 @@ paths:
                 sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
                 evidenceReference:
                   $ref: "#/components/schemas/EvidenceReference"
-                  description: Ссылка на существующее подтверждение выдачи. Максимум 454 байта UTF-8 без управляющих символов.
+                  description: "Ссылка на существующее подтверждение выдачи. Максимум 454 байта UTF-8 без управляющих символов.\n\nReference to existing evidence of delivery. At most 454 UTF-8 bytes without control characters."
                   maxLength: 454
                   pattern: '^[^\x00-\x1F]+$'
       responses:
         "200":
-          description: Сведения о выдаче сохранены.
+          description: Сведения о выдаче сохранены. / Delivery details saved.
           content:
             application/json:
               schema:
@@ -86,8 +104,8 @@ paths:
   /api/auth/me/privacy/collection-notices/{id}/acknowledge:
     post:
       operationId: acknowledgeOwnCollectionNotice
-      summary: Подтвердить получение конкретной версии уведомления
-      description: Подтверждение не является согласием. Повтор с теми же данными сохраняет исходную дату.
+      summary: Подтвердить получение конкретной версии уведомления / Acknowledge receipt of a specific notice version
+      description: "Подтверждение не является согласием. Повтор с теми же данными сохраняет исходную дату.\n\nAcknowledgment does not constitute consent. Repeating the same request preserves the original date."
       parameters:
         - name: id
           in: path
@@ -106,7 +124,7 @@ paths:
                 sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
       responses:
         "200":
-          description: Подтверждение сохранено
+          description: Подтверждение сохранено / Acknowledgment saved
           content:
             application/json:
               schema:
@@ -120,21 +138,26 @@ paths:
                     properties:
                       acknowledged: { const: true }
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Нет привязанного субъекта
+          description: Нет привязанного субъекта / No linked data subject
         "404":
-          description: Нет доступного уведомления с такой версией и хешем
+          description: Нет доступного уведомления с такой версией и хешем / No available notice matches the version and hash
         "422":
-          description: Необходимы версия и хеш
+          description: Необходимы версия и хеш / Version and hash required
   /api/core/privacy/representations:
     post:
       operationId: declareRepresentation
-      summary: Заявить полномочия представителя
+      summary: Заявить полномочия представителя / Register a claim of representative authority
       description: >-
-        Требуется core.privacy.representations.manage. Для согласия за ребёнка используются
-        authorityType parent, adoptive_parent, legal_guardian или trustee.
-        Проверка полномочия требует типа доказательства и ссылки или SHA-256 без вложений.
+        Требуется core.privacy.representations.manage. Для согласия за ребёнка используются authorityType
+        parent, adoptive_parent, legal_guardian или trustee. Проверка полномочия требует типа доказательства и
+        ссылки или SHA-256 без вложений.
+
+
+        Requires core.privacy.representations.manage. For consent on behalf of a child, use authorityType
+        parent, adoptive_parent, legal_guardian or trustee. Verification requires an evidence type and a
+        reference or SHA-256 without attachments.
       requestBody:
         required: true
         content:
@@ -142,7 +165,7 @@ paths:
             schema: { $ref: '#/components/schemas/DeclarationInput' }
       responses:
         '201':
-          description: Представительство заявлено.
+          description: Представительство заявлено. / Representation claimed.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DeclarationResult' }
@@ -152,15 +175,15 @@ paths:
   /api/core/privacy/representations/{id}/verify:
     post:
       operationId: verifyRepresentation
-      summary: Проверить полномочия по приложенным доказательствам
-      description: Требуется core.privacy.representations.manage.
+      summary: Проверить полномочия по приложенным доказательствам / Verify authority using the supplied evidence
+      description: Требуется core.privacy.representations.manage. / Requires core.privacy.representations.manage.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
         { $ref: '#/components/requestBodies/Empty' }
       responses:
         '200':
-          description: Состояние после проверки.
+          description: Состояние после проверки. / Status after verification.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/VerificationResult' }
@@ -171,15 +194,15 @@ paths:
   /api/core/privacy/representations/{id}/revoke:
     post:
       operationId: revokeRepresentation
-      summary: Отозвать полномочия с указанием причины
-      description: Требуется core.privacy.representations.manage.
+      summary: Отозвать полномочия с указанием причины / Revoke authority and specify a reason
+      description: Требуется core.privacy.representations.manage. / Requires core.privacy.representations.manage.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
         { $ref: '#/components/requestBodies/Reason' }
       responses:
         '200':
-          description: Состояние после отзыва.
+          description: Состояние после отзыва. / Status after revocation.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RevocationResult' }
@@ -190,13 +213,13 @@ paths:
   /api/core/privacy/legal-holds:
     get:
       operationId: listLegalHolds
-      summary: Получить до 100 последних удержаний
-      description: Требуется core.privacy.legal_holds.read.
+      summary: Получить до 100 последних удержаний / Get up to 100 recent legal holds
+      description: Требуется core.privacy.legal_holds.read. / Requires core.privacy.legal_holds.read.
       parameters:
         - { in: query, name: subjectPersonId, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: Удержания по убыванию времени создания.
+          description: Удержания по убыванию времени создания. / Holds in descending order of creation time.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HoldList' }
@@ -205,8 +228,8 @@ paths:
         '422': { $ref: '#/components/responses/OperatorInvalid' }
     post:
       operationId: createLegalHold
-      summary: Зафиксировать удержание данных
-      description: Требуется core.privacy.legal_holds.manage.
+      summary: Зафиксировать удержание данных / Place data on legal hold
+      description: Требуется core.privacy.legal_holds.manage. / Requires core.privacy.legal_holds.manage.
       requestBody:
         required: true
         content:
@@ -220,13 +243,13 @@ paths:
   /api/core/privacy/legal-holds/{id}:
     get:
       operationId: getLegalHold
-      summary: Получить удержание и причину его снятия
-      description: Требуется core.privacy.legal_holds.read.
+      summary: Получить удержание и причину его снятия / Get a hold and its release reason
+      description: Требуется core.privacy.legal_holds.read. / Requires core.privacy.legal_holds.read.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       responses:
         '200':
-          description: Карточка удержания.
+          description: Карточка удержания. / Legal hold details.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/HoldResult' }
@@ -236,15 +259,15 @@ paths:
   /api/core/privacy/legal-holds/{id}/release:
     post:
       operationId: releaseLegalHold
-      summary: Снять удержание с указанием причины
-      description: Требуется core.privacy.legal_holds.manage.
+      summary: Снять удержание с указанием причины / Release a hold and specify a reason
+      description: Требуется core.privacy.legal_holds.manage. / Requires core.privacy.legal_holds.manage.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
         { $ref: '#/components/requestBodies/Reason' }
       responses:
         '200':
-          description: Удержание снято.
+          description: Удержание снято. / Hold released.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReleaseResult' }
@@ -255,8 +278,8 @@ paths:
   /api/core/privacy/erasure-cases:
     post:
       operationId: createErasureCase
-      summary: Создать дело об уничтожении данных
-      description: Требуется core.privacy.erasure.manage.
+      summary: Создать дело об уничтожении данных / Open a data erasure case
+      description: Требуется core.privacy.erasure.manage. / Requires core.privacy.erasure.manage.
       requestBody:
         required: true
         content:
@@ -270,13 +293,13 @@ paths:
   /api/core/privacy/erasure-cases/{id}:
     get:
       operationId: getErasureCase
-      summary: Получить дело и состояние его заданий
-      description: Требуется core.privacy.read.
+      summary: Получить дело и состояние его заданий / Get a case and the status of its tasks
+      description: Требуется core.privacy.read. / Requires core.privacy.read.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       responses:
         '200':
-          description: Дело об уничтожении.
+          description: Дело об уничтожении. / Data erasure case.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErasureResult' }
@@ -286,16 +309,21 @@ paths:
   /api/core/privacy/erasure-cases/{id}/preflight:
     get:
       operationId: preflightErasureCase
-      summary: Проверить препятствия перед выполнением дела
+      summary: Проверить препятствия перед выполнением дела / Check for blockers before processing a case
       description: >-
-        Требуется core.privacy.erasure.manage. Проверяет владение комнатами чата, сеансы и команды
-        устройств по субъекту существующего дела. Возвращает только коды препятствий. Пустой список не разрешает
-        уничтожение и не заменяет проверки при выполнении.
+        Требуется core.privacy.erasure.manage. Проверяет владение комнатами чата, сеансы и команды устройств по
+        субъекту существующего дела. Возвращает только коды препятствий. Пустой список не разрешает уничтожение
+        и не заменяет проверки при выполнении.
+
+
+        Requires core.privacy.erasure.manage. Checks chat room ownership, device sessions and commands for the
+        subject of an existing case. Returns blocker codes only. An empty list neither authorizes erasure nor
+        replaces execution-time checks.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       responses:
         '200':
-          description: Обнаруженные препятствия без идентификаторов и сведений об участниках.
+          description: Обнаруженные препятствия без идентификаторов и сведений об участниках. / Detected blockers without identifiers or participant details.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErasurePreflightResult' }
@@ -306,8 +334,8 @@ paths:
   /api/core/privacy/erasure-cases/{id}/execute:
     post:
       operationId: executeErasureBatch
-      summary: Выполнить очередную порцию заданий дела
-      description: Требуется core.privacy.erasure.manage.
+      summary: Выполнить очередную порцию заданий дела / Process the next batch of case tasks
+      description: Требуется core.privacy.erasure.manage. / Requires core.privacy.erasure.manage.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
@@ -317,7 +345,7 @@ paths:
             schema: { $ref: '#/components/schemas/ExecutionInput' }
       responses:
         '200':
-          description: Текущее состояние дела с количеством заданий каждого типа.
+          description: Текущее состояние дела с количеством заданий каждого типа. / Current case status and counts of each task type.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExecutionResult' }
@@ -328,15 +356,21 @@ paths:
   /api/core/privacy/erasure-cases/{id}/evidence:
     get:
       operationId: exportDestructionEvidence
-      summary: Выгрузить акты и записи журнала об уничтожении данных
-      description: Требуется core.privacy.read.
+      summary: Выгрузить акты и записи журнала об уничтожении данных / Export data erasure certificates and log entries
+      description: >-
+        Требуется core.privacy.read. При наличии акта выгрузка содержит имя субъекта. Поле signed всей
+        выгрузки равно false. Подтверждение подписи относится к отдельному акту.
+
+
+        Requires core.privacy.read. An available certificate includes the subject's name. The export's
+        signed field is always false. Each certificate has its own signature attestation.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
         - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 999999999, default: 0 } }
       responses:
         '200':
-          description: Постраничная выгрузка доказательств.
+          description: Постраничная выгрузка доказательств. / Paginated evidence export.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/EvidencePage' }
@@ -347,8 +381,14 @@ paths:
   /api/core/privacy/erasure-cases/{id}/evidence/attest:
     post:
       operationId: attestDestructionEvidence
-      summary: Привязать к доказательству подписанный акт и подпись
-      description: Требуется core.privacy.erasure.manage.
+      summary: Зарегистрировать ссылки на подписанный акт и подпись / Record references to a signed erasure certificate and signature
+      description: >-
+        Требуется core.privacy.erasure.manage. Обе ссылки должны начинаться с urn: и занимать до 500 байт
+        каждая. Сервер сохраняет ссылки однократно без проверки внешней подписи. Повтор возвращает 422.
+
+
+        Requires core.privacy.erasure.manage. Each reference must start with urn: and fit within 500 bytes.
+        The server records the references once without verifying the external signature. Repeated attestation returns 422.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
@@ -358,7 +398,7 @@ paths:
             schema: { $ref: '#/components/schemas/AttestationInput' }
       responses:
         '200':
-          description: Подписание зафиксировано.
+          description: Подписание зафиксировано. / Signing recorded.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AttestationResult' }
@@ -369,8 +409,8 @@ paths:
   /api/core/privacy/incidents:
     post:
       operationId: detectPrivacyIncident
-      summary: Зафиксировать обнаружение инцидента
-      description: Требуется core.privacy.incidents.manage.
+      summary: Зафиксировать обнаружение инцидента / Record detection of an incident
+      description: Требуется core.privacy.incidents.manage. / Requires core.privacy.incidents.manage.
       requestBody:
         required: true
         content:
@@ -384,8 +424,8 @@ paths:
   /api/core/privacy/incidents/{id}:
     get:
       operationId: getPrivacyIncident
-      summary: Просмотреть сведения об инциденте и историю событий
-      description: Требуется core.privacy.incidents.read.
+      summary: Просмотреть сведения об инциденте и историю событий / Read incident details and event history
+      description: Требуется core.privacy.incidents.read. / Requires core.privacy.incidents.read.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       responses:
@@ -397,8 +437,8 @@ paths:
   /api/core/privacy/incidents/{id}/transition:
     post:
       operationId: transitionPrivacyIncident
-      summary: Перевести инцидент на следующий этап
-      description: Требуется core.privacy.incidents.manage.
+      summary: Перевести инцидент на следующий этап / Move the incident to its next stage
+      description: Требуется core.privacy.incidents.manage. / Requires core.privacy.incidents.manage.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
@@ -415,8 +455,8 @@ paths:
   /api/core/privacy/incidents/{id}/notification-record:
     post:
       operationId: recordPrivacyNotification
-      summary: Зарегистрировать уже направленное внешнее уведомление
-      description: Требуется core.privacy.incidents.manage.
+      summary: Зарегистрировать уже направленное внешнее уведомление / Register a previously sent external notification
+      description: Требуется core.privacy.incidents.manage. / Requires core.privacy.incidents.manage.
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       requestBody:
@@ -433,7 +473,7 @@ paths:
   /api/core/privacy/distribution-consents:
     post:
       operationId: grantDistributionConsent
-      summary: Оформить согласие на распространение за себя или представляемого
+      summary: Оформить согласие на распространение за себя или представляемого / Grant dissemination consent for yourself or a represented person
       requestBody:
         required: true
         content:
@@ -446,12 +486,12 @@ paths:
   /api/core/privacy/distribution-consents/{id}/withdraw:
     post:
       operationId: withdrawDistributionConsent
-      summary: Отозвать согласие на распространение
+      summary: Отозвать согласие на распространение / Withdraw dissemination consent
       parameters:
         - { $ref: '#/components/parameters/RequestId' }
       responses:
         '200':
-          description: Согласие отозвано.
+          description: Согласие отозвано. / Consent withdrawn.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WithdrawalResult' }
@@ -460,72 +500,88 @@ paths:
         '422': { $ref: '#/components/responses/OperatorInvalid' }
   /api/core/privacy/work-items/representation:
     get:
-      summary: Минимальный справочник представительств для разрешённых форм
+      summary: Минимальный справочник представительств для разрешённых форм / Minimal representation directory for authorized forms
       description: >-
-        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом разрешениями.
-        Другие виды требуют соответствующих прав чтения/управления Core.
+        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом
+        разрешениями. Другие виды требуют соответствующих прав чтения/управления Core.
+
+
+        Only id, name and status. Dissemination entries are restricted to the current person or permissions
+        granted by this account. Other types require the corresponding Core read or management permissions.
       responses:
         "200":
-          description: Успешный ответ Core с items и total
+          description: Успешный ответ Core с items и total / Successful Core response with items and total
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуется разрешение
+          description: Требуется разрешение / Permission required
   /api/core/privacy/work-items/erasure:
     get:
-      summary: Минимальный справочник уничтожения для разрешённых форм
+      summary: Минимальный справочник уничтожения для разрешённых форм / Minimal erasure directory for authorized forms
       description: >-
-        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом разрешениями.
-        Другие виды требуют соответствующих прав чтения/управления Core.
+        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом
+        разрешениями. Другие виды требуют соответствующих прав чтения/управления Core.
+
+
+        Only id, name and status. Dissemination entries are restricted to the current person or permissions
+        granted by this account. Other types require the corresponding Core read or management permissions.
       responses:
         "200":
-          description: Успешный ответ Core с items и total
+          description: Успешный ответ Core с items и total / Successful Core response with items and total
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуется разрешение
+          description: Требуется разрешение / Permission required
   /api/core/privacy/work-items/incident:
     get:
-      summary: Минимальный справочник инцидентов для разрешённых форм
+      summary: Минимальный справочник инцидентов для разрешённых форм / Minimal incident directory for authorized forms
       description: >-
-        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом разрешениями.
-        Другие виды требуют соответствующих прав чтения/управления Core.
+        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом
+        разрешениями. Другие виды требуют соответствующих прав чтения/управления Core.
+
+
+        Only id, name and status. Dissemination entries are restricted to the current person or permissions
+        granted by this account. Other types require the corresponding Core read or management permissions.
       responses:
         "200":
-          description: Успешный ответ Core с items и total
+          description: Успешный ответ Core с items и total / Successful Core response with items and total
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуется разрешение
+          description: Требуется разрешение / Permission required
   /api/core/privacy/work-items/distribution:
     get:
-      summary: Минимальный справочник распространения для разрешённых форм
+      summary: Минимальный справочник распространения для разрешённых форм / Minimal dissemination directory for authorized forms
       description: >-
-        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом разрешениями.
-        Другие виды требуют соответствующих прав чтения/управления Core.
+        Только id, name, status. Распространение ограничено текущим человеком или выданными этим аккаунтом
+        разрешениями. Другие виды требуют соответствующих прав чтения/управления Core.
+
+
+        Only id, name and status. Dissemination entries are restricted to the current person or permissions
+        granted by this account. Other types require the corresponding Core read or management permissions.
       responses:
         "200":
-          description: Успешный ответ Core с items и total
+          description: Успешный ответ Core с items и total / Successful Core response with items and total
           content:
             application/json:
               schema:
                 type: object
         "401":
-          description: Требуется аутентификация
+          description: Требуется аутентификация / Authentication required
         "403":
-          description: Требуется разрешение
+          description: Требуется разрешение / Permission required
   /api/auth/me/privacy/representations:
     get:
       operationId: listOwnPrivacyRepresentations
@@ -534,16 +590,24 @@ paths:
           in: query
           schema: { type: string, enum: [child-consent] }
           description: >-
-            Для child-consent возвращаются только подтверждённые полномочия родителя,
-            усыновителя, опекуна или попечителя и только доступные действия
-            privacy.consent.grant и privacy.consent.withdraw.
+            Для child-consent возвращаются только подтверждённые полномочия родителя, усыновителя, опекуна
+            или попечителя и только доступные действия privacy.consent.grant и privacy.consent.withdraw.
+
+
+            For child-consent, returns only verified authority held by a parent, adoptive parent, guardian
+            or custodian, and only the permitted privacy.consent.grant and privacy.consent.withdraw actions.
       description: >-
-        Только проверенные, действующие, неотозванные полномочия текущего Person. По умолчанию для запросов ПД. Без
-        доказательств, ссылок на них или поиска посторонних лиц. Доступность на клиенте подсказочная; сервер
+        Только проверенные, действующие, неотозванные полномочия текущего Person. По умолчанию для запросов ПД.
+        Без доказательств, ссылок на них или поиска посторонних лиц. Доступность на клиенте подсказочная; сервер
         перепроверяет полномочия при действии.
+
+
+        Only verified, current and unrevoked authority of the current Person. Defaults to personal data
+        requests. No evidence, evidence references or searches for unrelated people. Client availability is
+        advisory. The server verifies authority again on each action.
       responses:
         "200":
-          description: Безопасные действующие полномочия
+          description: Безопасные действующие полномочия / Current authority without sensitive details
           content:
             application/json:
               schema:
@@ -562,7 +626,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: Нужен человеческий аккаунт, связанный со своим Person
+          description: Нужен человеческий аккаунт, связанный со своим Person / Requires a human account linked to its own Person
   /api/auth/me/privacy/requests:
     get:
       operationId: listOwnPrivacyRequests
@@ -582,11 +646,15 @@ paths:
             maximum: 100000
             default: 0
       description: >-
-        Сначала новые submittedAt/id. Собственные запросы и поданные аккаунтом по
-        ещё действующему полномочию с privacy.request.view.
+        Сначала новые submittedAt/id. Собственные запросы и поданные аккаунтом по ещё действующему полномочию с
+        privacy.request.view.
+
+
+        Ordered by submittedAt and id, newest first. Includes requests for oneself and those submitted by this
+        account under still-valid authority with privacy.request.view.
       responses:
         "200":
-          description: Страница видимых запросов
+          description: Страница видимых запросов / Page of visible requests
           content:
             application/json:
               schema:
@@ -621,10 +689,10 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: Неверная пагинация или неподходящий профиль
+          description: Неверная пагинация или неподходящий профиль / Invalid pagination or ineligible profile
     post:
       operationId: submitOwnPrivacyRequest
-      description: Субъект и податель берутся из текущего аутентифицированного аккаунта.
+      description: Субъект и податель берутся из текущего аутентифицированного аккаунта. / Subject and submitter are derived from the current authenticated account.
       requestBody:
         required: true
         content:
@@ -643,7 +711,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: Неверный запрос или неподходящий профиль
+          description: Неверный запрос или неподходящий профиль / Invalid request or ineligible profile
   /api/auth/me/privacy/requests/{id}:
     parameters:
       - $ref: "#/components/parameters/RequestId"
@@ -651,7 +719,7 @@ paths:
       operationId: getVisibleOwnPrivacyRequest
       responses:
         "200":
-          description: Видимый запрос с актуальными сроками
+          description: Видимый запрос с актуальными сроками / Visible request with current deadlines
           content:
             application/json:
               schema:
@@ -670,9 +738,14 @@ paths:
     get:
       operationId: issueOwnPersonalData
       description: >-
-        Только access/export в in_progress текущего субъекта. Возвращает исходный JSON, атомарно фиксирует точные
-        SHA256/размер и завершает запрос. Повторное скачивание после завершения отсутствует. Сохраняйте исходные байты
-        UTF-8; не извлекайте вложенное содержимое и не переформатируйте документ скачивания.
+        Только access/export в in_progress текущего субъекта. Возвращает исходный JSON, атомарно фиксирует
+        точные SHA256/размер и завершает запрос. Повторное скачивание после завершения отсутствует. Сохраняйте
+        исходные байты UTF-8; не извлекайте вложенное содержимое и не переформатируйте документ скачивания.
+
+
+        Only access/export requests in_progress for the current subject. Returns the original JSON, atomically
+        records its exact SHA256 and size, and closes the request. No second download after completion. Preserve
+        the original UTF-8 bytes without extracting nested content or reformatting the download.
       responses:
         "200":
           $ref: "#/components/responses/PersonalData"
@@ -681,15 +754,20 @@ paths:
         "404":
           $ref: "#/components/responses/Unavailable"
         "413":
-          description: Выгрузка персональных данных превышает безопасный лимит
+          description: Выгрузка персональных данных превышает безопасный лимит / Personal data export exceeds the safety limit
   /api/auth/me/privacy/requests/{id}/processing-information:
     parameters:
       - $ref: "#/components/parameters/RequestId"
     get:
       operationId: issueOwnProcessingInformation
       description: >-
-        Только processing_information в in_progress текущего субъекта. Неполные сведения оператора, обработки или
-        покрытие целей блокируют выдачу. Ответ фиксирует доказательство и завершает запрос.
+        Только processing_information в in_progress текущего субъекта. Неполные сведения оператора, обработки
+        или покрытие целей блокируют выдачу. Ответ фиксирует доказательство и завершает запрос.
+
+
+        Only processing_information requests in_progress for the current subject. Incomplete operator data,
+        processing information or purpose coverage blocks delivery. The response records evidence and closes the
+        request.
       responses:
         "200":
           $ref: "#/components/responses/ProcessingInformation"
@@ -703,8 +781,12 @@ paths:
     post:
       operationId: submitRepresentativePrivacyRequest
       description: >-
-        Нужно полномочие типа запроса в выбранном проверенном представительстве. Субъект и представитель должны точно
-        совпасть. Право только подачи не обязано разрешать просмотр.
+        Нужно полномочие типа запроса в выбранном проверенном представительстве. Субъект и представитель должны
+        точно совпасть. Право только подачи не обязано разрешать просмотр.
+
+
+        The selected verified representation must authorize the request type. The subject and representative
+        must match exactly. Submission rights alone may omit viewing rights.
       requestBody:
         required: true
         content:
@@ -727,7 +809,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: Неверные субъект/тип/полномочие/область или неподходящий профиль
+          description: Неверные субъект/тип/полномочие/область или неподходящий профиль / Invalid subject, type, authority or scope, or ineligible profile
   /api/auth/me/privacy/representations/{representationId}/requests/{id}/data:
     parameters:
       - $ref: "#/components/parameters/RepresentationId"
@@ -735,9 +817,14 @@ paths:
     get:
       operationId: issueRepresentativePersonalData
       description: >-
-        Та же одноразовая выдача, что для собственных данных. Нужны исходное полномочие запроса, privacy.request.view и
-        privacy.data.access либо privacy.data.export. Срок/отзыв полномочия и текущий представитель проверяются
-        транзакционно.
+        Та же одноразовая выдача, что для собственных данных. Нужны исходное полномочие запроса,
+        privacy.request.view и privacy.data.access либо privacy.data.export. Срок/отзыв полномочия и текущий
+        представитель проверяются транзакционно.
+
+
+        Same one-time delivery as for one's own data. Requires the original request authority,
+        privacy.request.view and either privacy.data.access or privacy.data.export. The transaction verifies
+        expiry, revocation and the current representative.
       responses:
         "200":
           $ref: "#/components/responses/PersonalData"
@@ -746,14 +833,14 @@ paths:
         "404":
           $ref: "#/components/responses/Unavailable"
         "413":
-          description: Выгрузка персональных данных превышает безопасный лимит
+          description: Выгрузка персональных данных превышает безопасный лимит / Personal data export exceeds the safety limit
   /api/auth/me/privacy/representations/{representationId}/requests/{id}/processing-information:
     parameters:
       - $ref: "#/components/parameters/RepresentationId"
       - $ref: "#/components/parameters/RequestId"
     get:
       operationId: issueRepresentativeProcessingInformation
-      description: Нужно активное полномочие запроса с просмотром и privacy.processing_information.response.
+      description: "Нужно активное полномочие запроса с просмотром и privacy.processing_information.response.\n\nRequires active request authority with view access and privacy.processing_information.response."
       responses:
         "200":
           $ref: "#/components/responses/ProcessingInformation"
@@ -765,19 +852,26 @@ paths:
     post:
       operationId: heartbeatOwnPresence
       description: >-
-        Аутентифицированное присутствие Core в Redis, TTL по умолчанию 90 секунд. Браузер отправляет сигнал после
-        сохранённого show_online_status, пока видим и в сети. Видимость другим определяется PresenceVisibilityPolicy и
-        отношениями модуля. unknown означает отсутствие подтверждения Redis. Это не доказательство действующей сессии.
+        Аутентифицированное присутствие Core в Redis, TTL по умолчанию 90 секунд. Браузер отправляет сигнал
+        после сохранённого show_online_status, пока видим и в сети. Видимость другим определяется
+        PresenceVisibilityPolicy и отношениями модуля. unknown означает отсутствие подтверждения Redis. Это не
+        доказательство действующей сессии.
+
+
+        Authenticated Core presence in Redis, with a default TTL of 90 seconds. The browser sends a heartbeat
+        after show_online_status is saved and while the tab is visible and online. PresenceVisibilityPolicy and
+        module relationships determine visibility to others. The unknown state means Redis has not confirmed
+        presence. Presence alone does not prove a valid session.
       parameters:
         - name: X-Client-Instance-ID
           in: header
           schema:
             type: string
             format: uuid
-          description: Временный идентификатор страницы, также передаётся при выходе; не ID аккаунта
+          description: Временный идентификатор страницы, также передаётся при выходе; не ID аккаунта / Temporary page identifier also sent at sign-out. Distinct from the account ID.
       responses:
         "200":
-          description: Результат сигнала активности
+          description: Результат сигнала активности / Heartbeat result
           content:
             application/json:
               schema:
@@ -799,10 +893,10 @@ paths:
     get:
       operationId: getOperatorPrivacyRequestOptions
       x-required-permission: core.privacy.requests.read
-      description: Только отсортированные коды зарегистрированных целей; без людей, доказательств, секретов и полных политик.
+      description: "Только отсортированные коды зарегистрированных целей; без людей, доказательств, секретов и полных политик.\n\nSorted registered purpose codes only, without people, evidence, secrets or full policies."
       responses:
         "200":
-          description: Метаданные выбора области
+          description: Метаданные выбора области / Scope selection metadata
           content:
             application/json:
               schema:
@@ -863,6 +957,10 @@ paths:
           description: >-
             Серверная фильтрованная страница с total; DTO запроса использует submittedAt, а не псевдонимы
             receivedAt/dueAt
+
+
+            Server-filtered page with total. The request DTO uses submittedAt without receivedAt or dueAt
+            aliases.
           content:
             application/json:
               schema:
@@ -901,9 +999,14 @@ paths:
       operationId: intakeOperatorPrivacyRequest
       x-required-permission: core.privacy.requests.manage
       description: >-
-        Проверенное офлайн-обращение человеческому оператору. Доказательства личности/представительства — существующие
-        ссылки, не содержимое документов. receivedAt не в будущем. После неопределённого POST сначала сверяйте список,
-        не повторяйте автоматически.
+        Проверенное офлайн-обращение человеческому оператору. Доказательства личности/представительства —
+        существующие ссылки, не содержимое документов. receivedAt не в будущем. После неопределённого POST
+        сначала сверяйте список, не повторяйте автоматически.
+
+
+        Verified offline request submitted to a human operator. Identity and representation evidence must
+        reference existing records and exclude document contents. The receivedAt time cannot be in the future.
+        If the POST outcome is unknown, check the list before taking further action. Never retry automatically.
       requestBody:
         required: true
         content:
@@ -952,7 +1055,7 @@ paths:
       x-required-permission: core.privacy.requests.read
       responses:
         "200":
-          description: Запрос, видимый оператору
+          description: Запрос, видимый оператору / Request visible to the operator
           content:
             application/json:
               schema:
@@ -972,9 +1075,15 @@ paths:
       operationId: transitionOperatorPrivacyRequest
       x-required-permission: core.privacy.requests.manage
       description: >-
-        Переходы: submitted → identity_verification/in_review/cancelled; identity_verification → in_review/cancelled;
-        in_review → in_progress/cancelled. Отмена требует reasonCode. completed/partially_completed/rejected вручную не
-        назначаются: нужны доказательства исполнения.
+        Переходы: submitted → identity_verification/in_review/cancelled; identity_verification →
+        in_review/cancelled; in_review → in_progress/cancelled. Отмена требует reasonCode.
+        completed/partially_completed/rejected вручную не назначаются: нужны доказательства исполнения.
+
+
+        Allowed transitions are submitted → identity_verification/in_review/cancelled, identity_verification →
+        in_review/cancelled and in_review → in_progress/cancelled. Cancellation requires reasonCode. Setting
+        completed/partially_completed/rejected manually is forbidden because these outcomes require execution
+        evidence.
       requestBody:
         required: true
         content:
@@ -991,7 +1100,7 @@ paths:
                   $ref: "#/components/schemas/MachineCode"
       responses:
         "200":
-          description: "Успешные данные: id и достоверный status"
+          description: "Успешные данные: id и достоверный status / Success data includes id and authoritative status"
         "403":
           $ref: "#/components/responses/OperatorForbidden"
         "422":
@@ -1008,13 +1117,17 @@ paths:
       operationId: extendOperatorPrivacyDeadline
       x-required-permission: core.privacy.requests.manage
       description: >-
-        Одно допустимое продление, дата рабочих дней рассчитывается сервером; выполненные, закрытые или уже продлённые
-        сроки отклоняются.
+        Одно допустимое продление, дата рабочих дней рассчитывается сервером; выполненные, закрытые или уже
+        продлённые сроки отклоняются.
+
+
+        One extension is allowed. The server calculates the date in business days. Fulfilled, closed or
+        previously extended deadlines are rejected.
       requestBody:
         $ref: "#/components/requestBodies/Reason"
       responses:
         "200":
-          description: "Успешные данные: id, deadlineCode, extendedDueAt"
+          description: "Успешные данные: id, deadlineCode, extendedDueAt / Success data includes id, deadlineCode and extendedDueAt"
         "403":
           $ref: "#/components/responses/OperatorForbidden"
         "422":
@@ -1028,11 +1141,15 @@ paths:
       description: >-
         Пустой объект тела. Для correction в in_review/in_progress; однократно начинает confirmed_correction.
         confirmed=false в успехе означает существовавшее подтверждение.
+
+
+        Send an empty object for a correction in in_review or in_progress. Starts confirmed_correction once. A
+        successful response with confirmed=false means confirmation already existed.
       requestBody:
         $ref: "#/components/requestBodies/Empty"
       responses:
         "200":
-          description: "Успешные данные: логический confirmed"
+          description: "Успешные данные: логический confirmed / Success data includes the boolean confirmed"
         "403":
           $ref: "#/components/responses/OperatorForbidden"
         "422":
@@ -1045,9 +1162,21 @@ paths:
       x-required-permission: core.privacy.requests.manage
       description: >-
         Только correction/in_progress с подтверждёнными доказательствами. Ресурсы принадлежат субъекту запроса.
-        core.person принимает givenName/familyName/middleName/displayName/birthDate; необязательные поля могут быть
-        null. core.person_contact — value/label/isPrimary, label допускает null. От 1 до 10 полей, сериализованная
-        команда до 16384 байт. Исполнение завершает запрос.
+        Для core.person можно передать givenName, familyName, middleName, displayName, birthDate и jobTitle.
+        Последние четыре поля допускают null. Для core.person_contact доступны value, label и isPrimary,
+        label допускает null. При включённом Education обработчик education.profile принимает UUID профиля
+        субъекта и только displayName (непустой текст до 160 символов или null). Объект changes содержит
+        от 1 до 10 полей и занимает до 16384 байт после
+        сериализации сервером в JSON. Исполнение завершает запрос.
+
+
+        Only correction/in_progress with verified evidence. Resources must belong to the request subject.
+        core.person accepts givenName, familyName, middleName, displayName, birthDate and jobTitle.
+        The last four fields accept null. core.person_contact accepts value, label and isPrimary, with nullable
+        label. When Education is enabled, education.profile requires the subject’s profile UUID and accepts only
+        displayName (nonblank text up to 160 characters or null). Provide 1–10 fields in changes.
+        The server limits the JSON serialization of changes to 16384
+        bytes. Execution closes the request.
       requestBody:
         required: true
         content:
@@ -1086,9 +1215,13 @@ paths:
       description: >-
         Только активные блокировки этого запроса, не полный инвентарь ограничений субъекта. Имена полей DTO с
         подчёркиваниями сохранены.
+
+
+        Only active blocks for this request. Other restrictions on the subject are outside this list. DTO field
+        names retain their underscores.
       responses:
         "200":
-          description: Активные ограничения в области запроса
+          description: Активные ограничения в области запроса / Active restrictions within the request scope
           content:
             application/json:
               schema:
@@ -1108,6 +1241,11 @@ paths:
         Область subject запрещает поля цели/ресурса. purpose требует зарегистрированный purposeCode; resource —
         resourceType/resourceId. expiresAt должен быть в будущем. Создание одинакового активного ограничения
         идемпотентно, записи не удаляет.
+
+
+        Scope subject forbids purpose and resource fields. Scope purpose requires a registered purposeCode.
+        Scope resource requires resourceType and resourceId. The expiresAt value must be in the future. Creating
+        an identical active restriction is idempotent and preserves existing records.
       requestBody:
         required: true
         content:
@@ -1152,7 +1290,7 @@ paths:
         $ref: "#/components/requestBodies/Reason"
       responses:
         "200":
-          description: "Успешные данные: id, released=true, логический changed. Другие блокировки не снимаются."
+          description: "Успешные данные: id, released=true, логический changed. Другие блокировки не снимаются. / Success data includes id, released=true and the boolean changed. Other blocks remain active."
         "403":
           $ref: "#/components/responses/OperatorForbidden"
         "404":
@@ -1165,13 +1303,24 @@ paths:
       x-required-permission: core.privacy.requests.manage
       description: >-
         Оценивает зарегистрированных кандидатов хранения, основания и поставщиков ограничений; исполняет только
-        поддерживаемые ограничения. Данные не удаляются. Неполное покрытие/неизвестное основание запрещает действие.
-        Итог — completed или partially_completed.
+        поддерживаемые ограничения. Данные не удаляются. Неполное покрытие/неизвестное основание запрещает
+        действие. Итог — completed или partially_completed.
+
+
+        Evaluates registered retention candidates, grounds and restriction providers and applies only supported
+        restrictions. Data is preserved. Incomplete coverage or unknown grounds block the action. The outcome is
+        completed or partially_completed.
       requestBody:
         $ref: "#/components/requestBodies/Empty"
       responses:
         "200":
-          description: "Успешные данные: status и executionId. Повтор завершённого исполнения возвращает прежнее доказательство."
+          description: >-
+            Успешные данные: status и executionId. Повтор завершённого исполнения возвращает прежнее
+            доказательство.
+
+
+            Success data includes status and executionId. Repeating a completed execution returns the
+            original evidence.
         "403":
           $ref: "#/components/responses/OperatorForbidden"
         "422":
@@ -1183,8 +1332,14 @@ paths:
       operationId: issueOperatorPersonalData
       x-required-permission: core.privacy.requests.manage
       description: >-
-        Только проверенное офлайн-поступление intake_channel; онлайн-запрос выдаётся субъекту или уполномоченному
-        представителю. Та же одноразовая исходная выдача; после потери или временной ошибки ответа повтор запрещён.
+        Только проверенное офлайн-поступление intake_channel; онлайн-запрос выдаётся субъекту или
+        уполномоченному представителю. Та же одноразовая исходная выдача; после потери или временной ошибки
+        ответа повтор запрещён.
+
+
+        Only verified offline intake_channel submissions. Online requests are delivered to the subject or
+        authorized representative. The same one-time raw delivery rules apply. Never retry after a lost response
+        or transient error.
       responses:
         "200":
           $ref: "#/components/responses/PersonalData"
@@ -1193,7 +1348,7 @@ paths:
         "404":
           $ref: "#/components/responses/Unavailable"
         "413":
-          description: Превышен безопасный лимит выгрузки
+          description: Превышен безопасный лимит выгрузки / Export exceeds the safety limit
   /api/core/privacy/requests/{id}/processing-information:
     parameters:
       - $ref: "#/components/parameters/RequestId"
@@ -1201,8 +1356,12 @@ paths:
       operationId: issueOperatorProcessingInformation
       x-required-permission: core.privacy.requests.manage
       description: >-
-        Только проверенное офлайн-поступление. Одноразовый исходный ответ; нужны полные сведения оператора, роли,
-        раскрытие целей и покрытие поставщиками.
+        Только проверенное офлайн-поступление. Одноразовый исходный ответ; нужны полные сведения оператора,
+        роли, раскрытие целей и покрытие поставщиками.
+
+
+        Verified offline intake only. A single-use raw response requires complete operator details, roles,
+        purpose disclosures and provider coverage.
       responses:
         "200":
           $ref: "#/components/responses/ProcessingInformation"
@@ -1683,7 +1842,7 @@ components:
       type: string
       format: date-time
       pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$
-      description: Core отклоняет доли секунды; нормализуйте браузерные даты перед отправкой
+      description: Core отклоняет доли секунды; нормализуйте браузерные даты перед отправкой / Core rejects fractional seconds. Normalize browser dates before sending.
     EvidenceReference:
       type: string
       maxLength: 500
@@ -1828,7 +1987,7 @@ components:
             - email
             - signed_electronic_document
             - null
-          description: null для онлайн-подачи субъектом/представителем; ссылки на доказательства не раскрываются
+          description: "null для онлайн-подачи субъектом/представителем; ссылки на доказательства не раскрываются\n\nNull for online submissions by the subject or representative. Evidence references remain private."
         requestType:
           $ref: "#/components/schemas/RequestType"
         status:
@@ -1964,18 +2123,18 @@ components:
             type: object
   responses:
     UnknownResource:
-      description: Недопустимый идентификатор или запись не найдена.
+      description: Недопустимый идентификатор или запись не найдена. / Invalid ID or record not found.
     IncidentExport:
-      description: Технические сведения об инциденте без отправки внешних уведомлений.
+      description: Технические сведения об инциденте без отправки внешних уведомлений. / Technical incident information without sending external notifications.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/IncidentResult' }
     OperatorForbidden:
-      description: Нет нужного разрешения чтения/управления персональными данными Core
+      description: Нет нужного разрешения чтения/управления персональными данными Core / Missing the required Core personal data read or management permission
     OperatorInvalid:
-      description: Ввод, состояние, доказательство, область или покрытие исполнения отклонены; успех не подразумевается
+      description: "Ввод, состояние, доказательство, область или покрытие исполнения отклонены; успех не подразумевается\n\nInput, state, evidence, scope or execution coverage rejected. No success is implied."
     OperatorExecution:
-      description: Достоверная ссылка исполнения
+      description: Достоверная ссылка исполнения / Authoritative execution reference
       content:
         application/json:
           schema:
@@ -1991,7 +2150,7 @@ components:
                         type: string
                         format: uuid
     Created:
-      description: Принято на рассмотрение; немедленное уничтожение/ограничение не подразумевается
+      description: Принято на рассмотрение; немедленное уничтожение/ограничение не подразумевается / Accepted for review. Erasure or restriction is not immediate.
       content:
         application/json:
           schema:
@@ -2008,11 +2167,18 @@ components:
                         format: uuid
     PersonalData:
       description: >-
-        Исходный документ JSON UTF-8 без оболочки успеха. Страницы и бинарное содержимое Storage собираются
-        в проверенный временный файл внутри авторизованной транзакции, затем ответ передаётся потоком.
-        Лимит потокового документа по умолчанию 1 ГиБ; при превышении возвращается 413 без частичного документа.
+        Исходный документ JSON UTF-8 без оболочки успеха. Страницы и бинарное содержимое Storage собираются в
+        проверенный временный файл внутри авторизованной транзакции, затем ответ передаётся потоком. Лимит
+        потокового документа по умолчанию 1 ГиБ; при превышении возвращается 413 без частичного документа.
         Бинарное содержимое представлено последовательными base64-записями content_chunk с versionId и chunk.
         Один contributorCode может повторяться в sections для следующих страниц того же contributor.
+
+
+        Raw UTF-8 JSON document without a success envelope. Storage pages and binary data are assembled in a
+        verified temporary file inside the authorized transaction. The response is then streamed. The default
+        streamed document limit is 1 GiB. Exceeding it returns 413 without a partial document. Binary content
+        appears as consecutive base64 content_chunk records with versionId and chunk. The same contributorCode
+        may recur in sections for later pages of that contributor.
       headers:
         Cache-Control:
           schema:
@@ -2025,7 +2191,7 @@ components:
             type: integer
             minimum: 1
         X-Content-Sha256:
-          description: SHA-256 полного документа JSON в том же байтовом представлении, что и ответ
+          description: SHA-256 полного документа JSON в том же байтовом представлении, что и ответ / SHA-256 of the entire JSON document using the exact response bytes
           schema:
             type: string
             pattern: '^[a-f0-9]{64}$'
@@ -2034,7 +2200,7 @@ components:
           schema:
             $ref: "#/components/schemas/PersonalDataDocument"
     ProcessingInformation:
-      description: Исходный документ JSON UTF-8 без оболочки успеха
+      description: Исходный документ JSON UTF-8 без оболочки успеха / Raw UTF-8 JSON document without a success envelope
       headers:
         Cache-Control:
           schema:
@@ -2047,8 +2213,12 @@ components:
           schema:
             $ref: "#/components/schemas/ProcessingInformationDocument"
     Unauthorized:
-      description: Требуется аутентификация Core
+      description: Требуется аутентификация Core / Core authentication required
     Unavailable:
       description: >-
-        Не найдено или недоступно из-за области/состояния/типа/полномочия/покрытия; существование другого субъекта не
-        раскрывается
+        Не найдено или недоступно из-за области/состояния/типа/полномочия/покрытия; существование другого
+        субъекта не раскрывается
+
+
+        Missing or unavailable due to scope, state, type, authority or coverage. The existence of another
+        subject is not disclosed.

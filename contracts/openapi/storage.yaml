@@ -1,15 +1,15 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Platform Storage API",
+    "title": "API хранилища Platform / Platform Storage API",
     "version": "1.2.0",
-    "description": "Личное файловое пространство ученика: манифесты, версии, краткоживущие transfer tickets и синхронизация с агентом. Бинарные данные не хранятся в PostgreSQL. Для запросов ученика передавайте Bearer текущей сессии и X-Platform-Organization. Совместимый заголовок X-Education-Organization остаётся доступен. Тело и query не заменяют заголовок. Все значения организации должны совпадать. Агент использует только свои учётные данные устройства."
+    "description": "Личное файловое пространство ученика: манифесты, версии, краткоживущие transfer tickets и синхронизация с агентом. Бинарные данные не хранятся в PostgreSQL. Для запросов ученика передавайте Bearer текущей сессии и X-Platform-Organization. Совместимый заголовок X-Education-Organization остаётся доступен. Тело и query не заменяют заголовок. Все значения организации должны совпадать. Агент использует только свои учётные данные устройства.\n\nPersonal student file space with manifests, versions, short-lived transfer tickets and agent synchronization. Binary data stays outside PostgreSQL. Student requests require the current session's Bearer token and X-Platform-Organization. The X-Education-Organization header remains supported. Neither the body nor query parameters replace the header. All supplied organization values must agree. The agent uses only its own device credentials."
   },
   "paths": {
     "/space": {
       "get": {
         "operationId": "storage_space",
-        "summary": "Личное пространство и квота",
+        "summary": "Личное пространство и квота / Personal space and quota",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -17,7 +17,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -85,7 +85,7 @@
     "/files": {
       "get": {
         "operationId": "storage_files",
-        "summary": "Файлы пространства",
+        "summary": "Файлы пространства / Files in the space",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -93,7 +93,7 @@
           {
             "name": "folder",
             "in": "query",
-            "description": "Omit for the flat listing. Use an empty value for the root or a literal relative folder path without a trailing slash.",
+            "description": "Пропустите для общего списка. Для корня передайте пустое значение, для папки — точный относительный путь без завершающей косой черты.\n\nOmit for the flat listing. Use an empty value for the root or a literal relative folder path without a trailing slash.",
             "allowEmptyValue": true,
             "schema": {
               "type": "string",
@@ -112,7 +112,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -177,7 +177,7 @@
       },
       "put": {
         "operationId": "storage_upload",
-        "summary": "Загрузить файл по ticket",
+        "summary": "Загрузить файл по ticket / Upload a file with a ticket",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -193,7 +193,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -258,7 +258,7 @@
       },
       "delete": {
         "operationId": "storage_delete_file",
-        "summary": "Удалить файл",
+        "summary": "Удалить файл / Delete a file",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -286,7 +286,7 @@
                   "fileId": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "ID from the file listing. Prevents a retry from deleting a replacement with the same path."
+                    "description": "ID из списка файлов. Не позволяет повторному запросу удалить другой файл, появившийся по тому же пути.\n\nID from the file listing. Prevents a retry from deleting a replacement with the same path."
                   }
                 }
               }
@@ -295,7 +295,7 @@
         },
         "responses": {
           "200": {
-            "description": "Файл удалён",
+            "description": "Файл удалён / File deleted",
             "content": {
               "application/json": {
                 "schema": {
@@ -353,7 +353,7 @@
     "/tickets": {
       "post": {
         "operationId": "storage_ticket",
-        "summary": "Выпустить transfer ticket",
+        "summary": "Выпустить transfer ticket / Issue a transfer ticket",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -361,7 +361,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -439,7 +439,7 @@
     "/file": {
       "get": {
         "operationId": "storage_download",
-        "summary": "Скачать файл по ticket (application/octet-stream)",
+        "summary": "Скачать файл по ticket (application/octet-stream) / Download a file with a ticket (application/octet-stream)",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -455,7 +455,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Бинарное содержимое",
+            "description": "Бинарное содержимое / Binary content",
             "headers": {
               "X-Content-Sha256": {
                 "schema": {
@@ -497,11 +497,11 @@
     "/agent/storage/manifest": {
       "post": {
         "operationId": "storage_agent_manifest",
-        "summary": "Манифест синхронизации агента",
+        "summary": "Манифест синхронизации агента / Agent synchronization manifest",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -573,11 +573,11 @@
       },
       "get": {
         "operationId": "storage_agent_manifest_read",
-        "summary": "Confirmed file manifest for the active device session",
+        "summary": "Подтверждённый манифест файлов активного сеанса устройства / Confirmed file manifest for the active device session",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -642,11 +642,11 @@
     "/agent/storage/ticket": {
       "post": {
         "operationId": "storage_agent_ticket",
-        "summary": "Ticket для агента",
+        "summary": "Ticket для агента / Ticket for the agent",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -721,11 +721,11 @@
     "/agent/storage/sync": {
       "post": {
         "operationId": "storage_agent_sync",
-        "summary": "Подтверждение синхронизации",
+        "summary": "Подтверждение синхронизации / Acknowledge synchronization",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -800,21 +800,10 @@
     "/agent/storage/space": {
       "get": {
         "operationId": "storage_agent_space",
-        "summary": "Пространство активной сессии",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
+        "summary": "Пространство активной сессии / Active session space",
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -879,7 +868,7 @@
     "/agent/storage/file": {
       "put": {
         "operationId": "storage_agent_upload",
-        "summary": "Загрузка файла агентом",
+        "summary": "Загрузка файла агентом / Agent file upload",
         "parameters": [
           {
             "name": "ticket",
@@ -892,7 +881,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -954,7 +943,7 @@
       },
       "get": {
         "operationId": "storage_agent_download",
-        "summary": "Скачивание файла агентом",
+        "summary": "Скачивание файла агентом / Agent file download",
         "parameters": [
           {
             "name": "ticket",
@@ -967,7 +956,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Бинарное содержимое",
+            "description": "Бинарное содержимое / Binary content",
             "headers": {
               "X-Content-Sha256": {
                 "schema": {
@@ -1006,7 +995,7 @@
     "/files/versions": {
       "get": {
         "operationId": "storage_file_versions",
-        "summary": "История версий файла",
+        "summary": "История версий файла / File version history",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1022,7 +1011,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Список версий файла",
+            "description": "Список версий файла / File versions",
             "content": {
               "application/json": {
                 "schema": {
@@ -1080,8 +1069,8 @@
     "/files/{id}": {
       "get": {
         "operationId": "storage_file_details",
-        "summary": "Получить текущую версию своего файла по идентификатору",
-        "description": "Возвращает только метаданные файла активного ученика в выбранной организации. Чужой, удалённый или отсутствующий файл даёт 404. Для загрузки необходим отдельный билет.",
+        "summary": "Получить текущую версию своего файла по идентификатору / Get the current version of your file by ID",
+        "description": "Возвращает только метаданные файла активного ученика в выбранной организации. Чужой, удалённый или отсутствующий файл даёт 404. Для загрузки необходим отдельный билет.\n\nReturns only metadata for the active student's file in the selected organization. Files that belong to someone else, are deleted or are missing return 404. Download requires a separate ticket.",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1098,7 +1087,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Метаданные текущей версии файла",
+            "description": "Метаданные текущей версии файла / Current file version metadata",
             "content": {
               "application/json": {
                 "schema": {
@@ -1152,7 +1141,7 @@
     "/files/restore": {
       "post": {
         "operationId": "storage_restore_file",
-        "summary": "Восстановить версию файла",
+        "summary": "Восстановить версию файла / Restore a file version",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1170,7 +1159,7 @@
         },
         "responses": {
           "200": {
-            "description": "Файл восстановлен",
+            "description": "Файл восстановлен / File restored",
             "content": {
               "application/json": {
                 "schema": {
@@ -1228,7 +1217,7 @@
     "/files/rename": {
       "post": {
         "operationId": "storage_rename_file",
-        "summary": "Переименовать или переместить файл",
+        "summary": "Переименовать или переместить файл / Rename or move a file",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1246,7 +1235,7 @@
         },
         "responses": {
           "200": {
-            "description": "Имя или путь файла изменены",
+            "description": "Имя или путь файла изменены / File name or path updated",
             "content": {
               "application/json": {
                 "schema": {
@@ -1304,7 +1293,7 @@
     "/conflicts": {
       "get": {
         "operationId": "storage_conflicts",
-        "summary": "Файлы пространства",
+        "summary": "Файлы пространства / Files in the space",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1321,7 +1310,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1389,7 +1378,7 @@
     "/conflicts/{id}/resolve": {
       "post": {
         "operationId": "storage_resolve_conflict",
-        "summary": "Восстановить версию файла",
+        "summary": "Восстановить версию файла / Restore a file version",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1416,7 +1405,7 @@
         },
         "responses": {
           "200": {
-            "description": "Файл восстановлен",
+            "description": "Файл восстановлен / File restored",
             "content": {
               "application/json": {
                 "schema": {
@@ -1474,11 +1463,11 @@
     "/agent/storage/manifest/rebase": {
       "post": {
         "operationId": "agent_storage_manifest_rebase",
-        "summary": "Rebase an explicitly resolved recovery manifest without deleting bytes",
+        "summary": "Обновить основу манифеста восстановления после явного разрешения конфликтов с сохранением байтов / Rebase an explicitly resolved recovery manifest without deleting bytes",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные.",
+            "description": "Разрешённый результат. Пустая коллекция означает реальные отсутствующие данные. / Authorized result. An empty collection means there are no matching records.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1542,7 +1531,7 @@
             }
           }
         },
-        "description": "Requires the authenticated device active session, a teacher-authorized retry end command, desiredStatus ENDING and persisted sessionEnded evidence. Every conflict entry must have a matching latest resolved keep_server decision. The old pending manifest moves to existing status accepted; tickets expire and conflict/version history remains. Repeating the archived version is idempotent and returns MAX(all manifest versions)+1. Other-device pending manifests block rebasing. The agent must preserve local unique bytes and submit a fresh diff; this operation never confirms sync or deletes a file.",
+        "description": "Нужны активный сеанс аутентифицированного устройства, разрешённая преподавателем повторная команда завершения, desiredStatus ENDING и сохранённое подтверждение sessionEnded. Для каждого конфликта последнее решение должно быть keep_server и соответствовать этому пути. Прежний ожидающий манифест получает статус accepted, билеты истекают, история конфликтов и версий сохраняется. Повтор для архивной версии идемпотентен и возвращает MAX(всех версий манифеста)+1. Ожидающие манифесты другого устройства блокируют операцию. Агент должен сохранить уникальные локальные байты и передать новые различия. Операция не подтверждает синхронизацию и не удаляет файлы.\n\nRequires the authenticated device active session, a teacher-authorized retry end command, desiredStatus ENDING and persisted sessionEnded evidence. Every conflict entry must have a matching latest resolved keep_server decision. The old pending manifest moves to existing status accepted; tickets expire and conflict/version history remains. Repeating the archived version is idempotent and returns MAX(all manifest versions)+1. Other-device pending manifests block rebasing. The agent must preserve local unique bytes and submit a fresh diff; this operation never confirms sync or deletes a file.",
         "security": [
           {
             "deviceBearer": []
@@ -1554,7 +1543,7 @@
     "/transfers": {
       "post": {
         "operationId": "storage_transfer_start",
-        "summary": "Start or resume an authenticated S3 transfer",
+        "summary": "Начать или возобновить аутентифицированную передачу через S3 / Start or resume an authenticated S3 transfer",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1562,7 +1551,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1643,7 +1632,7 @@
     "/transfers/{id}": {
       "get": {
         "operationId": "storage_transfer_read",
-        "summary": "Read durable transfer status",
+        "summary": "Получить сохранённое состояние передачи / Read durable transfer status",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1660,7 +1649,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1731,7 +1720,7 @@
     "/transfers/{id}/refresh": {
       "post": {
         "operationId": "storage_transfer_refresh",
-        "summary": "Renew short-lived S3 requests",
+        "summary": "Обновить краткосрочные запросы S3 / Renew short-lived S3 requests",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1748,7 +1737,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1829,7 +1818,7 @@
     "/transfers/{id}/parts": {
       "post": {
         "operationId": "storage_transfer_parts",
-        "summary": "Sign fixed-size multipart parts with SHA-256",
+        "summary": "Подписать части составной загрузки фиксированного размера с SHA-256 / Sign fixed-size multipart parts with SHA-256",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1846,7 +1835,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1927,7 +1916,7 @@
     "/transfers/{id}/complete": {
       "post": {
         "operationId": "storage_transfer_complete",
-        "summary": "Verify and commit the immutable object",
+        "summary": "Проверить и зафиксировать неизменяемый объект / Verify and commit the immutable object",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -1944,7 +1933,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2025,7 +2014,7 @@
     "/transfers/{id}/abort": {
       "post": {
         "operationId": "storage_transfer_abort",
-        "summary": "Cancel the transfer and queue physical cleanup",
+        "summary": "Отменить передачу и поставить физическую очистку в очередь / Cancel the transfer and queue physical cleanup",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
@@ -2042,7 +2031,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2123,11 +2112,11 @@
     "/agent/storage/transfers": {
       "post": {
         "operationId": "agent_storage_transfer_start",
-        "summary": "Start or resume an authenticated S3 transfer",
+        "summary": "Начать или возобновить аутентифицированную передачу через S3 / Start or resume an authenticated S3 transfer",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2205,7 +2194,7 @@
     "/agent/storage/transfers/{id}": {
       "get": {
         "operationId": "agent_storage_transfer_read",
-        "summary": "Read durable transfer status",
+        "summary": "Получить сохранённое состояние передачи / Read durable transfer status",
         "parameters": [
           {
             "name": "id",
@@ -2219,7 +2208,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2287,7 +2276,7 @@
     "/agent/storage/transfers/{id}/refresh": {
       "post": {
         "operationId": "agent_storage_transfer_refresh",
-        "summary": "Renew short-lived S3 requests",
+        "summary": "Обновить краткосрочные запросы S3 / Renew short-lived S3 requests",
         "parameters": [
           {
             "name": "id",
@@ -2301,7 +2290,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2379,7 +2368,7 @@
     "/agent/storage/transfers/{id}/parts": {
       "post": {
         "operationId": "agent_storage_transfer_parts",
-        "summary": "Sign fixed-size multipart parts with SHA-256",
+        "summary": "Подписать части составной загрузки фиксированного размера с SHA-256 / Sign fixed-size multipart parts with SHA-256",
         "parameters": [
           {
             "name": "id",
@@ -2393,7 +2382,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2471,7 +2460,7 @@
     "/agent/storage/transfers/{id}/complete": {
       "post": {
         "operationId": "agent_storage_transfer_complete",
-        "summary": "Verify and commit the immutable object",
+        "summary": "Проверить и зафиксировать неизменяемый объект / Verify and commit the immutable object",
         "parameters": [
           {
             "name": "id",
@@ -2485,7 +2474,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2563,7 +2552,7 @@
     "/agent/storage/transfers/{id}/abort": {
       "post": {
         "operationId": "agent_storage_transfer_abort",
-        "summary": "Cancel the transfer and queue physical cleanup",
+        "summary": "Отменить передачу и поставить физическую очистку в очередь / Cancel the transfer and queue physical cleanup",
         "parameters": [
           {
             "name": "id",
@@ -2577,7 +2566,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized transfer result.",
+            "description": "Доступный пользователю результат передачи. / Authorized transfer result.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -2658,12 +2647,12 @@
       "sessionBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Core user session."
+        "description": "Сеанс пользователя Core. / Core user session."
       },
       "deviceBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Agent device credential."
+        "description": "Учётные данные устройства агента. / Agent device credential."
       }
     },
     "parameters": {
@@ -2671,7 +2660,7 @@
         "name": "X-Platform-Organization",
         "in": "header",
         "required": true,
-        "description": "UUID активной организации ученика. Допускается прежнее имя заголовка X-Education-Organization.",
+        "description": "UUID активной организации ученика. Допускается прежнее имя заголовка X-Education-Organization.\n\nUUID of the student's active organization. The earlier header name X-Education-Organization is accepted.",
         "schema": {
           "type": "string",
           "format": "uuid"
@@ -2680,7 +2669,7 @@
     },
     "responses": {
       "Error": {
-        "description": "Ошибка",
+        "description": "Ошибка / Error",
         "content": {
           "application/json": {
             "schema": {
@@ -2714,7 +2703,7 @@
         }
       },
       "InvalidOrganization": {
-        "description": "Ответ validation.failed. В error.meta.storageCode передаётся conflicting_organization_context или invalid_organization_context."
+        "description": "Ответ validation.failed. В error.meta.storageCode передаётся conflicting_organization_context или invalid_organization_context.\n\nA validation.failed response includes conflicting_organization_context or invalid_organization_context in error.meta.storageCode."
       }
     },
     "schemas": {
@@ -2820,7 +2809,7 @@
             "nullable": true
           },
           "folders": {
-            "description": "Present when folder is provided. Sorted distinct full paths of all immediate virtual subfolders, independent of the file page offset.",
+            "description": "Присутствует при передаче folder. Отсортированные уникальные полные пути непосредственных виртуальных подпапок независимо от смещения страницы файлов.\n\nPresent when folder is provided. Sorted distinct full paths of all immediate virtual subfolders, independent of the file page offset.",
             "type": "array",
             "uniqueItems": true,
             "items": {
@@ -2864,7 +2853,7 @@
           "purpose",
           "path"
         ],
-        "description": "Direct upload requires expectedSize and expectedSha256 as a pair. Final content is independently verified by the server."
+        "description": "Для прямой загрузки нужны одновременно expectedSize и expectedSha256. Сервер самостоятельно проверяет итоговое содержимое.\n\nDirect upload requires expectedSize and expectedSha256 as a pair. Final content is independently verified by the server."
       },
       "TransferTicket": {
         "type": "object",
@@ -3046,11 +3035,11 @@
                     "keep_server",
                     null
                   ],
-                  "description": "Latest resolved choice for this exact manifest and path; null until explicitly resolved."
+                  "description": "Последнее решение по конкретным манифесту и пути. До явного разрешения равно null. / Latest resolved choice for this exact manifest and path; null until explicitly resolved."
                 },
                 "serverDeleted": {
                   "type": "boolean",
-                  "description": "The current server path is absent or soft-deleted. Local unique bytes still need preservation before rebasing."
+                  "description": "Текущий путь на сервере отсутствует или отмечен удалённым. До смены основы манифеста нужно сохранить уникальные локальные байты.\n\nThe current server path is absent or soft-deleted. Local unique bytes still need preservation before rebasing."
                 }
               },
               "required": [
@@ -3296,7 +3285,7 @@
           "trashItemId": {
             "type": "string",
             "format": "uuid",
-            "description": "Returned when fileId was supplied. Use the Workspace Trash restore operation to undo."
+            "description": "Возвращается при передаче fileId. Для отмены используйте восстановление из корзины рабочего пространства.\n\nReturned when fileId was supplied. Use the Workspace Trash restore operation to undo."
           }
         },
         "required": [
@@ -3492,7 +3481,7 @@
           "expiresAt"
         ],
         "additionalProperties": false,
-        "description": "Short-lived bearer permission. Use the URL unchanged and the returned headers. Public endpoint is selected before SigV4 signing. Existing URLs may remain valid until expiry after access is revoked."
+        "description": "Краткосрочное разрешение на предъявителя. Используйте URL без изменения и переданные заголовки. Публичный адрес выбирается до подписания SigV4. После отзыва доступа ранее выданные ссылки могут действовать до истечения срока.\n\nShort-lived bearer permission. Use the URL unchanged and the returned headers. Public endpoint is selected before SigV4 signing. Existing URLs may remain valid until expiry after access is revoked."
       },
       "StorageTransfer": {
         "type": "object",
@@ -3616,7 +3605,7 @@
           "result"
         ],
         "additionalProperties": false,
-        "description": "A durable operation bound to one ticket, space and authenticated account or device. Confirmed result is idempotent. Signed PUT only targets staging. Immutable final copy is streamed and SHA-256 checked before the existing version and manifest transaction commits."
+        "description": "Сохраняемая операция привязана к одному билету, пространству и аутентифицированному аккаунту или устройству. Подтверждённый результат идемпотентен. Подписанный PUT пишет только во временную область. До фиксации транзакции версии и манифеста сервер потоково проверяет итоговую неизменяемую копию по SHA-256.\n\nA durable operation bound to one ticket, space and authenticated account or device. Confirmed result is idempotent. Signed PUT only targets staging. Immutable final copy is streamed and SHA-256 checked before the existing version and manifest transaction commits."
       },
       "TransferStartRequest": {
         "type": "object",
@@ -3708,7 +3697,6 @@
       "EmptyRequest": {
         "type": "object",
         "properties": {},
-        "required": [],
         "additionalProperties": false
       }
     }

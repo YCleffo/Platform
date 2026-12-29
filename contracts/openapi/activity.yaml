@@ -1,12 +1,16 @@
 openapi: 3.0.3
 info:
-  title: Platform Activity API
-  version: 1.2.0
+  title: API учебных активностей Platform / Platform Activity API
+  version: 1.3.0
   description: >-
-    Activity authoring, assignment, attempts, results and reusable questions.
-    Core authentication and organization authorization apply to every operation.
-    A disabled Activity module returns HTTP 404 (module_unavailable). Lists exclude
-    disabled plugins and their items, attempts and results.
+    Создание и назначение активностей, попытки, результаты и повторное использование вопросов. Для каждой операции
+    нужны аутентификация Core и права в организации. При выключенном модуле Activity сервер возвращает HTTP 404
+    (module_unavailable). Списки исключают отключённые плагины, их активности, попытки и результаты.
+
+
+    Activity authoring, assignment, attempts, results and reusable questions. Core authentication and organization
+    authorization apply to every operation. A disabled Activity module returns HTTP 404 (module_unavailable). Lists
+    exclude disabled plugins and their items, attempts and results.
 security:
   - bearerAuth: []
 paths:
@@ -15,8 +19,13 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: listActivityModules
-      summary: Read the current organization's module switches
-      description: Requires activity.use and active membership. The response includes room-based modules and disabled entries.
+      summary: Получить состояние модулей текущей организации / Read the current organization's module switches
+      description: >-
+        Требуются activity.use и действующее членство. Ответ включает модули с комнатами и отключённые модули.
+
+
+        Requires activity.use and active membership. The response includes room-based modules and disabled
+        entries.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200': { $ref: '#/components/responses/ActivityModules' }
@@ -27,11 +36,16 @@ paths:
       - $ref: '#/components/parameters/PluginCode'
     put:
       operationId: setActivityModule
-      summary: Enable or disable a single module for this organization
+      summary: Включить или выключить один модуль в этой организации / Enable or disable a single module for this organization
       description: >-
-        Requires activity.use and core.organizations.manage. An unavailable installation
-        or unknown module returns 404. Changing the switch emits activity.modules.changed.
-        Disabling Mafia closes active rooms. Other plugins retain their activities and history.
+        Нужны activity.use и core.organizations.manage. При недоступной установке или неизвестном модуле сервер
+        возвращает 404. При переключении возникает событие activity.modules.changed. Отключение «Мафии»
+        закрывает действующие комнаты. Остальные плагины сохраняют активности и историю.
+
+
+        Requires activity.use and core.organizations.manage. An unavailable installation or unknown module
+        returns 404. Changing the switch emits activity.modules.changed. Disabling Mafia closes active rooms.
+        Other plugins retain their activities and history.
       requestBody:
         required: true
         content:
@@ -51,16 +65,20 @@ paths:
       - $ref: '#/components/parameters/GameOrganization'
     get:
       operationId: listMafiaGames
-      summary: List visible rooms and the caller's games
+      summary: Получить видимые комнаты и игры текущего пользователя / List visible rooms and the caller's games
       description: >-
-        Requires activity.use. Only joinable online lobbies and the caller's own
-        games are visible. Pages contain up to 50 entries, newest first.
+        Требуется activity.use. Видны доступные для входа сетевые комнаты ожидания и собственные игры. На
+        странице до 50 записей, начиная с самых новых.
+
+
+        Requires activity.use. Only joinable online lobbies and the caller's own games are visible. Pages
+        contain up to 50 entries, newest first.
       parameters:
         - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 1000000, default: 0 } }
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Visible rooms and the caller's creation permission.
+          description: Видимые комнаты и право пользователя создавать игры. / Visible rooms and the caller's creation permission.
           content:
             application/json:
               schema:
@@ -72,11 +90,15 @@ paths:
         default: { $ref: '#/components/responses/ActivityError' }
     post:
       operationId: createMafiaGame
-      summary: Open a moderated lobby
+      summary: Открыть комнату ожидания с ведущим / Open a moderated lobby
       description: >-
-        Requires activity.use and activity.create. Online games also require realtime.connect.
-        Repeat the same commandId and normalized input to obtain the existing game.
-        The host is separate from the players.
+        Нужны activity.use и activity.create. Для сетевой игры также требуется realtime.connect. Повтор с тем же
+        commandId и теми же нормализованными данными возвращает существующую игру. Ведущий не входит в число
+        игроков.
+
+
+        Requires activity.use and activity.create. Online games also require realtime.connect. Repeat the same
+        commandId and normalized input to obtain the existing game. The host is separate from the players.
       requestBody:
         required: true
         content:
@@ -95,8 +117,14 @@ paths:
       - $ref: '#/components/parameters/Id'
     get:
       operationId: getMafiaGame
-      summary: Read the caller's private game snapshot
-      description: Only the current host or a seated participant may read the game. Use this after a game.updated event or reconnect.
+      summary: Прочитать персональное состояние игры / Read the caller's private game snapshot
+      description: >-
+        Игра доступна только текущему ведущему и участникам, занявшим места. Запрашивайте состояние после
+        game.updated и восстановления соединения.
+
+
+        Only the current host or a seated participant may read the game. Use this after a game.updated event or
+        reconnect.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200': { $ref: '#/components/responses/MafiaSnapshot' }
@@ -107,14 +135,21 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       operationId: sendMafiaCommand
-      summary: Apply one action under the current phase lock
+      summary: Выполнить одно действие с блокировкой текущей фазы / Apply one action under the current phase lock
       description: >-
-        An online participant can join a visible lobby and then mark readiness or leave.
-        The host starts the game, advances or finishes it and can request a rematch
-        after completion. For a vote, targetId is required and null means abstain.
-        Only a table host supplies voterId. A rematch returns the new room.
-        Reuse the same commandId, step and body after an uncertain response.
-        Conflicting command reuse, stale steps and unavailable actions return 409.
+        В сетевой игре участник может войти в видимую комнату ожидания, подтвердить готовность или выйти.
+        Ведущий запускает игру, переходит к следующей фазе, завершает игру и после окончания может предложить
+        повторную игру. Для голосования обязателен targetId. Значение null означает воздержание. Только ведущий
+        за столом передаёт voterId. Повторная игра возвращает новую комнату. Если результат запроса неизвестен,
+        повторите его с прежними commandId, step и телом. При конфликте повторной команды, устаревшем шаге или
+        недоступном действии сервер возвращает 409.
+
+
+        An online participant can join a visible lobby and then mark readiness or leave. The host starts the
+        game, advances or finishes it and can request a rematch after completion. For a vote, targetId is
+        required and null means abstain. Only a table host supplies voterId. A rematch returns the new room.
+        Reuse the same commandId, step and body after an uncertain response. Conflicting command reuse, stale
+        steps and unavailable actions return 409.
       requestBody:
         required: true
         content:
@@ -123,7 +158,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Personalized snapshot, or left=true after leaving a lobby.
+          description: Персональное состояние игры или left=true после выхода из комнаты ожидания. / Personalized snapshot, or left=true after leaving a lobby.
           content:
             application/json:
               schema:
@@ -144,11 +179,11 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: listActivityPlugins
-      summary: List enabled activity authoring and practice plugins
+      summary: Получить включённые плагины для создания активностей и тренировок / List enabled activity authoring and practice plugins
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -162,11 +197,20 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/items:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: listActivityItems
-      summary: List visible Activity items
-      description: Pages are ordered by descending update time and ID. Offsets count only items visible to the authenticated caller and exclude items in trash.
+      summary: Получить доступные активности / List visible Activity items
+      description: >-
+        Сортировка по убыванию времени обновления и ID. Смещение учитывает только видимые текущему пользователю
+        активности за пределами корзины. Фильтр q ищет по названию и отображаемому описанию на языке запроса.
+
+
+        Pages are ordered by descending update time and ID. Offsets count only items visible to the
+        authenticated caller and exclude items in trash. The q filter matches the title and displayed
+        description in the request locale.
       parameters:
         - { in: query, name: status, schema: { type: string } }
         - { in: query, name: pluginCode, schema: { type: string } }
@@ -176,7 +220,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -190,7 +234,7 @@ paths:
           $ref: '#/components/responses/ActivityError'
     post:
       operationId: createActivityItem
-      summary: Create an Activity item and its initial version
+      summary: Создать активность и её первую версию / Create an Activity item and its initial version
       requestBody:
         required: true
         content:
@@ -200,7 +244,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '201':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -218,11 +262,11 @@ paths:
       - $ref: '#/components/parameters/Id'
     get:
       operationId: getActivityItem
-      summary: Read the active Activity version with role-based question disclosure
+      summary: Прочитать текущую версию активности с учётом прав на просмотр вопросов / Read the active Activity version with role-based question disclosure
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -236,8 +280,14 @@ paths:
           $ref: '#/components/responses/ActivityError'
     put:
       operationId: updateActivityItem
-      summary: Update or publish an Activity version
-      description: Send publish=true to publish. Supply the last received updatedAt as expectedUpdatedAt to reject a stale edit with HTTP 409.
+      summary: Обновить или опубликовать версию активности / Update or publish an Activity version
+      description: >-
+        Для публикации передайте publish=true. Укажите последнее полученное updatedAt в expectedUpdatedAt, чтобы
+        сервер отклонил устаревшую правку с HTTP 409.
+
+
+        Send publish=true to publish. Supply the last received updatedAt as expectedUpdatedAt to reject a stale
+        edit with HTTP 409.
       requestBody:
         required: true
         content:
@@ -247,7 +297,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -265,11 +315,11 @@ paths:
       - $ref: '#/components/parameters/Id'
     get:
       operationId: listActivityVersions
-      summary: List Activity version history
+      summary: Просмотреть историю версий активности / List Activity version history
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -283,15 +333,24 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/items/{id}/duplicate:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: duplicateActivityItem
-      summary: Create a draft copy of an accessible Activity
+      summary: Создать черновую копию доступной активности / Create a draft copy of an accessible Activity
+      description: >-
+        Суффикс названия и стандартное описание встроенной активности сохраняются на языке запроса.
+        Авторское описание копируется без перевода.
+
+
+        The title suffix and the built-in default description are saved in the request locale.
+        An authored description is copied as written.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '201':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -309,10 +368,14 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       operationId: assignActivityItem
-      summary: Create an assignment for a permitted target
+      summary: Создать назначение для доступного получателя / Create an assignment for a permitted target
       description: >-
-        Room assignments require current access to the room. A recipient must retain
-        access to both Activity and the target to see the assignment notification.
+        Для назначения комнате нужен действующий доступ к ней. Чтобы увидеть уведомление о назначении,
+        получатель должен сохранить доступ и к активности, и к объекту назначения.
+
+
+        Room assignments require current access to the room. A recipient must retain access to both Activity and
+        the target to see the assignment notification.
       requestBody:
         required: true
         content:
@@ -322,7 +385,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '201':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -339,17 +402,28 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: listActivityAssignments
-      summary: List assignments visible to the caller
+      summary: Получить доступные пользователю назначения / List assignments visible to the caller
       description: >-
-        Returns a page of assignments, newest first, after applying access and module checks.
-        nextOffset is null on the last page. Use a returned offset with the same filters.
-        Each active assignment includes canRevoke for this caller. It is false for assignments
-        created by homework.
-        Viewing an assignment as a reviewer or a parent does not grant permission to run it.
+        Страница назначений с учётом прав и включённых модулей, начиная с новых. На последней странице
+        nextOffset равен null. Используйте полученное смещение с теми же фильтрами. У каждого активного
+        назначения есть признак canRevoke для этого пользователя. Для назначений из домашних заданий он равен
+        false. Просмотр в роли проверяющего или родителя не даёт права запустить активность.
+
+
+        Returns a page of assignments, newest first, after applying access and module checks. nextOffset is null
+        on the last page. Use a returned offset with the same filters. Each active assignment includes canRevoke
+        for this caller. It is false for assignments created by homework. Viewing an assignment as a reviewer or
+        a parent does not grant permission to run it.
       parameters:
         - in: query
           name: runnableOnly
-          description: Select open assignments for the current participant. Starting an attempt still checks permissions, dates and limits.
+          description: >-
+            Выбрать открытые назначения текущего участника. При запуске попытки сервер проверяет права,
+            сроки и лимиты.
+
+
+            Select open assignments for the current participant. Starting an attempt still checks
+            permissions, dates and limits.
           schema: { type: integer, enum: [0, 1], default: 0 }
         - in: query
           name: targetId
@@ -363,7 +437,7 @@ paths:
         '422': { $ref: '#/components/responses/ActivityError' }
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -372,7 +446,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ActivityList'
+                        $ref: '#/components/schemas/AssignmentList'
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/assignments/{id}/revoke:
@@ -381,16 +455,22 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       operationId: revokeActivityAssignment
-      summary: Revoke an assignment and cancel its unfinished attempts
+      summary: Отозвать назначение и отменить его незавершённые попытки / Revoke an assignment and cancel its unfinished attempts
       description: >-
-        The assigner, an authorized teacher for this target or an organization administrator
-        may revoke. The transaction keeps answers, history and completed results and notifies
-        recipients once. A repeated request returns the same revokedAt. An assignment created by
-        homework belongs to that homework and returns 409 assignment_managed_by_homework.
+        Отозвать назначение может его автор, преподаватель с доступом к получателю или администратор
+        организации. В одной транзакции сохраняются ответы, история и готовые результаты, получатели
+        уведомляются однократно. Повтор возвращает прежнее revokedAt. Назначением из домашнего задания управляет
+        само задание. При прямом отзыве сервер возвращает 409 assignment_managed_by_homework.
+
+
+        The assigner, an authorized teacher for this target or an organization administrator may revoke. The
+        transaction keeps answers, history and completed results and notifies recipients once. A repeated
+        request returns the same revokedAt. An assignment created by homework belongs to that homework and
+        returns 409 assignment_managed_by_homework.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Revoked assignment
+          description: Отозванное назначение / Revoked assignment
           content:
             application/json:
               schema:
@@ -409,11 +489,13 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/items/{id}/attempts:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: startActivityAttempt
-      summary: Start or resume an authorized attempt pinned to its version
+      summary: Начать или продолжить разрешённую попытку с закреплённой версией / Start or resume an authorized attempt pinned to its version
       requestBody:
         content:
           application/json:
@@ -422,7 +504,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '201':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -436,7 +518,7 @@ paths:
           $ref: '#/components/responses/ActivityError'
     get:
       operationId: listActivityAttempts
-      summary: List reviewable attempts for an Activity
+      summary: Получить доступные для проверки попытки по активности / List reviewable attempts for an Activity
       parameters:
         - { in: query, name: state, schema: { type: string } }
         - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
@@ -444,7 +526,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -464,15 +546,17 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/attempts/{id}:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     get:
       operationId: getActivityAttempt
-      summary: Read attempt status and policy-filtered results
+      summary: Получить состояние попытки и результат с учётом политики показа / Read attempt status and policy-filtered results
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -490,17 +574,24 @@ paths:
       - $ref: '#/components/parameters/Id'
     put:
       operationId: saveActivityAttemptDraft
-      summary: Save the draft at the expected revision
+      summary: Сохранить черновик с проверкой ожидаемой ревизии / Save the draft at the expected revision
       description: >-
-        For platform-quiz send QuizAnswers. Start with the team list and an empty
-        choices map. Each later write appends one choice and preserves previous
-        choices and teams. A final question unlocks when all regular questions are played.
-        The response contains the authoritative scores. CPS has no draft operation.
-        For Typing, immediately send the first non-empty answers.typedText.
-        A first draft containing one Unicode grapheme establishes a server-observed start.
-        A multi-grapheme first draft is saved, but speed does not count towards scores or rewards.
-        Pause and resume use a separate write containing only revision and typingAction.
-        No input or final submission is accepted while paused.
+        Для platform-quiz передайте QuizAnswers. Начните со списка команд и пустого объекта choices. При каждой
+        следующей записи добавляйте один выбор, сохраняя прежние ответы и команды. Финальный вопрос открывается
+        после всех обычных. Ответ сервера содержит итоговые для этого шага баллы. У CPS нет черновиков. Для
+        Typing сразу отправьте первое непустое answers.typedText. Одна графема Unicode в первом черновике
+        фиксирует начало отсчёта на сервере. Черновик с несколькими графемами также сохраняется, но скорость не
+        учитывается в баллах и наградах. Для паузы и продолжения передайте отдельный запрос только с revision и
+        typingAction. Во время паузы ввод и сдача работы недоступны.
+
+
+        For platform-quiz send QuizAnswers. Start with the team list and an empty choices map. Each later write
+        appends one choice and preserves previous choices and teams. A final question unlocks when all regular
+        questions are played. The response contains the authoritative scores. CPS has no draft operation. For
+        Typing, immediately send the first non-empty answers.typedText. A first draft containing one Unicode
+        grapheme establishes a server-observed start. A multi-grapheme first draft is saved, but speed does not
+        count towards scores or rewards. Pause and resume use a separate write containing only revision and
+        typingAction. No input or final submission is accepted while paused.
       requestBody:
         required: true
         content:
@@ -519,7 +610,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -533,17 +624,25 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/attempts/{id}/submit:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: submitActivityAttempt
-      summary: Submit an attempt at the expected revision and evaluate on the server
+      summary: Сдать попытку с проверкой ревизии и оценить ответы на сервере / Submit an attempt at the expected revision and evaluate on the server
       description: >-
-        The persisted result and applicable Education projections commit together. A request
-        rejected with activity_result_retry has not committed its result and may be repeated
-        with the same submission and idempotency key. Published results and review status
-        are distinct, and learners do not see scores before publication.
-        Quizzes require a complete saved board and use its committed choices. CPS uses
+        Результат и связанные представления Education записываются в одной транзакции. При activity_result_retry
+        результат не сохранён. Повторите ту же отправку с тем же ключом идемпотентности. Статус проверки и
+        публикация независимы. Ученик увидит баллы после публикации. Квиз требует полностью сохранённого поля и
+        использует зафиксированный выбор. Для CPS нужны clicks и elapsedMs в submission.answers. Скорость
+        рассчитывает сервер.
+
+
+        The persisted result and applicable Education projections commit together. A request rejected with
+        activity_result_retry has not committed its result and may be repeated with the same submission and
+        idempotency key. Published results and review status are distinct, and learners do not see scores before
+        publication. Quizzes require a complete saved board and use its committed choices. CPS uses
         submission.answers with clicks and elapsedMs. The server calculates the rate.
       requestBody:
         required: true
@@ -554,7 +653,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -568,12 +667,24 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/attempts/{id}/review:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: reviewActivityAttempt
-      summary: Record a manual review and optionally publish its result
-      description: A partial review keeps the attempt in PENDING_REVIEW until every question is graded. Saving with publish=false on a published result returns 409 results_already_published. Withdraw it first. An empty question comment clears it. An omitted comment stays unchanged. Invalid points return 422 invalid_score_bounds with meta.questionId for a question error.
+      summary: Сохранить ручную проверку и при необходимости опубликовать результат / Record a manual review and optionally publish its result
+      description: >-
+        При частичной проверке попытка остаётся в PENDING_REVIEW до оценки всех вопросов. Для опубликованной
+        оценки publish=false вернёт 409 results_already_published. Сначала снимите результат с публикации.
+        Пустой комментарий к вопросу удаляет его, пропущенный сохраняется. Недопустимые баллы дают 422
+        invalid_score_bounds. Для ошибки в вопросе ответ содержит meta.questionId.
+
+
+        A partial review keeps the attempt in PENDING_REVIEW until every question is graded. Saving with
+        publish=false on a published result returns 409 results_already_published. Withdraw it first. An empty
+        question comment clears it. An omitted comment stays unchanged. Invalid points return 422
+        invalid_score_bounds with meta.questionId for a question error.
       requestBody:
         required: true
         content:
@@ -583,7 +694,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -597,12 +708,20 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/attempts/{id}/regrade:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: regradeActivityAttempt
-      summary: Recalculate the attempt result from persisted answers
-      description: Preserves manual scores unless resetManual is true. Every successful regrade advances the attempt revision. A stale revision returns 409 revision_conflict.
+      summary: Пересчитать результат попытки по сохранённым ответам / Recalculate the attempt result from persisted answers
+      description: >-
+        Ручные баллы сохраняются, кроме случая resetManual=true. Каждый успешный пересчёт увеличивает ревизию
+        попытки. Устаревшая ревизия даёт 409 revision_conflict.
+
+
+        Preserves manual scores unless resetManual is true. Every successful regrade advances the attempt
+        revision. A stale revision returns 409 revision_conflict.
       requestBody:
         content:
           application/json:
@@ -614,7 +733,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -628,11 +747,13 @@ paths:
           $ref: '#/components/responses/ActivityError'
   /api/activity/attempts/{id}/publish:
     parameters:
+      - $ref: './core-auth-session.yaml#/components/parameters/ClientLocale'
+      - $ref: './core-auth-session.yaml#/components/parameters/AcceptedLanguages'
       - $ref: '#/components/parameters/Organization'
       - $ref: '#/components/parameters/Id'
     post:
       operationId: publishActivityAttemptResult
-      summary: Publish or withdraw the result of a reviewable attempt
+      summary: Опубликовать результат доступной для проверки попытки или снять его с публикации / Publish or withdraw the result of a reviewable attempt
       requestBody:
         content:
           application/json:
@@ -641,7 +762,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -658,7 +779,7 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: listActivityQuestionBank
-      summary: List question bank entries available to the author
+      summary: Получить доступные автору вопросы из банка / List question bank entries available to the author
       parameters:
         - { in: query, name: offset, schema: { type: integer, minimum: 0, default: 0 } }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 200 } }
@@ -670,7 +791,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -700,7 +821,7 @@ paths:
           $ref: '#/components/responses/ActivityError'
     post:
       operationId: createActivityQuestion
-      summary: Create a question bank entry
+      summary: Добавить вопрос в банк / Create a question bank entry
       requestBody:
         content:
           application/json:
@@ -709,7 +830,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '201':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -726,13 +847,20 @@ paths:
       - $ref: '#/components/parameters/Organization'
     post:
       operationId: importActivityQuestions
-      summary: Import question bank entries
+      summary: Импортировать вопросы в банк / Import question bank entries
       description: >-
-        Requires activity.create and current organization membership. All rows are validated
-        before insertion. A malformed row rejects the entire request (422 with one-based
-        error.meta.itemNumber). Concurrent and repeated imports skip identical normalized
-        rows in this batch or in this author's bank in this organization, including archived
-        rows. Object key order is ignored. Array order and values are significant.
+        Нужны activity.create и действующее членство в организации. До записи проверяются все строки. Ошибка в
+        строке отклоняет весь запрос с кодом 422 и номером с единицы в error.meta.itemNumber. При одновременных
+        и повторных импортах пропускаются совпадения после нормализации внутри партии и в банке этого автора в
+        данной организации, включая архив. Порядок ключей объекта не важен. Порядок и значения элементов массива
+        учитываются.
+
+
+        Requires activity.create and current organization membership. All rows are validated before insertion. A
+        malformed row rejects the entire request (422 with one-based error.meta.itemNumber). Concurrent and
+        repeated imports skip identical normalized rows in this batch or in this author's bank in this
+        organization, including archived rows. Object key order is ignored. Array order and values are
+        significant.
       requestBody:
         required: true
         content:
@@ -747,7 +875,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -762,7 +890,7 @@ paths:
                           importedCount: { type: integer, minimum: 0, maximum: 200 }
                           skippedCount: { type: integer, minimum: 0, maximum: 200 }
                           items:
-                            description: Newly inserted questions in first occurrence order.
+                            description: Добавленные вопросы в порядке первого появления. / Newly inserted questions in first occurrence order.
                             type: array
                             items: { $ref: '#/components/schemas/QuestionRecord' }
         default:
@@ -773,7 +901,7 @@ paths:
       - $ref: '#/components/parameters/Id'
     post:
       operationId: archiveActivityQuestion
-      summary: Archive or restore an accessible question bank entry
+      summary: Архивировать или восстановить доступный вопрос банка / Archive or restore an accessible question bank entry
       requestBody:
         content:
           application/json:
@@ -782,7 +910,7 @@ paths:
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -799,29 +927,39 @@ paths:
       - $ref: '#/components/parameters/Organization'
     get:
       operationId: getActivityAnalytics
-      summary: Read analytics available to the caller
+      summary: Прочитать доступную пользователю аналитику / Read analytics available to the caller
       description: >-
-        Typing results contain separately published attempts, including timed attempts
-        evaluated from a saved draft. The last 30 attempts are ordered by completion time,
-        newest first. The running practice-currency total includes results outside that window.
-        For a parent, restrictions on either side of the family link apply before
-        calculating totals or selecting recent attempts.
+        Результаты печати включают опубликованные попытки, в том числе завершённые по таймеру с оценкой по
+        сохранённому черновику. Последние 30 попыток упорядочены по времени завершения, начиная с новых. Общая
+        сумма тренировочной валюты учитывает и более ранние результаты. Для родителя ограничения по обеим
+        сторонам семейной связи применяются до подсчёта итогов и отбора попыток.
+
+
+        Typing results contain separately published attempts, including timed attempts evaluated from a saved
+        draft. The last 30 attempts are ordered by completion time, newest first. The running practice-currency
+        total includes results outside that window. For a parent, restrictions on either side of the family link
+        apply before calculating totals or selecting recent attempts.
       parameters:
         - in: query
           name: pluginCode
-          description: Use platform-typing for practice-currency totals or platform-cps for personal records by goal.
+          description: >-
+            Для итогов по тренировочной валюте используйте platform-typing, для личных рекордов по целям —
+            platform-cps.
+
+
+            Use platform-typing for practice-currency totals or platform-cps for personal records by goal.
           schema:
             type: string
         - in: query
           name: personId
-          description: Defaults to the caller. Another participant requires analytics permission.
+          description: По умолчанию выбран текущий пользователь. Для другого участника нужны права на аналитику. / Defaults to the caller. Another participant requires analytics permission.
           schema:
             type: string
             format: uuid
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -844,16 +982,16 @@ paths:
                               bestPercentage: { $ref: '#/components/schemas/PublishedPercentage' }
                               cpsRecords:
                                 type: array
-                                description: Best published result by CPS mode and target over the entire authorized history.
+                                description: Лучший опубликованный результат по режиму и цели CPS за всю доступную историю. / Best published result by CPS mode and target over the entire authorized history.
                                 items: { $ref: '#/components/schemas/CpsResult' }
                               currencyBalance:
                                 type: integer
                                 minimum: 0
-                                description: Cumulative non-transferable Typing practice points.
+                                description: Накопленные баллы за тренировки печати без права передачи. / Cumulative non-transferable Typing practice points.
                               typingResultCount:
                                 type: integer
                                 minimum: 0
-                                description: All published completed Typing results in the authorized participant scope.
+                                description: Все опубликованные результаты завершённых тренировок печати для доступных участников. / All published completed Typing results in the authorized participant scope.
                               typingBestWpm:
                                 type: number
                                 nullable: true
@@ -880,11 +1018,11 @@ paths:
                               properties:
                                 completedAt:
                                   type: string
-                                  description: Completion timestamp for Typing (or deadline for automatic completion).
+                                  description: Время завершения тренировки печати или срок окончания при автоматическом завершении. / Completion timestamp for Typing (or deadline for automatic completion).
                                 currencyTotal:
                                   type: integer
                                   minimum: 0
-                                  description: Running Typing balance as of this result.
+                                  description: Баланс баллов за печать на момент этого результата. / Running Typing balance as of this result.
                                 metrics:
                                   type: object
                                   additionalProperties: true
@@ -893,7 +1031,7 @@ paths:
                                       type: integer
                                       minimum: 0
                                       maximum: 100
-                                      description: Award recorded once with the result, if eligible.
+                                      description: При выполнении условий награда записывается один раз вместе с результатом. / Award recorded once with the result, if eligible.
         default:
           $ref: '#/components/responses/ActivityError'
   /api/activity/typing/bootstrap:
@@ -901,11 +1039,11 @@ paths:
       - $ref: '#/components/parameters/Organization'
     post:
       operationId: bootstrapTypingActivity
-      summary: Resolve the organization’s canonical typing Activity
+      summary: Найти основную активность для тренировки печати в организации / Resolve the organization’s canonical typing Activity
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -923,12 +1061,24 @@ paths:
       - $ref: '#/components/parameters/PluginCode'
     post:
       operationId: bootstrapPluginActivity
-      summary: Resolve an Activity for a supported plugin code
-      description: Supports standalone practice such as platform-typing and platform-cps. A quiz requires an authored board. Mafia uses the room API.
+      summary: Найти активность по коду поддерживаемого плагина / Resolve an Activity for a supported plugin code
+      description: >-
+        Для самостоятельной тренировки, включая platform-typing и platform-cps, сервер открывает первую
+        доступную встроенную запись или создаёт её. Для включённого квиза нужна доска вопросов
+        (422 quiz_requires_questions). Неизвестный код плагина даёт 404 plugin_not_found.
+        «Мафия» использует API комнат.
+
+
+        For standalone practice, including platform-typing and platform-cps, the server opens the first
+        eligible built-in entry or creates one. An enabled quiz requires an authored board
+        (422 quiz_requires_questions). Unknown plugin codes return 404 plugin_not_found.
+        Mafia uses the room API.
       responses:
         '400': { $ref: '#/components/responses/ActivityError' }
+        '404': { $ref: '#/components/responses/ActivityError' }
+        '422': { $ref: '#/components/responses/ActivityError' }
         '200':
-          description: Authorized Activity result.
+          description: Результат операции Activity с учётом прав. / Authorized Activity result.
           content:
             application/json:
               schema:
@@ -952,7 +1102,13 @@ components:
     Organization:
       in: header
       name: X-Platform-Organization
-      description: Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also accepted. All supplied values must agree.
+      description: >-
+        Предпочтительный способ передать UUID организации. Допустимы также X-Education-Organization и
+        organizationId в строке запроса или теле. Все переданные значения должны совпадать.
+
+
+        Preferred organization UUID. X-Education-Organization or organizationId in the query or body is also
+        accepted. All supplied values must agree.
       schema: { type: string, format: uuid }
     Id:
       in: path
@@ -966,7 +1122,7 @@ components:
       schema: { type: string }
   responses:
     ActivityModules:
-      description: Effective switches for the selected organization.
+      description: Действующие настройки включения модулей выбранной организации. / Effective switches for the selected organization.
       content:
         application/json:
           schema:
@@ -976,7 +1132,7 @@ components:
                 properties:
                   data: { $ref: '#/components/schemas/ActivityModules' }
     MafiaSnapshot:
-      description: Private game data scoped to the current account and seat.
+      description: Закрытые данные игры, доступные текущей учётной записи с учётом места за столом. / Private game data scoped to the current account and seat.
       content:
         application/json:
           schema:
@@ -986,7 +1142,15 @@ components:
                 properties:
                   data: { $ref: '#/components/schemas/MafiaSnapshot' }
     ActivityError:
-      description: Authentication, authorization, missing resource, conflicting revision or invalid input. Missing, invalid or conflicting organization scope (missing_organization_header, invalid_organization_context or conflicting_organization_context).
+      description: >-
+        Ошибка аутентификации или прав, отсутствие ресурса, конфликт ревизии или неверные данные. Для
+        отсутствующего, некорректного или противоречивого контекста организации используются
+        missing_organization_header, invalid_organization_context или conflicting_organization_context.
+
+
+        Authentication, authorization, missing resource, conflicting revision or invalid input. Missing, invalid
+        or conflicting organization scope (missing_organization_header, invalid_organization_context or
+        conflicting_organization_context).
       content:
         application/json:
           schema:
@@ -1025,8 +1189,8 @@ components:
             required: [code, available, enabled]
             properties:
               code: { type: string }
-              available: { type: boolean, description: Installed and enabled platform-wide. }
-              enabled: { type: boolean, description: Effective organization setting. Available modules are enabled by default. }
+              available: { type: boolean, description: "Установлен и включён на уровне платформы. / Installed and enabled platform-wide." }
+              enabled: { type: boolean, description: "Действующая настройка организации. Доступные модули по умолчанию включены. / Effective organization setting. Available modules are enabled by default." }
     PluginList:
       type: object
       required: [items]
@@ -1050,19 +1214,19 @@ components:
           required: [mode, target]
           properties:
             mode: { type: string, enum: [time] }
-            target: { type: integer, enum: [1, 5, 10, 15, 20, 30, 45, 60], description: Seconds. }
+            target: { type: integer, enum: [1, 5, 10, 15, 20, 30, 45, 60], description: "Секунды. / Seconds." }
         - type: object
           required: [mode, target]
           properties:
             mode: { type: string, enum: [clicks] }
-            target: { type: integer, enum: [10, 25, 50, 100, 200], description: Click count. }
+            target: { type: integer, enum: [10, 25, 50, 100, 200], description: "Число нажатий. / Click count." }
     CpsMeasurement:
       type: object
       required: [clicks, elapsedMs]
       properties:
         clicks: { type: integer, minimum: 1 }
         elapsedMs: { type: integer, minimum: 1, maximum: 86400000 }
-      description: Device measurement. The server checks the goal and a maximum of 100 clicks per second.
+      description: Измерение на устройстве. Сервер проверяет цель и ограничение в 100 нажатий в секунду. / Device measurement. The server checks the goal and a maximum of 100 clicks per second.
     CpsResult:
       allOf:
         - $ref: '#/components/schemas/CpsGoal'
@@ -1075,15 +1239,19 @@ components:
       type: object
       required: [id, questionType, points, content, answerKey]
       description: >-
-        A published board has 1–100 questions, at most 12 regular topics,
-        and at most one final alongside regular questions. IDs are unique on the board.
+        На опубликованном поле от 1 до 100 вопросов, до 12 основных тем и не более одного финального вопроса в
+        дополнение к обычным. Идентификаторы на поле уникальны.
+
+
+        A published board has 1–100 questions, at most 12 regular topics, and at most one final alongside
+        regular questions. IDs are unique on the board.
       properties:
         id: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,95}$' }
         questionType: { type: string, enum: [single_choice] }
         topic: { type: string, maxLength: 60 }
         final: { type: boolean, default: false }
         points: { type: integer, minimum: 1, maximum: 1000 }
-        answerKey: { type: string, description: Correct option ID. }
+        answerKey: { type: string, description: "ID правильного варианта. / Correct option ID." }
         explanation: { type: string }
         content:
           type: object
@@ -1100,7 +1268,7 @@ components:
                 properties:
                   id: { type: string, minLength: 1 }
                   label: { type: string, minLength: 1, maxLength: 300 }
-              description: Option IDs and trimmed, case-insensitive labels must be unique.
+              description: "Идентификаторы вариантов и подписи должны быть уникальны. Подписи сравниваются без учёта регистра и пробелов по краям.\n\nOption IDs and trimmed, case-insensitive labels must be unique."
             media:
               type: object
               required: [kind, url]
@@ -1111,8 +1279,8 @@ components:
       type: object
       required: [team, optionId]
       properties:
-        team: { type: integer, minimum: 0, maximum: 7, nullable: true, description: Zero-based team index or null for solo play. }
-        optionId: { type: string, nullable: true, description: Null skips the question. }
+        team: { type: integer, minimum: 0, maximum: 7, nullable: true, description: "Индекс команды с нуля или null для одиночной игры. / Zero-based team index or null for solo play." }
+        optionId: { type: string, nullable: true, description: "Значение null означает пропуск вопроса. / Null skips the question." }
     QuizAnswers:
       type: object
       required: [teams, choices]
@@ -1120,12 +1288,12 @@ components:
         teams:
           type: array
           maxItems: 8
-          description: Empty for solo play or 2–8 distinct team names.
+          description: Пустой список для одиночной игры или от 2 до 8 разных названий команд. / Empty for solo play or 2–8 distinct team names.
           items: { type: string, minLength: 1, maxLength: 40 }
         choices:
           type: object
           additionalProperties: { $ref: '#/components/schemas/QuizChoice' }
-          description: Keyed by question ID.
+          description: Ключом служит ID вопроса. / Keyed by question ID.
     QuizProgress:
       type: object
       required: [started, teams, scores, played]
@@ -1171,7 +1339,7 @@ components:
           items: { type: string, minLength: 1, maxLength: 60 }
         doctor: { type: boolean, default: true }
         detective: { type: boolean, default: true }
-        mafiaCount: { type: integer, minimum: 1, maximum: 12, description: Less than half the seats. At least one citizen must remain. }
+        mafiaCount: { type: integer, minimum: 1, maximum: 12, description: "Меньше половины мест. Должен остаться хотя бы один мирный житель. / Less than half the seats. At least one citizen must remain." }
     MafiaCommand:
       type: object
       additionalProperties: false
@@ -1180,9 +1348,9 @@ components:
         commandId: { type: string, format: uuid }
         step: { type: integer, minimum: 0, maximum: 2147483647 }
         type: { type: string, enum: [join, leave, ready, start, advance, finish, rematch, vote] }
-        ready: { type: boolean, description: Required only for ready. }
-        targetId: { type: string, format: uuid, nullable: true, description: Required only for vote. }
-        voterId: { type: string, format: uuid, description: Required only for a table vote. }
+        ready: { type: boolean, description: "Обязательно только для ready. / Required only for ready." }
+        targetId: { type: string, format: uuid, nullable: true, description: "Обязательно только для vote. / Required only for vote." }
+        voterId: { type: string, format: uuid, description: "Обязательно только при голосовании за столом. / Required only for a table vote." }
     MafiaSummary:
       type: object
       required: [id, title, mode, phase, round, step, playerCount, isHost, joined, createdAt, winner]
@@ -1192,7 +1360,7 @@ components:
         mode: { type: string, enum: [online, table] }
         phase: { type: string, enum: [lobby, mafia, doctor, detective, dawn, discussion, vote, result, finished] }
         round: { type: integer, minimum: 0 }
-        step: { type: integer, minimum: 0, description: Changes on each phase transition. Simultaneous votes use the same step. }
+        step: { type: integer, minimum: 0, description: "Меняется при переходе между фазами. Одновременные голоса используют один step. / Changes on each phase transition. Simultaneous votes use the same step." }
         playerCount: { type: integer, minimum: 0, maximum: 25 }
         isHost: { type: boolean }
         joined: { type: boolean }
@@ -1212,7 +1380,7 @@ components:
           required: [revision, live, serverTime, deadline, hostName, settings, players, me, votes, checks, eliminatedId, actions, newGameId]
           properties:
             revision: { type: integer, minimum: 1 }
-            live: { type: boolean, description: A game from a previous activation is readable as history and has no live channel. }
+            live: { type: boolean, description: "Игра из предыдущего периода работы модуля доступна в истории без канала реального времени. / A game from a previous activation is readable as history and has no live channel." }
             serverTime: { type: string, format: date-time }
             deadline: { type: string, format: date-time, nullable: true }
             hostName: { type: string }
@@ -1233,7 +1401,7 @@ components:
                 type: object
                 required: [id, name, alive, ready, role]
                 properties:
-                  id: { type: string, format: uuid, description: Seat ID local to the game. }
+                  id: { type: string, format: uuid, description: "ID места в пределах игры. / Seat ID local to the game." }
                   name: { type: string }
                   alive: { type: boolean }
                   ready: { type: boolean }
@@ -1241,7 +1409,7 @@ components:
             me: { type: string, format: uuid, nullable: true }
             votes:
               type: array
-              description: Current ballots visible to the host or their author.
+              description: Текущие голоса видны ведущему или их автору. / Current ballots visible to the host or their author.
               items:
                 type: object
                 required: [voterId, targetId]
@@ -1250,7 +1418,7 @@ components:
                   targetId: { type: string, format: uuid, nullable: true }
             checks:
               type: array
-              description: Resolved investigations visible to the detective and host.
+              description: Завершённые проверки видны детективу и ведущему. / Resolved investigations visible to the detective and host.
               items:
                 type: object
                 required: [round, playerId, mafia]
@@ -1265,11 +1433,16 @@ components:
       type: array
       items: { $ref: '#/components/schemas/Record' }
     PublishedPercentage:
-      description: Percentage points from published results. Null when no result is available.
+      description: Процентные пункты по опубликованным результатам. Если результата нет, возвращается null. / Percentage points from published results. Null when no result is available.
       oneOf:
         - { type: number, nullable: true }
         - { type: string, pattern: '^[0-9]+([.][0-9]+)?$' }
-    ActivityList:
+    RecordFields:
+      description: Объект свойств. Пустое значение также может сериализоваться как пустой массив. / Property object. An empty value may also serialize as an empty array.
+      oneOf:
+        - $ref: '#/components/schemas/Record'
+        - { type: array, maxItems: 0, items: {} }
+    Page:
       type: object
       required: [items, offset, limit, nextOffset]
       properties:
@@ -1277,6 +1450,35 @@ components:
         limit: { type: integer, minimum: 1, maximum: 100 }
         nextOffset: { type: integer, minimum: 0, nullable: true }
         items: { $ref: '#/components/schemas/Records' }
+    ActivityList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/ActivityItem' }
+    AssignmentList:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                type: object
+                required: [id, activityId, versionId, targetType, targetId, pluginCode, title, status, canRevoke]
+                properties:
+                  id: { type: string, format: uuid }
+                  activityId: { type: string, format: uuid }
+                  versionId: { type: string, format: uuid }
+                  targetType: { type: string }
+                  targetId: { type: string, format: uuid }
+                  pluginCode: { type: string }
+                  title: { type: string }
+                  status: { type: string }
+                  canRevoke: { type: boolean }
+                  myBestPercentage: { $ref: '#/components/schemas/PublishedPercentage' }
     ActivityItem:
       type: object
       required: [id, pluginCode, title, status]
@@ -1284,23 +1486,40 @@ components:
         id: { type: string, format: uuid }
         pluginCode: { type: string }
         title: { type: string }
+        authorPersonId: { type: string, format: uuid, nullable: true }
+        description:
+          type: string
+          description: >-
+            В списке стандартное описание встроенной активности без автора отображается на языке запроса.
+            Карточка для редактирования возвращает сохранённое значение. Авторский текст не переводится.
+
+
+            The list localizes the default description of an authorless built-in item. Item details return
+            the stored value for editing. Authored text is preserved.
         status: { type: string, enum: [DRAFT, PUBLISHED, CLOSED, ARCHIVED] }
-        updatedAt: { type: string, description: Server timestamp used verbatim as the edit precondition. }
+        updatedAt: { type: string, description: "Метка времени сервера. Для проверки перед изменением передавайте её без преобразований. / Server timestamp used verbatim as the edit precondition." }
         activeVersionId: { type: string, format: uuid, nullable: true }
         versionNumber: { type: integer }
         questionsCount: { type: integer }
         attemptsCount: { type: integer }
-        avgScore: { type: number, nullable: true }
-        canStartOpenPractice: { type: boolean, description: Whether this item can be started without an assignment. }
+        avgScore:
+          oneOf:
+            - { type: number, nullable: true }
+            - { type: string, pattern: '^[0-9]+([.][0-9]+)?$' }
+        canStartOpenPractice: { type: boolean, description: "Можно ли запустить эту активность без назначения. / Whether this item can be started without an assignment." }
         myAttemptsCount: { type: integer }
-        myBestPercentage: { type: number, nullable: true }
-        config: { $ref: '#/components/schemas/Record' }
-        content: { $ref: '#/components/schemas/Record' }
+        myBestPercentage: { $ref: '#/components/schemas/PublishedPercentage' }
+        config: { $ref: '#/components/schemas/RecordFields' }
+        content: { $ref: '#/components/schemas/RecordFields' }
     ActivityWrite:
       type: object
       description: >-
-        For platform-quiz, content.questions is a list of QuizQuestion objects
-        validated when publishing. For platform-cps, use CpsGoal in config.
+        Для platform-quiz в content.questions передаётся список объектов QuizQuestion, которые проверяются при
+        публикации. Для platform-cps используйте CpsGoal в config.
+
+
+        For platform-quiz, content.questions is a list of QuizQuestion objects validated when publishing. For
+        platform-cps, use CpsGoal in config.
       properties:
         pluginCode: { type: string }
         title: { type: string }
@@ -1311,7 +1530,7 @@ components:
         config: { $ref: '#/components/schemas/Record' }
         publish: { type: boolean }
         status: { type: string, enum: [DRAFT, CLOSED, ARCHIVED] }
-        expectedUpdatedAt: { type: string, description: Optional precondition for update only. }
+        expectedUpdatedAt: { type: string, description: "Необязательное условие только для обновления. / Optional precondition for update only." }
         timeLimitSeconds: { type: integer, nullable: true }
         passingScorePercent: { type: integer }
         maxAttempts: { type: integer }
@@ -1322,7 +1541,7 @@ components:
         targetType: { type: string }
         targetId: { type: string, format: uuid }
         opensAt: { type: string, format: date-time, nullable: true }
-        dueAt: { type: string, format: date-time, nullable: true, description: Must follow opensAt when both are set. }
+        dueAt: { type: string, format: date-time, nullable: true, description: "Если обе даты заданы, эта дата должна быть позже opensAt. / Must follow opensAt when both are set." }
         allowLate: { type: boolean }
     AttemptStart:
       type: object
@@ -1332,11 +1551,25 @@ components:
         resumeLatestOnLimit:
           type: boolean
           default: false
-          description: With resumeActive return the latest finished attempt in the same participant and assignment scope when the limit is reached. The usual result visibility policy applies.
+          description: >-
+            Если лимит исчерпан, с resumeActive возвращается последняя завершённая попытка того же участника
+            в пределах того же назначения. Действуют обычные правила показа результата.
+
+
+            With resumeActive return the latest finished attempt in the same participant and assignment
+            scope when the limit is reached. The usual result visibility policy applies.
         repeatAttemptId:
           type: string
           format: uuid
-          description: Repeat the caller's own standalone Typing or CPS exercise from the active version. A fresh attempt uses its server-stored exercise and configuration. Incompatible with assignment, resumeActive and config.
+          description: >-
+            Повторить свою самостоятельную тренировку Typing или CPS по активной версии. В новой попытке
+            используются сохранённые на сервере упражнение и конфигурация. Несовместимо с assignment,
+            resumeActive и config.
+
+
+            Repeat the caller's own standalone Typing or CPS exercise from the active version. A fresh
+            attempt uses its server-stored exercise and configuration. Incompatible with assignment,
+            resumeActive and config.
         idempotencyKey: { type: string, maxLength: 128 }
         config: { $ref: '#/components/schemas/Record' }
     DraftWrite:
@@ -1353,7 +1586,7 @@ components:
           properties:
             idempotencyKey:
               type: string
-              description: Reuse the key with the same payload to replay a committed submission.
+              description: Чтобы получить результат уже записанной сдачи, передайте тот же ключ с теми же данными. / Reuse the key with the same payload to replay a committed submission.
             submission: { $ref: '#/components/schemas/Record' }
     TypingClock:
       type: object
@@ -1389,30 +1622,62 @@ components:
           allOf:
             - $ref: '#/components/schemas/Record'
           description: >-
-            In Memory sequence mode each round carries a read-only positive integer
-            sequence assigned once by the server in this attempt. Numbers strictly
-            increase with possible gaps. Retrying the same idempotencyKey preserves
-            the attempt and its round numbers. Answers use round IDs, not sequence numbers.
+            В режиме sequence игры «Память» сервер однократно присваивает каждому раунду в попытке целое
+            положительное значение sequence, доступное только для чтения. Номера строго возрастают, возможны
+            пропуски. Повтор с тем же idempotencyKey сохраняет попытку и номера раундов. В ответах
+            указывайте идентификаторы раундов.
+
+
+            In Memory sequence mode each round carries a read-only positive integer sequence assigned once
+            by the server in this attempt. Numbers strictly increase with possible gaps. Retrying the same
+            idempotencyKey preserves the attempt and its round numbers. Answers use round IDs, not sequence
+            numbers.
         evaluation:
           description: >-
-            For new platform-typing results metrics.speedMeasured is true only with a server-observed
-            start and an eligible average pace. At first grading, all submitted graphemes including
-            mistakes must average at most 35 per active second and, from 60 active seconds onward,
-            more than 10 per minute. Previously credited measurements survive regrading.
-            Without a measurement wpm, rawWpm and cpm are null. The optional personal estimate
-            estimatedWpm is null for an ineligible pace. Direct submission elapsedSeconds is for
-            reference only. Accuracy is still computed.
-          allOf: [{ $ref: '#/components/schemas/Record' }]
+            В новых результатах platform-typing значение metrics.speedMeasured равно true только при
+            зафиксированном сервером начале и допустимом среднем темпе. При первой оценке все отправленные
+            графемы, включая ошибки, должны в среднем давать не более 35 за активную секунду, а с 60
+            активных секунд — более 10 в минуту. Пересчёт сохраняет ранее зачтённые измерения. Без измерения
+            wpm, rawWpm и cpm равны null. При недопустимом темпе личная оценка estimatedWpm равна null. При
+            прямой сдаче elapsedSeconds используется только для справки. Точность рассчитывается в любом
+            случае.
+
+
+            For new platform-typing results metrics.speedMeasured is true only with a server-observed start
+            and an eligible average pace. At first grading, all submitted graphemes including mistakes must
+            average at most 35 per active second and, from 60 active seconds onward, more than 10 per
+            minute. Previously credited measurements survive regrading. Without a measurement wpm, rawWpm
+            and cpm are null. The optional personal estimate estimatedWpm is null for an ineligible pace.
+            Direct submission elapsedSeconds is for reference only. Accuracy is still computed.
+          oneOf:
+            - type: object
+              properties:
+                feedback:
+                  type: string
+                  description: >-
+                    Стандартное сообщение формируется на языке запроса после проверки доступа к результатам.
+                    Авторский комментарий сохраняется. До публикации участник видит только сообщение об ожидании.
+
+
+                    The default message uses the request locale after result visibility checks. Authored comments
+                    are preserved. When results are withheld, the participant sees a pending notice.
+                resultsPublished: { type: boolean }
+                requiresManualReview: { type: boolean }
+                rawScore: { type: number }
+                maxScore: { type: number }
+                percentage: { type: number }
+            - { type: array, maxItems: 0, items: {} }
+        reviewNotes: { type: string, nullable: true }
         resultsPublished: { type: boolean }
         canRevealAnswers: { type: boolean }
-        canReview: { type: boolean, description: The current actor may review this participant attempt. }
+        canReview: { type: boolean, description: "Текущий пользователь может проверить эту попытку участника. / The current actor may review this participant attempt." }
     ReviewWrite:
       type: object
       properties:
         revision:
           type: integer
           minimum: 1
-          description: Current attempt revision. Returns 409 if another operation has changed the attempt.
+          description: Текущая ревизия попытки. Если другая операция изменила попытку, сервер вернёт 409. / Current attempt revision. Returns 409 if another operation has changed the attempt.
         rawScore: { type: number }
         reviewNotes: { type: string }
         publish: { type: boolean }
@@ -1426,7 +1691,7 @@ components:
         revision:
           type: integer
           minimum: 1
-          description: The revision the reviewer saw. A stale value returns 409 revision_conflict.
+          description: Ревизия, которую видел проверяющий. Устаревшее значение даёт 409 revision_conflict. / The revision the reviewer saw. A stale value returns 409 revision_conflict.
         publish: { type: boolean, default: true }
     ArchiveWrite:
       type: object
@@ -1466,11 +1731,18 @@ components:
               - $ref: '#/components/schemas/QuestionWrite'
               - type: object
                 description: >-
-                  A constructor question with a non-empty prompt. Choice options are objects
-                  with string id and label. answerKey is an option ID, a list of selected IDs,
-                  a boolean, a short string, a number, a map of left to right or the ordered list
-                  of items. It can be omitted for long_text. Matching and ordering require
-                  at least two pairs or items respectively.
+                  Вопрос конструктора с непустой формулировкой. Варианты выбора — объекты со
+                  строковыми id и label. Поле answerKey содержит ID варианта, список выбранных ID,
+                  логическое значение, короткую строку, число, соответствие левых и правых элементов
+                  или упорядоченный список. Для long_text поле можно пропустить. Для сопоставления
+                  нужны хотя бы две пары, для упорядочивания — хотя бы два элемента.
+
+
+                  A constructor question with a non-empty prompt. Choice options are objects with
+                  string id and label. answerKey is an option ID, a list of selected IDs, a boolean, a
+                  short string, a number, a map of left to right or the ordered list of items. It can
+                  be omitted for long_text. Matching and ordering require at least two pairs or items
+                  respectively.
                 anyOf:
                   - required: [content]
                   - required: [prompt]
