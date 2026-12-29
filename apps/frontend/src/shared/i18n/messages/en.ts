@@ -1,3 +1,4 @@
+import { notificationReceived } from '../device';
 import { operatorEn } from '../operator';
 import { workbenchEn } from '../workbench';
 export default {
@@ -2665,7 +2666,7 @@ export default {
     notificationsReceivedColumn: 'Received',
     notificationsViewAll: 'All notifications',
     notificationsMarkAllRead: 'Mark all as read',
-    notificationsReceived: 'You have a new notification',
+    notificationsReceived: notificationReceived.en,
     notificationsMarkRead: 'Mark read',
     notificationsMarkUnread: 'Mark unread',
     notificationsRestore: 'Restore from archive',

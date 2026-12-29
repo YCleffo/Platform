@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { parse } from '@vue/compiler-sfc';
 import { NodeTypes, type TemplateChildNode } from '@vue/compiler-dom';
@@ -126,6 +127,43 @@ describe('i18n messages', () => {
       expected.sort(),
     );
   });
+
+  it.each([
+    ['fr-FR', ['fr-FR', 'ru-RU'], 1, '', ru.workspace.notificationsReceived],
+    ['ru-', ['en-GB'], 1, '', en.workspace.notificationsReceived],
+    ['en-US', ['ru'], 1, '', en.workspace.notificationsReceived],
+    ['de-DE', [], 1, '', en.workspace.notificationsReceived],
+    ['ru', [], 2, 'Unsupported payload', ru.workspace.notificationsReceived],
+    ['ru-RU', [], 1, 'From the sender', 'From the sender'],
+  ] as const)(
+    'renders Web Push messages for %s with preferences %j',
+    async (language, languages, v, body, expected) => {
+      const source = readFileSync(
+        resolve(__dirname, '../../../public/platform-web-push.js'),
+        'utf8',
+      );
+      type PushEvent = { data: { json(): object }; waitUntil(task: Promise<void>): void };
+      const listeners = new Map<string, (event: PushEvent) => void>();
+      const shown: string[] = [];
+      const worker = {
+        navigator: { language, languages },
+        addEventListener: listeners.set.bind(listeners),
+        registration: {
+          showNotification: async (_title: string, options: { body: string }) => {
+            shown.push(options.body);
+          },
+        },
+      };
+      runInNewContext(source, { ...worker, self: worker });
+      const tasks: Promise<void>[] = [];
+      listeners.get('push')!({
+        data: { json: () => ({ v, body, token: '00000000-0000-4000-8000-000000000000' }) },
+        waitUntil: (task) => tasks.push(task),
+      });
+      await Promise.all(tasks);
+      expect(shown).toEqual([expected]);
+    },
+  );
 
   it('has no empty translations', () => {
     const locales: Array<[string, Record<string, string>]> = [

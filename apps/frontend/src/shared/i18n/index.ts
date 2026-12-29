@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
+import { fallbackLocale, readDeviceLocale, supportedLocale } from './device';
 import en from './messages/en';
 import ru from './messages/ru';
 import { LOCALE_TAGS, type SupportedLocale } from './locales';
@@ -7,18 +8,7 @@ import { LOCALE_TAGS, type SupportedLocale } from './locales';
 export type { SupportedLocale } from './locales';
 
 const storageKey = 'platform.locale';
-const fallbackLocale = 'en';
 type LocalePreference = SupportedLocale | 'system';
-
-function supportedLocale(value: string | null | undefined): SupportedLocale | undefined {
-  if (!value) return;
-  try {
-    const language = new Intl.Locale(value).language;
-    if (language === 'en' || language === 'ru') return language;
-  } catch {
-    // Unsupported or invalid locale tags fall through to the next source.
-  }
-}
 
 function storedLocale(): LocalePreference | undefined {
   try {
@@ -27,15 +17,6 @@ function storedLocale(): LocalePreference | undefined {
   } catch {
     // The language selector still works for the current page without storage.
   }
-}
-
-function readDeviceLocale(): SupportedLocale {
-  const navigator = globalThis.navigator;
-  return (
-    [navigator?.language, ...(navigator?.languages ?? [])]
-      .map(supportedLocale)
-      .find((locale) => locale !== undefined) ?? fallbackLocale
-  );
 }
 
 const explicitLocale = ref(storedLocale());

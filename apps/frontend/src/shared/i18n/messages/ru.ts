@@ -1,3 +1,4 @@
+import { notificationReceived } from '../device';
 import { operatorRu } from '../operator';
 import { workbenchRu } from '../workbench';
 export default {
@@ -2663,7 +2664,7 @@ export default {
     notificationsReceivedColumn: 'Получено',
     notificationsViewAll: 'Все уведомления',
     notificationsMarkAllRead: 'Прочитать всё',
-    notificationsReceived: 'У вас новое уведомление',
+    notificationsReceived: notificationReceived.ru,
     notificationsMarkRead: 'Отметить прочитанным',
     notificationsMarkUnread: 'Отметить непрочитанным',
     notificationsRestore: 'Вернуть из архива',

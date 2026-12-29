@@ -73,7 +73,9 @@ Communication использует отдельные файлы `<код>.subje
 | Фоновое событие или продуктовое письмо | Язык аккаунта получателя, затем `APP_DEFAULT_LOCALE` |
 | Администратор приглашает пользователя | Язык приглашённого аккаунта, затем `APP_DEFAULT_LOCALE` |
 
-`EmailService` записывает итоговый тег в событие исходящей очереди. Смена языка после постановки письма в очередь не меняет его при доставке или повторе. Для Web Push режим `generic` оставляет локализацию общего сообщения браузеру. Режимы `title` и `full` используют язык аккаунта при доставке. Подробнее в разделе [уведомлений](NOTIFICATIONS.md).
+`EmailService` записывает итоговый тег в событие исходящей очереди. Смена языка после постановки письма в очередь не меняет его при доставке или повторе.
+
+В [Web Push](NOTIFICATIONS.md#web-push) сервер формирует системные подписи для `title` и `full` на языке аккаунта при доставке. Если текст отсутствует, в том числе в режимах `generic` и `title`, Service Worker выбирает первый поддерживаемый язык из `navigator.language` и `navigator.languages`. Если такого языка нет, используется английский. Выбор языка в открытой вкладке на этот текст не влияет.
 
 ## Commercial и Windows
 
@@ -87,4 +89,6 @@ Commercial выбирает язык письма отдельно от Core. П
 
 ## Проверки
 
-Из `apps/frontend` запустите `npm run check:i18n`. Проверяются ключи, параметры, подключаемые словари, системные уведомления и текст в шаблонах. Для Core используйте `tests/Unit/Core/Internationalization`, `tests/Unit/Notifications` и `InternationalizationCest` в изолированном окружении. Для Commercial язык запроса и содержимое писем проверяют `ControlLocaleTest`, `HttpErrorResponsesTest`, `SecurityEmailContextTest` и `OutboxEmailTest`. Храните тексты в UTF-8.
+Из `apps/frontend` запустите `npm run check:i18n`. Проверяются ключи, параметры, подключаемые словари, системные уведомления и текст в шаблонах. Интерфейс и Service Worker используют общий [выбор языка устройства и текст уведомления](../../apps/frontend/src/shared/i18n/device.ts). После правок этого файла обновите встроенный фрагмент командой `npm run check:i18n -- --write-worker`. Обычная проверка выявляет расхождения без изменения файлов.
+
+Для Core используйте `tests/Unit/Core/Internationalization`, `tests/Unit/Notifications` и `InternationalizationCest` в изолированном окружении. Для Commercial язык запроса и содержимое писем проверяют `ControlLocaleTest`, `HttpErrorResponsesTest`, `SecurityEmailContextTest` и `OutboxEmailTest`. Храните тексты в UTF-8.

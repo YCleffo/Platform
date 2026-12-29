@@ -4,6 +4,33 @@ const SW_VERSION = 'platform-sw-v2';
 const PAYLOAD_VERSION = 1;
 const deliveryToken = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
+// BEGIN generated device locale
+// src/shared/i18n/device.ts · npm run check:i18n -- --write-worker
+// This module also runs in the classic Web Push worker, without Vue or browser storage.
+const fallbackLocale = 'en';
+const notificationReceived = {
+  en: 'You have a new notification',
+  ru: 'У вас новое уведомление',
+};
+function supportedLocale(value) {
+  if (!value) return;
+  try {
+    const language = new Intl.Locale(value).language;
+    if (language === 'en' || language === 'ru') return language;
+  } catch {
+    // Unsupported or invalid locale tags fall through to the next source.
+  }
+}
+function readDeviceLocale() {
+  const navigator = globalThis.navigator;
+  for (const value of [navigator?.language, ...(navigator?.languages ?? [])]) {
+    const locale = supportedLocale(value);
+    if (locale) return locale;
+  }
+  return fallbackLocale;
+}
+// END generated device locale
+
 function safeText(value, limit) {
   return typeof value === 'string' ? value.slice(0, limit) : '';
 }
@@ -52,12 +79,11 @@ self.addEventListener('push', (event) => {
     const tag = groupTag || 'platform-' + token;
     if (!groupTag && typeof self.registration.getNotifications === 'function'
         && (await self.registration.getNotifications({ tag })).length) return;
-    const russian = String(self.navigator.language || '').toLowerCase().startsWith('ru');
     const payloadVersion = Number(data?.v);
     const title = payloadVersion === PAYLOAD_VERSION ? safeText(data.title, 120) : '';
     const body = payloadVersion === PAYLOAD_VERSION ? safeText(data.body, 240) : '';
     await self.registration.showNotification(title || 'Platform', {
-      body: body || (russian ? 'У вас новое уведомление' : 'You have a new notification'),
+      body: body || notificationReceived[readDeviceLocale()],
       tag,
       icon: '/platform-icon-192.png',
       badge: '/platform-badge.png',

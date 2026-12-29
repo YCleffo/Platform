@@ -73,7 +73,9 @@ Communication uses separate `<code>.subject.txt`, `<code>.html` and `<code>.txt`
 | Background event or product email | Recipient account language, then `APP_DEFAULT_LOCALE` |
 | Administrator inviting a user | Invited account language, then `APP_DEFAULT_LOCALE` |
 
-`EmailService` records the resulting tag in the outbox event. A subsequent change of preference does not affect delivery or retries of that message. For Web Push, `generic` leaves the generic message to the browser. Modes `title` and `full` use the account language at delivery. See [notifications](NOTIFICATIONS.en.md).
+`EmailService` records the resulting tag in the outbox event. A subsequent change of preference does not affect delivery or retries of that message.
+
+For [Web Push](NOTIFICATIONS.en.md#web-push), the server formats system labels in `title` and `full` mode using the account language at delivery. When the body is absent, including in `generic` and `title` mode, the service worker uses the first supported language in `navigator.language` and `navigator.languages`. It defaults to English. A language selected in an open tab has no effect on this message.
 
 ## Commercial and Windows
 
@@ -87,4 +89,6 @@ The [Windows agent](../../apps/agent/README.en.md) and Credential Provider use t
 
 ## Checks
 
-Run `npm run check:i18n` from `apps/frontend`. It checks keys, parameters, module dictionaries, system notifications and text in templates. For Core run `tests/Unit/Core/Internationalization`, `tests/Unit/Notifications` and `InternationalizationCest` in an isolated environment. Commercial checks request language and email content in `ControlLocaleTest`, `HttpErrorResponsesTest`, `SecurityEmailContextTest` and `OutboxEmailTest`. Store text in UTF-8.
+Run `npm run check:i18n` from `apps/frontend`. It checks keys, parameters, module dictionaries, system notifications and text in templates. The application and service worker share [device language selection and notification copy](../../apps/frontend/src/shared/i18n/device.ts). After editing that file, run `npm run check:i18n -- --write-worker` to update the embedded code. The regular check reports drift without writing files.
+
+For Core run `tests/Unit/Core/Internationalization`, `tests/Unit/Notifications` and `InternationalizationCest` in an isolated environment. Commercial checks request language and email content in `ControlLocaleTest`, `HttpErrorResponsesTest`, `SecurityEmailContextTest` and `OutboxEmailTest`. Store text in UTF-8.
