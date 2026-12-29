@@ -5,6 +5,7 @@ import AppButton from '@/shared/ui/actions/AppButton.vue';
 import AppIconButton from '@/shared/ui/actions/AppIconButton.vue';
 import { Bell, Trash2 } from '@/shared/ui/icons';
 import type { PushSubscriptionInfo } from '@/shared/api/notificationsApi';
+import { pushDeviceLabel } from './notificationI18n';
 import type { PushEffectiveState } from './usePushSubscription';
 
 defineProps<{
@@ -86,7 +87,7 @@ const { t } = useI18n();
           :key="device.id"
           class="unotif__push-device"
         >
-          <span>{{ device.deviceLabel }}</span>
+          <span>{{ pushDeviceLabel(device.deviceLabel) }}</span>
           <AppBadge
             v-if="device.id === currentId"
             variant="success"

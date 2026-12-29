@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { LOCALE_NATIVE_NAMES, SUPPORTED_LOCALES, type SupportedLocale } from '@/shared/i18n';
+import { LOCALE_NATIVE_NAMES, LOCALE_TAGS, SUPPORTED_LOCALES } from '@/shared/i18n/locales';
 import AppDropdown from '../fields/AppDropdown.vue';
 import AppSettingsRow from './AppSettingsRow.vue';
 
@@ -14,11 +14,10 @@ const props = defineProps<{
 }>();
 const model = defineModel<string | null>({ required: true });
 const defaultValue = 'default';
-const localeTags = { en: 'en-US', ru: 'ru-RU' } satisfies Record<SupportedLocale, string>;
 const languages = [...SUPPORTED_LOCALES].reverse();
 const options = computed(() => {
   const choices = languages.map<{ value: string; label: string }>((language) => ({
-    value: props.regionalTags ? localeTags[language] : language,
+    value: props.regionalTags ? LOCALE_TAGS[language] : language,
     label: LOCALE_NATIVE_NAMES[language],
   }));
   if (props.defaultLabel) choices.unshift({ value: defaultValue, label: props.defaultLabel });

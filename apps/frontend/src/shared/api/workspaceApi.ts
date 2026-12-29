@@ -392,7 +392,8 @@ function normalizeDashboard(rawInput: unknown): WorkspaceDashboardResponse {
           const s = asObject(sub);
           return {
             id: String(s.id ?? `item-${subIdx}`),
-            title: String(s.title ?? s.actionKey ?? s.name ?? s.id ?? ''),
+            title: String(s.displayTitle ?? s.title ?? s.actionKey ?? s.name ?? s.id ?? ''),
+            badge: typeof s.badge === 'string' ? s.badge : undefined,
             subtitle: typeof s.subtitle === 'string' ? s.subtitle : undefined,
             route: normalizeWorkspaceRoute(s.route),
             status: typeof s.status === 'string' ? s.status : undefined,

@@ -164,6 +164,56 @@ describe('Workspace views and components', () => {
     }
   });
 
+  it('reloads localized trash details and discards a late page from the previous language', async () => {
+    startWorkspaceSession();
+    const previous = i18n.global.locale.value;
+    i18n.global.locale.value = 'en';
+    const page = (subtitle: string) => ({
+      total: 1,
+      items: [
+        {
+          id: 'trash-1',
+          entityType: 'activity.definition',
+          entityId: 'item-1',
+          category: 'activities',
+          title: 'After-school practice',
+          subtitle,
+          deletedAt: '2026-11-25T10:00:00Z',
+          expiresAt: '2099-12-25T10:00:00Z',
+        },
+      ],
+    });
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>((resolve) => {
+      finish = resolve;
+    });
+    const load = vi.mocked(workspaceApi.listTrash);
+    load.mockReturnValueOnce(pending).mockResolvedValueOnce(page('Печать · Опубликовано'));
+    const router = createWorkspaceRouter();
+    await router.push('/');
+    const wrapper = mount(TrashView, { global: { plugins: [pinia, i18n, router] } });
+    try {
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(1);
+      const [query, signal] = load.mock.calls[0]!;
+      i18n.global.locale.value = 'ru';
+      await flushPromises();
+      expect(signal?.aborted).toBe(true);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load.mock.calls[1]![0]).toEqual(query);
+      finish(page('Typing · Published'));
+      await flushPromises();
+      const row = wrapper.get('[data-testid="trash-item"]').text();
+      expect(row).toContain('After-school practice');
+      expect(row).toContain('Печать · Опубликовано');
+      expect(row).not.toContain('Typing · Published');
+    } finally {
+      wrapper.unmount();
+      load.mockReset();
+      i18n.global.locale.value = previous;
+    }
+  });
+
   it('TrashView handles 409 restore_conflict and retries with renameOnConflict', async () => {
     startWorkspaceSession();
     vi.mocked(workspaceApi.listTrash).mockResolvedValueOnce({
@@ -759,6 +809,61 @@ describe('Workspace views and components', () => {
     }
   });
 
+  it('does not let an old dashboard response replace labels after a locale switch', async () => {
+    startWorkspaceSession();
+    const previous = i18n.global.locale.value;
+    i18n.global.locale.value = 'en';
+    useOperationsCenter().setOrganizationId('org-1');
+    const page = (title: string, heading: string) => ({
+      organizationId: 'org-1',
+      accountId: 'acc-1',
+      roleContext: 'member',
+      availableModules: ['workspace', 'notifications'],
+      summary: [],
+      widgets: [
+        {
+          id: 'notifications.unread',
+          kind: 'notifications',
+          title,
+          items: [{ id: 'notice-1', title: heading }],
+        },
+      ],
+      quickActions: [],
+      recentActivity: [],
+    });
+    let finish!: (value: ReturnType<typeof page>) => void;
+    const pending = new Promise<ReturnType<typeof page>>((resolve) => {
+      finish = resolve;
+    });
+    const load = vi.mocked(workspaceApi.getDashboard);
+    load
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(page('Новые уведомления', 'Опубликовано домашнее задание — Algebra'));
+    vi.mocked(workspaceApi.getPreferences).mockResolvedValue({ preferences: {}, items: [] });
+    const wrapper = mount(WorkspaceDashboardView, {
+      global: { plugins: [pinia, i18n, createWorkspaceRouter()] },
+    });
+    try {
+      await flushPromises();
+      expect(load).toHaveBeenCalledTimes(1);
+      const [organization, signal] = load.mock.calls[0]!;
+      i18n.global.locale.value = 'ru';
+      await flushPromises();
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect((signal as AbortSignal).aborted).toBe(true);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(load.mock.calls[1]![0]).toBe(organization);
+      finish(page('Recent notifications', 'Homework published — Algebra'));
+      await flushPromises();
+      expect(wrapper.text()).toContain('Новые уведомления');
+      expect(wrapper.text()).toContain('Опубликовано домашнее задание — Algebra');
+      expect(wrapper.text()).not.toContain('Homework published');
+    } finally {
+      wrapper.unmount();
+      i18n.global.locale.value = previous;
+    }
+  });
+
   it('shows populated dashboard blocks in the saved order and saves visibility changes', async () => {
     startWorkspaceSession();
     vi.mocked(workspaceApi.getDashboard).mockResolvedValue({
@@ -993,11 +1098,9 @@ describe('Workspace views and components', () => {
         .findAll('button')
         .find((button) => button.text() === 'Refresh registry');
       expect(action).toBeDefined();
-      expect(
-        warn.mock.calls.some(([message]) =>
-          String(message).includes('workspace.dashboardLabels.sync'),
-        ),
-      ).toBe(false);
+      expect(warn.mock.calls.some(([message]) => String(message).includes('workspace.'))).toBe(
+        false,
+      );
       await action?.trigger('click');
       await flushPromises();
       expect(workspaceApi.executeAction).toHaveBeenCalledExactlyOnceWith({

@@ -7,6 +7,7 @@ import AppErrorState, { isTerminalPageError } from '@/shared/ui/feedback/AppErro
 import { useToast } from '@/shared/composables/useToast';
 import { zonedDateTimeToIso } from '@/shared/formatting/calendar';
 import { formatDateTime } from '@/shared/formatting/date';
+import { formatPercent } from '@/shared/formatting/number';
 import AppDataTable, { type AppDataTableColumn } from '@/shared/ui/data/AppDataTable.vue';
 import AppCollectionPage from '@/shared/ui/pages/AppCollectionPage.vue';
 import AppInput from '@/shared/ui/fields/AppInput.vue';
@@ -41,7 +42,7 @@ const access = useActivityAccess();
 const catalog = useTeacherActivityCatalog();
 const available = computed(() => access.canUse.value && catalog.has('platform-assessment'));
 const { t } = useEducationI18n();
-const { n, locale } = useI18n();
+const { locale } = useI18n();
 const { issue, stateError, actionFailure } = useEducationFeedback();
 const toast = useToast();
 
@@ -396,11 +397,7 @@ async function quickPublish(item: ActivityItem): Promise<void> {
         </AppBadge>
       </template>
       <template #cell-avgScore="{ row }">
-        {{
-          row.avgScore != null
-            ? n(row.avgScore / 100, { style: 'percent', maximumFractionDigits: 1 })
-            : '—'
-        }}
+        {{ formatPercent(row.avgScore, locale) }}
       </template>
       <template #actions="{ row }">
         <AppButton

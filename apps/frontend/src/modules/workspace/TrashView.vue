@@ -301,6 +301,9 @@ watch(
   { flush: 'sync' },
 );
 
+// Reload the same page for localized server labels without resetting destructive action dialogs.
+watch(locale, () => void loadTrash(), { flush: 'sync' });
+
 onMounted(() => {
   void loadTrash(false, category.value === 'all' ? savedPagination.value.offset : 0);
   ticker = setInterval(() => {

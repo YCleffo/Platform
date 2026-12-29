@@ -1,3 +1,4 @@
+import { LOCALE_TAGS } from '@/shared/i18n/locales';
 import type { ActivityAttempt } from '../activityApi';
 
 export type TypingSubmode = 'time' | 'words' | 'quote' | 'zen' | 'custom';
@@ -79,7 +80,7 @@ const segmenterCache = new Map<string, Intl.Segmenter>();
 
 function getGraphemeSegmenter(locale = 'en'): Intl.Segmenter | null {
   if (typeof Intl === 'undefined' || !('Segmenter' in Intl)) return null;
-  const loc = locale === 'ru' ? 'ru-RU' : 'en-US';
+  const loc = locale === 'ru' ? LOCALE_TAGS.ru : LOCALE_TAGS.en;
   let seg = segmenterCache.get(loc);
   if (!seg) {
     seg = new Intl.Segmenter(loc, { granularity: 'grapheme' });

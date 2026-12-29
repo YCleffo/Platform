@@ -6,7 +6,6 @@ import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { ApiResponseError } from '@/shared/api/errors';
 import { i18n } from '@/shared/i18n';
 import type { Achievement, ActivityProgress } from '../activityTypes';
-import { activityExerciseGuard } from '../activityApi';
 import { parentApi, type ParentChild, type ParentProgress } from './api';
 import { parentChildKey, useParentWorkspace } from './workspace';
 import AppCalendar from '@/shared/ui/calendar/AppCalendar.vue';
@@ -310,25 +309,21 @@ describe('parent activity progress integration', () => {
   });
 
   it('rejects malformed activity histories at the real parent API boundary', async () => {
-    expect(
-      activityExerciseGuard({
-        attempt: { id: child.id, status: 'running', startedAt: now, stateVersion: 0, state: {} },
-        exercise: {
-          language: 'en',
-          rounds: [
-            {
-              id: 'r1',
-              kind: 'sequence',
-              prompt: '2, 4, ?',
-              options: [
-                { id: 'o1', label: '6' },
-                { id: 'o2', label: '7' },
-              ],
-            },
-          ],
-        },
-      }),
-    ).toBe(true);
+    const valid = progress();
+    valid.activities = [{ id: child.id, rawScore: '0.25', maxScore: '1' }];
+    vi.mocked(coreAdminHttp.request).mockResolvedValue(valid);
+    const response = await parentApi.progress(child);
+    expect(response.activities).toEqual(valid.activities);
+    expect(response.activityProgress.logic.history[0]).toMatchObject({
+      correctAnswers: 4,
+      totalRounds: 5,
+      accuracy: 80,
+    });
+    vi.mocked(coreAdminHttp.request).mockResolvedValue({
+      ...valid,
+      activities: [{ rawScore: 'NaN' }],
+    });
+    await expect(parentApi.progress(child)).rejects.toBeInstanceOf(ApiResponseError);
     const malformed = progress();
     malformed.activityProgress.logic.history[0]!.accuracy = Number.NaN;
     vi.mocked(coreAdminHttp.request).mockResolvedValue(malformed);

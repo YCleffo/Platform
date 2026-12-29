@@ -44,13 +44,16 @@ export interface CpsResult {
   cps: number;
 }
 
+// PostgreSQL returns decimal strings for aggregate and history values.
+export type ActivityScore = number | `${number}` | null;
+
 export interface ActivityAnalytics {
   summary: {
     totalAttempts: number;
     completedAttempts: number;
     passedAttempts: number;
-    averagePercentage: number | string | null;
-    bestPercentage: number | string | null;
+    averagePercentage: ActivityScore;
+    bestPercentage: ActivityScore;
     currencyBalance?: number;
     typingResultCount?: number;
     typingBestWpm?: number | null;
@@ -66,6 +69,7 @@ export interface ActivityAssignment {
   dueAt?: string | null;
   versionNumber?: number;
   canRevoke?: boolean;
+  myBestPercentage?: ActivityScore;
   id: string;
   activityId: string;
   targetType: string;
@@ -97,10 +101,10 @@ export interface ActivityItem {
   updatedAt: string;
   canStartOpenPractice?: boolean;
   myAttemptsCount?: number;
-  myBestPercentage?: number | null;
+  myBestPercentage?: ActivityScore;
   questionsCount?: number;
   attemptsCount?: number;
-  avgScore?: number | null;
+  avgScore?: ActivityScore;
 }
 
 export interface QuizChoice {
@@ -157,9 +161,9 @@ export interface ActivityAttempt {
     telemetryVerified?: boolean;
     feedback?: string;
   };
-  rawScore: number | string | null;
-  maxScore: number | string | null;
-  percentage: number | string | null;
+  rawScore: ActivityScore;
+  maxScore: ActivityScore;
+  percentage: ActivityScore;
   passed: boolean | null;
   startedAt: string | null;
   expiresAt: string | null;

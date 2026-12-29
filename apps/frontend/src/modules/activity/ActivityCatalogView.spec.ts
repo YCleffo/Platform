@@ -285,6 +285,7 @@ it('offers only the current participant assignments for a controlled item', asyn
 });
 
 it('shows published percentage points and follows the server offset without refetching analytics', async () => {
+  const previous = i18n.global.locale.value;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/activities', component: ActivityCatalogView }],
@@ -349,8 +350,27 @@ it('shows published percentage points and follows the server offset without refe
     await flushPromises();
     expect(wrapper.text()).toContain('Next page');
     expect(list).toHaveBeenCalledTimes(2);
+    const language = previous === 'ru' ? 'en' : 'ru';
+    const text = language === 'ru' ? 'Точность печати' : 'Typing accuracy';
+    list.mockResolvedValueOnce({
+      items: [{ ...item, id: 'next', title: 'Next page', description: text }],
+      offset: 24,
+      limit: 24,
+      nextOffset: null,
+    });
+    i18n.global.locale.value = language;
+    await flushPromises();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(list).toHaveBeenLastCalledWith(
+      'org',
+      { offset: 24, limit: 24 },
+      expect.any(AbortSignal),
+    );
+    expect(wrapper.text()).toContain(text);
+    expect(analytics).toHaveBeenCalledOnce();
   } finally {
     wrapper.unmount();
+    i18n.global.locale.value = previous;
   }
 });
 

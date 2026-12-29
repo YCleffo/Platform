@@ -1,3 +1,5 @@
+import { coreLocaleHeaders } from '@/shared/i18n';
+
 // Per-page identity lets logout remove only this client's ephemeral presence.
 // Only a pending OAuth redirect carries it across documents in its one-time marker.
 let instance: string | null = globalThis.crypto?.randomUUID?.() ?? null;
@@ -13,5 +15,7 @@ export function resumeCoreClientInstance(value: unknown): boolean {
 }
 
 export function coreClientHeaders(): Record<string, string> {
-  return instance === null ? {} : { 'X-Client-Instance-ID': instance };
+  return instance === null
+    ? coreLocaleHeaders()
+    : { ...coreLocaleHeaders(), 'X-Client-Instance-ID': instance };
 }

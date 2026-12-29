@@ -97,7 +97,7 @@ const { t, locale } = useEducationI18n();
             {{ formatNumber(item.correctAnswers, locale) }} /
             {{ formatNumber(item.totalRounds, locale) }} ·
           </template>
-          {{ activityCount('points', item.rawScore ?? item.score) }}
+          {{ activityCount('points', Number(item.rawScore ?? item.score)) }}
         </AppBadge>
         <AppBadge
           size="s"

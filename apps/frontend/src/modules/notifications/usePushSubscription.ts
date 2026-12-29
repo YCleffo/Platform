@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { pushBrowser } from './notificationI18n';
 import {
   notificationsApi,
   type PushStatusInfo,
@@ -214,7 +215,9 @@ export function usePushSubscription(options: PushOptions) {
       if (!endpoint || !keys?.p256dh || !keys.auth) {
         throw new Error('Browser push subscription is incomplete');
       }
-      const label = `${navigator.userAgent.includes('Mobile') ? 'Mobile' : 'Desktop'} browser`;
+      const label = navigator.userAgent.includes('Mobile')
+        ? pushBrowser.mobile
+        : pushBrowser.desktop;
       const result = await notificationsApi.registerPushSubscription(org, {
         endpoint,
         p256dh: keys.p256dh,

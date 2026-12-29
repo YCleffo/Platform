@@ -5,9 +5,14 @@ import {
   type RouteLocationNormalizedLoaded,
   type RouteRecordNormalized,
 } from 'vue-router';
-import { registerPageHeading, shellPageLabel, shellPageSummary } from '@/shared/ui/pages/pageHeading';
+import {
+  registerPageHeading,
+  shellPageLabel,
+  shellPageSummary,
+} from '@/shared/ui/pages/pageHeading';
 import { platformBranding } from '@/shared/branding';
 import { i18n } from '@/shared/i18n';
+import { LOCALE_TAGS } from '@/shared/i18n/locales';
 
 const catalogPlan = shallowRef<{ code: string; name?: string }>();
 const shellPages = shallowRef<readonly { path: string; label: string }[]>([]);
@@ -139,7 +144,7 @@ export function initPageMetadata(route: Ref<RouteLocationNormalizedLoaded>) {
       metadata('robots', url ? 'index, follow' : 'noindex, nofollow');
       metadata('og:title', title, true);
       metadata('og:description', description, true);
-      metadata('og:locale', locale === 'ru' ? 'ru_RU' : 'en_US', true);
+      metadata('og:locale', LOCALE_TAGS[locale].replace('-', '_'), true);
       canonical(url);
     },
     { immediate: true },

@@ -4,7 +4,6 @@ import { createSessionlessClient, type RequestOptions } from '@/shared/api/http'
 import type { CoreAdminTokens } from '@/core/admin/session';
 import { coreClientHeaders } from '@/core/admin/clientInstance';
 import { browserTab } from '@/core/admin/browserSession';
-import { i18n } from '@/shared/i18n';
 import { isRequestOptions, type RequestOptionsJson } from '@/shared/webauthn';
 
 export interface CoreAdminIdentity {
@@ -118,14 +117,13 @@ function post<T>(
   signal?: AbortSignal,
   options: { headers?: Record<string, string>; tab?: string | null } = {},
 ): Promise<T> {
-  const locale = i18n.global.locale.value === 'ru' ? 'ru-RU' : 'en-US';
   return request<T>(
     path,
     {
       method: 'POST',
       body,
       signal,
-      headers: { 'X-Client-Locale': locale, ...options.headers },
+      headers: options.headers,
     },
     options.tab,
   );

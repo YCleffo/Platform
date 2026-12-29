@@ -14,6 +14,20 @@ afterEach(() => {
 });
 
 describe('interface language preference', () => {
+  it('only overrides the Core account locale after an explicit browser choice', async () => {
+    const { applyAccountLocale, coreLocaleHeaders, languageHeaders, setLocale, resetLocale } =
+      await import('./index');
+    expect(coreLocaleHeaders()).toEqual({ 'Accept-Language': 'en-US' });
+    applyAccountLocale('ru-RU');
+    expect(coreLocaleHeaders()).toEqual({ 'Accept-Language': 'ru-RU' });
+    setLocale('ru');
+    expect(coreLocaleHeaders()).toEqual({ 'Accept-Language': 'ru-RU', 'X-Client-Locale': 'ru-RU' });
+    expect(languageHeaders()).toEqual({ 'Accept-Language': 'ru-RU' });
+    resetLocale();
+    expect(coreLocaleHeaders()).toEqual({ 'Accept-Language': 'en-US', 'X-Client-Locale': 'en-US' });
+    expect(languageHeaders()).toEqual({ 'Accept-Language': 'en-US' });
+  });
+
   it('reads a persisted browser choice before account and workspace defaults', async () => {
     localStorage.setItem(storageKey, 'en');
     const { i18n, applyAccountLocale, applyContextLocale, resetSessionLocales } =

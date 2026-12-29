@@ -10,36 +10,12 @@ import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiResponseError } from '@/shared/api/errors';
 import type {
   Achievement,
-  ActivityExercise,
   ActivityHistoryEntry,
   ActivityProgress,
   GroupActivityProgress,
 } from './activityTypes';
 import type { StudentActivityDefinition } from './student/api';
 
-export const activityExerciseGuard: Guard<ActivityExercise> = (v): v is ActivityExercise =>
-  record(v) &&
-  record(v.attempt) &&
-  id(v.attempt.id) &&
-  str(v.attempt.status) &&
-  instant(v.attempt.startedAt) &&
-  (v.attempt.stateVersion === undefined || count(v.attempt.stateVersion)) &&
-  (v.attempt.state === undefined || record(v.attempt.state)) &&
-  record(v.exercise) &&
-  ['ru', 'en'].includes(String(v.exercise.language)) &&
-  ((str(v.exercise.text) && [15, 30, 60].includes(Number(v.exercise.durationSeconds))) ||
-    (Array.isArray(v.exercise.rounds) &&
-      v.exercise.rounds.length > 0 &&
-      v.exercise.rounds.every(
-        (r) =>
-          record(r) &&
-          str(r.id) &&
-          str(r.kind) &&
-          str(r.prompt) &&
-          Array.isArray(r.options) &&
-          r.options.length > 1 &&
-          r.options.every((o) => record(o) && str(o.id) && str(o.label)),
-      )));
 export const achievementGuard: Guard<Achievement> = (v): v is Achievement =>
   record(v) &&
   str(v.code) &&

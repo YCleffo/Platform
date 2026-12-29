@@ -40,7 +40,7 @@ import { useOperationsCenter } from './useOperationsCenter';
 import { useWorkspaceAction } from './useWorkspaceAction';
 import { operationStatusLabel, operationTitle } from './workspaceLabels';
 
-const { t, te, locale } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAdminAuthStore();
 const router = useRouter();
 const route = useRoute();
@@ -113,11 +113,6 @@ const recentActivity = computed(() =>
     .map((entry) => ({ ...entry, route: destination(entry.route) })),
 );
 
-function dashboardLabel(id: string, fallback: string): string {
-  const key = `workspace.dashboardLabels.${id.replaceAll('.', '_')}`;
-  return te(key) ? t(key) : fallback;
-}
-
 type DashboardBlock =
   | { id: string; title: string; kind: 'summary' | 'actions' | 'activity' | 'operations' }
   | {
@@ -143,7 +138,7 @@ const availableBlocks = computed(() => {
       blocks.push({
         id: widget.id,
         kind: 'widget',
-        title: dashboardLabel(widget.id, widget.title),
+        title: widget.title,
         widget: {
           ...widget,
           route: destination(widget.route),
@@ -277,11 +272,16 @@ async function runQuickAction(action: WorkspaceQuickAction): Promise<void> {
   }
 }
 
-watch([() => operations.organizationId, coreAdminSessionEpoch], () => {
-  layoutOpen.value = false;
-  dashboard.value = null;
-  void loadDashboard();
-});
+watch(
+  [() => operations.organizationId, coreAdminSessionEpoch, locale],
+  ([org, session], [oldOrg, oldSession]) => {
+    if (org !== oldOrg || session !== oldSession) {
+      layoutOpen.value = false;
+      dashboard.value = null;
+    }
+    void loadDashboard();
+  },
+);
 
 watch(
   () => route.query.panel,
@@ -435,7 +435,7 @@ onBeforeUnmount(() => {
               :variant="action.dangerous ? 'danger' : 'secondary'"
               @click="runQuickAction(action)"
             >
-              {{ dashboardLabel(action.id, action.title) }}
+              {{ action.title }}
             </AppButton>
           </section>
 

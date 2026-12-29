@@ -83,7 +83,7 @@ const collection = useOrganizationResource(
     ]);
     return { page, stats };
   },
-  [quizzes],
+  [quizzes, locale],
 );
 const mutation = useOrganizationMutation(
   () => organization.value,

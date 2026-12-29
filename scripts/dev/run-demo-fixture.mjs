@@ -15,7 +15,7 @@ async function run() {
     const { coreId, commercialId, coreMailpit, mailpit, execute } = await fixtureRuntime(action);
     console.log(execute(['exec', '-e', 'CORE_AUTH_BROWSER_SMTP=1', coreId, 'php', 'yii', 'communication:preview-emails',
       `--to=${recipient}`, '--locale=all'], undefined, 60_000).trim());
-    console.log(execute(['exec', commercialId, 'php', 'bin/console', 'control:preview-emails', `--to=${recipient}`], undefined, 60_000).trim());
+    console.log(execute(['exec', commercialId, 'php', 'bin/console', 'control:preview-emails', `--to=${recipient}`, '--locale=all'], undefined, 60_000).trim());
     console.log(`Core inbox ${coreMailpit}; Commercial inbox ${mailpit}. Existing mail is retained.`);
     return;
   }

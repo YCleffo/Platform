@@ -21,6 +21,7 @@ import { createCommercialInvitationApi } from '@/shared/api/commercial/invitatio
 import { createCommercialPrivacyApi } from '@/shared/api/commercial/privacy';
 import { createCommercialUsageApi } from '@/shared/api/commercial/usage';
 import { createHttpClient } from '@/shared/api/http';
+import { languageHeaders } from '@/shared/i18n';
 
 // Composition root for the Commercial Control Plane API.
 // The transport itself lives in shared/api and is unaware of the session store.
@@ -29,7 +30,9 @@ const http = createHttpClient({
   browserSession: { headers: commercialSessionHeaders, isActive: hasSession },
   getClientHeaders: (): Record<string, string> => {
     const principal = getSessionPrincipal();
-    return principal === null ? {} : { [commercialUserContextHeader]: principal };
+    return principal === null
+      ? languageHeaders()
+      : { ...languageHeaders(), [commercialUserContextHeader]: principal };
   },
   getSessionEpoch,
   isUnauthorized: isCommercialUnauthorized,

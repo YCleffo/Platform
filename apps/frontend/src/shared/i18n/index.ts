@@ -2,13 +2,9 @@ import { computed, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import en from './messages/en';
 import ru from './messages/ru';
+import { LOCALE_TAGS, type SupportedLocale } from './locales';
 
-export const SUPPORTED_LOCALES = ['en', 'ru'] as const;
-export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
-export const LOCALE_NATIVE_NAMES = {
-  en: 'English',
-  ru: 'Русский',
-} as const satisfies Record<SupportedLocale, string>;
+export type { SupportedLocale } from './locales';
 
 const storageKey = 'platform.locale';
 const fallbackLocale = 'en';
@@ -60,6 +56,18 @@ export const i18n = createI18n({
   fallbackLocale,
   messages: { en, ru },
 });
+
+// Read on every request. Browser tabs and the device can change languages during a session.
+export function languageHeaders(): Record<'Accept-Language', string> {
+  return { 'Accept-Language': LOCALE_TAGS[i18n.global.locale.value] };
+}
+
+export function coreLocaleHeaders(): Record<string, string> {
+  const headers = languageHeaders();
+  // Only an explicit browser choice (including "system") takes precedence over accounts.locale.
+  if (explicitLocale.value === undefined) return headers;
+  return { ...headers, 'X-Client-Locale': headers['Accept-Language'] };
+}
 
 function updateLocale(): void {
   const locale = effectiveLocale();

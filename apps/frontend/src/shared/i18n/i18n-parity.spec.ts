@@ -6,10 +6,13 @@ import { NodeTypes, type TemplateChildNode } from '@vue/compiler-dom';
 import en from './messages/en';
 import ru from './messages/ru';
 import { actT } from '@/modules/activity/activityI18n';
+import { mafiaT } from '@/modules/activity/mafia/mafiaI18n';
+import { familyNoticeLabels, kindLabels } from '@/modules/notifications/notificationI18n';
 import { chatT } from '@/modules/chat/chatI18n';
 import { QUESTION_TYPES } from '@/modules/activity/assessmentTypes';
 import { educationCopy } from '@/modules/education/i18n';
-import { i18n, SUPPORTED_LOCALES } from './index';
+import { i18n } from './index';
+import { SUPPORTED_LOCALES } from './locales';
 import { shortcutActions } from '@/shared/navigation/shortcuts';
 import { breadcrumbs } from '@/shared/navigation/breadcrumbs';
 import { resolveErrorMessage } from '@/shared/errors/humanize';
@@ -78,6 +81,7 @@ describe('i18n messages', () => {
     );
     expect(differences).toEqual([]);
     expect(chatT('title')).toBe(i18n.global.t('chat.title'));
+    expect(mafiaT('title')).toBe(i18n.global.t('mafia.title'));
   });
 
   it.each([
@@ -106,10 +110,27 @@ describe('i18n messages', () => {
     },
   );
 
+  it('covers system-generated inbox labels from the notification registry', () => {
+    const registry = readFileSync(
+      resolve(
+        __dirname,
+        '../../../../backend/src/Notifications/Application/NotificationTypeRegistry.php',
+      ),
+      'utf8',
+    );
+    const kinds = registry.match(/public const KINDS = \[([\s\S]*?)\];/)?.[1] ?? '';
+    const registered = [...kinds.matchAll(/'([^']+)'\s*=>/g)].map(([, kind]) => kind);
+    // User-authored chat, system announcements and test fixtures use their own content.
+    const expected = registered.filter((kind) => !['message', 'system', 'fixture'].includes(kind!));
+    expect([...Object.keys(kindLabels), ...Object.keys(familyNoticeLabels)].sort()).toEqual(
+      expected.sort(),
+    );
+  });
+
   it('has no empty translations', () => {
     const locales: Array<[string, Record<string, string>]> = [
-      ['en', collect(en)],
-      ['ru', collect(ru)],
+      ['en', collect(i18n.global.getLocaleMessage('en'))],
+      ['ru', collect(i18n.global.getLocaleMessage('ru'))],
     ];
     for (const [locale, messages] of locales) {
       for (const [key, value] of Object.entries(messages)) {
@@ -121,10 +142,9 @@ describe('i18n messages', () => {
   it.each(SUPPORTED_LOCALES)(
     'resolves registered messages and shortcut actions at runtime in %s',
     (locale) => {
-      const messages = collect(locale === 'en' ? en : ru);
-      const index = locale === 'ru' ? 0 : 1;
-      for (const [key, value] of Object.entries(educationCopy)) {
-        messages[`education.${key}`] = value[index];
+      const messages = collect(i18n.global.getLocaleMessage(locale));
+      for (const key of [...Object.values(kindLabels), ...Object.values(familyNoticeLabels)]) {
+        expect(messages[key], key).toBeDefined();
       }
       for (const action of shortcutActions) {
         expect(messages[`shortcuts.${action}`], action).toBeDefined();
@@ -351,16 +371,14 @@ describe('i18n messages', () => {
   });
 
   it('all localization keys used in source files exist in both dictionaries', () => {
-    const enMap = collect(en);
-    const ruMap = collect(ru);
-    for (const [key, value] of Object.entries(educationCopy)) {
-      enMap[`education.${key}`] = (value as readonly [string, string])[1];
-      ruMap[`education.${key}`] = (value as readonly [string, string])[0];
-    }
+    const enMap = collect(i18n.global.getLocaleMessage('en'));
+    const ruMap = collect(i18n.global.getLocaleMessage('ru'));
+    const helpers: Record<string, string> = { actT: 'activity.', chatT: 'chat.', mafiaT: 'mafia.' };
 
     const srcDir = resolve(__dirname, '../..');
     const files = getSourceFiles(srcDir);
-    const staticKeyRegex = /(?:\$t|\bt|\bte)\(\s*['"`]([a-zA-Z0-9_.-]+)['"`]/g;
+    const staticKeyRegex =
+      /(\$t|\bt|\bte|\bactT|\bchatT|\bmafiaT)\(\s*['"`]([a-zA-Z0-9_.-]+)['"`]/g;
     const missingInEn: Array<{ file: string; key: string }> = [];
     const missingInRu: Array<{ file: string; key: string }> = [];
 
@@ -371,7 +389,7 @@ describe('i18n messages', () => {
       const content = readFileSync(file, 'utf8');
       let match: RegExpExecArray | null;
       while ((match = staticKeyRegex.exec(content)) !== null) {
-        const key = match[1];
+        const key = (helpers[match[1]!] ?? '') + match[2]!;
         if (!key || key === 'en' || key === 'ru') continue;
 
         if (key.endsWith('.') || key.endsWith('_')) {

@@ -1,4 +1,9 @@
-import { isAttemptStatus, type AttemptStatus } from '../activityTypes';
+import {
+  hasValidActivityScores,
+  isAttemptStatus,
+  type ActivityScores,
+  type AttemptStatus,
+} from '../activityTypes';
 import {
   isUuid as uuid,
   isRecord as record,
@@ -74,7 +79,7 @@ export interface TypingResult {
 export interface TypingHistory extends Page<TypingResult> {
   best: TypingResult | null;
 }
-export interface ActivityAttemptSummary {
+export interface ActivityAttemptSummary extends ActivityScores {
   id: string;
   activityId: string;
   activityCode: string;
@@ -186,6 +191,7 @@ const typingBestGuard: Guard<TypingResult> = (v): v is TypingResult =>
 const typingPageGuard = pageGuard(typingResultGuard);
 const attemptSummaryGuard: Guard<ActivityAttemptSummary> = (v): v is ActivityAttemptSummary =>
   record(v) &&
+  hasValidActivityScores(v) &&
   uuid(v.id) &&
   uuid(v.activityId) &&
   text(v.activityCode) &&

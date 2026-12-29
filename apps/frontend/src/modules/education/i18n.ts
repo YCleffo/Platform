@@ -107,10 +107,6 @@ export const educationCopy = {
   ],
   logicRounds: ['раундов', 'rounds'],
   errors: ['Ошибок', 'Errors'],
-  activityAwardNotice: [
-    'Получено новое достижение. Посмотрите условия и результат.',
-    'You unlocked an achievement. View its conditions and result.',
-  ],
   logicHistoryIncomplete: [
     'Для некоторых попыток по логике нет подробных данных. Они учтены в сводке, но не показаны на графике и в календаре.',
     'Some logic attempts lack round details. They count toward the summary and are omitted from the chart and calendar.',

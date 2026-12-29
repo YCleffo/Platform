@@ -99,6 +99,36 @@ describe('workspaceApi', () => {
     });
   });
 
+  it('uses localized dashboard titles and badges while preserving the module payload', async () => {
+    const notice = {
+      id: 'notice-1',
+      title: 'Algebra',
+      displayTitle: 'Опубликовано домашнее задание — Algebra',
+    };
+    const device = {
+      id: 'device-1',
+      name: 'Computer 2',
+      status: 'OFFLINE',
+      badge: 'Не в сети',
+    };
+    vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
+      organizationId: 'org-1',
+      widgets: [
+        { id: 'notifications.unread', data: { items: [notice] } },
+        { id: 'device_management.alerts', data: { items: [device] } },
+      ],
+    });
+
+    const { widgets } = await workspaceApi.getDashboard('org-1');
+    expect(widgets[0]?.items?.[0]?.title).toBe(notice.displayTitle);
+    expect(widgets[0]?.data).toEqual({ items: [notice] });
+    expect(widgets[1]?.items?.[0]).toMatchObject({
+      title: device.name,
+      badge: device.badge,
+      status: device.status,
+    });
+  });
+
   it('passes the chosen student view without changing the organization scope', async () => {
     vi.mocked(coreAdminHttp.request).mockResolvedValueOnce({
       organizationId: 'org-1',

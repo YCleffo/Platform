@@ -944,6 +944,7 @@ async function verifyDevice(teacher, student, next) {
 try {
   const teacher = await login(fixture.accounts.teacher, '/today');
   if (role === 'teacher') {
+    await verifyWorkspaceLocale(teacher.page);
     await verifyQuestionBank(teacher.page);
     const { verifyEnrollmentToJournal, verifyGroupLifecycle } = await import('./e2e-education-teacher.mjs');
     const first = await verifyEnrollmentToJournal(teacher, { otherOrganizationId: fixture.otherOrganizationId });
@@ -1044,6 +1045,34 @@ try {
   assert.deepEqual(errors, [], 'Uncaught browser errors');
 } finally {
   await browser.close();
+}
+
+async function verifyWorkspaceLocale(page) {
+  const viewport = page.viewportSize();
+  const path = '/workspace?workspaceOrg=' + organization;
+  await navigateClientSide(page, path);
+  const actions = page.locator('.ws-dashboard__actions-grid');
+  await actions.getByRole('button', { name: 'Новая группа', exact: true }).waitFor();
+  const opened = await page.evaluate(() => performance.timeOrigin);
+  for (const [locale, label, width] of [['en-US', 'New group', 320], ['ru-RU', 'Новая группа', 1280]]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [response] = await Promise.all([
+      page.waitForResponse((res) => new URL(res.url()).pathname === '/api/workspace/dashboard' &&
+        res.request().headers()['x-client-locale'] === locale),
+      shellAction(page, 'locale'),
+    ]);
+    assert.equal(response.status(), 200);
+    const { data } = await response.json();
+    assert.equal(data.organizationId, organization);
+    assert.equal(data.quickActions.find(({ key }) => key === 'education.group.create')?.label, label);
+    await actions.getByRole('button', { name: label, exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => performance.timeOrigin), opened);
+    assert.equal(new URL(page.url()).searchParams.get('workspaceOrg'), organization);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  }
+  await page.setViewportSize(viewport);
+  await navigateClientSide(page, '/today');
+  console.log('Workspace dashboard language and organization verified without a page reload.');
 }
 
 async function verifyQuestionBank(page) {

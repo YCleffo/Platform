@@ -1,7 +1,26 @@
+import type { ActivityScore } from '@/modules/activity/activityApi';
 import type { Page } from './educationTypes';
-import type { AssessmentQuestion, AssessmentResult } from '@/modules/activity/assessmentTypes';
 
 export type ActivityLanguage = 'ru' | 'en';
+
+export interface ActivityScores {
+  rawScore?: ActivityScore;
+  maxScore?: ActivityScore;
+}
+
+export function hasValidActivityScores(
+  item: Record<string, unknown>,
+): item is Record<string, unknown> & ActivityScores {
+  return [item.rawScore, item.maxScore].every(
+    (score) =>
+      score == null ||
+      (typeof score === 'number' && Number.isFinite(score)) ||
+      (typeof score === 'string' &&
+        /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(score) &&
+        Number.isFinite(Number(score))),
+  );
+}
+
 export const attemptStatusLabels = {
   running: 'education.attempt_running',
   finished: 'education.attempt_finished',
@@ -48,7 +67,7 @@ export type TypingMode =
 export interface ActivityConfig {
   language?: ActivityLanguage;
   timeLimitSeconds?: number;
-  rounds?: 5 | 10;
+  rounds?: number;
   mode?: TypingMode;
   difficulty?: 1 | 2 | 3;
   minAccuracy?: number;
@@ -60,69 +79,6 @@ export interface ActivityConfig {
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
   revealAnswersPolicy?: 'never' | 'immediate' | 'after_grading' | 'deadline';
-}
-
-export interface LogicAnswer {
-  roundId: string;
-  optionId: string;
-}
-
-export interface LogicRound {
-  id: string;
-  kind: string;
-  prompt: string;
-  options: { id: string; label: string }[];
-}
-
-export interface ActivityExercise {
-  attempt: {
-    id: string;
-    activityCode?: string;
-    assignmentId?: string | null;
-    status: string;
-    config?: ActivityConfig;
-    stateVersion?: number;
-    state?: {
-      typed?: string;
-      answers?: LogicAnswer[] | Record<string, unknown>;
-      currentRound?: number;
-      currentQuestionIndex?: number;
-      flaggedQuestions?: string[];
-      elapsedSeconds?: number;
-    };
-    startedAt: string;
-  };
-  exercise: {
-    text?: string;
-    title?: string;
-    durationSeconds?: 15 | 30 | 60;
-    timeLimitSeconds?: number | null;
-    passingScorePercent?: number;
-    language?: ActivityLanguage;
-    mode?: TypingMode;
-    difficulty?: number;
-    version?: number;
-    rounds?: LogicRound[];
-    questions?: AssessmentQuestion[];
-  };
-  result?: LogicResult | AssessmentResult | null;
-}
-
-export interface LogicResult {
-  attemptId: string;
-  correctAnswers: number;
-  totalRounds: number;
-  errors: number;
-  score: number;
-  accuracy: number;
-  passed: boolean;
-  rounds: {
-    roundId: string;
-    optionId: string | null;
-    correctOptionId: string;
-    correct: boolean;
-    explanation: string;
-  }[];
 }
 
 export interface Achievement {

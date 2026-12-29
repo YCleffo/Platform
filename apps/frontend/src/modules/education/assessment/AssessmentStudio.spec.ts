@@ -135,7 +135,7 @@ afterEach(() => {
 });
 
 describe('Assessment Studio Components', () => {
-  async function openAssessmentList() {
+  async function openAssessmentList(avgScore: ActivityItem['avgScore'] = 84.5) {
     const mockItems: ActivityItem[] = [
       {
         id: 'asm-1',
@@ -156,7 +156,7 @@ describe('Assessment Studio Components', () => {
         updatedAt: '2026-11-20T12:00:00Z',
         questionsCount: 5,
         attemptsCount: 12,
-        avgScore: 84.5,
+        avgScore,
       },
       {
         id: 'asm-2',
@@ -193,6 +193,11 @@ describe('Assessment Studio Components', () => {
     await flushPromises();
     return { wrapper, router };
   }
+
+  it('renders decimal strings from the catalog as percentage points', async () => {
+    const { wrapper } = await openAssessmentList('84.5');
+    expect(wrapper.text()).toMatch(/84[.,]5\s*%/);
+  });
 
   it('AssessmentListView renders list of assessments with correct badges and stats', async () => {
     const { wrapper, router } = await openAssessmentList();

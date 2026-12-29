@@ -8,7 +8,12 @@ import { type Guard, pageGuard, portalLessonGuard, integer, named } from '../edu
 import { coreAdminHttp } from '@/shared/api/core/adminHttp';
 import { organizationHeaders } from '@/shared/api/core/organizationHeaders';
 import { ApiResponseError } from '@/shared/api/errors';
-import type { ActivityProgress, Achievement } from '../activityTypes';
+import {
+  hasValidActivityScores,
+  type ActivityProgress,
+  type Achievement,
+  type ActivityScores,
+} from '../activityTypes';
 import { progressGuard as activityProgressGuard, achievementGuard } from '../activityApi';
 import type { PortalLesson, ProgramProgress, PersonChoice } from '../educationTypes';
 
@@ -62,15 +67,13 @@ export interface ParentUpcomingAssessment {
   opensAt: string | null;
   status: string;
 }
-export interface ParentActivityResult {
+export interface ParentActivityResult extends ActivityScores {
   id?: string;
   activityId?: string;
   activityCode?: string;
   activityName?: string;
   status?: string;
   finishedAt?: string | null;
-  rawScore?: number | null;
-  maxScore?: number | null;
   accuracy?: number | null;
   passed?: boolean | null;
   educationalGrade?: string | null;
@@ -237,7 +240,11 @@ const progressGuard: Guard<ParentProgress> = (v): v is ParentProgress =>
       numeric(item.wpm) &&
       numeric(item.accuracy),
   ) &&
-  arrayOf(v.activities, (item): item is ParentProgress['activities'][number] => record(item)) &&
+  arrayOf(
+    v.activities,
+    (item): item is ParentProgress['activities'][number] =>
+      record(item) && hasValidActivityScores(item),
+  ) &&
   arrayOf(v.achievements, achievementGuard) &&
   activityProgressGuard(v.activityProgress);
 const guardianGuard: Guard<Guardian> = (v): v is Guardian =>

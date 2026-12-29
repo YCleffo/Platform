@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LOCALE_NATIVE_NAMES } from '@/shared/i18n/locales';
 import AppForm from '@/shared/ui/surfaces/AppForm.vue';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -98,8 +99,8 @@ const notes = computed({
   set: (value: string) => (editedNotes.value = value),
 });
 const languages = [
-  { value: 'ru', label: 'Русский' },
-  { value: 'en', label: 'English' },
+  { value: 'ru', label: LOCALE_NATIVE_NAMES.ru },
+  { value: 'en', label: LOCALE_NATIVE_NAMES.en },
   { value: 'de', label: 'Deutsch' },
   { value: 'es', label: 'Español' },
   { value: 'fr', label: 'Français' },

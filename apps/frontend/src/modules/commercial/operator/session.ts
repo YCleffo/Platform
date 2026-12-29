@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import { createHttpClient } from '@/shared/api/http';
+import { languageHeaders } from '@/shared/i18n';
 import { isLoginResult, isSessionTokens } from '@/shared/api/guards';
 import { ApiError, ApiResponseError, SupersededOperationError } from '@/shared/api/errors';
 import type { SessionTokens } from '@/shared/types';
@@ -33,6 +34,7 @@ function auth(path: string, body: unknown): Promise<unknown> {
 }
 const rawOperatorHttp = createHttpClient({
   baseUrl: '/api/control',
+  getClientHeaders: languageHeaders,
   credentials: 'omit',
   getAccessToken: () => tokens.value?.access_token ?? null,
   getSessionEpoch: () => operatorEpoch.value,

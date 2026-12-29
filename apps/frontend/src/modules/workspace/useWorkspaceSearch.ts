@@ -32,6 +32,7 @@ async function fetchPage(
   query: SearchQuery,
   organizationId: string,
   epoch: number,
+  locale: string,
   signal: AbortSignal,
   immediate: boolean,
 ): Promise<WorkspaceSearchResponse> {
@@ -43,7 +44,7 @@ async function fetchPage(
     limit: WORKSPACE_SEARCH_PAGE_SIZE,
     organizationId,
   };
-  const key = JSON.stringify([epoch, params]);
+  const key = JSON.stringify([epoch, locale, params]);
   signal.throwIfAborted();
   let shared = inFlight.get(key);
   if (!shared) {
@@ -96,7 +97,7 @@ async function fetchPage(
 }
 
 export function useWorkspaceSearch() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const operations = useOperationsCenter();
   const response = shallowRef<WorkspaceSearchResponse | null>(null);
   const error = ref('');
@@ -148,7 +149,14 @@ export function useWorkspaceSearch() {
           error.value = t('workspace.noOrganization');
           return;
         }
-        const result = await fetchPage(query, organization, epoch, current.signal, immediate);
+        const result = await fetchPage(
+          query,
+          organization,
+          epoch,
+          locale.value,
+          current.signal,
+          immediate,
+        );
         if (isCurrent() && operations.organizationId === organization) response.value = result;
       } catch (caught) {
         if (isCurrent()) error.value = resolveErrorMessage(caught);
@@ -169,6 +177,14 @@ export function useWorkspaceSearch() {
         offset.value = 0;
         cancel();
       }
+    },
+    { flush: 'sync' },
+  );
+  // Search labels come from the server in the request language.
+  watch(
+    locale,
+    () => {
+      if (intent) search(intent, true);
     },
     { flush: 'sync' },
   );

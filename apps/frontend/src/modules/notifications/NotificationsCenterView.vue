@@ -4,7 +4,7 @@ import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { coreAdminSessionEpoch } from '@/core/admin/session';
 import type { NotificationItem } from '@/shared/api/notificationsApi';
-import { formatZonedTime } from '@/shared/formatting/calendar';
+import { formatZonedTime, isTimeZone } from '@/shared/formatting/calendar';
 import { formatDateTime } from '@/shared/formatting/date';
 import { familyNoticeLabels, kindLabels, notificationTitle as itemTitle } from './notificationI18n';
 import { chatT } from '@/modules/chat/chatI18n';
@@ -51,7 +51,7 @@ const emit = defineEmits<{ accessDenied: [] }>();
 
 const router = useRouter();
 const { t, locale } = useI18n();
-const timezone = computed(() => props.timezone ?? 'UTC');
+const timezone = computed(() => (isTimeZone(props.timezone) ? props.timezone : undefined));
 const searchId = useId();
 
 const push = usePushSubscription({

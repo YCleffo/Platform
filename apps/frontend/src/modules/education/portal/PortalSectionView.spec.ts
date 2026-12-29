@@ -103,60 +103,63 @@ it('loads student activity progress and lessons for the visible calendar period 
   }
 });
 
-it('loads revoked and pending work alongside completed attempts and rejects unknown states', async () => {
-  const attempt = {
-    id: '00000000-0000-4000-8000-000000000003',
-    activityId: '00000000-0000-4000-8000-000000000005',
-    activityName: 'Practice',
-    activityCode: 'platform-logic',
-    source: 'browser',
-    startedAt: '2026-12-01T10:00:00Z',
-    finishedAt: null,
-  };
-  const response = {
-    limit: 50,
-    offset: 0,
-    nextOffset: null,
-    items: [
-      { ...attempt, status: 'revoked' },
-      {
-        ...attempt,
-        id: '00000000-0000-4000-8000-000000000004',
-        status: 'pending_review',
-        activityCode: 'platform-assessment',
-      },
-      {
-        ...attempt,
-        id: '00000000-0000-4000-8000-000000000006',
-        status: 'finished',
-        activityCode: 'platform-assessment',
-        rawScore: 0.25,
-        maxScore: 1,
-        score: 0,
-      },
-    ],
-  };
-  vi.spyOn(coreAdminHttp, 'request')
-    .mockResolvedValueOnce(response)
-    .mockResolvedValueOnce({ ...response, items: [{ ...attempt, status: 'unknown' }] });
-  const page = await studentPortalApi.attempts('school-a');
-  const wrapper = mount(ActivityResultList, {
-    global: { plugins: [i18n] },
-    props: { items: page.items, timezone: 'UTC', empty: 'Empty', canResume: true },
-  });
-  try {
-    expect(wrapper.text()).toContain(i18n.global.t('education.attempt_revoked'));
-    expect(wrapper.text()).toContain(i18n.global.t('education.assessmentAttempt_PENDING_REVIEW'));
-    expect(wrapper.text()).toContain(i18n.global.t('education.attempt_finished'));
-    const marks = wrapper.findAll('.app-item-list__row').at(-1)!.text();
-    expect(marks).toMatch(/0[.,]25 \/ 1/);
-    expect(marks).not.toMatch(/0 (?:баллов|points)/);
-    expect(wrapper.find('a').exists()).toBe(false);
-    await expect(studentPortalApi.attempts('school-a')).rejects.toThrow(ApiResponseError);
-  } finally {
-    wrapper.unmount();
-  }
-});
+it.each([0.25, '0.25'])(
+  'loads revoked and pending work alongside completed attempts with score %j and rejects unknown states',
+  async (rawScore) => {
+    const attempt = {
+      id: '00000000-0000-4000-8000-000000000003',
+      activityId: '00000000-0000-4000-8000-000000000005',
+      activityName: 'Practice',
+      activityCode: 'platform-logic',
+      source: 'browser',
+      startedAt: '2026-12-01T10:00:00Z',
+      finishedAt: null,
+    };
+    const response = {
+      limit: 50,
+      offset: 0,
+      nextOffset: null,
+      items: [
+        { ...attempt, status: 'revoked' },
+        {
+          ...attempt,
+          id: '00000000-0000-4000-8000-000000000004',
+          status: 'pending_review',
+          activityCode: 'platform-assessment',
+        },
+        {
+          ...attempt,
+          id: '00000000-0000-4000-8000-000000000006',
+          status: 'finished',
+          activityCode: 'platform-assessment',
+          rawScore,
+          maxScore: typeof rawScore === 'number' ? 1 : '1',
+          score: 0,
+        },
+      ],
+    };
+    vi.spyOn(coreAdminHttp, 'request')
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce({ ...response, items: [{ ...attempt, status: 'unknown' }] });
+    const page = await studentPortalApi.attempts('school-a');
+    const wrapper = mount(ActivityResultList, {
+      global: { plugins: [i18n] },
+      props: { items: page.items, timezone: 'UTC', empty: 'Empty', canResume: true },
+    });
+    try {
+      expect(wrapper.text()).toContain(i18n.global.t('education.attempt_revoked'));
+      expect(wrapper.text()).toContain(i18n.global.t('education.assessmentAttempt_PENDING_REVIEW'));
+      expect(wrapper.text()).toContain(i18n.global.t('education.attempt_finished'));
+      const marks = wrapper.findAll('.app-item-list__row').at(-1)!.text();
+      expect(marks).toMatch(/0[.,]25 \/ 1/);
+      expect(marks).not.toMatch(/0 (?:баллов|points)/);
+      expect(wrapper.find('a').exists()).toBe(false);
+      await expect(studentPortalApi.attempts('school-a')).rejects.toThrow(ApiResponseError);
+    } finally {
+      wrapper.unmount();
+    }
+  },
+);
 
 async function openProgress() {
   studentSession.organizationId = 'school-a';

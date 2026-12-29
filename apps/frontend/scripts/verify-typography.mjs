@@ -282,17 +282,33 @@ await context.route('**/api/**', async (route) => {
       items,
     });
   }
-  if (path === '/api/workspace/dashboard')
+  if (path === '/api/workspace/dashboard') {
+    const ru = req.headers()['x-client-locale'] === 'ru-RU';
     return core({
       organizationId,
       accountId: uuid(6),
-      roleContext: 'superadmin',
-      availableModules: ['activity'],
+      personId,
+      roleContext: { isSuperadmin: true, isOrgAdmin: true, roles: ['core.superadmin'],
+        education: { teacher: false, student: false, parent: false, admin: true } },
+      availableModules: workspace.context.availableModules,
+      unavailableProviders: [],
       summary: { activeActivities: 1 },
-      widgets: [],
-      quickActions: [],
+      widgets: [{
+        id: 'notifications.unread',
+        module: 'notifications',
+        title: ru ? 'Уведомления' : 'Notifications',
+        data: { items: [{
+          id: uuid(845), kind: 'homework_returned', title: 'Geometry',
+          displayTitle: ru ? 'Домашнее задание возвращено на доработку — Geometry' : 'Homework returned for revision — Geometry',
+        }] },
+      }],
+      quickActions: [{
+        key: 'activity.create', module: 'activity', route: '/activities/studio',
+        label: ru ? 'Создать активность' : 'Create activity',
+      }],
       recentActivity: [],
     });
+  }
   if (path === '/api/workspace/trash')
     return core({
       items: [
@@ -1817,6 +1833,40 @@ async function setAppearance(theme, language, appearance = null) {
   );
 }
 
+async function verifyDashboardLabels() {
+  const viewport = page.viewportSize();
+  const dashboard = page.getByTestId('workspace-dashboard');
+  try {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+    for (const [theme, language, appearance] of [
+      ['light', 'ru', { colorMode: 'default' }],
+      ['dark', 'en', { colorMode: 'default' }],
+      ['dark', 'ru', { colorMode: 'custom', accentColor: '#FACC15', backgroundColor: '#0F172A' }],
+    ]) {
+      await setAppearance(theme, language, appearance);
+      const ru = language === 'ru';
+      const heading = ru ? 'Домашнее задание возвращено на доработку — Geometry' : 'Homework returned for revision — Geometry';
+      await dashboard.getByText(heading, { exact: true }).waitFor();
+      const action = dashboard.getByRole('button', { name: ru ? 'Создать активность' : 'Create activity', exact: true });
+      await action.focus();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await action.evaluate((node) => node === document.activeElement && node.matches(':focus-visible')));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      const report = await new AxeBuilder({ page }).include('.ws-dashboard__grid')
+        .withRules(['color-contrast', 'button-name', 'link-name']).analyze();
+      assert.deepEqual(report.violations.map(({ id }) => id), [], 'Workspace dashboard labels');
+    }
+  } finally {
+    await page.evaluate(() => document.documentElement.style.removeProperty('--ui-font-scale'));
+    await page.emulateMedia({ reducedMotion: null });
+    await setAppearance('dark', 'en', { colorMode: 'default' });
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function verifyGlobalSearchLayout() {
   const search = page.getByTestId('global-search-page');
   const categories = search.getByTestId('search-category-tabs');
@@ -2796,6 +2846,7 @@ try {
             `Workspace sidebar already provides ${id}`,
           );
       }
+      if (path === '/workspace') await verifyDashboardLabels();
       if (path === '/search') await verifyGlobalSearchLayout();
       if (path === '/trash') await verifyTrashConfirmationLayout();
       await matrix(path);
