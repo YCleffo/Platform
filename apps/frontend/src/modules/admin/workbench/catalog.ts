@@ -88,6 +88,7 @@ const op = (
       ? {
           ...f,
           kind: 'entity' as const,
+          blocked: extra.blocked,
           path: '/core/privacy/work-items/' + key.split('.')[0],
           permission: key.startsWith('erasure.')
             ? 'core.privacy.read'
@@ -385,7 +386,7 @@ export const coreOperations: CoreOperation[] = [
     'POST',
     '/core/privacy/representations/{id}/verify',
     'core.privacy.representations.manage',
-    [],
+    [id()],
     { blocked: (row) => !['declared', 'verification_pending'].includes(String(row.status)) },
   ),
   op(
@@ -394,7 +395,7 @@ export const coreOperations: CoreOperation[] = [
     'POST',
     '/core/privacy/representations/{id}/revoke',
     'core.privacy.representations.manage',
-    [code('reasonCode')],
+    [id(), code('reasonCode')],
     { danger: true, blocked: (row) => row.status !== 'verified' },
   ),
   op(

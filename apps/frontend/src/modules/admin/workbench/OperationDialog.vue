@@ -21,6 +21,7 @@ import RecordDetailsDialog from './RecordDetailsDialog.vue';
 import {
   initialData,
   serialize,
+  operationFields,
   operationPath,
   FormValidationError,
   type Operation,
@@ -63,6 +64,7 @@ let controller: AbortController | undefined;
 const uncertain = ref(false);
 const reviewed = ref(false);
 const mutation = computed(() => props.operation?.method !== 'GET');
+const fields = computed(() => (props.operation ? operationFields(props.operation, props.row) : []));
 const resultSecret = computed(() =>
   result.value &&
   typeof result.value === 'object' &&
@@ -113,7 +115,7 @@ async function prepare(): Promise<void> {
   clear();
   const version = generation;
   const epoch = coreAdminSession.epoch();
-  data.value = initialData(op.fields, props.row);
+  data.value = initialData(fields.value, props.row);
   initial.value = JSON.stringify(data.value);
   ack.value = false;
   fieldError.value = '';
@@ -135,7 +137,7 @@ async function prepare(): Promise<void> {
       originalPermissions = [...record.permissions];
       uncertain.value = false;
     }
-    data.value = initialData(op.fields, { ...props.row, ...record });
+    data.value = initialData(fields.value, { ...props.row, ...record });
     initial.value = JSON.stringify(data.value);
   } catch (e) {
     if (version === generation) {
@@ -183,7 +185,7 @@ async function submit(offset = 0): Promise<void> {
   error.value = '';
   fieldError.value = '';
   try {
-    body = serialize(op.fields, data.value);
+    body = serialize(fields.value, data.value);
     path = operationPath(op, props.row, data.value);
     if (op.key === 'role.replace') {
       if (!originalPermissions) throw new ApiResponseError(path);
@@ -340,7 +342,9 @@ onBeforeUnmount(clear);
           ? labelWithCode(row.name, row.code)
           : row.name || row.displayName || row.label || row.id
       }}
-      <span v-if="operation?.key.startsWith('representation.') && row.name">· {{ row.id }}</span>
+      <span v-if="operation && fields.length < operation.fields.length && row.name">
+        · {{ row.id }}
+      </span>
     </p>
     <AppContentState
       :loading="preparing"
@@ -350,7 +354,7 @@ onBeforeUnmount(clear);
       <TypedFields
         v-if="operation && !unavailable"
         v-model="data"
-        :fields="operation.fields"
+        :fields="fields"
         :row="row"
         :disabled="busy || preparing"
         :error-field="fieldError"

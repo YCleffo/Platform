@@ -81,6 +81,12 @@ const serviceCredential = {
   revokedAt: null,
   createdAt: row.createdAt,
 };
+const authorities = [
+  { id: id(81), name: 'Revoked record', status: 'revoked' },
+  { id: id(82), name: 'Declared record', status: 'declared' },
+  { id: id(83), name: 'Verified record', status: 'verified' },
+  { id: id(84), name: 'Pending record', status: 'verification_pending' },
+];
 let restricted = false;
 let requireStepUp = true;
 let uncertainPerson = false;
@@ -246,6 +252,8 @@ function installRoutes(target) {
   }
   if (path === '/api/control/auth/reauthenticate') return route.fulfill({ status: 204 });
   if (path.startsWith('/api/control/')) return send({ id: id(1), status: 'completed' });
+  if (path === '/api/core/privacy/work-items/representation' && method === 'GET')
+    return core({ items: authorities, total: authorities.length });
   if (path.includes('/privacy/work-items/'))
     return core({ items: [row, { ...row, id: id(2), name: 'Second record' }], total: 2 });
   if (method === 'GET' && path === '/api/core/privacy/erasure-cases/' + row.id + '/preflight')
@@ -376,7 +384,7 @@ function label(key) {
   return key.startsWith('operator.') ? opEn[key.split('.')[1]] : messages.admin[key.split('.')[1]];
 }
 
-async function select(field, index = 0) {
+async function select(field, index = 0, expectedRecords) {
   const trigger = field.locator('.app-dropdown__trigger');
   await trigger.waitFor();
   await trigger.waitFor({ state: 'visible' });
@@ -385,18 +393,31 @@ async function select(field, index = 0) {
   const menu = page.getByRole('menu').last();
   await menu.waitFor();
   const choices = menu.locator('[role^="menuitem"]');
+  if (expectedRecords) {
+    await choices.first().waitFor();
+    assert.equal(await choices.count(), expectedRecords.length);
+    for (const record of expectedRecords)
+      assert.equal(await choices.filter({ hasText: record.name }).count(), 1);
+  }
   await choices.nth(index).click();
 }
-async function fill(op) {
+async function fill(op, boundRecord) {
   const dialog = page.getByRole('dialog', { name: label(op.label), exact: true });
   await dialog.waitFor();
   await page.waitForFunction(() => !document.querySelector('[role=dialog] [role=status]'));
+  const selectable = op.key === 'representation.verify'
+    ? [authorities[1], authorities[3]]
+    : op.key === 'representation.revoke' ? [authorities[2]] : undefined;
+  if (selectable) {
+    assert.equal(await dialog.locator('[data-field="id"]').count(), boundRecord ? 0 : 1);
+    if (boundRecord) await dialog.getByText(boundRecord.id, { exact: false }).waitFor();
+  }
   for (const field of op.fields) {
     if (field.readOnly) continue;
     const box = dialog.locator(`[data-field="${field.name}"]`);
     if (!(await box.count())) continue;
     if (field.kind === 'entity' || field.source) {
-      await select(box, field.name === 'representativePersonId' ? 1 : 0);
+      await select(box, field.name === 'representativePersonId' ? 1 : 0, field.name === 'id' ? selectable : undefined);
       if (field.kind === 'multi') await page.keyboard.press('Escape');
       continue;
     }
@@ -479,6 +500,13 @@ async function fill(op) {
   }
   await page.getByRole('dialog').locator('.app-structured-data').first().waitFor();
   assert.ok(calls.length > count, op.key + ' sent a request');
+  if (selectable) {
+    const target = boundRecord ?? selectable[0];
+    const requests = calls.slice(count).filter((call) => call.method === 'POST');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].path, '/api' + op.path.replace('{id}', target.id));
+    assert.deepEqual(requests[0].body, op.key === 'representation.verify' ? {} : { reasonCode: 'fixture_code' });
+  }
   if (op.key === 'erasure.preflight') {
     const requests = calls.slice(count).filter((call) => call.path.startsWith('/api/core/privacy/erasure-cases/'));
     assert.equal(requests.length, 1);
@@ -686,6 +714,14 @@ try {
     }
     for (const key of resource.actions) {
       const op = coreOperations.find((o) => o.key === key);
+      if (resource.key === 'representations') {
+        const target = key === 'representation.verify' ? authorities[3] : authorities[2];
+        const entry = page.locator(`.admin-resource [data-row-key="${target.id}"]`);
+        await entry.getByRole('button', { name: /^Actions for / }).click();
+        await page.getByRole('menu').last().getByText(label(op.label), { exact: true }).click();
+        await fill(op, target);
+        continue;
+      }
       const selectedIndex = op.key === 'account.approve' ? 2 : op.key === 'account.enable' ? 3 : 0;
       if (selectedIndex === 0 && op.blocked?.(row)) continue;
       const first = page.locator('.admin-resource tbody tr').nth(selectedIndex);

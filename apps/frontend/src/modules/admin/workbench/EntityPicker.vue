@@ -61,6 +61,7 @@ const canLoad = computed(() =>
 );
 const options = computed(() =>
   entries.value.flatMap((row) => {
+    if (props.field.blocked?.(row)) return [];
     const value = entityValue(props.field, row);
     return value
       ? [

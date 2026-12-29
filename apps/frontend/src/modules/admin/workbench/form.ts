@@ -23,6 +23,7 @@ export interface Field {
   path?: string;
   permission?: string;
   valueKey?: string;
+  blocked?: (row: Record<string, unknown>) => boolean;
   readOnly?: boolean;
   min?: number;
   max?: number;
@@ -151,11 +152,17 @@ export function serialize(
   }
   return result;
 }
+/** A registry action already has a target. Only standalone workflows ask for its ID. */
+export function operationFields(op: Operation, row: Record<string, unknown>): Field[] {
+  return 'id' in row
+    ? op.fields.filter((field) => !(field.param && field.name === 'id'))
+    : op.fields;
+}
 export function operationPath(op: Operation, row: Record<string, unknown>, data: FormData): string {
   const params = {
     ...row,
     ...serialize(
-      op.fields.filter((f) => f.param),
+      operationFields(op, row).filter((f) => f.param),
       data,
       true,
     ),

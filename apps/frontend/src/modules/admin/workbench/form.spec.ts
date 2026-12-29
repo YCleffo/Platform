@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   entityValue,
   initialData,
+  operationFields,
   serialize,
   operationPath,
   rowsFrom,
@@ -86,7 +87,17 @@ describe('Core workflow request contracts', () => {
       expect(operationPath(verify, { id }, {})).toBe(
         '/core/privacy/representations/' + id + '/verify',
       );
-      expect(verify.fields.some((field) => field.name === 'id')).toBe(false);
+      for (const action of [verify, revoke]) {
+        const row = { id, status };
+        expect(operationFields(action, row).some((field) => field.name === 'id')).toBe(false);
+        const selector = operationFields(action, {}).find((field) => field.name === 'id')!;
+        expect(selector.path).toBe('/core/privacy/work-items/representation');
+        expect(selector.blocked!(row)).toBe(action.blocked!(row));
+        const other = '01900000-0000-7000-8000-000000000002';
+        expect(operationPath(action, row, { id: other })).toBe(action.path.replace('{id}', id));
+        expect(operationPath(action, {}, { id: other })).toBe(action.path.replace('{id}', other));
+        expect(() => operationPath(action, {}, {})).toThrow(FormValidationError);
+      }
     },
   );
   it('uses the public credential identifier and limits new keys to active machine accounts', () => {
