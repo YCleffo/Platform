@@ -79,7 +79,7 @@ Switching organizations closes dialogs for files from the previous organization.
 
 Background `AppHeader` spans the entire window width. Only its content and workspace `AppWorkspaceShell` are limited by a common limit of 2560 CSS px with adaptive side margins. Forms, reading pages, and narrow scenarios still use the appropriate size `AppPage` within the working container.
 
-Education sign-in, invitation activation, and workspace selection use the same header through `AuthLayout`. This layout already provides `main` and the `AppAuthFrame` card. Only `AppWorkspaceShell` mounts the animated `AppBottomNav`.
+Public pages share the header and `main` landmark in `PublicLayout`. It adds an `AppAuthFrame` card for sign-in, invitation activation, and Education workspace selection. The overview at `/platform` uses the full layout and only shows the lesson workflow when Education is enabled. Only `AppWorkspaceShell` mounts the animated `AppBottomNav`.
 
 On desktop, workspaces with a sidebar use `--space-12` for the content gutters. The shell without a sidebar retains a `--space-24` bottom margin. The height of a separate scrollable panel accounts for the vertical gutters.
 

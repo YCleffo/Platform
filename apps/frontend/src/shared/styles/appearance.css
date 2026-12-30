@@ -49,6 +49,14 @@
   --ui-density-scale: 1;
   --ui-font-scale: 1;
   --effective-font-scale: var(--ui-font-scale);
+  --type-hero-size: calc(clamp(24px, 8vi, 48px) * var(--effective-font-scale));
+  --type-hero-line: calc(var(--type-hero-size) * 1.06);
+  --type-hero-weight: 700;
+  --type-hero-tracking: -0.045em;
+  --type-intro-size: var(--type-display-size);
+  --type-intro-line: var(--type-display-line);
+  --type-intro-weight: var(--type-body-large-weight);
+  --type-intro-tracking: var(--type-display-tracking);
   --ui-spacing-scale: 1;
   --ui-block-gap: 12px;
   --gap-blocks: calc(var(--ui-block-gap) * var(--ui-density-scale));
@@ -134,6 +142,7 @@
 @media (min-width: 768px) {
   :root {
     --app-shell-gutter: var(--pad-page-tablet);
+    --type-hero-size: calc(clamp(30px, 4.25vi, 50px) * var(--effective-font-scale));
   }
 }
 

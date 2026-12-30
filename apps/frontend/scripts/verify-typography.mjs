@@ -1180,6 +1180,7 @@ async function inspect(label) {
     }
     const roleChecks = [
       ['body', '--type-body-medium'],
+      ['.app-page-header--hero h1', '--type-hero'],
       ['.admin-dashboard__title', '--type-h1'],
       ['.config-head h2,.core-preferences h2', '--type-h2'],
       ['.config-card h3', '--type-h3'],
@@ -2667,6 +2668,7 @@ const publicRoutes = [
   '/operator/analytics',
   '/legal',
   '/',
+  '/platform',
   '/plans',
   '/plans/business',
   '/settings',

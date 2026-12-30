@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import PublicLayout from '@/app/layouts/PublicLayout.vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { usePlatformSession } from '@/core/auth/platformSession';
 import { useAuthStore } from '@/core/auth/authStore';
@@ -63,7 +63,7 @@ async function retrySession(): Promise<void> {
 </script>
 
 <template>
-  <AuthLayout v-if="restoreFailed">
+  <PublicLayout v-if="restoreFailed">
     <AppErrorState
       kind="recoverable"
       :heading-level="1"
@@ -98,7 +98,7 @@ async function retrySession(): Promise<void> {
         {{ $t('auth.organizationSignIn') }}
       </AppButton>
     </AppErrorState>
-  </AuthLayout>
+  </PublicLayout>
   <RouterView v-else />
   <SiteAnalyticsConsent
     v-if="analyticsPage && !restoreFailed"

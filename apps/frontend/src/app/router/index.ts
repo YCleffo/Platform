@@ -11,7 +11,7 @@ import {
   type RouterHistory,
   type RouteRecordRaw,
 } from 'vue-router';
-import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import PublicLayout from '@/app/layouts/PublicLayout.vue';
 import { hasPlatformSessionHint, usePlatformSession } from '@/core/auth/platformSession';
 import { platformRedirect } from './redirect';
 import { useAuthStore } from '@/core/auth/authStore';
@@ -143,14 +143,26 @@ export function createAppRouter(
     routes: [
       ...moduleRoutes.filter((record) => !record.meta?.workspaceShell),
       {
+        path: '/platform',
+        component: PublicLayout,
+        props: { framed: false },
+        children: [
+          {
+            path: '',
+            name: 'platform',
+            component: () => import('@/modules/commercial/catalog/PlatformView.vue'),
+          },
+        ],
+      },
+      {
         path: '/login',
-        component: AuthLayout,
+        component: PublicLayout,
         meta: { restoreCommercialSession: true },
         children: [{ path: '', name: 'login', component: LoginView }],
       },
       {
         path: '/admin/login',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -578,7 +590,7 @@ export function createAppRouter(
         { path: '/mfa-recovery', name: 'core-mfa-recovery', kind: 'mfa' },
       ].map(({ path, name, kind }) => ({
         path,
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -590,7 +602,7 @@ export function createAppRouter(
       })),
       {
         path: '/auth/callback/:provider',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -604,7 +616,7 @@ export function createAppRouter(
         { path: '/admin/mfa-recovery', name: 'core-mfa-recovery-request', kind: 'mfa' },
       ].map(({ path, name, kind }) => ({
         path,
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -616,7 +628,7 @@ export function createAppRouter(
       })),
       {
         path: '/register',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -628,7 +640,7 @@ export function createAppRouter(
       },
       {
         path: '/verify-email',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -640,7 +652,7 @@ export function createAppRouter(
       },
       {
         path: '/resend-verification',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -652,7 +664,7 @@ export function createAppRouter(
       },
       {
         path: '/forgot-password',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -664,7 +676,7 @@ export function createAppRouter(
       },
       {
         path: '/reset-password',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [
           {
             path: '',
@@ -676,12 +688,12 @@ export function createAppRouter(
       },
       {
         path: '/mfa',
-        component: AuthLayout,
+        component: PublicLayout,
         children: [{ path: '', name: 'mfa', component: MfaChallengeView }],
       },
       {
         path: '/invitation',
-        component: AuthLayout,
+        component: PublicLayout,
         meta: { restoreCommercialSession: true },
         children: [{ path: '', name: 'invitation', component: InvitationAcceptView }],
       },

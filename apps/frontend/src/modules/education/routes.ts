@@ -1,6 +1,6 @@
 import { interfaceRoutes } from '@/modules/settings/interfaceRoutes';
 import type { RouteRecordRaw } from 'vue-router';
-import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import PublicLayout from '@/app/layouts/PublicLayout.vue';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { safeEducationRedirect } from './contexts';
 import { studentRunnerContext, studentSession } from './student/session';
@@ -31,7 +31,7 @@ export const educationRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/parent/activate',
-    component: AuthLayout,
+    component: PublicLayout,
     meta: { restoreCoreSession: true },
     children: [
       {
@@ -44,7 +44,7 @@ export const educationRoutes: RouteRecordRaw[] = [
   },
   {
     path: '/education/student-activate',
-    component: AuthLayout,
+    component: PublicLayout,
     meta: { requiresEducationAuth: true },
     children: [
       {
@@ -80,7 +80,7 @@ export const educationRoutes: RouteRecordRaw[] = [
 
   {
     path: '/education/login',
-    component: AuthLayout,
+    component: PublicLayout,
     children: [
       {
         path: '',

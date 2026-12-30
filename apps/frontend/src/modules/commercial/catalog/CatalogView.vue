@@ -50,11 +50,19 @@ const offers = computed(() => latestPlans(plans.value));
         :comparable="offers.length > 1"
       />
     </div>
-    <AppButton
-      variant="text"
-      :to="{ name: 'legal' }"
-    >
-      {{ $t('billing.legal') }}
-    </AppButton>
+    <template #footer>
+      <AppButton
+        variant="text"
+        :to="{ name: 'platform' }"
+      >
+        {{ $t('platform.about') }}
+      </AppButton>
+      <AppButton
+        variant="text"
+        :to="{ name: 'legal' }"
+      >
+        {{ $t('billing.legal') }}
+      </AppButton>
+    </template>
   </AppCollectionPage>
 </template>

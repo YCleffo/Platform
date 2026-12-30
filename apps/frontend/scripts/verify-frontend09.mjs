@@ -125,6 +125,10 @@ try {
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('.components-view').waitFor();
 
+      await open(page, '/platform');
+      await page.getByRole('tablist').waitFor();
+      await capture(page, variant, 'platform');
+
       await open(page, '/login');
       await capture(page, variant, 'commercial-login');
       const email = page.locator('#login-email');

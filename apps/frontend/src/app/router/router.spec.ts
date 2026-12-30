@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { createAppRouter } from './index';
 import { educationRoutes } from '@/modules/education/routes';
-import AuthLayout from '@/app/layouts/AuthLayout.vue';
+import PublicLayout from '@/app/layouts/PublicLayout.vue';
 import { useAuthStore } from '@/core/auth/authStore';
 import { useAdminAuthStore } from '@/core/admin/adminAuthStore';
 import { beginSession, endSession } from '@/core/auth/session';
@@ -88,7 +88,7 @@ describe('router account guard', () => {
 
   it('only probes the Commercial session for destinations that use it', async () => {
     const router = createAppRouter(createMemoryHistory(), educationRoutes);
-    for (const path of ['/admin/', '/admin/login', '/education/login', '/operator']) {
+    for (const path of ['/platform', '/admin/', '/admin/login', '/education/login', '/operator']) {
       await router.push(path);
     }
     expect(commercialAccount.me).not.toHaveBeenCalled();
@@ -389,7 +389,7 @@ describe('router account guard', () => {
       const router = createAppRouter(createMemoryHistory(), education ? educationRoutes : []);
       for (const entry of router.options.routes) {
         expect(
-          entry.component === AuthLayout || entry.meta?.workspaceShell === true,
+          entry.component === PublicLayout || entry.meta?.workspaceShell === true,
           entry.path,
         ).toBe(true);
       }
@@ -400,14 +400,14 @@ describe('router account guard', () => {
     const router = createAppRouter(createMemoryHistory(), educationRoutes);
     await router.push('/parent/activate');
     expect(router.currentRoute.value.name).toBe('education-parent-activate');
-    expect(router.currentRoute.value.matched[0]?.components?.default).toBe(AuthLayout);
+    expect(router.currentRoute.value.matched[0]?.components?.default).toBe(PublicLayout);
     for (const path of ['/education/contexts', '/education/student-activate']) {
       const target = router.resolve(path);
       if (path === '/education/contexts') {
         expect(target.matched[0]).toBe(router.resolve('/today').matched[0]);
         expect(target.meta.workspaceShell).toBe(true);
       } else {
-        expect(target.matched[0]?.components?.default).toBe(AuthLayout);
+        expect(target.matched[0]?.components?.default).toBe(PublicLayout);
       }
       expect(target.meta.requiresEducationAuth).toBe(true);
       await router.push(path);

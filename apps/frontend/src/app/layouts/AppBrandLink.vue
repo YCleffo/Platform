@@ -2,7 +2,7 @@
 import { Layers } from '@/shared/ui/icons';
 import type { RouteLocationRaw } from 'vue-router';
 
-defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
+defineProps<{ to?: RouteLocationRaw; compact?: boolean; showName?: boolean }>();
 </script>
 
 <template>
@@ -21,6 +21,7 @@ defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
     <span
       v-if="!compact"
       class="app-brand-link__name"
+      :class="{ 'app-brand-link__name--adaptive': !showName }"
     >
       {{ $t('app.name') }}
     </span>
@@ -55,7 +56,7 @@ defineProps<{ to?: RouteLocationRaw; compact?: boolean }>();
 }
 
 @media (max-width: 479px) {
-  .app-brand-link__name {
+  .app-brand-link__name--adaptive {
     display: none;
   }
 }

@@ -28,7 +28,7 @@ interface Props {
   titleVisuallyHidden?: boolean;
   /** A greeting or conversation name is content, not the navigation label. */
   keepTitleInPage?: boolean;
-  size?: 's' | 'm' | 'l';
+  size?: 's' | 'm' | 'l' | 'hero';
   inlineActions?: boolean;
 }
 
@@ -315,6 +315,21 @@ const hideTitle = computed(
   line-height: var(--type-h1-line);
   font-weight: var(--type-h1-weight);
   transition: var(--theme-transition);
+}
+
+.app-page-header--hero .app-page-header__title {
+  inline-size: min-content;
+  max-inline-size: 100%;
+  overflow-wrap: break-word;
+  color: var(--accent-text);
+  font-size: var(--type-hero-size);
+  letter-spacing: var(--type-hero-tracking);
+  line-height: var(--type-hero-line);
+  font-weight: var(--type-hero-weight);
+}
+
+.app-page-header--hero .app-page-header__title::first-line {
+  color: var(--text-1);
 }
 
 .app-page-header--m .app-page-header__title {

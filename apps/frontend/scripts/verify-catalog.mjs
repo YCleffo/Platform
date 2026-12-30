@@ -15,6 +15,102 @@ const plans = [
   { id: 'business-old', code: 'business', name: 'Бизнес — прежняя версия', version: 0, prices: [], features: {} },
 ];
 
+async function sceneFrames(page) {
+  const scene = page.locator('.platform-scene canvas');
+  await scene.scrollIntoViewIfNeeded();
+  return scene.evaluate(async (canvas) => {
+    // Read a software copy. Repeated readback from the live GPU canvas can
+    // change channel rounding even when the app has only painted one frame.
+    const copy = document.createElement('canvas');
+    const ctx = copy.getContext('2d', { willReadFrequently: true });
+    const frame = () => {
+      const { width, height } = canvas;
+      copy.width = width;
+      copy.height = height;
+      ctx.drawImage(canvas, 0, 0);
+      const data = ctx.getImageData(0, 0, width, height).data;
+      let painted = 0;
+      let checksum = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 64) painted++;
+        checksum = (Math.imul(checksum, 31) + data[i] + 2 * data[i + 1] + 3 * data[i + 2]) >>> 0;
+      }
+      if (painted < width * height / 12) throw new Error('Platform scene is blank');
+      return checksum;
+    };
+    const samples = [];
+    for (let n = 0; n < 4; n++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      samples.push(frame());
+    }
+    return samples;
+  });
+}
+
+async function verifyIntroduction(page, width, theme) {
+  await page.getByRole('link', { name: 'О платформе', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/platform');
+  const banner = page.getByRole('banner');
+  const main = page.getByRole('main');
+  await main.getByRole('heading', { name: 'Общее пространство', level: 1 }).waitFor();
+  assert.equal(await main.getByRole('heading', { level: 1 }).count(), 1);
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), new URL('/platform', base).href);
+  assert.equal(await banner.getByRole('link', { name: 'Войти', exact: true }).getAttribute('href'), '/login');
+  assert.equal(await main.getByRole('link', { name: 'Начать', exact: true }).getAttribute('href'), '/register');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  const team = main.getByRole('tab', { name: 'Команда', exact: true });
+  const meeting = main.getByRole('tab', { name: 'Встреча', exact: true });
+  const pause = main.getByRole('button', { name: 'Приостановить анимацию', exact: true });
+  assert.equal(await pause.count(), 0);
+  const still = await sceneFrames(page);
+  assert.equal(new Set(still).size, 1, 'Reduced motion keeps the illustration still');
+  await team.press('ArrowRight');
+  await main.getByRole('tabpanel', { name: 'Встреча' }).getByRole('heading', { name: 'Календарь' }).waitFor();
+  assert.equal(await meeting.evaluate(el => el === document.activeElement), true);
+  const nextLayer = await sceneFrames(page);
+  assert.equal(new Set(nextLayer).size, 1);
+  assert.notEqual(nextLayer[0], still[0], 'The selected layer follows the workflow without autoplay');
+
+  if (width === 1440) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await pause.waitFor();
+    assert.ok(new Set(await sceneFrames(page)).size > 1, 'Animation advances');
+    await pause.click();
+    const resume = main.getByRole('button', { name: 'Продолжить анимацию', exact: true });
+    await resume.waitFor();
+    const paused = await sceneFrames(page);
+    assert.equal(new Set(paused).size, 1, 'Pause stops playback');
+    const other = theme === 'dark' ? 'light' : 'dark';
+    await banner.getByRole('button', { name: other === 'light' ? 'Светлая тема' : 'Тёмная тема' }).click();
+    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected &&
+      !document.documentElement.hasAttribute('data-theme-changing'), other);
+    const recolored = await sceneFrames(page);
+    assert.notEqual(recolored[0], paused[0], 'Paused illustration uses the current palette');
+    assert.equal(new Set(recolored).size, 1);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.waitForFunction(() => document.querySelector('.platform-scene canvas').width <= 320 * devicePixelRatio);
+    assert.equal(new Set(await sceneFrames(page)).size, 1, 'Resizing preserves the paused frame');
+    await resume.click();
+    await pause.waitFor();
+    assert.ok(new Set(await sceneFrames(page)).size > 1, 'Playback resumes after resize');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await pause.waitFor({ state: 'detached' });
+    assert.equal(new Set(await sceneFrames(page)).size, 1);
+    await page.setViewportSize({ width, height: 900 });
+    await banner.getByRole('button', { name: theme === 'light' ? 'Светлая тема' : 'Тёмная тема' }).click();
+    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, theme);
+  }
+
+  const locale = banner.getByTestId('shell-locale-toggle');
+  await locale.click();
+  await main.getByRole('tabpanel', { name: 'Meeting' }).getByRole('heading', { name: 'Calendar' }).waitFor();
+  await locale.click();
+  await main.getByRole('link', { name: 'Тарифы', exact: true }).press('Enter');
+  await page.waitForURL(url => url.pathname === '/');
+  assert.equal(await page.locator('.platform-scene').count(), 0);
+}
+
 const browser = await launchBrowser();
 try {
   for (const [width, theme] of [[320, 'light'], [568, 'light'], [1440, 'dark']]) {
@@ -50,6 +146,8 @@ try {
       const card = page.locator('.plan').filter({ has: page.getByRole('heading', { name: 'Бизнес', exact: true }) });
       await card.waitFor();
       if (width === 320) await page.evaluate(() => document.documentElement.style.setProperty('--ui-font-scale', '1.4'));
+      await verifyIntroduction(page, width, theme);
+      await card.waitFor();
       const cta = card.getByRole('link', { name: 'Выбрать тариф', exact: true });
       const detail = card.getByRole('link', { name: 'Подробнее о тарифе «Бизнес»', exact: true });
       const compareCard = card.getByRole('link', { name: 'Сравнить тариф «Бизнес»', exact: true });

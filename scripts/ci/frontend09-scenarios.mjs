@@ -58,6 +58,7 @@ const captures = (screen, route, variants) => variants.map(([width, height, loca
 const publicVariants = [[320, 740, 'ru', 'light'], [393, 852, 'en', 'dark'], [844, 390, 'ru', 'dark'], [1440, 900, 'en', 'light']];
 export const publicCaptures = [
   ...captures('public-settings', '/settings', publicVariants),
+  ...captures('platform', '/platform', publicVariants),
   ...captures('commercial-login', '/login', publicVariants),
   ...captures('core-admin-login', '/admin/login', publicVariants),
 ];

@@ -316,7 +316,7 @@ export function routedConsumers({ sources, frontend, root, sourcePath, expand })
 
   const vueRoutes = new Map();
   for (const { file, ast } of routeSources) {
-    // Shells such as AuthLayout use a static default import. Their actions are
+    // Shells such as PublicLayout use a static default import. Their actions are
     // reachable from the layout route even when no child imports them directly.
     const staticViews = new Map();
     for (const statement of ast.statements) {

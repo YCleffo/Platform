@@ -79,8 +79,16 @@ it('publishes primary headings from workspace, settings and portal route layouts
             component: portal,
             meta: { interfaceScope: 'student' },
             children: [
-              { path: 'documents', name: 'student-documents', component: heading('Student documents') },
-              { path: 'activity', name: 'student-activity', component: heading('Recent activity', 2) },
+              {
+                path: 'documents',
+                name: 'student-documents',
+                component: heading('Student documents'),
+              },
+              {
+                path: 'activity',
+                name: 'student-activity',
+                component: heading('Recent activity', 2),
+              },
             ],
           },
         ],
@@ -145,6 +153,7 @@ it('updates canonical URLs, translated metadata and indexing after navigation', 
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'catalog', component },
+      { path: '/platform', name: 'platform', component },
       { path: '/plans', name: 'plans', component },
       { path: '/plans/:code', name: 'plan-detail', component },
       { path: '/settings', name: 'settings', component },
@@ -161,6 +170,13 @@ it('updates canonical URLs, translated metadata and indexing after navigation', 
     expect(canonical()).toBe(location.origin + '/');
     expect(robots()).toBe('index, follow');
 
+    await router.push('/platform?source=example#tour');
+    expect(canonical()).toBe(location.origin + '/platform');
+    expect(robots()).toBe('index, follow');
+    expect(document.title).toBe('Shared workspace · Platform');
+    expect(document.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(
+      i18n.global.t('platform.description'),
+    );
     await router.push('/plans/?first=business#fragment');
     expect(canonical()).toBe(location.origin + '/plans');
     expect(document.title).toBe('Compare plans · Platform');

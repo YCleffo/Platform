@@ -503,7 +503,8 @@ async function verifyOperatorShell() {
 }
 
 try {
-  await verifySkipLink('/login', 'auth-main');
+  await verifySkipLink('/login', 'public-main');
+  await verifySkipLink('/platform', 'public-main');
   await verifySkipLink('/settings', 'main-content');
   await verifySkipLink('/nonexistent-route-for-ux-fixture', 'main-content');
   assert.equal(await page.locator('main').getByRole('heading', { level: 1 }).count(), 1);

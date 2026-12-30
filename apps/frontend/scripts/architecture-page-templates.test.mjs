@@ -550,7 +550,7 @@ test('tabs are rendered by AppTabs', () => {
 
 test('only canonical shells render navigation and main landmarks, including aliased imports', () => {
   const workspace = 'app/layouts/AppWorkspaceShell.vue';
-  const auth = 'app/layouts/AuthLayout.vue';
+  const auth = 'app/layouts/PublicLayout.vue';
   const owners = {
     'shared/ui/navigation/AppHeader.vue': [workspace, auth],
     'shared/ui/navigation/AppBottomNav.vue': [workspace],
@@ -696,9 +696,9 @@ test('route components adopt a canonical page or section at the rendered root', 
     }
   }
 
-  // The public authentication layout owns the navigation and route landmark;
+  // The public layout owns the navigation and route landmark;
   // its leaf routes own the form shell.
-  const authLayout = join(source, 'app/layouts/AuthLayout.vue');
+  const authLayout = join(source, 'app/layouts/PublicLayout.vue');
   const shell = inspectVue(files.find((file) => file.path === authLayout));
   const frame = shell.elements.find((node) =>
     /\/surfaces\/AppAuthFrame\.vue$/.test(shell.bindings.get(componentTag(node.tag)) ?? ''),

@@ -115,15 +115,18 @@ export function initPageMetadata(route: Ref<RouteLocationNormalizedLoaded>) {
         current.name === 'plan-detail' && current.params.code === catalogPlan.value?.code
           ? catalogPlan.value
           : undefined;
+      const introduction = current.name === 'platform';
       const publicPage =
+        introduction ||
         current.name === 'catalog' ||
         current.name === 'plans' ||
         (current.name === 'plan-detail' && (plan === undefined || Boolean(plan.name)));
       const shellTitle = shellPages.value
         .filter((page) => page.path === current.path)
         .at(-1)?.label;
-      const pageTitle =
-        current.name === 'catalog'
+      const pageTitle = introduction
+        ? t('platform.title')
+        : current.name === 'catalog'
           ? ''
           : current.name === 'plans'
             ? t('plans.compareTitle')
@@ -134,11 +137,13 @@ export function initPageMetadata(route: Ref<RouteLocationNormalizedLoaded>) {
                   ? t('workspace.searchTitle')
                   : (shellTitle ?? '')));
       const title = pageTitle ? pageTitle + ' · ' + brand : brand;
-      const description = plan?.name
-        ? t('seo.plan', { plan: plan.name, brand })
-        : current.name === 'plans'
-          ? t('plans.compareSubtitle')
-          : t('seo.description', { brand });
+      const description = introduction
+        ? t('platform.description')
+        : plan?.name
+          ? t('seo.plan', { plan: plan.name, brand })
+          : current.name === 'plans'
+            ? t('plans.compareSubtitle')
+            : t('seo.description', { brand });
       const path = current.path.replace(/\/+$/, '') || '/';
       const url = publicPage ? new URL(path, location.origin).href : undefined;
       return { title, description, url, locale };

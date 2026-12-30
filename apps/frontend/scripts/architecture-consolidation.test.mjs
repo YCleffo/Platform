@@ -112,7 +112,7 @@ test('workspace and authentication share the header and only the workspace owns 
     matching(frontend, pattern).filter((path) => path.endsWith('.vue'));
   assert.deepEqual(consumers(/<AppHeader\b/), [
     workspace,
-    `${frontend}/app/layouts/AuthLayout.vue`,
+    `${frontend}/app/layouts/PublicLayout.vue`,
   ]);
   assert.deepEqual(consumers(/<AppBottomNav\b/), [workspace]);
   assert.deepEqual(consumers(/<AppMobileMenu\b/), [workspace]);
@@ -130,7 +130,7 @@ test('workspace shells share account controls and device preferences', () => {
   const frontend = 'apps/frontend/src';
   assert.deepEqual(matching(frontend, /<AppShellPreferences\b/), [
     `${frontend}/app/layouts/AppWorkspaceShell.vue`,
-    `${frontend}/app/layouts/AuthLayout.vue`,
+    `${frontend}/app/layouts/PublicLayout.vue`,
   ]);
   assert.deepEqual(
     matching(frontend, /setAccountInterfacePolicy\(/).filter((path) => path.endsWith('.vue')),

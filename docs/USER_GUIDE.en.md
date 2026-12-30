@@ -4,6 +4,7 @@
 
 ## Sign-in and account
 
+- Choose **About Platform** on the plans page or go to `/platform`. Explore team tasks, meetings and, when Education is enabled, lessons without signing in. Choose **Get started** to register or **Sign in** to use an existing account.
 - Sign in to **Platform** at `/login`. Platform creates your personal workspace the first time you sign in with your verified personal account. An ordinary account gives you Drive, chat, notifications and settings without a subscription or administrator privileges.
 - Choose a section from the shared menu. Select your avatar for your profile, settings or sign-out. A direct Drive link takes you to your files. If you have to sign in, you return to your files afterwards. On a computer, the Drive header shows the file count and size. The Notifications header shows the unread count. On a phone, these details appear next to the page controls.
 - Open **My account → Personal details** from your avatar. Choose a display name or enter your given and family names. You can save an avatar separately. Until you add a name, your own menu shows your email address. Other participants do not see your email in place of a name.
