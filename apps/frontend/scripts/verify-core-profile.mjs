@@ -584,9 +584,13 @@ try {
   failAcknowledge = false;
   const [first, second] = notices;
   await reopenConsents();
+  const version = (notice) => section.getByRole('heading', { name: `Версия ${notice.version}`, exact: true });
+  await version(first).waitFor();
+  await version(second).waitFor();
   await acknowledge.first().focus();
   await page.keyboard.press('Enter');
-  await section.getByText(`Уведомление, версия ${first.version}`, { exact: true }).waitFor({ state: 'detached' });
+  await version(first).waitFor({ state: 'detached' });
+  await version(second).waitFor();
   await acknowledge.focus();
   await page.keyboard.press('Space');
   await section.waitFor({ state: 'detached' });

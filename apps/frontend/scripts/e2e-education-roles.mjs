@@ -213,7 +213,8 @@ async function inviteParent(page, student, parent) {
   await navigateClientSide(page, `/students/${student.id}`);
   const family = page.locator('.edu-family');
   await family.locator('#family-person-search').fill('Александра');
-  await family.locator('form').first().getByRole('button', { name: 'Поиск на странице' }).click();
+  const search = family.locator('form').filter({ has: page.locator('#family-person-search') });
+  await search.getByRole('button', { name: 'Поиск', exact: true }).click();
   await selectDropdown(page, 'family-person', parent.personId);
   for (const [action, suffix] of [
     ['Добавить представителя', ''],

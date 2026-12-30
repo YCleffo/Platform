@@ -301,9 +301,15 @@ try {
     await (await preferences).finished();
     const bar = mobile.locator('.app-bottom-nav');
     await bar.locator('a[href="/drive"]').waitFor();
-    await mobile
-      .locator('.app-layout__controls [data-testid="shell-notifications-link"]')
-      .waitFor();
+    const bell = mobile.getByTestId('shell-notifications-link');
+    const notifications = bar.locator('a[href="/notifications-center"]');
+    await notifications.waitFor();
+    assert.ok(await notifications.getAttribute('aria-label'));
+    await bell.waitFor({ state: 'hidden' });
+    await mobile.setViewportSize({ width: 480, height: 700 });
+    await bell.waitFor();
+    await mobile.setViewportSize({ width: 320, height: 700 });
+    await bell.waitFor({ state: 'hidden' });
     await mobile.evaluate(() =>
       document.documentElement.style.setProperty('--ui-font-scale', '1.4'),
     );

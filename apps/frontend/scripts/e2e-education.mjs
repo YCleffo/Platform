@@ -613,10 +613,8 @@ try {
   assert.equal(completedUpload.status(), 200, 'Core did not confirm the lesson material upload');
   assert.equal((await completedUpload.json()).data.status, 'confirmed');
   await page.waitForURL((url) => url.pathname === `/lessons/${lessonId}/materials`);
-  const downloadMaterial = page.getByRole('button', {
-    name: 'Скачать lesson-material.txt',
-    exact: true,
-  });
+  await page.getByRole('button', { name: 'Действия для lesson-material.txt', exact: true }).click();
+  const downloadMaterial = page.getByRole('menuitem', { name: 'Скачать', exact: true });
   await downloadMaterial.waitFor();
   const [download] = await Promise.all([page.waitForEvent('download'), downloadMaterial.click()]);
   await download.saveAs(`${artifact}/lesson-material.txt`);
