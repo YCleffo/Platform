@@ -14,6 +14,7 @@ import { shellAction,
   revealTableRow,
   selectDropdown,
   studentDocumentInput,
+  waitForStableAppearance,
 } from './e2e-support.mjs';
 import { verifyLearning } from './e2e-education-learning.mjs';
 import { captureAuthenticated, observeAuthenticated } from './frontend09-authenticated-evidence.mjs';
@@ -467,10 +468,19 @@ async function verifyStudent(teacher, first) {
   }
   await page.keyboard.press('Escape');
   await preview.waitFor({ state: 'hidden' });
+  const downloadButton = file.getByRole('button', { name: 'Скачать', exact: true });
   const downloaded = page.waitForEvent('download');
-  await file.getByRole('button', { name: 'Скачать' }).click();
+  await downloadButton.click();
   const download = await downloaded;
   assert.deepEqual(readFileSync(await download.path()), bytes);
+  // The button changes its accessible name during transfer. Start a fresh
+  // hover after it returns and capture the tooltip, including its contrast.
+  await page.mouse.move(0, 0);
+  await downloadButton.hover();
+  const downloadHint = page.getByRole('tooltip', { name: 'Скачать', exact: true });
+  await downloadHint.waitFor();
+  await waitForStableAppearance(page);
+  assert.equal(await downloadHint.evaluate(el => getComputedStyle(el).opacity), '1');
   mkdirSync('screenshots/education-real', { recursive: true });
   await page.screenshot({
     path: 'screenshots/education-real/student-documents.png',

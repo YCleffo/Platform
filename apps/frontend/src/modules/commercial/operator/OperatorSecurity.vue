@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppDisclosure from '@/shared/ui/surfaces/AppDisclosure.vue';
 import AppRecoveryCodes from '@/shared/ui/surfaces/AppRecoveryCodes.vue';
@@ -17,6 +17,9 @@ import AppIdentityConfirmationForm from '@/shared/ui/settings/AppIdentityConfirm
 const { t } = useI18n();
 defineProps<{ managePasskeys?: boolean }>();
 const expanded = ref(false);
+// Keep the reauthentication form out of the initial workspace. Once opened,
+// retain its state through the disclosure's closing animation and on reopen.
+const opened = computed<boolean>((previous) => expanded.value || previous === true);
 const passwordField = ref<InstanceType<typeof AppIdentityConfirmationForm> | null>(null);
 const passkeyRevision = ref(0);
 const uid = useId();
@@ -107,7 +110,10 @@ onBeforeUnmount(() => {
     class="operator-security"
     :label="t('operator.sessionSecurity')"
   >
-    <div class="operator-security__body">
+    <div
+      v-if="opened"
+      class="operator-security__body"
+    >
       <p>{{ t('operator.securityHint') }}</p>
       <AppIdentityConfirmationForm
         ref="passwordField"

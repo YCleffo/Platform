@@ -27,12 +27,18 @@ it('only requests credentials when opening security on the main operator page', 
   });
   try {
     expect(passkeys).not.toHaveBeenCalled();
+    expect(wrapper.find('input[type="password"]').exists()).toBe(false);
     await wrapper.get('button[aria-expanded]').trigger('click');
     await flushPromises();
+    const confirmation = wrapper.get('input[id$="operator-reauth-password"]').element;
     expect(passkeys).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain(i18n.global.t('coreCredentials.add'));
     await wrapper.setProps({ managePasskeys: false });
     expect(wrapper.text()).not.toContain(i18n.global.t('coreCredentials.add'));
+    await wrapper.get('button[aria-expanded]').trigger('click');
+    expect(wrapper.get('[role="region"]').attributes('inert')).toBeDefined();
+    await wrapper.get('button[aria-expanded]').trigger('click');
+    expect(wrapper.get('input[id$="operator-reauth-password"]').element).toBe(confirmation);
   } finally {
     wrapper.unmount();
   }

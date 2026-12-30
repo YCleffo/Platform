@@ -567,7 +567,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
-          "line": 160,
+          "line": 166,
           "routes": [
             "operator-analytics",
             "operator-console",
@@ -2762,7 +2762,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
-          "line": 160,
+          "line": 166,
           "routes": [
             "operator-analytics",
             "operator-console",
@@ -5077,7 +5077,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
-          "line": 160,
+          "line": 166,
           "routes": [
             "operator-analytics",
             "operator-console",
@@ -8283,7 +8283,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
-          "line": 160,
+          "line": 166,
           "routes": [
             "operator-analytics",
             "operator-console",
@@ -8371,7 +8371,7 @@
       "ui": [
         {
           "file": "apps/frontend/src/modules/commercial/operator/OperatorSecurity.vue",
-          "line": 160,
+          "line": 166,
           "routes": [
             "operator-analytics",
             "operator-console",

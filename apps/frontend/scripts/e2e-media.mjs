@@ -344,11 +344,20 @@ try {
     await page.setViewportSize(initialViewport);
   }
   await checkGeometry(320, '.app-audio-player, .app-audio-player__meta, .app-audio-waveform');
+  // The compact players can both be visible at the bottom of a tall phone.
+  // Scroll the timeline itself so the jump control has a real destination.
+  await page.setViewportSize({ width: 320, height: 568 });
+  const timeline = page.locator('.uchat__timeline > .uchat__scroller');
   await inlineVoice.first().scrollIntoViewIfNeeded();
-  await page.locator('.uchat__jump').waitFor();
-  assert.ok(await page.locator('.uchat__timeline > .uchat__scroller').evaluate((el) =>
+  await timeline.evaluate(el => el.scrollTo({ top: 0, behavior: 'instant' }));
+  const jump = page.locator('.uchat__jump');
+  await jump.waitFor();
+  assert.ok(await timeline.evaluate((el) =>
     el.clientWidth >= el.parentElement.clientWidth - 1,
   ), 'Jump to latest must not shrink messages or media controls');
+  await jump.click();
+  await jump.waitFor({ state: 'detached' });
+  assert.ok(await timeline.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight <= 1));
   await restoreAppearance();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
   assert.ok(
@@ -811,7 +820,9 @@ try {
   await cells.last().click();
   assert.equal(await cells.last().getAttribute('aria-pressed'), 'true');
   assert.ok(await cells.last().getAttribute('aria-label'));
-  await page.locator('.app-time-series summary').click();
+  const chartData = page.locator('.app-time-series').getByRole('button', { expanded: false });
+  await chartData.click();
+  await page.locator('.app-time-series__list').getByRole('listitem').first().waitFor();
   await page.locator('.uact-arena__input').fill('полупрофессионально');
   const scope = '.uact-arena__viewport, .uact-arena__results, .app-metric-card__value, .app-time-series, .uact-mem';
   for (const width of [320, 393, 768, 1440]) {
