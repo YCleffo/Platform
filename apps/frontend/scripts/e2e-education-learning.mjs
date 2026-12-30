@@ -149,7 +149,16 @@ async function verifyHomework(teacher, student, parent, first) {
         .setInputFiles({ name: fileName, mimeType: 'text/plain', buffer: bytes }),
   );
   assert.ok(file, 'The attachment was not confirmed.');
-  await studentPage.getByRole('button', { name: evidenceAttachment }).waitFor();
+  const draftActions = studentPage.getByRole('button', {
+    name: /^(Действия для|Actions for) homework-example\.txt$/i,
+  });
+  await draftActions.click();
+  const download = studentPage.getByRole('menuitem', { name: /^(Скачать|Download)$/i });
+  await download.waitFor();
+  assert.ok(await download.isEnabled(), 'The student can download their draft attachment.');
+  await studentPage.getByRole('menuitem', { name: /^(Убрать из черновика|Remove from draft)$/i }).waitFor();
+  await studentPage.keyboard.press('Escape');
+  await download.waitFor({ state: 'hidden' });
   const submitted = await afterMutation(
     studentPage,
     'POST',
